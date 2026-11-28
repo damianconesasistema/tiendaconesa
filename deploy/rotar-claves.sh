@@ -37,7 +37,9 @@ PASE="${CONESA_ADMIN_PASS:-/etc/conesa.admin-pass}"
 COPIAS="${CONESA_COPIAS:-/root}"
 PROBAR="${CONESA_PROBAR:-}"   # 1 = no toca Postgres ni systemd ni internet
 ENTRADA="${CONESA_ENTRADA:-/dev/tty}"   # de donde lee las respuestas
-PY=$(command -v python3 || command -v python)
+# El python que de verdad corre (en Windows "python3" puede ser un atajo vacio).
+PY=""; for c in python3 python; do "$c" -c 'print(1)' >/dev/null 2>&1 && { PY=$c; break; }; done
+[ -n "$PY" ] || { echo "Falta python3"; exit 1; }
 
 [ "$(id -u)" = "0" ] || [ -n "$PROBAR" ] || { echo "Correlo con sudo"; exit 1; }
 [ -f "$ENV" ] || { echo "No encuentro $ENV"; exit 1; }
@@ -73,12 +75,24 @@ pegar() { # pegar "texto" -> la clave en $PEGADA (vacia = no cambiar)
   PEGADA=$(printf '%s' "$PEGADA" | tr -d '[:space:]')
 }
 # curl con la clave en una cabecera que viaja por archivo (no queda en `ps`).
-consultar() { # consultar URL "Cabecera: valor" -> codigo HTTP; cuerpo en $CUERPO
-  local h c; h=$(mktemp); c=$(mktemp); TMPS+=("$h" "$c")
-  printf '%s\n' "$2" > "$h"
-  local cod; cod=$(curl -s -m 20 -o "$c" -w '%{http_code}' -H @"$h" "$1" || echo 000)
-  CUERPO=$(cat "$c")
-  echo "$cod"
+# Corre en este mismo shell (no adentro de $(...)): deja el codigo en COD y la
+# respuesta en CUERPO, y el archivo con la clave queda vacio al terminar.
+CAB_F=$(mktemp); CUERPO_F=$(mktemp); TMPS+=("$CAB_F" "$CUERPO_F")
+consultar() { # consultar URL "Cabecera: valor"
+  printf '%s\n' "$2" > "$CAB_F"
+  COD=$(curl -s -m 20 -o "$CUERPO_F" -w '%{http_code}' -H @"$CAB_F" "$1" || echo 000)
+  : > "$CAB_F"
+  CUERPO=$(cat "$CUERPO_F")
+}
+# El motivo que da el servicio cuando no acepta (nunca trae la clave).
+motivo() {
+  printf '%s' "$CUERPO" | "$PY" -c 'import sys,json
+try:
+  d=json.load(sys.stdin)
+  e=d.get("error")
+  m=(e.get("message") if isinstance(e,dict) else None) or d.get("message") or e or ""
+  print(str(m)[:160])
+except Exception: print("")' 2>/dev/null
 }
 
 cambios=()
@@ -122,10 +136,14 @@ for VAR in $(grep -oE '^MP_ACCESS_TOKEN[A-Z0-9_]*=' "$NUEVO" | tr -d '='); do
   pegar "   Token NUEVO de producción (APP_USR-...)"
   [ -z "$PEGADA" ] && { echo "   queda el de ahora"; continue; }
   if [[ ! "$PEGADA" =~ ^APP_USR- ]]; then echo "   eso no es un token de producción (empieza con APP_USR-): no se guarda"; continue; fi
-  if [ -n "$PROBAR" ]; then cod=200; CUERPO='{"id":1,"nickname":"PRUEBA"}'
-  else cod=$(consultar "https://api.mercadopago.com/users/me" "Authorization: Bearer $PEGADA"); fi
-  if [ "$cod" != "200" ]; then echo "   Mercado Pago no lo acepta (código $cod): no se guarda"; continue; fi
-  cuenta=$(printf '%s' "$CUERPO" | "$PY" -c 'import sys,json;d=json.load(sys.stdin);print(d.get("nickname","?"),"· cuenta",d.get("id","?"))' 2>/dev/null)
+  # La Public Key tambien empieza con APP_USR-, pero sigue con letras y
+  # guiones (APP_USR-1a2b3c4d-...). El Access Token sigue con numeros.
+  if [[ "$PEGADA" =~ ^APP_USR-[0-9a-f]{8}-[0-9a-f]{4}- ]]; then echo "   esa es la Public Key: hace falta el Access Token (el otro, más largo). No se guarda"; continue; fi
+  if [ -n "$PROBAR" ]; then COD="${CONESA_PROBAR_COD:-200}"; CUERPO='{"id":1,"nickname":"PRUEBA","message":"invalid access token"}'
+  else consultar "https://api.mercadopago.com/users/me" "Authorization: Bearer $PEGADA"; fi
+  cod=$COD
+  if [ "$cod" != "200" ]; then echo "   Mercado Pago no lo acepta (código $cod: $(motivo)): no se guarda"; continue; fi
+  cuenta=$(printf '%s' "$CUERPO" | "$PY" -c 'import sys,json;d=json.load(sys.stdin);print(d.get("nickname","?"),"- cuenta",d.get("id","?"))' 2>/dev/null)
   echo "   Mercado Pago lo acepta: $cuenta"
   if si "   ¿Es la cuenta que corresponde a $VAR?"; then poner "$VAR" "$PEGADA"; cambios+=("$VAR"); fi
 done
@@ -135,13 +153,14 @@ if hay RESEND_API_KEY; then
   echo; echo "-- RESEND_API_KEY (mails)"
   pegar "   Clave NUEVA de Resend (re_...)"
   if [ -n "$PEGADA" ]; then
-    if [ -n "$PROBAR" ]; then cod=200; CUERPO=""
-    else cod=$(consultar "https://api.resend.com/domains" "Authorization: Bearer $PEGADA"); fi
+    if [ -n "$PROBAR" ]; then COD="${CONESA_PROBAR_COD:-200}"; CUERPO='{"statusCode":401,"name":"restricted_api_key","message":"This API key is restricted to only send emails"}'
+    else consultar "https://api.resend.com/domains" "Authorization: Bearer $PEGADA"; fi
+    cod=$COD
     # Una clave "solo para enviar" contesta restricted_api_key a esta
     # consulta: es una clave buena.
     if [ "$cod" = "200" ] || printf '%s' "$CUERPO" | grep -q restricted_api_key; then
       poner RESEND_API_KEY "$PEGADA"; cambios+=("RESEND_API_KEY"); echo "   Resend la acepta"
-    else echo "   Resend no la acepta (código $cod): no se guarda"; fi
+    else echo "   Resend no la acepta (código $cod: $(motivo)): no se guarda"; fi
   else echo "   queda la de ahora"; fi
 fi
 
@@ -150,10 +169,11 @@ if hay GEMINI_API_KEY; then
   echo; echo "-- GEMINI_API_KEY (leer fotos y facturas)"
   pegar "   Clave NUEVA de Gemini (AIza...)"
   if [ -n "$PEGADA" ]; then
-    if [ -n "$PROBAR" ]; then cod=200
-    else cod=$(consultar "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1" "x-goog-api-key: $PEGADA"); fi
+    if [ -n "$PROBAR" ]; then COD="${CONESA_PROBAR_COD:-200}"; CUERPO='{"error":{"message":"API key not valid"}}'
+    else consultar "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1" "x-goog-api-key: $PEGADA"; fi
+    cod=$COD
     if [ "$cod" = "200" ]; then poner GEMINI_API_KEY "$PEGADA"; cambios+=("GEMINI_API_KEY"); echo "   Google la acepta"
-    else echo "   Google no la acepta (código $cod): no se guarda"; fi
+    else echo "   Google no la acepta (código $cod: $(motivo)). Si la acabás de crear, esperá un minuto y corré el script de nuevo. No se guarda"; fi
   else echo "   queda la de ahora"; fi
 fi
 

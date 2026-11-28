@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.11.304";
+export const APP_VERSION = "V.0.11.305";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.11.305",
+    date: "2026-11-28",
+    changes: [
+      "rotar-claves.sh: la prueba de cada clave ahora lee bien la respuesta del servicio (una clave de Resend \"solo para enviar\" es buena; dice de qué cuenta de Mercado Pago es el token; avisa si pegaste la Public Key en vez del Access Token; muestra el motivo cuando un servicio no la acepta), y el archivo temporal con la clave se vacía al terminar cada prueba.",
+    ],
+  },
   {
     version: "V.0.11.304",
     date: "2026-11-28",
