@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { conRegistro } from "@/lib/actividad";
 
@@ -22,7 +22,7 @@ const texto = (f: FormData, k: string) => {
 //   - que haya exactamente una sucursal que cubra el resto del pais, porque
 //     si no un cliente de una provincia sin zona asignada no lo atiende nadie
 async function guardarSucursal__(formData: FormData): Promise<Resultado> {
-  const session = await getAdminSession();
+  const session = await sesionDe("sucursales");
   if (!session) return { error: "No autorizado" };
 
   const id = String(formData.get("id") ?? "");
@@ -152,7 +152,7 @@ async function cambiarTiendaAbierta__(
   id: string,
   abrir: boolean,
 ): Promise<Resultado> {
-  const session = await getAdminSession();
+  const session = await sesionDe("sucursales");
   if (!session) return { error: "No autorizado" };
   if (!id) return { error: "Falta la sucursal" };
 

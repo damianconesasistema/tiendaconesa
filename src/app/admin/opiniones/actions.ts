@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { PRINCIPAL } from "@/lib/usuarios";
 import {
   buscarLugares,
@@ -20,7 +20,7 @@ import { conRegistro } from "@/lib/actividad";
 type R = { ok?: true; error?: string };
 
 async function guardarClaveGoogle__(k: string): Promise<R> {
-  const s = await getAdminSession();
+  const s = await sesionDe("opiniones");
   if (!s) return { error: "No autorizado" };
   if (s.username !== PRINCIPAL) return { error: "La clave de Google la carga solo el usuario admin." };
   const clave = String(k ?? "").trim();
@@ -32,7 +32,7 @@ async function guardarClaveGoogle__(k: string): Promise<R> {
 }
 
 async function buscarLocalEnGoogle__(texto: string): Promise<{ lugares?: LugarEncontrado[]; error?: string }> {
-  const s = await getAdminSession();
+  const s = await sesionDe("opiniones");
   if (!s) return { error: "No autorizado" };
   const t = String(texto ?? "").trim().slice(0, 120);
   if (t.length < 3) return { error: "Escribí el nombre del local como figura en Google." };
@@ -45,7 +45,7 @@ async function buscarLocalEnGoogle__(texto: string): Promise<{ lugares?: LugarEn
 }
 
 async function elegirLocalDeGoogle__(sucursal: string, placeId: string | null): Promise<R> {
-  const s = await getAdminSession();
+  const s = await sesionDe("opiniones");
   if (!s) return { error: "No autorizado" };
   const c = await leerConfig();
   const lugares = { ...c.lugares };
@@ -65,7 +65,7 @@ async function elegirLocalDeGoogle__(sucursal: string, placeId: string | null): 
 }
 
 async function guardarOpcionesOpiniones__(datos: { minimo: number; mostrar: boolean }): Promise<R> {
-  const s = await getAdminSession();
+  const s = await sesionDe("opiniones");
   if (!s) return { error: "No autorizado" };
   const c = await leerConfig();
   const minimo = [3, 4, 5].includes(Number(datos.minimo)) ? Number(datos.minimo) : 4;

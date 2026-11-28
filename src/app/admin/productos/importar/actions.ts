@@ -4,7 +4,7 @@ import * as XLSX from "xlsx";
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { detectarMarca, marcaPorId } from "@/lib/marcas";
 import { getMarcas } from "@/lib/marcas-server";
@@ -350,7 +350,7 @@ async function previewExcel__(
   descuentoCombo?: number,
   mostrarDcto?: number,
 ): Promise<ParseResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "No autorizado" };
 
   // V.0.11.295: los precios de Punto en vez de un archivo (fuente=punto).
@@ -854,7 +854,7 @@ async function importExcel__(
     pisarCandado?: boolean;
   },
 ): Promise<ImportResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "No autorizado" };
 
   // Sobre que local se importa. Sale del dominio del panel: importar desde

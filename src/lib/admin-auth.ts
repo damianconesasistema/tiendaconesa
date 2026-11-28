@@ -1,6 +1,8 @@
 import { cookies, headers } from "next/headers";
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { sigueActivo } from "@/lib/usuarios";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { prisma } from "@/lib/db";
+import { leerPermisos, puedeVer, type Seccion } from "@/lib/permisos";
+import { PRINCIPAL, sigueActivo } from "@/lib/usuarios";
 
 const COOKIE_NAME = "conesa_admin";
 const SESSION_HOURS = 24 * 7; // 7 dias
@@ -10,10 +12,17 @@ export const MARCA_EQUIPO = "conesa_equipo";
 /** 400 dias: lo mas que deja durar una galleta Chrome. */
 const DURA_LA_MARCA = 400 * 24 * 60 * 60;
 
+// V.0.11.303: sin ADMIN_COOKIE_SECRET (o con una muy corta), en produccion la
+// firma sale de una clave al azar que nace con el programa. Antes caia en un
+// texto fijo que esta escrito aca, en un repositorio publico: con eso
+// cualquiera podia fabricarse la sesion de admin. Lo peor que pasa ahora es
+// que cada reinicio cierra las sesiones abiertas.
+const AL_AZAR = randomBytes(32).toString("hex");
+
 function getSecret(): string {
   const s = process.env.ADMIN_COOKIE_SECRET;
   if (!s || s.length < 16) {
-    // Fallback dev. En prod SIEMPRE setear ADMIN_COOKIE_SECRET en Railway.
+    if (process.env.NODE_ENV === "production") return AL_AZAR;
     return "dev-fallback-secret-change-in-production-min16chars";
   }
   return s;
@@ -157,6 +166,28 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   // la sesion abierta (src/lib/usuarios.ts).
   if (s && !(await sigueActivo(s.username))) return null;
   return s;
+}
+
+/** V.0.11.303: la sesion, pero solo si ese usuario puede usar ALGUNA de esas
+ *  partes del panel (src/lib/permisos.ts). Hasta aca los permisos los miraba
+ *  solo la pantalla (AdminShell la esconde y redirige), y cada accion del
+ *  panel preguntaba nada mas "¿hay sesion?": un usuario de Punto con solo
+ *  "Sistema Punto" tildado podia llamar igual a facturar, borrar pedidos o
+ *  cambiar precios, sin pasar por la pantalla. Ahora lo controla el servidor.
+ *
+ *  Falla cerrado: si la base no contesta o el usuario no esta, no pasa. Y el
+ *  que todavia tiene la contraseña provisoria tampoco: primero elige la suya
+ *  (eso esta en Usuarios, que no pasa por aca). */
+export async function sesionDe(...secciones: Seccion[]): Promise<AdminSession | null> {
+  const s = await getAdminSession();
+  if (!s) return null;
+  if (s.username === PRINCIPAL) return s;
+  const fila = await prisma.adminUser
+    .findUnique({ where: { username: s.username }, select: { activo: true, debeCambiarClave: true, permisos: true } })
+    .catch(() => null);
+  if (!fila || !fila.activo || fila.debeCambiarClave) return null;
+  const permisos = leerPermisos(fila.permisos);
+  return secciones.some((x) => puedeVer(permisos, x)) ? s : null;
 }
 
 export function checkPassword(input: string): boolean {

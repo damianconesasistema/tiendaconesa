@@ -21,7 +21,13 @@ export async function GET(
   return new Response(body, {
     status: 200,
     headers: {
-      "Content-Type": image.contentType,
+      // V.0.11.303: solo como imagen. Un "tipo" guardado de otra cosa (una
+      // pagina, por ejemplo, metida con un respaldo armado a mano) se baja
+      // como archivo y no se abre; y aunque se abriera, no corre nada.
+      "Content-Type": /^image\/(jpeg|png|webp|gif|avif)$/i.test(image.contentType)
+        ? image.contentType
+        : "application/octet-stream",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "public, max-age=31536000, immutable",
       "Last-Modified": image.updatedAt.toUTCString(),
     },

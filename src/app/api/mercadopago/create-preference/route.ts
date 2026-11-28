@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { createPreference, mpConfigurado, SITE_URL } from "@/lib/mercadopago";
 import { sucursalQueVende } from "@/lib/sucursal";
+import { esPedidoParaMp } from "@/lib/mp-detalle";
 
 export async function POST(req: NextRequest) {
   let body: { orderNumber?: number };
@@ -28,6 +29,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Orden no encontrada" }, { status: 404 });
   if (order.paidAt)
     return NextResponse.json({ ok: false, error: "La orden ya está pagada" }, { status: 409 });
+
+  // V.0.11.303: solo los pedidos que se hicieron para pagar con MercadoPago.
+  // Esta direccion la puede llamar cualquiera con un numero de pedido: con un
+  // pedido de transferencia (guardado a precio de contado) armaba un pago sin
+  // limite de cuotas, y el costo de esas cuotas lo pagaba el negocio.
+  if (!esPedidoParaMp(order.paymentMethod))
+    return NextResponse.json(
+      { ok: false, error: "Ese pedido no es para pagar con Mercado Pago." },
+      { status: 409 },
+    );
 
   // En que cuenta entra esta plata. Sale del pedido, que lo guardo cuando el
   // cliente lo hizo. Los pedidos anteriores a esa columna no lo tienen: para
@@ -132,12 +143,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // V.0.11.303: paymentMethod NO se pisa con "mercadopago". Ahi esta el plan
+  // que eligio y pago el cliente (mp_1pago, mp_cuotas_6): pisarlo hacia que
+  // un segundo pedido de pago para el mismo pedido saliera sin limite de
+  // cuotas, y que el panel no supiera en cuantas cuotas era.
   await prisma.order.update({
     where: { id: order.id },
-    data: {
-      paymentMethod: "mercadopago",
-      mpPreferenceId: pref.preferenceId,
-    },
+    data: { mpPreferenceId: pref.preferenceId },
   });
 
   return NextResponse.json({ ok: true, initPoint: pref.initPoint });

@@ -77,6 +77,30 @@ export function leerDetallePago(raw: string | null): DetallePago | null {
   };
 }
 
+/** V.0.11.303: el pedido se hizo para pagar con MercadoPago (y dice en que
+ *  plan). Los demas (transferencia, efectivo) estan a precio de contado: con
+ *  ellos no se arma un pago de MercadoPago, que se podria pagar en cuotas. */
+export function esPedidoParaMp(medio: string | null | undefined): boolean {
+  const m = medio ?? "";
+  return m === "mp_1pago" || /^mp_cuotas(_\d+)?$/.test(m);
+}
+
+/** V.0.11.303: null si el pago de MercadoPago cubre el pedido; si no, por que
+ *  hay que revisarlo. Tiene que haber entrado el total (con el cupon de
+ *  MercadoPago, si hubo; un peso de margen por redondeo) y en las cuotas que el
+ *  cliente eligio y pago con su recargo: si pago 1 pago y lo pasa a 6 cuotas,
+ *  esas cuotas las paga el negocio. */
+export function problemaDelPagoMp(raw: unknown, total: number, medio: string | null): string | null {
+  const p = (raw ?? {}) as { transaction_amount?: unknown; coupon_amount?: unknown; installments?: unknown };
+  const pagado = (Number(p.transaction_amount) || 0) + (Number(p.coupon_amount) || 0);
+  if (pagado + 1 < total) return `entraron $${pagado} de $${total}`;
+  const cuotas = Number(p.installments) || 1;
+  const m = /^mp_cuotas_(\d+)$/.exec(medio ?? "");
+  const tope = medio === "mp_1pago" ? 1 : m ? Number(m[1]) : null;
+  if (tope != null && cuotas > tope) return `pagó en ${cuotas} cuotas y el pedido era de ${tope}`;
+  return null;
+}
+
 /** Texto legible del medio de pago guardado en Order.paymentMethod. */
 export function nombreMedioDePago(paymentMethod: string | null): string {
   if (!paymentMethod) return "A coordinar";

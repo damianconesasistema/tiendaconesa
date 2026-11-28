@@ -4,6 +4,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { getPayment, mpConfigurado } from "@/lib/mercadopago";
+import { problemaDelPagoMp } from "@/lib/mp-detalle";
 
 export const dynamic = "force-dynamic";
 
@@ -17,18 +18,22 @@ async function applyPayment(paymentId: string, sucursal: string | null) {
 
   const order = await prisma.order.findUnique({
     where: { number: orderNumber },
-    select: { id: true, paidAt: true },
+    select: { id: true, paidAt: true, total: true, paymentMethod: true },
   });
   if (!order) return;
 
-  const approved = p.status === "approved";
+  // V.0.11.303: aprobado por MercadoPago no alcanza para darlo por pagado.
+  // Tiene que haber entrado el total del pedido y en las cuotas que el
+  // cliente eligio (y pago con su recargo). Si no, queda sin confirmar y con
+  // la razon a la vista en el pedido, para que lo mire una persona.
+  const revisar = p.status === "approved" ? problemaDelPagoMp(p.raw, order.total, order.paymentMethod) : null;
+  const approved = p.status === "approved" && !revisar;
   await prisma.order.update({
     where: { id: order.id },
     data: {
-      paymentMethod: "mercadopago",
       mpPaymentId: p.id,
       mpStatus: p.status,
-      mpStatusDetail: p.statusDetail,
+      mpStatusDetail: revisar ? `REVISAR: ${revisar}` : p.statusDetail,
       mpPaymentType: p.paymentType,
       mpRawResponse: JSON.stringify(p.raw ?? {}),
       ...(approved && !order.paidAt

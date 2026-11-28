@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { registrar } from "@/lib/actividad";
 import { prisma } from "@/lib/db";
 import { CADA_MS, CLAVE_SYNC_ACTIVO, sincronizarDesdePunto, syncActivo, ultimoSync } from "@/lib/tienda-sync-punto";
@@ -43,7 +43,7 @@ async function correr(por: string) {
 }
 
 export async function GET(): Promise<Response> {
-  if (!(await getAdminSession())) return json({ error: "No autorizado" }, 401);
+  if (!(await sesionDe("productos"))) return json({ error: "No autorizado" }, 401);
   return json({ activo: await syncActivo(), cadaMin: CADA_MS / 60000, ultimo: await ultimoSync() });
 }
 
@@ -53,7 +53,7 @@ export async function POST(req: Request): Promise<Response> {
     const r = await correr("automático");
     return json({ ok: true, ...r });
   }
-  const s = await getAdminSession();
+  const s = await sesionDe("productos");
   if (!s) return json({ error: "No autorizado" }, 401);
   let cuerpo: { accion?: unknown } = {};
   try {

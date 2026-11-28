@@ -3,7 +3,7 @@
 import { rutaAdminProducto, rutaProducto } from "@/lib/rutas-producto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import {
   agregarFotosDeUnLink,
   agregarDescripcionDeFV,
@@ -40,7 +40,7 @@ async function traerFotoFV__(
   aunqueSeaDeOtraTerminacion = false,
   reemplazar = false,
 ): Promise<ResultadoFotoFV> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, motivo: "no autorizado" };
   const r = await agregarFotoDeFV(itemId, { aunqueSeaDeOtraTerminacion, reemplazar });
   if (r.ok) refrescar(itemId);
@@ -57,7 +57,7 @@ async function descripcionDeFV__(
   | { ok: true; texto: string; ficha?: string; fabricante: string }
   | { ok: false; motivo: string; fabricante?: string; sinPagina?: boolean }
 > {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, motivo: "no autorizado" };
   const d = await fichaDelFabricante(itemId);
   if (d.sinPagina) return { ok: false, motivo: d.motivo ?? "sin página", sinPagina: true };
@@ -87,7 +87,7 @@ async function fvIncompletos__(
    *  modelo (Damian, 17/11/2026: "que traiga mas de 1 foto del modelo"). */
   galeria = false,
 ): Promise<Incompleto[]> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return [];
   const conWeb = await marcasConWeb();
   // Con MercadoLibre conectado se puede buscar cualquier marca; sin, solo las
@@ -137,7 +137,7 @@ async function completarFVEnTanda__(
   pedidos: { itemId: string; faltaFoto: boolean; faltaDescripcion: boolean }[],
   aunqueSeaDeOtraTerminacion = false,
 ): Promise<ResultadoTanda[]> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return [];
   const salida: ResultadoTanda[] = [];
   for (const p of pedidos.slice(0, POR_TANDA)) {
@@ -160,7 +160,7 @@ async function completarFVEnTanda__(
 
 /** Al terminar la tanda, una sola vez: refrescar todo junto. */
 async function terminarFV__(): Promise<void> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return;
   refrescar();
 }
@@ -169,7 +169,7 @@ async function terminarFV__(): Promise<void> {
  *  avisar en la pantalla que, cargandoles la web en Marcas, tambien se
  *  pueden buscar. */
 async function marcasSinWebConFaltantes__(): Promise<{ id: string; name: string; sinFoto: number }[]> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return [];
   // Con MercadoLibre conectado no hay a quien avisar: se buscan todas.
   if (await mlConectado()) return [];
@@ -217,7 +217,7 @@ async function traerDeUnLink__(
     }
   | { ok: false; motivo: string }
 > {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, motivo: "no autorizado" };
   // Lo que no anda queda en el Registro, con el motivo (Damian, 21/11/2026:
   // "me sigue sin cargar", con una foto de Sika que aca si bajaba: lo que

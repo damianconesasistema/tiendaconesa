@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { fichaDelFabricante } from "@/lib/fv";
 import { marcasConWeb } from "@/lib/marcas-server";
 import { mlConectado } from "@/lib/mercadolibre";
@@ -37,7 +37,7 @@ const POR_TANDA = 2;
 async function buscarDescripcionesEnTanda__(
   itemIds: string[],
 ): Promise<Encontrada[]> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return [];
   const conIA = geminiConfigurado();
   const salida: Encontrada[] = [];
@@ -102,7 +102,7 @@ async function buscarDescripcionesEnTanda__(
 async function guardarDescripciones__(
   items: { itemId: string; texto: string }[],
 ): Promise<{ guardadas: number; saltadas: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { guardadas: 0, saltadas: items.length };
   let guardadas = 0;
   let saltadas = 0;

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { conRegistro } from "@/lib/actividad";
 
@@ -11,7 +11,7 @@ import { conRegistro } from "@/lib/actividad";
 async function borrarCliente__(
   id: string,
 ): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("clientes");
   if (!session) return { error: "No autorizado" };
 
   try {

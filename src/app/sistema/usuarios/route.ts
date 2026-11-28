@@ -220,6 +220,12 @@ async function crear(c: Cuerpo, yo: YoPunto): Promise<Response> {
   // con un punto en el nombre la sesion no se puede leer y nunca entraria.
   if (username.includes(".")) return json({ error: "El usuario no puede llevar puntos: usá letras, números o guion." }, 400);
   if (username === PRINCIPAL) return json({ error: "Ese usuario ya existe: es el principal." }, 400);
+  // V.0.11.303: carlos, daniel y damian resetean la contraseña de cualquiera
+  // (RESETEAN_A_TODOS, src/lib/punto-yo.ts) solo por llamarse asi. Si uno de
+  // esos usuarios todavia no existe, cualquiera que administre usuarios de
+  // Punto lo podia crear y quedarse con ese poder. Esos los crea solo un dueño.
+  if (reseteaATodos(username) && !reseteaATodos(yo.usuario))
+    return json({ error: `El usuario "${username}" lo crea uno de los dueños (o admin).` }, 403);
   const clave = typeof c.clave === "string" ? c.clave : "";
   const mal = problemaConLaClave(clave);
   if (mal) return json({ error: mal }, 400);

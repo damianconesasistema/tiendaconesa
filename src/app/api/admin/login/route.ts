@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkPassword, createAdminSession, getAdminPassword } from "@/lib/admin-auth";
-import { entrarComo, PRINCIPAL } from "@/lib/usuarios";
+import { entrarComo, PRINCIPAL, usuarioLimpio } from "@/lib/usuarios";
 import { registrar } from "@/lib/actividad";
 import { conexionDe, FRENO_INGRESO, minutosTxt } from "@/lib/freno-ingreso";
 
@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   }
 
   const conexion = conexionDe(request);
-  const usuario = username.slice(0, 40).toLowerCase();
+  const usuario = (usuarioLimpio(username) || username.toLowerCase()).slice(0, 40);
   const espera = FRENO_INGRESO.espera(conexion, usuario);
   if (espera > 0) {
     return NextResponse.json(

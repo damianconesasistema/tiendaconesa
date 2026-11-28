@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { TIENDA_HOST, TIENDA_URL } from "@/lib/dominio";
 import { urlDeAutorizacion } from "@/lib/mercadolibre";
 
@@ -13,7 +13,7 @@ import { urlDeAutorizacion } from "@/lib/mercadolibre";
 // seguridad ("state") se guarda en una galleta de esa direccion y la vuelta
 // la tiene que encontrar igual.
 export async function GET(req: NextRequest) {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return NextResponse.redirect(`${TIENDA_URL}/admin/login`);
 
   const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "")

@@ -1,13 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { chequeoDiario } from "@/lib/chequeo-diario";
 import { conRegistro } from "@/lib/actividad";
 
 /** "Chequear ahora": corre el chequeo diario sin esperar al dia siguiente. */
 async function chequearAhora__(): Promise<{ ok?: true; error?: string; novedades?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("novedades", "mercadopago");
   if (!session) return { error: "No autorizado" };
   try {
     const r = await chequeoDiario();

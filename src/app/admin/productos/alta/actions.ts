@@ -2,7 +2,7 @@
 
 import * as XLSX from "xlsx";
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { agregarMarca, getMarcas, marcasConWeb } from "@/lib/marcas-server";
 import { detectarMarca, slugMarca } from "@/lib/marcas";
@@ -109,7 +109,7 @@ function rubrosDeLaTienda(extra: RubrosExtra): { slug: string; name: string }[] 
 async function previsualizarAlta__(
   formData: FormData,
 ): Promise<PreviewAltaResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "Sesión vencida. Entrá de nuevo." };
   const extraR = await getRubrosExtra();
 
@@ -324,7 +324,7 @@ export type AltaResult = {
 async function agregarMarcaDesdeAlta__(
   nombre: string,
 ): Promise<{ ok: true; marca: { id: string; name: string } } | { ok: false; error: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "Sesión vencida. Entrá de nuevo." };
 
   const name = String(nombre || "").trim().replace(/\s+/g, " ");
@@ -392,7 +392,7 @@ export type RespuestaFV = {
 const FV_POR_TANDA = 2;
 
 async function traerDeFV__(pedidos: PedidoFV[]): Promise<RespuestaFV[]> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return [];
   const extraR = await getRubrosExtra();
   const rubros = rubrosDeLaTienda(extraR);
@@ -580,7 +580,7 @@ async function crearArticulos__(
   items: AltaElegida[],
   opciones: { publicar: boolean },
 ): Promise<AltaResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "Sesión vencida. Entrá de nuevo." };
   if (items.length === 0)
     return { ok: false, error: "No elegiste ningún artículo." };
@@ -691,7 +691,7 @@ async function crearArticulos__(
  *  y devuelve nombre, fotos y descripcion para mostrar. No guarda nada: se
  *  guarda al apretar Crear, como lo que trae "Buscar en la web". */
 async function leerLinkParaAlta__(itemCode: string, link: string): Promise<RespuestaFV> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { itemCode, encontrado: false, motivo: "Sesión vencida. Entrá de nuevo." };
   const d = await leerLink(link);
   if (!d.encontrado || (!d.nombre && !d.soloFoto))

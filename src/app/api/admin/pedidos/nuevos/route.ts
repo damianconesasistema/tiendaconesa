@@ -6,13 +6,13 @@
 // Si no viene `desde`, solo informa cuál es el último pedido: sirve para que
 // el panel fije el punto de partida sin disparar una alerta de entrada.
 import { NextResponse, type NextRequest } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session) {
     return NextResponse.json({ ok: false, error: "No autorizado" }, { status: 401 });
   }

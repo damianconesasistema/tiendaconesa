@@ -1,10 +1,10 @@
 // GET /api/admin/productos/plantilla
 // Genera una plantilla .xlsx lista para llenar y re-importar.
 import * as XLSX from "xlsx";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 
 export async function GET() {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return new Response("No autorizado", { status: 401 });
 
   // Fila de ejemplo para guiar al usuario

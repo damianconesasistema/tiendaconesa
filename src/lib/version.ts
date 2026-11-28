@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.11.302";
+export const APP_VERSION = "V.0.11.303";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,19 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.11.303",
+    date: "2026-11-28",
+    changes: [
+      "Seguridad. Damián: \"necesito que sea seguro el sistema\".",
+      "Panel: los permisos de cada usuario ahora los controla el servidor en cada acción (facturar, borrar pedidos, precios, respaldos, configuración...). Antes solo se escondían las pestañas: un usuario de Punto podía llamar igual a esas acciones sin pasar por la pantalla. El que tiene la contraseña provisoria no hace nada hasta elegir la suya.",
+      "Mercado Pago: el pago sale siempre con las cuotas que eligió el cliente (y pagó con su recargo). Antes, un pedido de transferencia a precio de contado se podía pagar en cuotas sin límite, y el plan elegido se perdía. El aviso de pago confirma el pedido solo si entró el total y en esas cuotas; si no, queda sin confirmar con \"REVISAR\" en el detalle del pago.",
+      "Next.js 16.3.8 → 16.4.6 (corrige fallas de seguridad publicadas, una crítica) y node-forge 1.4.0 → 1.4.4 (la firma de ARCA, probada contra openssl).",
+      "La tienda redirige siempre a https (http://tienda.conesa.com.ar se servía sin candado), no se puede meter adentro de otra página y no anuncia con qué está hecha.",
+      "Ingreso: el freno de contraseñas cuenta por el usuario como lo busca la base (antes \"Damián\" y \"damian\" eran dos para el freno). Sin ADMIN_COOKIE_SECRET la sesión ya no usa una clave fija que estaba a la vista en el repositorio.",
+      "Fotos de productos: se sirven solo como imagen. Los usuarios carlos, daniel y damian (que resetean contraseñas) los crea solo un dueño. Se sacó /api/diagnostico-sucursal, que era temporal.",
+    ],
+  },
   {
     version: "V.0.11.302",
     date: "2026-11-27",

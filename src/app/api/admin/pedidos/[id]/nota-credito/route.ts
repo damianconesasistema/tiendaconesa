@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { pdfDeComprobante } from "@/lib/afip/armar-pdf";
 
 // PDF de la nota de crédito, desde el panel.
@@ -7,7 +7,7 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session)
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { agregarRubro, agregarSubrubro } from "@/lib/rubros-server";
 import { conRegistro } from "@/lib/actividad";
 
@@ -14,7 +14,7 @@ function refrescar() {
 }
 
 async function agregarRubroAMano__(nombre: string) {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false as const, error: "Sesión vencida. Entrá de nuevo." };
   const r = await agregarRubro(nombre);
   if (r.ok) refrescar();
@@ -22,7 +22,7 @@ async function agregarRubroAMano__(nombre: string) {
 }
 
 async function agregarSubrubroAMano__(rubro: string, nombre: string) {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false as const, error: "Sesión vencida. Entrá de nuevo." };
   const r = await agregarSubrubro(rubro, nombre);
   if (r.ok) refrescar();

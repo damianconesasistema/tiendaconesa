@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // V.0.11.303: que no anuncie con que esta hecho el sitio (X-Powered-By).
+  poweredByHeader: false,
   // El sistema Punto dejo de ser una demo (Damian, 22/11/2026: "la palabra
   // demo ya no la quiero, la quiero ya como sistema"): vive en /sistema. La
   // direccion vieja manda a la nueva con 307, que conserva el metodo: una
@@ -41,6 +43,11 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
           { key: "X-Content-Type-Options", value: "nosniff" },
+          // V.0.11.303: la tienda tampoco se puede meter adentro de otra
+          // pagina (el truco de poner un boton invisible encima para que el
+          // cliente toque otra cosa). Las de casa si, como en /sistema.
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self' https://conesa.com.ar https://*.conesa.com.ar" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
       { source: "/sistema", headers: privado },

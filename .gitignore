@@ -49,3 +49,10 @@ next-env.d.ts
 preview-factura.pdf
 /.next-nueva/
 /.next-vieja/
+
+# V.0.11.303: claves y certificados (los de ARCA viven en /etc del servidor, nunca aca)
+*.key
+*.crt
+*.csr
+*.p12
+*.pfx

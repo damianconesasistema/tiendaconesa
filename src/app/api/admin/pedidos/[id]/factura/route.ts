@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { generarFacturaPdf } from "@/lib/afip/pdf";
 import { numeroFormateado } from "@/lib/afip/factura";
@@ -16,7 +16,7 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session)
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { TIENDA_URL } from "@/lib/dominio";
 import { canjearCodigo } from "@/lib/mercadolibre";
 
@@ -10,7 +10,7 @@ import { canjearCodigo } from "@/lib/mercadolibre";
 export async function GET(req: NextRequest) {
   const volver = (q: string) => NextResponse.redirect(`${TIENDA_URL}/admin/productos/mercadolibre?${q}`);
 
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return NextResponse.redirect(`${TIENDA_URL}/admin/login`);
 
   const sp = req.nextUrl.searchParams;

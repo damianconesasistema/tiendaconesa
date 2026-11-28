@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import path from "node:path";
 import fs from "node:fs";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { business } from "@/lib/business";
 import { dibujarEtiqueta } from "@/lib/etiqueta-envio";
@@ -16,7 +16,7 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session)
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import {
   claveDeSucursal,
   setSetting,
@@ -42,7 +42,7 @@ async function guardarCostosMp__(datos: {
   iva: number;
   planes: PlanCosto[];
 }): Promise<Resultado> {
-  const session = await getAdminSession();
+  const session = await sesionDe("mercadopago");
   if (!session) return { error: "No autorizado" };
 
   const cobro = Number(datos.cobro);
@@ -88,7 +88,7 @@ async function guardarCostosMp__(datos: {
 
 /** "Siguen igual este mes": solo anota que se revisaron. */
 async function marcarCostosRevisados__(): Promise<Resultado> {
-  const session = await getAdminSession();
+  const session = await sesionDe("mercadopago");
   if (!session) return { error: "No autorizado" };
   const clave = await claveDeAca();
   await setSetting(clave(SETTING_COSTOS_REVISADOS), new Date().toISOString());

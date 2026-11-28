@@ -2,7 +2,7 @@
 
 import { rutaFoto } from "@/lib/rutas-producto";
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { processProductImage } from "@/lib/image-processing";
 import { sincronizarSucursalPrincipal } from "@/lib/espejo-sucursal";
@@ -21,7 +21,7 @@ export type ImageMatch = {
 async function matchImageFilenames__(
   keys: string[],
 ): Promise<{ ok: boolean; error?: string; matches?: ImageMatch[] }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "No autorizado" };
 
   const uniqueKeys = Array.from(new Set(keys.map((k) => k.trim()))).filter(
@@ -85,7 +85,7 @@ async function uploadOneImage__(
   itemId: string,
   formData: FormData,
 ): Promise<{ ok: boolean; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "No autorizado" };
 
   const file = formData.get("image");
@@ -129,6 +129,8 @@ async function uploadOneImage__(
 
 // Revalida las paginas una vez terminada la carga masiva.
 async function finishImageBulk__(): Promise<{ ok: true }> {
+  // V.0.11.303: tambien esta pide el permiso (antes la podia llamar cualquiera).
+  if (!(await sesionDe("productos"))) throw new Error("No autorizado");
   // El panel lee los precios de la tabla de la sucursal, asi que despues
   // de tocar el articulo hay que dejar esa fila igual o el panel mostraria
   // el precio viejo. Ver src/lib/espejo-sucursal.ts.

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { agregarMarca, getMarcas, guardarWebDeMarca, quitarMarca } from "@/lib/marcas-server";
 import { guardarLogoSubido, quitarLogo, traerLogoDeLaWeb } from "@/lib/logo-de-marca";
@@ -10,7 +10,7 @@ import { conRegistro } from "@/lib/actividad";
 type Resultado = { ok?: true; error?: string };
 
 async function crearMarca__(formData: FormData): Promise<Resultado> {
-  const session = await getAdminSession();
+  const session = await sesionDe("marcas");
   if (!session) return { error: "No autorizado" };
 
   const r = await agregarMarca(
@@ -42,7 +42,7 @@ async function cambiarWebDeMarca__(
   id: string,
   web: string,
 ): Promise<{ ok?: true; error?: string; web?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("marcas");
   if (!session) return { error: "No autorizado" };
   const r = await guardarWebDeMarca(id, web);
   if (r.error) return { error: r.error };
@@ -65,7 +65,7 @@ function refrescarLogos() {
  *  estas marcas le podes agregar el logo de la misma pagina
  *  automaticamente". Ver src/lib/logo-de-marca.ts. */
 async function traerLogo__(id: string): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("marcas");
   if (!session) return { error: "No autorizado" };
   const marca = (await getMarcas()).find((m) => m.id === id);
   if (!marca) return { error: "No está esa marca." };
@@ -78,7 +78,7 @@ async function traerLogo__(id: string): Promise<{ ok?: true; error?: string }> {
 
 /** Todas las marcas con pagina y sin logo, de una. */
 async function traerLogosQueFaltan__(): Promise<{ traidos: number; fallaron: string[] } | { error: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("marcas");
   if (!session) return { error: "No autorizado" };
   const faltan = (await getMarcas()).filter((m) => m.web && !m.logo);
   let traidos = 0;
@@ -95,7 +95,7 @@ async function traerLogosQueFaltan__(): Promise<{ traidos: number; fallaron: str
 /** "subir logo": la imagen que elige Damian en la compu, para cualquier
  *  marca (tenga o no pagina web, y aunque ya tenga logo). */
 async function subirLogo__(id: string, formData: FormData): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("marcas");
   if (!session) return { error: "No autorizado" };
   if (!(await getMarcas()).some((m) => m.id === id)) return { error: "No está esa marca." };
   const f = formData.get("logo");
@@ -111,7 +111,7 @@ async function subirLogo__(id: string, formData: FormData): Promise<{ ok?: true;
 
 /** Saca el logo traido de la web o subido (si era otra imagen). */
 async function sacarLogo__(id: string): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("marcas");
   if (!session) return { error: "No autorizado" };
   await quitarLogo(id);
   refrescarLogos();
@@ -122,7 +122,7 @@ async function sacarLogo__(id: string): Promise<{ ok?: true; error?: string }> {
 // slug que ya no resuelve a ningun nombre. Por eso la pantalla muestra cuantos
 // productos la usan antes de dejar borrar.
 async function borrarMarca__(id: string): Promise<Resultado> {
-  const session = await getAdminSession();
+  const session = await sesionDe("marcas");
   if (!session) return { error: "No autorizado" };
 
   const enUso = await prisma.product.count({ where: { brand: id } });

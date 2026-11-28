@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import {
   setSetting,
   claveDeSucursal,
@@ -23,7 +23,7 @@ async function guardarEnvio__(
   prevState: unknown,
   formData: FormData,
 ): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("configuracion");
   if (!session) return { error: "No autorizado" };
   const local = await sucursalDelPanel();
   if (!local)
@@ -69,7 +69,7 @@ async function guardarRecargos__(
   prevState: unknown,
   formData: FormData,
 ): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("configuracion");
   if (!session) return { error: "No autorizado" };
 
   const unPago = Number(formData.get("unPago"));
@@ -119,7 +119,7 @@ async function probarArca__(): Promise<{
   proximaB?: number;
   error?: string;
 }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("configuracion");
   if (!session) return { error: "No autorizado" };
 
   const { afipConfigurado, ambiente, puntoVenta, CBTE } = await import(

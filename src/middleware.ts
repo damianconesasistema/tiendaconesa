@@ -5,7 +5,7 @@ import {
   quedaEnLaViejaDireccion,
 } from "@/lib/dominio";
 
-// Dos cosas, y a proposito nada mas: esto corre en cada pedido del sitio, asi
+// Tres cosas (la 3, por https, va abajo), y a proposito nada mas: esto corre en cada pedido del sitio, asi
 // que no toca la base ni decide nada mas que esto.
 //
 // 1. MUDANZA A tienda.conesa.com.ar (Damian, 17/11/2026: "los subdominios no
@@ -32,6 +32,21 @@ export function middleware(req: NextRequest) {
     // 301: es una mudanza definitiva. Asi Google pasa lo que ya tenia
     // ganado (posicion, links) a la direccion nueva.
     return NextResponse.redirect(`${TIENDA_URL}${ruta}${req.nextUrl.search}`, 301);
+  }
+
+  // 3. SIEMPRE POR HTTPS (V.0.11.303). http://tienda.conesa.com.ar se servia
+  //    entera sin candado: la cabecera HSTS solo protege al que ya entro una
+  //    vez por https. Cloudflare dice por donde llego el visitante en
+  //    cf-visitor. Solo GET/HEAD (un POST redirigido pierde el cuerpo), nunca
+  //    /.well-known (la renovacion del certificado entra por http) y solo para
+  //    nuestras direcciones (que nadie arme una redireccion a otro sitio).
+  if (
+    (req.method === "GET" || req.method === "HEAD") &&
+    !ruta.startsWith("/.well-known/") &&
+    (host === "conesa.com.ar" || host.endsWith(".conesa.com.ar")) &&
+    /"scheme"\s*:\s*"http"/.test(req.headers.get("cf-visitor") ?? "")
+  ) {
+    return NextResponse.redirect(`https://${host}${ruta}${req.nextUrl.search}`, 301);
   }
 
   const headers = new Headers(req.headers);

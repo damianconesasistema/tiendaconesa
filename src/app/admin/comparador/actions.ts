@@ -1,6 +1,6 @@
 "use server";
 
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { getMarcas } from "@/lib/marcas-server";
 import { sucursalDelPanel } from "@/lib/sucursal-panel";
@@ -33,7 +33,7 @@ async function compararPrecios__(
    *  no vienen, se usan las que se escribieron la vez anterior; "" las borra. */
   palabras?: Record<string, string>,
 ): Promise<{ ok: true; resultados: Record<string, Comparacion> } | { ok: false; error: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("comparador");
   if (!session) return { ok: false, error: "No autorizado" };
 
   const pedidos = [...new Set((itemIds ?? []).map(String))].slice(0, POR_PEDIDO);
@@ -169,7 +169,7 @@ async function agregarPrecioDeLink__(
   itemId: string,
   link: string,
 ): Promise<{ ok: true; comparacion: Comparacion; agregado: PrecioAfuera } | { ok: false; error: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("comparador");
   if (!session) return { ok: false, error: "No autorizado" };
   const producto = await prisma.product.findUnique({ where: { itemId: String(itemId) }, select: { id: true } });
   if (!producto) return { ok: false, error: "No encontré ese producto." };
@@ -209,7 +209,7 @@ async function quitarPrecioDeLink__(
   itemId: string,
   link: string,
 ): Promise<{ ok: true; comparacion: Comparacion | null } | { ok: false; error: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("comparador");
   if (!session) return { ok: false, error: "No autorizado" };
   return { ok: true, comparacion: await quitarPrecioManual(String(itemId), String(link ?? "")) };
 }

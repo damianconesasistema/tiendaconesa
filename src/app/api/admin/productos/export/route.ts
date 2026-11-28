@@ -1,13 +1,13 @@
 import * as XLSX from "xlsx";
 import type { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 
 // Exporta los productos (respetando los filtros de /admin/productos) en Excel
 // listo para editar y re-importar.
 export async function GET(req: NextRequest) {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) {
     return new Response("No autorizado", { status: 401 });
   }

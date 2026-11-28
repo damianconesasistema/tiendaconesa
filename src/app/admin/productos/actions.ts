@@ -3,7 +3,7 @@
 import { rutaAdminProducto, rutaFoto, rutaProducto } from "@/lib/rutas-producto";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import {
   MAX_PRODUCT_IMAGES,
@@ -37,7 +37,7 @@ async function createProduct__(
   prevState: unknown,
   formData: FormData,
 ): Promise<{ ok?: true; itemId?: string; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
 
   const title = tituloEnLinea(String(formData.get("title") || ""));
@@ -195,7 +195,7 @@ async function updateProduct__(
   prevState: unknown,
   formData: FormData,
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
 
   const itemId = String(formData.get("itemId") || "");
@@ -323,7 +323,7 @@ async function quickUpdate__(
   field: QuickField,
   value: string | number | boolean | null,
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   if (!itemId) return { error: "itemId requerido" };
 
@@ -417,7 +417,7 @@ async function addHistoricalPrice__(
   salePrice: number | null,
   note: string | null,
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   if (!Number.isFinite(price) || price < 0)
     return { error: "Precio inválido" };
@@ -450,7 +450,7 @@ async function deleteHistoryEntry__(
   entryId: string,
   itemId: string,
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   await prisma.priceHistory.delete({ where: { id: entryId } });
   revalidatePath(rutaAdminProducto(itemId));
@@ -508,7 +508,7 @@ async function bulkUpdate__(
   itemIds: string[],
   action: BulkAction,
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   if (!itemIds.length) return { error: "Ningún producto seleccionado" };
   try {
@@ -559,7 +559,7 @@ async function bulkUpdateAll__(
   action: BulkAction,
   excluir: string[] = [],
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   const local = await sucursalDeEdicion();
   if (!local) return { error: "Entrá al panel de un local para editar en lote." };
@@ -597,7 +597,7 @@ async function redactarDescripcionIA__(
   error?: string;
   conBusqueda?: boolean;
 }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   const { redactarDescripcion } = await import("@/lib/gemini");
   return redactarDescripcion(titulo, categoria);
@@ -637,7 +637,7 @@ async function leerCatalogoOriginal() {
 
 // Solo cuenta: no toca nada. Sirve para mostrar el preview antes de restaurar.
 async function previewRestore__(): Promise<RestoreStats> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   try {
     const catalogo = await leerCatalogoOriginal();
@@ -659,7 +659,7 @@ async function previewRestore__(): Promise<RestoreStats> {
 }
 
 async function restoreMissingProducts__(): Promise<RestoreStats> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   // Esta pantalla todavia escribe sobre el articulo y no sobre el local.
   // Ver src/lib/precios-sucursal.ts.
@@ -759,7 +759,7 @@ async function restoreFromBackup__(
   fotos?: number;
   enBackup?: number;
 }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   // Esta pantalla todavia escribe sobre el articulo y no sobre el local.
   // Ver src/lib/precios-sucursal.ts.
@@ -840,7 +840,10 @@ async function restoreFromBackup__(
               data: {
                 productId,
                 data: Buffer.from(f.data, "base64"),
-                contentType: f.contentType || "image/jpeg",
+                // V.0.11.303: solo tipos de imagen (lo demas, como foto comun).
+                contentType: /^image\/(jpeg|png|webp|gif|avif)$/i.test(String(f.contentType ?? ""))
+                  ? f.contentType
+                  : "image/jpeg",
                 position: f.position ?? 0,
               },
             });
@@ -882,7 +885,7 @@ async function restoreFromBackup__(
 async function duplicateProduct__(
   itemId: string,
 ): Promise<{ ok?: true; error?: string; itemId?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   // Esta pantalla todavia escribe sobre el articulo y no sobre el local.
   // Ver src/lib/precios-sucursal.ts.
@@ -976,7 +979,7 @@ async function setProductLocked__(
   itemId: string,
   locked: boolean,
 ): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   if (!itemId) return { error: "itemId requerido" };
   try {
@@ -997,7 +1000,7 @@ async function bulkSetLocked__(
   itemIds: string[],
   locked: boolean,
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   if (!itemIds.length) return { error: "Ningún producto seleccionado" };
   try {
@@ -1021,7 +1024,7 @@ async function bulkSetLockedAll__(
   locked: boolean,
   excluir: string[] = [],
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   try {
     const r = await prisma.product.updateMany({
@@ -1048,7 +1051,7 @@ async function bulkSetLockedAll__(
 async function deleteProduct__(
   itemId: string,
 ): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
 
   try {
@@ -1115,7 +1118,7 @@ async function deleteWhere(
 async function bulkDelete__(
   itemIds: string[],
 ): Promise<{ ok?: true; error?: string; count?: number; skipped?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   if (!itemIds.length) return { error: "Ningún producto seleccionado" };
   return deleteWhere({ itemId: { in: itemIds } });
@@ -1125,7 +1128,7 @@ async function bulkDeleteAll__(
   filter: ProductFilter,
   excluir: string[] = [],
 ): Promise<{ ok?: true; error?: string; count?: number; skipped?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   return deleteWhere(buildProductWhere(filter, excluir));
 }
@@ -1190,7 +1193,7 @@ async function bulkSetStock__(
   mode: "set" | "delta",
   value: number,
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   // Esta pantalla todavia escribe sobre el articulo y no sobre el local.
   // Ver src/lib/precios-sucursal.ts.
@@ -1208,7 +1211,7 @@ async function bulkSetStockAll__(
   value: number,
   excluir: string[] = [],
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   // Esta pantalla todavia escribe sobre el articulo y no sobre el local.
   // Ver src/lib/precios-sucursal.ts.
@@ -1287,7 +1290,7 @@ async function bulkAdjustPrice__(
   mode: "set" | "pct",
   value: number,
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   // Esta pantalla todavia escribe sobre el articulo y no sobre el local.
   // Ver src/lib/precios-sucursal.ts.
@@ -1304,7 +1307,7 @@ async function bulkAdjustPriceAll__(
   value: number,
   excluir: string[] = [],
 ): Promise<{ ok?: true; error?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   // Esta pantalla todavia escribe sobre el articulo y no sobre el local.
   // Ver src/lib/precios-sucursal.ts.
@@ -1350,7 +1353,7 @@ async function uploadProductImage__(
   itemId: string,
   formData: FormData,
 ): Promise<UpdateResult & { imageUrl?: string; count?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
 
   const raw = [...formData.getAll("images"), ...formData.getAll("image")];
@@ -1417,7 +1420,7 @@ async function reemplazarImagen__(
   itemId: string,
   formData: FormData,
 ): Promise<UpdateResult & { id?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   const f = formData.get("image");
   if (!(f instanceof File) || f.size === 0) return { error: "No se recibió la imagen" };
@@ -1451,7 +1454,7 @@ async function reemplazarImagen__(
 async function listProductImages__(
   itemId: string,
 ): Promise<{ ok: boolean; images?: ProductImageInfo[]; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { ok: false, error: "No autorizado" };
   const product = await prisma.product.findUnique({
     where: { itemId },
@@ -1471,7 +1474,7 @@ async function deleteProductImageById__(
   imageId: string,
   itemId: string,
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   try {
     const product = await prisma.product.findUnique({
@@ -1510,7 +1513,7 @@ async function reorderProductImages__(
   itemId: string,
   orderedIds: string[],
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   try {
     const product = await prisma.product.findUnique({
@@ -1549,7 +1552,7 @@ async function setMainProductImage__(
   imageId: string,
   itemId: string,
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   try {
     const product = await prisma.product.findUnique({
@@ -1584,7 +1587,7 @@ async function setMainProductImage__(
 
 // Quita TODAS las fotos del producto.
 async function removeProductImage__(itemId: string): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   try {
     const product = await prisma.product.findUnique({
@@ -1614,7 +1617,7 @@ async function removeProductImage__(itemId: string): Promise<UpdateResult> {
 async function asignarMarcasAuto__(
   sobrescribir = false,
 ): Promise<{ ok?: true; error?: string; etiquetados?: number; sinMarca?: number }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   try {
     const productos = await prisma.product.findMany({
@@ -1667,7 +1670,7 @@ async function setProductBrand__(
   itemId: string,
   brand: string,
 ): Promise<UpdateResult> {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return { error: "No autorizado" };
   const limpio = brand.trim();
   if (limpio && !(await marcaValidaDB(limpio)))

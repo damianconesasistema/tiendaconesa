@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
@@ -29,7 +29,7 @@ async function updateOrderStatus__(
   status: string,
   opciones?: OpcionesEstado,
 ): Promise<{ ok?: true; error?: string; aviso?: { ok: boolean; a: string; error?: string } }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
 
   if (!VALID_STATUSES.includes(status as (typeof VALID_STATUSES)[number])) {
@@ -135,7 +135,7 @@ async function avisarAlCliente(orderId: string, status: "en_entrega" | "entregad
 async function deleteOrder__(
   orderId: string,
 ): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
 
   try {
@@ -157,7 +157,7 @@ async function deleteOrder__(
 async function facturarPedido__(
   orderId: string,
 ): Promise<{ ok?: true; cbteNro?: number; cae?: string; aviso?: string; mailEnviado?: boolean; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
 
   const { emitirFactura } = await import("@/lib/afip/emitir");
@@ -200,7 +200,7 @@ async function actualizarDatosPedido__(
     reference?: string;
   },
 ): Promise<{ ok?: true; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
 
   const nombre = datos.firstName.trim();
@@ -257,7 +257,7 @@ async function anularFactura__(
   orderId: string,
   motivo: string,
 ): Promise<{ ok?: true; cbteNro?: number; cae?: string; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
 
   const { emitirNotaCredito } = await import("@/lib/afip/emitir");
@@ -278,7 +278,7 @@ async function linkDelComprobante__(
   orderId: string,
   tipo: "factura" | "nc" = "factura",
 ): Promise<{ link?: string; error?: string }> {
-  const session = await getAdminSession();
+  const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
   const { linkComprobante } = await import("@/lib/afip/link-publico");
   const { SITE_URL } = await import("@/lib/email");

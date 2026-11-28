@@ -9,14 +9,14 @@
 //
 // Se restaura desde /admin/productos/restaurar.
 import type { NextRequest } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 
 // Tope para que el backup con fotos no tumbe el server ni el navegador.
 const MAX_FOTOS_BYTES = 150 * 1024 * 1024; // 150 MB
 
 export async function GET(req: NextRequest) {
-  const session = await getAdminSession();
+  const session = await sesionDe("productos");
   if (!session) return new Response("No autorizado", { status: 401 });
 
   const conFotos = req.nextUrl.searchParams.get("fotos") === "1";
