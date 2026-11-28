@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.11.303";
+export const APP_VERSION = "V.0.11.304";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.11.304",
+    date: "2026-11-28",
+    changes: [
+      "Servidor: deploy/rotar-claves.sh cambia las claves de /etc/conesa.env sin que aparezcan en pantalla (las del panel y la base se generan al azar; las de Mercado Pago, Resend y Gemini se pegan sin verse y se prueban contra cada servicio antes de guardarlas). Reinicia la tienda una vez y, si no contesta, vuelve todo atrás. Damián: \"necesito que sea seguro el sistema\".",
+    ],
+  },
   {
     version: "V.0.11.303",
     date: "2026-11-28",
