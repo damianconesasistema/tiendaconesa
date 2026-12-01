@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.11.305";
+export const APP_VERSION = "V.0.12.01";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.01",
+    date: "2026-12-01",
+    changes: [
+      "Punto, Lista de precios del proveedor: la lista de BOSCA (\"Distribuidor sin IVA\", \"Distribuidor con IVA\", \"Precio WEB\") se lee sola con la columna del distribuidor sin IVA. Antes la ventana elegía \"Precio WEB\" (el de venta al público) como lista del proveedor. Cuando hay varias columnas de precio, se prefiere la que no es de venta al público (web, PVP, sugerido, mostrador) ni con IVA.",
+      "Los títulos de sección de la lista (\"REPUESTOS BOSCA\"), que no tienen precio, ya no se cuentan como códigos que faltan cargar.",
+    ],
+  },
   {
     version: "V.0.11.305",
     date: "2026-11-28",

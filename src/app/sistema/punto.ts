@@ -17292,7 +17292,7 @@ function cxAdivinar(filas){
   let fila = 0;
   for(let i = 0; i < Math.min(40, filas.length); i++){
     const h = (filas[i] || []).map(c => plano(cxT(c)));
-    if(h.filter(Boolean).length >= 3 && h.some(x => /^cod|codigo|sku|^articulo$/.test(x)) && h.some(x => /precio|lista|costo|neto/.test(x))){ fila = i + 1; break; }
+    if(h.filter(Boolean).length >= 3 && h.some(x => /^cod|codigo|sku|^articulo$/.test(x)) && h.some(x => /precio|lista|costo|neto|distribuidor/.test(x))){ fila = i + 1; break; }
   }
   if(!fila) fila = 1;
   return Object.assign({ fila }, cxAdivinarCols(filas, fila));
@@ -17301,13 +17301,22 @@ function cxAdivinarCols(filas, fila){
   const h = (filas[fila - 1] || []).map(c => plano(cxT(c)));
   const cod = h.findIndex(x => /^cod|codigo|sku/.test(x));
   // V.0.11.283: "NETO S/IVA" (TST) también es el precio de lista.
-  const precio = h.findIndex(x => /precio|lista|costo|neto/.test(x) && !/desc|bonif|dto/.test(x));
+  // V.0.12.01: BOSCA trae "Distribuidor sin IVA", "Distribuidor con IVA" y
+  // "Precio WEB" (el de venta al público, con IVA). La lista es la del
+  // distribuidor sin IVA: primero se busca una que no sea de venta al público
+  // ni con IVA; si no hay, como antes.
+  const esPrecio = x => /precio|lista|costo|neto|distribuidor/.test(x) && !/desc|bonif|dto/.test(x);
+  const alPublico = x => /\\bweb\\b|pvp|publico|sugerido|mostrador/.test(x);
+  const conIvaT = x => /c\\/ ?iva|con iva/.test(x);
+  let precio = h.findIndex(x => esPrecio(x) && !alPublico(x) && !conIvaT(x));
+  if(precio < 0) precio = h.findIndex(x => esPrecio(x) && !alPublico(x));
+  if(precio < 0) precio = h.findIndex(esPrecio);
   const descuentos = h.map((x, i) => /bonif|dto|descuento|^desc\\b/.test(x) && !/descrip/.test(x) ? i : -1)
     .filter(i => i >= 0 && i !== cod && i !== precio);
   // La descripción, para ver si el precio es de una caja ("x 12 Unidades").
   const descr = h.findIndex((x, i) => i !== cod && i !== precio && /descrip|producto|articulo|detalle/.test(x));
   return { cod: cod >= 0 ? cod : 0, precio: precio >= 0 ? precio : (cod === 1 ? 2 : 1), descuentos,
-    conIva: precio >= 0 ? /c\\/ ?iva|con iva/.test(h[precio]) : false, descr };
+    conIva: precio >= 0 ? conIvaT(h[precio]) : false, descr };
 }
 const cxTitulos = (filas, fila) => (filas[fila - 1] || []).map(c => cxT(c).slice(0, 60));
 /** La marca de la lista: la que aparece en el nombre del archivo o en los
@@ -17344,7 +17353,9 @@ function cxRevisarProveedor(m){
     const key = codX.toUpperCase();
     let a = deMarca.get(key), porFabDe = "";
     if(!a){ const k2 = nFab(codX); if(porFab.has(k2) && !fabRep.has(k2)){ a = porFab.get(k2); porFabDe = codX; } }
-    if(!a){ out.push({ cod: codX, tit: descrIx >= 0 ? cxT(f[descrIx]).slice(0, 80) : "", estado:"nocargado" }); continue; }
+    // V.0.12.01: un renglón sin precio y que no está cargado es un título
+    // de la lista ("REPUESTOS BOSCA"), no un código que falta.
+    if(!a){ if(cxN(f[col.precio]) != null) out.push({ cod: codX, tit: descrIx >= 0 ? cxT(f[descrIx]).slice(0, 80) : "", estado:"nocargado" }); continue; }
     if(vistos.has(a.cod)) continue;
     vistos.add(a.cod);
     const r = { cod: a.cod, a, tit: a.tit, estado:"igual", avisos:[], d:{}, porFab: porFabDe };
