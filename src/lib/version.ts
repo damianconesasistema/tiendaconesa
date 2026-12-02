@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.22";
+export const APP_VERSION = "V.0.12.23";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.23",
+    date: "2026-12-02",
+    changes: [
+      "Punto: al emitir el Recibo (la venta sin factura) también se abre el PDF para imprimir, como ya pasaba con la factura (Damián: \"cuando apreto emitir recibo o factura debería abrirse para imprimir el pdf\").",
+      "Punto: el pedido confirmado que el cajero toma para cobrar arranca en la factura que le corresponde al cliente (A o B), aunque el vendedor lo haya dejado en Presupuesto (Damián: \"cuando va el cajero a cobrar debería ponerse automáticamente en factura y ahí elijo si Factura B o emitir recibo\"). Lo que emite cada botón no cambia.",
+    ],
+  },
   {
     version: "V.0.12.22",
     date: "2026-12-02",

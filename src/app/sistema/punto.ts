@@ -12479,7 +12479,9 @@ function trasEmitir(res){
   // V.0.11.274: la factura A o B también (Damián: "cuando emitís una factura
   // a o b ... debería abrir para guardar o imprimir la factura"). La ventana
   // de imprimir del navegador deja elegir la impresora o "Guardar como PDF".
-  const imprime = !!(g && g.id && (g.tipo === "presupuesto" || (g.tipo === "factura" && !(g.datos || {}).editado) || ccRetiro));
+  // V.0.12.23. Damián: "cuando apreto emitir recibo o factura debería abrirse
+  // para imprimir el pdf": el recibo (venta sin factura) también.
+  const imprime = !!(g && g.id && (g.tipo === "presupuesto" || ((g.tipo === "factura" || g.tipo === "sin-comprobante") && !(g.datos || {}).editado) || ccRetiro));
   // V.0.12.04: "Sale con remito": lo que se imprime lleva el remito atrás
   // (un solo PDF); si no se imprimía nada (Recibo X, pedido interno), el remito solo.
   if(imprime) traerPdf(g, null, true, false, conRemito);
@@ -16545,6 +16547,11 @@ function aplicarVentaDelServidor(v){
   if(SUCURSALES.some(x => x.id === v.sucursal)) S.suc = v.sucursal;
   VSRV.id = v.id; VSRV.version = v.version;
   VSRV.caja = v.estado === "cobrando" ? cajaDe(v) : null;
+  // V.0.12.23. Damián: "si confirmo el pedido y no cambio el documento a
+  // emitir, cuando va el cajero a cobrar debería ponerse automáticamente en
+  // factura y ahí elijo si Factura B o emitir recibo". El ticket que se cobra
+  // no puede salir como presupuesto: arranca en la factura que le toca (A o B).
+  if(VSRV.caja && (!S.comp || esPresu(S.comp))) S.comp = facturaDe();
   // El de una sola sucursal se queda en la suya (un ticket de caja ya viene de la suya).
   if(!VSRV.caja && !puedeSuc(S.suc)) S.suc = sucPermitida();
   VSRV.ultimo = JSON.stringify(datosDeVenta()) + "|" + S.suc;
