@@ -3048,7 +3048,7 @@ footer{
 <section id="v-caja" hidden>
   <div class="head">
     <h2>Caja del día</h2>
-    <p>Cada razón social tiene su caja. Elegí cuál mirás; «Todas» suma las tres. Esta pantalla no la ve el mostrador.</p>
+    <p>La caja de la sucursal en la que estás. Para ver otra, cambiá la sucursal de arriba a la derecha. Esta pantalla no la ve el mostrador.</p>
   </div>
   <div class="solapas" id="cajaSucs"></div>
   <div class="filtro-vend">
@@ -3077,7 +3077,7 @@ footer{
     </div>
     <div>
       <div class="card" style="margin-bottom:16px">
-        <div class="card-h"><h3>Por sucursal</h3><span class="sub">siempre las tres</span></div>
+        <div class="card-h"><h3>Por sucursal</h3><span class="sub">la sucursal en la que estás</span></div>
         <div class="barras" id="porSuc"></div>
       </div>
       <div class="card" style="margin-bottom:16px">
@@ -5176,7 +5176,7 @@ function pintarHoy(){
   const suma = l => l.reduce((a,v)=>a+ventaCobrado(v),0);
   const tot = suma(vs0), blanco = suma(conF), negro = suma(sinF);
   const pct0 = tot>0 ? Math.round(blanco/tot*100) : 0;
-  const quien = S.cajaSuc ? sucDe(S.cajaSuc).n : "las tres razones sociales";
+  const quien = S.cajaSuc ? sucDe(S.cajaSuc).n : sucDe(sucDeTrabajo()).n;
   document.getElementById("hoyTira").innerHTML =
     '<div><div class="k">Entró hoy</div><div class="v">'+fmt(tot)+'</div>'+
       '<div class="n">'+vs0.length+' ventas · '+quien+'</div></div>'+
@@ -9828,9 +9828,13 @@ function barra(et, v, max, f2){
     '<span class="vl">'+fmt(v)+'</span></div>';
 }
 function pintarCajaSucs(){
+  // V.0.12.13. Damián: "la caja arriba no poner todas sino solo la de la
+  // sucursal que estoy usando". Caja es siempre la de la sucursal en la que
+  // estás (la de arriba a la derecha, o la fija de tu usuario): para ver otra,
+  // se cambia la sucursal de arriba.
+  S.cajaSuc = sucDeTrabajo() || S.cajaSuc;
   document.getElementById("cajaSucs").innerHTML =
-    [["","Todas"]].concat(SUCURSALES.map(x=>[x.id,x.n]))
-      .map(([id,n])=>'<button data-cs="'+id+'" aria-pressed="'+(id===S.cajaSuc)+'">'+n+'</button>').join("");
+    '<button data-cs="'+atrib(S.cajaSuc)+'" aria-pressed="true">'+txt(sucDe(S.cajaSuc).n)+'</button>';
 }
 document.getElementById("cajaSucs").addEventListener("click",e=>{
   const b = e.target.closest("button[data-cs]"); if(!b) return;
@@ -10144,12 +10148,12 @@ function pintarCaja(){
   document.getElementById("cajaPorVend").innerHTML = Object.entries(pvd)
     .sort((a,b)=>b[1]-a[1]).map(([k,n])=>barra(k, n, mxVd)).join("");
 
-  // Las tres razones sociales, una al lado de la otra.
+  // V.0.12.13: solo la sucursal en la que estás ("acá tiene que mostrar
+  // dónde estoy"), no las tres.
   const ps = {};
   for(const v of S.ventas) ps[v.suc] = (ps[v.suc]||0) + ventaCobrado(v);
-  const mx3 = Math.max(...Object.values(ps));
-  document.getElementById("porSuc").innerHTML = SUCURSALES
-    .map(su=>barra(su.n, ps[su.id]||0, mx3)).join("");
+  const aca = sucDe(S.cajaSuc);
+  document.getElementById("porSuc").innerHTML = barra(aca.n, ps[aca.id]||0, Math.max(1, ps[aca.id]||0));
 }
 function tile(k,v,d,cls){
   return '<div class="tile'+(cls?" "+cls:"")+'"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="d">'+d+'</div></div>';
