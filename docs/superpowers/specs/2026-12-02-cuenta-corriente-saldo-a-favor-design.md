@@ -205,16 +205,18 @@ Dos cosas:
 
 ### 7. Quién ve el saldo
 
-Damián: *"igual el que cobra siempre es el cajero, no el vendedor"*. Entonces:
+Damián: *"igual el que cobra siempre es el cajero, no el vendedor"* y después *"que el
+vendedor también vea el saldo que le queda"*. Entonces:
 
-- **El que cobra** (permiso "Cobrar": Cajero, Encargado, Gerencia) ve el **saldo real** del
-  cliente: en la venta al cobrar, en la ficha, en Cobranzas y en el estado de cuenta. Es el
-  mismo número con el que el servidor deja o no vender, y el que sale en el recibo del cliente.
-  Los perfiles que cobran ya tienen "Ver Recibos". Si alguien cobra sin "Ver Recibos" (un
-  usuario armado a mano), ve el saldo real igual y, en el estado de cuenta, lo vendido con
-  Recibo va en un solo renglón sin detalle.
-- **El vendedor** (no cobra) no ve montos: solo si el cliente tiene la cuenta corriente
-  habilitada ("Tiene cuenta corriente"), para saber que puede ofrecerla.
+- **Todos los que venden o cobran ven el saldo real** del cliente: el vendedor al armar la
+  venta ("Le quedan $ 640.000 a favor", "Debe $ 120.000 de $ 500.000"), el cajero al cobrar,
+  y los dos en la ficha y el estado de cuenta. Es el mismo número con el que el servidor deja
+  o no vender, y el que sale en el recibo del cliente. Nunca un número distinto según quién
+  mira.
+- **"Ver Recibos" sigue escondiendo el detalle:** el que no tiene ese permiso (el vendedor)
+  ve el saldo real, pero en el estado de cuenta lo vendido con Recibo va **en un solo
+  renglón sin detalle** ("Otras compras: $ X"), así la cuenta cierra sin mostrar qué se vendió
+  con Recibo.
 
 ### 8. Lo que no cambia
 
