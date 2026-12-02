@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { siguienteRecibo } from "@/lib/punto-documentos";
+import { leerCuentaCC } from "@/lib/punto-cc";
 import type { Cuenta } from "@/lib/punto-cuentas-reglas";
 import {
   type CobranzaArmada,
@@ -9,11 +10,7 @@ import {
   type PedidoCobranza,
   type Pendiente,
   armarCobranza,
-  calcularDeudas,
   detalleCobranza,
-  docCCDe,
-  TIPOS_DEUDA,
-  TIPOS_NOTA,
 } from "@/lib/punto-cobranzas-reglas";
 
 // La cuenta corriente de los clientes y sus cobranzas en la base (migracion
@@ -103,45 +100,10 @@ const cobranzaDe = (c: FilaCobranza): Cobranza => ({
 type Cliente = Prisma.TransactionClient | typeof prisma;
 
 /** Todo lo que se vendio en cuenta corriente (sin eliminados) y lo que ya se
- *  cobro: cuanto debe cada venta. */
+ *  cobro: cuanto debe cada venta. V.0.12.10: lo lee src/lib/punto-cc.ts, que
+ *  tambien aplica lo que el cliente dejo a cuenta. */
 export async function deudasCC(db: Cliente = prisma): Promise<Pendiente[]> {
-  const tipos = [...TIPOS_DEUDA, ...TIPOS_NOTA];
-  const filas = await db.$queryRaw<
-    {
-      id: string;
-      tipo: string;
-      letra: string | null;
-      pv: string;
-      numero: number | null;
-      pedido: number;
-      sucursal: string;
-      createdAt: Date;
-      total: number;
-      cliente: string;
-      datos: Prisma.JsonValue;
-    }[]
-  >`
-    SELECT "id", "tipo", "letra", "pv", "numero", "pedido", "sucursal", "createdAt", "total", "cliente",
-           jsonb_build_object(
-             'cliente', "datos"->'cliente',
-             'forma', "datos"->'forma',
-             'facturaId', "datos"->'facturaId'
-           ) AS "datos"
-      FROM "PuntoDocumento"
-     WHERE "eliminadoEn" IS NULL
-       AND "tipo" = ANY(${tipos}::text[])
-       AND ("datos"->>'forma' LIKE '08%' OR "datos"->>'forma' ILIKE '%cuenta corriente%')
-       -- V.0.11.302: la factura de un pedido no es otra deuda: se debe el pedido.
-       AND "datos"->'dePedido' IS NULL`;
-  const docs = filas.map((f) =>
-    docCCDe({ ...f, numero: f.numero == null ? null : Number(f.numero), pedido: Number(f.pedido), total: Number(f.total), createdAt: f.createdAt.toISOString() }),
-  );
-  const cobs = await db.puntoCobranza.findMany({ where: { anuladoEn: null }, select: { imputaciones: true } });
-  return calcularDeudas(
-    docs.filter((d) => TIPOS_DEUDA.includes(d.tipo)),
-    docs.filter((d) => TIPOS_NOTA.includes(d.tipo)),
-    cobs.map((c) => ({ imputaciones: imputacionesDe(c.imputaciones), anulado: false })),
-  );
+  return (await leerCuentaCC(db)).pendientes;
 }
 
 export const TOPE_COBRANZAS = 300;
