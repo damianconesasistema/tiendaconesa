@@ -8,6 +8,7 @@
 #   - paso "cargar":  sudo bash deploy/arca-cargar-certificado.sh <crt> cnc
 #     carga el certificado que devolvio ARCA (tambien publico, en base64 en el
 #     campo "certificado") y reinicia la tienda.
+#   - paso "probar":  npx tsx scripts/probar-arca.mts cnc, sin emitir nada.
 #
 # Solo a mano (workflow_dispatch): lo puede correr unicamente quien ya puede
 # escribir en el repositorio, igual que Publicar. En el registro no aparece
@@ -19,10 +20,10 @@ on:
   workflow_dispatch:
     inputs:
       paso:
-        description: "pedido (arma el pedido para ARCA) o cargar (carga el certificado que devolvio ARCA)"
+        description: "pedido (arma el pedido para ARCA), cargar (carga el certificado que devolvio ARCA) o probar (pregunta a ARCA sin emitir nada)"
         required: true
         type: choice
-        options: [pedido, cargar]
+        options: [pedido, cargar, probar]
       certificado:
         description: "Para cargar: el .crt que devolvio ARCA, en base64 (una sola linea)"
         required: false
@@ -50,6 +51,12 @@ jobs:
       - name: Pedido del certificado
         if: inputs.paso == 'pedido'
         run: $SSH 'sudo bash /opt/conesa/deploy/arca-pedido-certificado.sh sanitarioscnc cnc'
+
+      # Sin emitir nada: pide el ticket de acceso con el certificado de CNC y le
+      # pregunta a ARCA el ultimo comprobante del punto 12 (scripts/probar-arca.mts).
+      - name: Probar el certificado
+        if: inputs.paso == 'probar'
+        run: $SSH "sudo bash -c 'set -a; . /etc/conesa.env; set +a; cd /opt/conesa && npx tsx scripts/probar-arca.mts cnc'"
 
       - name: Cargar el certificado
         if: inputs.paso == 'cargar'
