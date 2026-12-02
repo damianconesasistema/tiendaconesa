@@ -16,15 +16,16 @@ const NOMBRE: Record<string, string> = {
   tsl: "SANITARIOS CONESA TRASLASIERRA",
 };
 
-/** Lo fiscal de SANITARIOS CNC, tal cual figura en ARCA (1/12/2026). Los
- *  Ingresos Brutos y el inicio de actividades van vacios hasta que los pase
- *  Damian: vacio no se imprime, y un dato inventado en una factura es peor. */
+/** Lo fiscal de SANITARIOS CNC, tal cual figura en ARCA (1/12/2026).
+ *  V.0.12.08: Ingresos Brutos de la constancia de inscripcion de AGIP que paso
+ *  Damian (2/12/2026): inscripcion 648323-2, regimen general (ISIB-RG),
+ *  vigente desde el 22/04/1985, que va como inicio de actividades. */
 const CNC = {
   razonSocial: "CONESA CARLOS NICOLAS",
   cuit: "20-10299775-2",
   direccion: "Rincón 43, Ciudad Autónoma de Buenos Aires",
-  iibb: "",
-  inicioAct: "",
+  iibb: "648323-2",
+  inicioAct: "22/04/1985",
 };
 
 export async function emisorDe(sucursal: string): Promise<Emisor> {
