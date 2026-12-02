@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.21";
+export const APP_VERSION = "V.0.12.22";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.22",
+    date: "2026-12-02",
+    changes: [
+      "Punto: se borran del todo las pruebas de cuenta corriente del 2/12 (Damián: \"eso también bórrame, que no quede nada\"; eligió borrarlas, no anularlas): el pago a cuenta y la devolución de $ 1.000.000 de CONESA SRL, con sus movimientos en las cajas; la numeración de recibos de CONESA SRL vuelve a empezar y el cliente queda sin cuenta corriente ni sucursales (migración 67, después del respaldo de la publicación).",
+      "Punto: la venta que se arma en una compu y se cobra en otra lleva la cuenta corriente del cliente (habilitada, límite y sucursales) y la completa con lo del servidor: antes el cajero no veía la forma «Cuenta corriente».",
+      "Punto: todos los clientes con Lista 2 (Damián: \"todos los clientes tienen que tener seteada lista 2\"), también los que llegan del Excel de GBP (migración 68). No cambia precios: la venta ya arrancaba en Lista 2.",
+    ],
+  },
   {
     version: "V.0.12.21",
     date: "2026-12-02",

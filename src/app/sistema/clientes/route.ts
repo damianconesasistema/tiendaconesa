@@ -132,7 +132,8 @@ export async function POST(req: Request): Promise<Response> {
       }
       try {
         const cc = camposCCDelImport(null, l.cliente.limite, puedeHabilitar);
-        const r = await crearCliente({ ...l.cliente, limite: cc.limite }, quien, cc.ccHabilitada);
+        // V.0.12.22: todos con Lista 2 (Damián: "todos los clientes tienen que tener seteada lista 2").
+        const r = await crearCliente({ ...l.cliente, lista: "02.Lista 2", limite: cc.limite }, quien, cc.ccHabilitada);
         if (r.yaEstaba) yaEstaban++;
         else nuevos++;
       } catch {

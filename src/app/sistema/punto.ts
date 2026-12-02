@@ -16331,7 +16331,9 @@ function manualesDe(cods){
     unPago:p.unPago, costo: p.sinCosto ? 0 : p.costo, iva:p.iva }));
 }
 /** El cliente como viaja con la venta (el cajero de otra compu lo ve). */
-function clienteDatosDe(c){ return c && c.id ? { id:c.id, n:c.n, t:c.t, doc:c.doc, cuit:c.cuit || "" } : null; }
+// V.0.12.22: con su cuenta corriente (habilitada, límite y sucursales): sin
+// eso, el cajero de otra compu no veía la forma «Cuenta corriente».
+function clienteDatosDe(c){ return c && c.id ? { id:c.id, n:c.n, t:c.t, doc:c.doc, cuit:c.cuit || "", cc:!!c.cc, lim:+c.lim || 0, ccSuc:(c.ccSuc || []).slice(0, 3) } : null; }
 function datosDeVenta(){
   const c = clienteVta();
   return {
@@ -16512,7 +16514,13 @@ function ponerClienteDeDatos(d){
   const corto = (x, n) => String(x == null ? "" : x).replace(/[<>]/g, "").trim().slice(0, n);
   const cuit = soloNum(c.cuit || "");
   CLIENTES.push({ id:String(c.id), n:corto(c.n, 120), t:corto(c.t, 40) || "Consumidor Final", doc:corto(c.doc, 20) || "—",
-    cuit: cuit.length === 11 ? cuit : "", saldo:0, lim:0, siempre:[], deOtra:true });
+    cuit: cuit.length === 11 ? cuit : "", saldo:0, lim: Math.max(0, +c.lim || 0), siempre:[], deOtra:true,
+    cc: c.cc === true, ccSuc: Array.isArray(c.ccSuc) ? c.ccSuc.filter(x => SUCURSALES.some(y => y.id === x)) : [] });
+  // V.0.12.22: y enseguida se completa con lo del servidor (la cuenta
+  // corriente de verdad, por si cambió desde que se armó la venta).
+  pedirSrv(CLI_URL + "?ids=" + encodeURIComponent(String(c.id))).then(r => {
+    if(r && r.d && Array.isArray(r.d.clientes)) sumarClientes(r.d.clientes);
+  }).catch(() => {});
 }
 
 /** Una venta del servidor a la pantalla (la que se retoma o el ticket que
