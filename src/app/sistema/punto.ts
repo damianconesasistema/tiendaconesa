@@ -551,13 +551,21 @@ tr.mov-eliminado td{opacity:.55}
 tr.mov-eliminado td:last-child{opacity:1}
 .mov-acc{display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end}
 .ver-elim{display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--ink-2); font-weight:500; cursor:pointer}
-.mov-form{display:grid; grid-template-columns:1fr 1fr; gap:10px 12px}
+.mov-form{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px 14px}
+.mov-form > *{min-width:0}
+/* V.0.12.15: la ventana "Anotar movimiento de plata", como los otros cuadros
+   (Damián: "mejorá esa ventana, que se vea mejor sin scroll"). */
+.mov-caja{width:min(580px,100%); max-height:calc(100vh - 32px); display:flex; flex-direction:column; overflow:hidden}
+.mov-cuerpo{padding:16px; overflow-y:auto; overflow-x:hidden}
+.mov-caja .envio-acc{border-top:1px solid var(--line); padding:12px 16px 14px}
+.mov-caja .envio-acc .b1, .mov-caja .envio-acc .b2{flex:1 1 0}
 .mov-form label{display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-2)}
 .mov-form label.ancho{grid-column:1/-1}
-.mov-form input, .mov-form select{border:1px solid var(--line-2); border-radius:10px; padding:8px 10px; font-size:14px; font-weight:500;
+.mov-form input, .mov-form select{width:100%; min-width:0; box-sizing:border-box; border:1px solid var(--line-2); border-radius:10px; padding:9px 11px; font-size:14px; font-weight:500;
   text-transform:none; letter-spacing:0; color:var(--ink); background:var(--surface); font-family:var(--font-b)}
 .mov-form input:focus, .mov-form select:focus{border-color:var(--accent); outline:none}
 .mov-form [hidden]{display:none !important}
+.mov-form input[type="checkbox"]{width:auto}
 .mov-reparto{display:flex; gap:10px; flex-wrap:wrap}
 .mov-reparto span{display:flex; align-items:center; gap:4px; font-size:13px; text-transform:none; letter-spacing:0; font-weight:600}
 .mov-reparto input{width:64px}
@@ -5158,6 +5166,15 @@ function ventasCaja(){
   return vs;
 }
 function pintarFiltroVend(){
+  // V.0.12.15. Damián: "sacá eso para que los vendedores no cambien de eso;
+  // solo gerencia podría". Sin Gerencia no se ve el filtro y la caja muestra
+  // las ventas de todos.
+  const ger = puede("gerencia") || puede("cuentas");
+  // Solo el filtro: en el mismo renglón está "Cobrar cuenta corriente", que el cajero usa.
+  for(const q of ['label[for="cajaVend"]', "#cajaVend", "#cajaVendN"]){
+    const x = document.querySelector(q); if(x) x.style.display = ger ? "" : "none";
+  }
+  if(!ger) S.cajaVend = "";
   const sel = document.getElementById("cajaVend");
   sel.innerHTML = '<option value=""'+(S.cajaVend?"":" selected")+'>Todos</option>'+
     [...new Set(VENDEDORES.concat(S.ventas.map(v=>v.vend).filter(x => x && x !== "—")))]
@@ -5168,6 +5185,7 @@ function pintarFiltroVend(){
     : "sin filtrar: se ven las de todos";
 }
 document.getElementById("cajaVend").addEventListener("change",e=>{
+  if(!(puede("gerencia") || puede("cuentas"))){ S.cajaVend = ""; pintarCaja(); return; }
   S.cajaVend = e.target.value; pintarCaja();
 });
 function pintarHoy(){
@@ -9892,7 +9910,25 @@ async function eliminarCierreCaja(id){
 }
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-cie-elim]"); if(b) eliminarCierreCaja(b.dataset.cieElim);
+  const pr = e.target.closest && e.target.closest("[data-cie-pdf]"); if(pr) imprimirCierre(pr.dataset.ciePdf, pr);
 });
+/** V.0.12.15. Damián: "cuando se cierra la caja permita imprimir el detalle
+    de la misma para entregar a gerencia". El PDF lo arma el servidor. */
+async function imprimirCierre(id, boton){
+  if(boton) boton.disabled = true;
+  try{
+    const r = await fetch(CIE_URL + "?pdf=" + encodeURIComponent(id), { cache:"no-store", credentials:"same-origin" });
+    if(r.status === 401){ toast("Se cerró tu sesión: entrá de nuevo con tu usuario."); return; }
+    const tipo = r.headers.get("Content-Type") || "";
+    if(!r.ok || tipo.indexOf("application/pdf") < 0){ const j = await r.json().catch(() => null); toast((j && j.error) || "No pude armar el detalle del cierre. Probá de nuevo."); return; }
+    mandarAImprimir(URL.createObjectURL(await r.blob()));
+    toast("Mandando a imprimir el detalle de la caja…");
+  }catch(e){
+    toast("No pude traer el detalle del cierre: revisá la conexión y probá de nuevo.");
+  }finally{
+    if(boton) boton.disabled = false;
+  }
+}
 let CIE_GER = [];
 function filaCierre(c, conSuc, borrable){
   // V.0.11.297: lo dado de baja (reset o eliminado), en el historial: gris y con cuándo y quién.
@@ -9908,6 +9944,7 @@ function filaCierre(c, conSuc, borrable){
     '<td class="r num">' + (c.retiro > 0 ? fmt2(c.retiro) + (c.destino ? '<small>' + txt(c.destino) + '</small>' : '') : "—") + '</td>' +
     '<td class="r num">' + fmt2(c.queda) + '</td>' +
     '<td style="font-size:12px;color:var(--ink-2)">' + txt(c.nota || "") + baja +
+      ' <button class="b3" type="button" data-cie-pdf="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="El detalle de esta caja, para entregar a Gerencia">Imprimir</button>' +
       (borrable ? ' <button class="b3" type="button" data-cie-elim="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Solo gerencia: si fue de prueba">Eliminar</button>' : '') + '</td></tr>';
 }
 const cabezaCierres = conSuc => '<tr><th>Cuándo</th>' + (conSuc ? '<th>Sucursal</th>' : '') +
@@ -10056,6 +10093,8 @@ function abrirConteo(acc){
     toast(cerrar ? "Caja cerrada: " + difTxt(c.diferencia) + ". Quedan " + fmt2(c.queda) + " para mañana." :
       "Caja abierta con " + fmt2(c.contado) + (compara ? " (" + difTxt(c.diferencia) + ")" : "") + ". Ya se puede cobrar.");
     pintarEfectivo(true);
+    // V.0.12.15: el detalle para Gerencia (también queda el botón Imprimir en la lista de cierres).
+    if(cerrar && c && c.id && confirm("Caja cerrada: " + difTxt(c.diferencia) + ".\\n\\n¿Imprimís el detalle del cierre para entregar a Gerencia?")) imprimirCierre(c.id);
   });
   cuenta();
   setTimeout(() => { const p = fondo.querySelector("input[data-den]"); if(p) p.focus(); }, 0);
@@ -10277,10 +10316,11 @@ function abrirMovimiento(op){
   const tipos = ["gasto","pago-proveedor","retiro","cobranza","sena","transferencia"].concat(todo ? ["ajuste"] : []);
   const hoy = PLATA.d.hoy;
   document.body.insertAdjacentHTML("beforeend",
-    '<div id="movFondo" style="position:fixed;inset:0;background:rgba(20,20,20,.38);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px">' +
-    '<div class="card" role="dialog" aria-modal="true" aria-labelledby="movTit" style="position:relative;max-width:560px;width:100%;padding:18px;max-height:92vh;overflow-y:auto">' +
-    '<button type="button" id="movX" class="cerrar-pop" aria-label="Cerrar" title="Cerrar" style="top:10px;right:10px">&times;</button>' +
-    '<h3 id="movTit" style="margin:0 40px 12px 0">Anotar movimiento de plata</h3>' +
+    '<div id="movFondo" class="envio" style="z-index:2000">' +
+    '<div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="movTit">' +
+    '<div class="envio-h"><h3 id="movTit">Anotar movimiento de plata</h3>' +
+      '<button type="button" id="movX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
+    '<div class="mov-cuerpo">' +
     '<div class="mov-form">' +
       '<label>Qué es<select id="movTipo">' + tipos.map(t => '<option value="' + t + '">' + txt(t === "transferencia" ? (op.soloEfectivo ? "Depositar en el banco / pasar a otra cuenta" : "Pasar a otra cuenta") : TIPO_MOV[t]) + '</option>').join("") + '</select></label>' +
       '<label>Monto<input id="movMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>' +
@@ -10295,8 +10335,9 @@ function abrirMovimiento(op){
         '<span class="mov-reparto" id="movReparto" hidden>' + SUCURSALES.map(x => '<span>' + txt(x.n) + ' <input type="number" min="0" max="100" step="1" data-rep="' + x.id + '" value="' + (x.id === "srl" || x.id === "cnc" ? 50 : 0) + '">%</span>').join("") + '</span></label>' : '') +
     '</div>' +
     '<p class="nota" id="movMsg" style="margin:10px 0 0;min-height:1.2em"></p>' +
-    '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px">' +
-      '<button class="b3" type="button" id="movNo">Cancelar</button>' +
+    '</div>' +
+    '<div class="envio-acc">' +
+      '<button class="b2" type="button" id="movNo">Cancelar</button>' +
       '<button class="b1" type="button" id="movOk">Guardar</button></div>' +
     '</div></div>');
   const g = id => document.getElementById(id);
@@ -10411,8 +10452,10 @@ async function pintarCuentas(){
   document.getElementById("ctaPeriodo").innerHTML = [["hoy","Hoy"],["mes","Este mes"],["ant","Mes anterior"],["entre","Entre fechas"]]
     .map(([k, t]) => '<button type="button" data-per="' + k + '" aria-pressed="' + (CTA.per === k) + '">' + t + '</button>').join("");
   document.getElementById("ctaFechas").hidden = CTA.per !== "entre";
-  document.getElementById("ctaSucs").innerHTML = [["","Todas"]].concat(SUCURSALES.map(x => [x.id, x.n]))
-    .map(([id, n]) => '<button type="button" data-cs="' + id + '" aria-pressed="' + (id === CTA.suc) + '">' + txt(n) + '</button>').join("");
+  // V.0.12.15: solo la sucursal en la que estás, como el resto de Gerencia.
+  CTA.suc = sucDe(sucDeTrabajo() || CTA.suc || SUCURSALES[0].id).id;
+  document.getElementById("ctaSucs").innerHTML =
+    '<button type="button" data-cs="' + atrib(CTA.suc) + '" aria-pressed="true">' + txt(nomSuc(CTA.suc)) + '</button>';
   await traerPlata(desde, hasta);
   const err = document.getElementById("ctaError");
   if(PLATA.error || !PLATA.d){ err.hidden = false; err.textContent = PLATA.error || "No pude leer las cuentas."; return; }
@@ -11411,9 +11454,15 @@ const iva21  = t => t - t/1.21;
 const S_FIL = { renta:"", conta:"", ger:"" };
 function filtrar(id){ return id ? S.ventas.filter(v=>v.suc===id) : S.ventas; }
 function solapas(cont, cual, fn){
+  // V.0.12.15. Damián, en Gerencia: "acá lo mismo, mostrame por sucursal, no
+  // todas ni una ni otra". Como Caja (V.0.12.13): solo la sucursal en la que
+  // estás (la de arriba a la derecha, o la fija de tu usuario). Para ver otra,
+  // se cambia la sucursal de arriba.
+  S_FIL[cual] = sucDeTrabajo() || S_FIL[cual] || SUCURSALES[0].id;
+  const aca = sucDe(S_FIL[cual]);
+  S_FIL[cual] = aca.id;
   document.getElementById(cont).innerHTML =
-    [["","Todas"]].concat(SUCURSALES.map(x=>[x.id,x.n]))
-      .map(([id,n])=>'<button data-s="'+id+'" aria-pressed="'+(id===S_FIL[cual])+'">'+n+'</button>').join("");
+    '<button data-s="'+atrib(aca.id)+'" aria-pressed="true">'+txt(aca.n)+'</button>';
 }
 for(const [cont,cual,fn] of [["rentaSucs","renta",()=>pintarRenta()],["contaSucs","conta",()=>pintarContable()],["gerSucs","ger",()=>pintarGerencia()]]){
   document.getElementById(cont).addEventListener("click",e=>{

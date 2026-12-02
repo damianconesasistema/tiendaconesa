@@ -18,8 +18,10 @@ import {
 import {
   type Cuenta,
   diaAR,
+  esRubroDeGerencia,
   limpiarCuenta,
   limpiarPedidoMovimiento,
+  ocultarRubrosDeGerencia,
   puedeMover,
   resumenGastos,
   saldoDe,
@@ -122,10 +124,12 @@ export async function GET(req: Request): Promise<Response> {
         : todas
             .filter((c) => c.activa && c.tipo !== "efectivo" && (!yo.sucursales || yo.sucursales.includes(c.sucursal)))
             .map(({ id, sucursal, tipo, nombre, banco, clase, activa }) => ({ id, sucursal, tipo, nombre, banco, clase, activa })),
-      movimientos,
+      // V.0.12.15: sueldos, alquiler, contador... el que no es Gerencia no los
+      // ve ni los puede elegir (los ve como "Gasto de Gerencia", sin detalle).
+      movimientos: puedeTodo(yo) ? movimientos : ocultarRubrosDeGerencia(movimientos),
       truncado,
       resumen: puedeTodo(yo) ? resumenGastos(gastos, todas, desde, hasta) : { porSucursal: {} },
-      rubros,
+      rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
       puedeTodo: puedeTodo(yo),
       sucursal: yo.sucursal,
       hoy,

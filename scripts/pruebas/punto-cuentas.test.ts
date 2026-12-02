@@ -12,6 +12,8 @@ import {
   saldoDe,
   resumenGastos,
   puedeMover,
+  esRubroDeGerencia,
+  ocultarRubrosDeGerencia,
   signoOrigen,
   mismoPedido,
   type Cuenta,
@@ -138,6 +140,12 @@ test("puedeMover", () => {
   assert.equal(puedeMover(gerente, pedido({ reparto: { srl: 50, cnc: 50 } }), bcoSrl, null), null);
   assert.equal(puedeMover(gerente, pedido({ tipo: "transferencia", cuentaId: "bcoSrl", cuentaDestinoId: "efTsl" }), bcoSrl, efTsl), null);
   assert.equal(typeof puedeMover(vendedor, pedido(), efTsl, null), "string");
+  // V.0.12.15: los gastos de Gerencia (sueldos, alquiler, contador...) no los anota la caja.
+  assert.equal(typeof puedeMover(cajeroTsl, pedido({ rubro: "Sueldos" }), efTsl, null), "string");
+  assert.equal(typeof puedeMover(cajeroTsl, pedido({ rubro: "  honorarios DEL contador " }), efTsl, null), "string");
+  assert.equal(typeof puedeMover(cajeroTsl, pedido({ rubro: "Cargas sociales" }), efTsl, null), "string");
+  assert.equal(puedeMover(cajeroTsl, pedido({ rubro: "Combustible" }), efTsl, null), null);
+  assert.equal(puedeMover(gerente, pedido({ rubro: "Sueldos" }), efTsl, null), null);
   assert.equal(typeof puedeMover(gerente, pedido(), inactiva, null), "string");
   assert.equal(typeof puedeMover(cajeroTsl, pedido(), inactiva, null), "string");
   // Final review: lo que el formulario de Caja no ofrece, el servidor tampoco lo acepta del cajero.
@@ -170,4 +178,24 @@ test("la devolución a un cliente baja el saldo y no es gasto", () => {
   assert.equal(saldoDe(c, movs), 900);
   const r = resumenGastos(movs, [c], "2026-11-01", "2026-11-30");
   assert.equal(r.porSucursal.srl?.total ?? 0, 0);
+});
+
+test("rubros de Gerencia", () => {
+  for (const r of ["Alquiler", "Luz", "Gas", "Agua", "Internet y teléfono", "Sueldos", "Cargas sociales", "Impuestos",
+    "Gastos bancarios", "Honorarios del contador", "Publicidad", "sueldos", " ALQUILER "])
+    assert.equal(esRubroDeGerencia(r), true, r);
+  for (const r of ["Fletes", "Combustible", "Limpieza", "Librería", "Mantenimiento", "Varios", "", "Gasto de Gerencia"])
+    assert.equal(esRubroDeGerencia(r), false, r);
+  const lista = [
+    mov("a", "efTsl", "tsl", -500, "2026-11-10T12:00:00Z", { rubro: "Sueldos", detalle: "Juan, quincena" }),
+    mov("b", "efTsl", "tsl", -100, "2026-11-10T13:00:00Z", { rubro: "Combustible", detalle: "nafta" }),
+    mov("c", "efTsl", "tsl", -200, "2026-11-10T14:00:00Z", { tipo: "retiro", rubro: "", detalle: "a la caja fuerte" }),
+  ];
+  const oculta = ocultarRubrosDeGerencia(lista);
+  assert.equal(oculta[0].rubro, "Gasto de Gerencia");
+  assert.equal(oculta[0].detalle, "");
+  assert.equal(oculta[0].monto, -500);
+  assert.deepEqual(oculta[1], lista[1]);
+  assert.deepEqual(oculta[2], lista[2]);
+  assert.equal(lista[0].rubro, "Sueldos", "no cambia la lista original");
 });

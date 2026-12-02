@@ -1,5 +1,8 @@
 import { registrar } from "@/lib/actividad";
-import { cerrarCaja, eliminarCierre, estadoCaja, listarCierres, resetearCaja } from "@/lib/punto-cierres";
+import { cerrarCaja, detalleCierre, eliminarCierre, estadoCaja, listarCierres, resetearCaja } from "@/lib/punto-cierres";
+import { generarCierrePdf, nombreArchivoCierre } from "@/lib/punto-cierre-pdf";
+import { emisorDe } from "@/lib/punto-emisor";
+import { prisma } from "@/lib/db";
 import { esSucursalPunto, fueraDeSucursal, nombreSucursalPunto, puedePunto } from "@/lib/punto-permisos";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
@@ -59,6 +62,35 @@ export async function GET(req: Request): Promise<Response> {
   // V.0.11.297: ?historial=1 trae tambien lo dado de baja (reset o eliminado).
   const historial = u.searchParams.get("historial") === "1";
   try {
+    // V.0.12.15: ?pdf=ID -> el detalle impreso del cierre, para Gerencia.
+    const pdfId = u.searchParams.get("pdf");
+    if (pdfId) {
+      const det = await detalleCierre(pdfId, { ocultarGerencia: !esGerencia(yo) });
+      if (!det) return json({ error: "No encontré ese cierre." });
+      const c = det.cierre;
+      if (!esGerencia(yo) && fueraDeSucursal(yo.sucursales, c.sucursal))
+        return json({ error: `Tu usuario no ve la caja de ${nombreSucursalPunto(c.sucursal)}.` }, 403);
+      const u2 = await prisma.adminUser.findUnique({ where: { username: c.usuario }, select: { nombre: true } }).catch(() => null);
+      const datos = {
+        ...c,
+        sucursalNombre: nombreSucursalPunto(c.sucursal),
+        billetes: c.billetes as Record<string, number>,
+        cerro: (u2?.nombre || c.usuario).replace(/[<>]/g, ""),
+        anulado: !!c.baja,
+        ventasDetalle: det.ventas,
+        movimientosDetalle: det.movimientos,
+      };
+      const pdf = await generarCierrePdf(datos, await emisorDe(c.sucursal));
+      return new Response(new Uint8Array(pdf), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `inline; filename="${nombreArchivoCierre(datos)}"`,
+          "Cache-Control": "private, no-store, max-age=0",
+          "X-Robots-Tag": "noindex, nofollow, noarchive",
+        },
+      });
+    }
     if (!suc) return json({ cierres: await listarCierres(lasQueVe(yo), historial) });
     if (!esSucursalPunto(suc)) return json({ error: "Esa sucursal no existe." }, 400);
     if (!esGerencia(yo) && fueraDeSucursal(yo.sucursales, suc))

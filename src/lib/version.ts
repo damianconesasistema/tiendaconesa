@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.14";
+export const APP_VERSION = "V.0.12.15";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.15",
+    date: "2026-12-02",
+    changes: [
+      "Punto: al cerrar la caja se puede imprimir el detalle del cierre para entregar a Gerencia (resumen, billetes contados, ventas en efectivo, gastos y retiros, y lugar para las firmas). También desde la lista de cierres, con el botón Imprimir.",
+      "Punto: la ventana \"Anotar movimiento de plata\" quedó más prolija y sin barra de desplazamiento.",
+      "Punto: en Caja, el filtro por vendedor lo ve solo Gerencia (Damián: \"sacá eso para que los vendedores no cambien de eso\").",
+      "Punto: los gastos de Gerencia (alquiler, luz, gas, agua, internet y teléfono, sueldos, cargas sociales, impuestos, gastos bancarios, honorarios del contador y publicidad) los anota y los ve solo Gerencia. La caja los ve como \"Gasto de Gerencia\", sin detalle, también en el cierre impreso.",
+      "Punto: Gerencia (Resumen, Rentabilidad, Contable y Cuentas y gastos) muestra solo la sucursal en la que estás, sin \"Todas\" ni las otras (Damián: \"mostrame por sucursal, no todas ni una ni otra\"). Para ver otra, se cambia la sucursal de arriba.",
+    ],
+  },
   {
     version: "V.0.12.14",
     date: "2026-12-02",

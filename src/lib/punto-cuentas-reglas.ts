@@ -40,6 +40,33 @@ export const RUBROS_BASE: readonly string[] = [
   "Librería", "Mantenimiento", "Varios",
 ];
 
+/**
+ * V.0.12.15. Damián: "sueldos y alquiler no lo muestres a vendedor, solo a
+ * gerencia; honorarios del contador, cargas sociales, etc.". Estos los anota y
+ * los ve solo Gerencia; la caja anota los gastos del día (fletes, nafta...).
+ */
+export const RUBROS_DE_GERENCIA: readonly string[] = [
+  "Alquiler", "Luz", "Gas", "Agua", "Internet y teléfono", "Sueldos", "Cargas sociales", "Impuestos",
+  "Gastos bancarios", "Honorarios del contador", "Publicidad",
+];
+
+/** Como lo ve el que no es Gerencia: sin el rubro ni el detalle. */
+export const GASTO_DE_GERENCIA = "Gasto de Gerencia";
+
+const llaveRubro = (r: string) =>
+  r.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const LLAVES_GERENCIA = new Set(RUBROS_DE_GERENCIA.map(llaveRubro));
+
+/** ¿Ese rubro es de los que anota y ve solo Gerencia? (sin mirar mayúsculas ni tildes) */
+export function esRubroDeGerencia(rubro: string): boolean {
+  return LLAVES_GERENCIA.has(llaveRubro(String(rubro ?? "")));
+}
+
+/** Para el que no es Gerencia: los gastos de Gerencia salen sin rubro ni detalle. */
+export function ocultarRubrosDeGerencia<T extends { tipo: string; rubro: string; detalle: string }>(lista: readonly T[]): T[] {
+  return lista.map((m) => (m.tipo === "gasto" && esRubroDeGerencia(m.rubro) ? { ...m, rubro: GASTO_DE_GERENCIA, detalle: "" } : m));
+}
+
 /** El monto mas grande que se acepta en un movimiento (diez mil millones). */
 export const MONTO_MAXIMO = 1e10;
 
@@ -304,6 +331,7 @@ export function puedeMover(
   if (pedido.fecha) return "Desde la caja se anota con la fecha de hoy. Otro día, desde Gerencia.";
   if (pedido.tipo === "ajuste") return "Los ajustes se hacen desde Gerencia.";
   if (pedido.iva > 0) return "El IVA de un gasto se carga desde Gerencia.";
+  if (pedido.tipo === "gasto" && esRubroDeGerencia(pedido.rubro)) return "Ese gasto lo anota Gerencia.";
   if (pedido.tipo === "transferencia" && (!destino || destino.sucursal !== origen.sucursal))
     return "Desde la caja solo se pasa plata a una cuenta de la misma sucursal.";
   return null;

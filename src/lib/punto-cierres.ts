@@ -1,6 +1,8 @@
 import { Prisma, type PuntoCierre } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { cuentaCierre, limpiarBilletes, pesos, type Billetes } from "@/lib/punto-cierres-reglas";
+import { nroVenta } from "@/lib/punto-cobranzas-reglas";
+import { esRubroDeGerencia, GASTO_DE_GERENCIA } from "@/lib/punto-cuentas-reglas";
 
 // El cierre de la caja de efectivo (V.0.11.255). Las reglas estan en
 // src/lib/punto-cierres-reglas.ts; aca se lee y se guarda.
@@ -266,4 +268,86 @@ export async function cerrarCaja(p: {
     },
     { maxWait: 10_000, timeout: 20_000 },
   );
+}
+
+// ------------------------------------------ V.0.12.15: EL DETALLE IMPRESO
+// Damian, 2/12/2026: "cuando se cierra la caja permita imprimir el detalle de
+// la misma para entregar a gerencia". Las mismas cuentas que efectivoEntre,
+// renglon por renglon.
+
+const NOMBRE_MOV: Record<string, string> = {
+  gasto: "Gasto",
+  "pago-proveedor": "Pago a proveedor",
+  retiro: "Retiro de dinero",
+  cobranza: "Cobranza",
+  sena: "Seña",
+  transferencia: "Pase entre cuentas",
+  ajuste: "Ajuste",
+  devolucion: "Devolución a cliente",
+};
+
+export type DetalleCierre = {
+  cierre: CierreGuardado;
+  ventas: { hora: string; comprobante: string; cliente: string; monto: number }[];
+  movimientos: { hora: string; que: string; detalle: string; usuario: string; monto: number }[];
+};
+
+/** El cierre con lo cobrado en efectivo y los movimientos del efectivo de su
+ *  tiempo (desde el cierre anterior hasta ese). La apertura, sin listas. */
+export async function detalleCierre(
+  id: string,
+  // V.0.12.15: el que no es Gerencia ve sueldos, alquiler... como "Gasto de Gerencia".
+  { ocultarGerencia }: { ocultarGerencia: boolean },
+): Promise<DetalleCierre | null> {
+  if (!/^[A-Za-z0-9_-]{8,40}$/.test(id)) return null;
+  const c = await prisma.puntoCierre.findUnique({ where: { id } });
+  if (!c) return null;
+  const cierre = aGuardado(c);
+  if (cierre.tipo === "apertura" || !c.desde) return { cierre, ventas: [], movimientos: [] };
+  const desde = c.desde, hasta = c.hasta;
+  type Doc = { tipo: string; letra: string | null; pv: string; numero: number | null; pedido: number; createdAt: Date; eliminadoEn: Date | null; total: number; cliente: string };
+  const cobrados = await prisma.$queryRaw<Doc[]>`
+    SELECT "tipo", "letra", "pv", "numero", "pedido", "createdAt", "eliminadoEn", "total", "cliente" FROM "PuntoDocumento"
+     WHERE "sucursal" = ${c.sucursal} AND "tipo" IN ${TIPOS_PLATA}
+       AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
+       AND "eliminadoEn" IS NULL AND "createdAt" > ${desde} AND "createdAt" <= ${hasta}
+     ORDER BY "createdAt"`;
+  const devueltos = await prisma.$queryRaw<Doc[]>`
+    SELECT "tipo", "letra", "pv", "numero", "pedido", "createdAt", "eliminadoEn", "total", "cliente" FROM "PuntoDocumento"
+     WHERE "sucursal" = ${c.sucursal} AND "tipo" IN ${TIPOS_PLATA}
+       AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
+       AND "createdAt" <= ${desde} AND "eliminadoEn" > ${desde} AND "eliminadoEn" <= ${hasta}
+     ORDER BY "eliminadoEn"`;
+  const nro = (d: Doc) => nroVenta({ tipo: d.tipo, letra: d.letra, pv: d.pv, numero: d.numero == null ? null : Number(d.numero), pedido: Number(d.pedido) });
+  const signo = (d: Doc) => (d.tipo === "nota-credito" ? -1 : 1) * Number(d.total);
+  const ventas = [
+    ...cobrados.map((d) => ({ hora: d.createdAt.toISOString(), comprobante: nro(d), cliente: d.cliente || "", monto: pesos(signo(d)) })),
+    ...devueltos.map((d) => ({
+      hora: (d.eliminadoEn ?? d.createdAt).toISOString(),
+      comprobante: nro(d) + " (eliminado: se devolvió)",
+      cliente: d.cliente || "",
+      monto: pesos(-signo(d)),
+    })),
+  ];
+  const movs = await prisma.$queryRaw<{ fecha: Date; tipo: string; rubro: string; detalle: string; usuario: string; monto: number }[]>`
+    SELECT m."fecha", m."tipo", m."rubro", m."detalle", m."usuario", m."monto"
+      FROM "PuntoMovimiento" m JOIN "PuntoCuenta" k ON k."id" = m."cuentaId"
+     WHERE k."sucursal" = ${c.sucursal} AND k."tipo" = 'efectivo' AND m."anuladoEn" IS NULL
+       AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}
+     ORDER BY m."fecha"`;
+  return {
+    cierre,
+    ventas,
+    movimientos: movs.map((m) => {
+      const gasto = m.tipo === "gasto";
+      const oculto = gasto && ocultarGerencia && esRubroDeGerencia(m.rubro || "");
+      return {
+        hora: m.fecha.toISOString(),
+        que: oculto ? GASTO_DE_GERENCIA : NOMBRE_MOV[m.tipo] ?? m.tipo,
+        detalle: oculto ? "" : [gasto ? m.rubro : "", m.detalle].filter(Boolean).join(" · "),
+        usuario: m.usuario || "",
+        monto: pesos(Number(m.monto)),
+      };
+    }),
+  };
 }
