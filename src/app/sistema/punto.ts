@@ -4314,7 +4314,7 @@ const CP_ACC = [
   ["nuevo", "Nuevo comprobante", "filePlus"],
   ["", "Todo", "layers"],
   ["factura", "Facturas", "receipt"],
-  ["sin-comprobante", "Recibo X", "package"],
+  ["sin-comprobante", "Recibos", "package"],
   ["remito", "Remitos", "truck"],
   ["pedido-interno", "Pedidos internos", "clipboard"],
   ["presupuesto", "Presupuestos", "fileText"],
@@ -9841,7 +9841,7 @@ function dibujarEfectivo(){
     : '';
   cuerpo.innerHTML = aviso + '<div class="tiles" style="padding:12px 16px 4px;margin:0">' +
       tile("Abrió con", fmt2(e.apertura), "abierta el " + fechaHoraAR(u.hasta) + " · " + u.usuario) +
-      tile("Cobrado en efectivo", fmt2(e.ventas), "desde que abrió · factura y Recibo X") +
+      tile("Cobrado en efectivo", fmt2(e.ventas), "desde que abrió · factura y recibo") +
       tile("Gastos y retiros", fmt2(e.movimientos), "lo anotado en Plata de la caja") +
       tile("Tendría que haber", fmt2(e.esperado), "ahora, en la caja", "acc") +
     '</div>' + hist;
@@ -12227,7 +12227,7 @@ function repintarInformes(){
 /* ------------------------------------------------ COMPROBANTES (la vista) */
 const CP = { docs:[], hayMas:false, cargando:false, error:"", abierto:null, pedido:0 };
 const NOMBRE_TIPO = { "presupuesto":"Presupuesto", "factura":"Factura", "remito":"Remito",
-                      "pedido-interno":"Pedido interno", "sin-comprobante":"Recibo X",
+                      "pedido-interno":"Pedido interno", "sin-comprobante":"Recibo",
                       "nota-credito":"Nota de crédito", "nota-debito":"Nota de débito" };
 
 document.getElementById("cpSuc").innerHTML = '<option value="">Las tres sucursales</option>' +
@@ -16199,7 +16199,7 @@ function pintarCajaTicket(){
   if(!VSRV.caja){ e.innerHTML = ""; return; }
   const v = txt(VSRV.caja.vendedor || "el vendedor");
   e.innerHTML = '<div class="aviso" style="margin:0 14px 10px"><span>$</span><div>' +
-    '<b>Cobrando la venta de ' + v + '</b> · caja de ' + txt(sucDe(VSRV.caja.suc || S.suc).n) + '. Emití la factura o el Recibo X, o cerralo como pedido interno; después pasa a preparación. ' +
+    '<b>Cobrando la venta de ' + v + '</b> · caja de ' + txt(sucDe(VSRV.caja.suc || S.suc).n) + '. Emití la factura o el recibo, o cerralo como pedido interno; después pasa a preparación. ' +
     'el comprobante sale a nombre de ' + v + '.' +
     '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
     '<button class="b3" id="btnSoltar" type="button" style="padding:5px 12px;font-size:12.5px">Devolver a la caja sin cobrar</button>' +

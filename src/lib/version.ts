@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.06";
+export const APP_VERSION = "V.0.12.07";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.07",
+    date: "2026-12-02",
+    changes: [
+      "Punto: en ningún lado dice más \"Recibo X\", dice \"Recibo\" (Damián: \"hacelo también\"). Comprobantes (el filtro dice \"Recibos\" y cada venta \"Recibo\"), Caja, la franja de cobro, Cobranzas y el permiso de Usuarios, que ahora se llama \"Ver Recibos\" (es el mismo: nadie pierde ni gana nada). El PDF no cambia: ya decía RECIBO y conserva la caja de la X de no fiscal.",
+    ],
+  },
   {
     version: "V.0.12.06",
     date: "2026-12-02",

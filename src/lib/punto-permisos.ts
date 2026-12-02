@@ -94,8 +94,8 @@ export const ACCIONES_PUNTO: readonly DatosPermisoPunto[] = [
   // todo (null) lo tiene; al que tiene una lista hay que tildarselo.
   {
     id: "recibox",
-    nombre: "Ver Recibo X",
-    ayuda: "Ve las ventas con Recibo X (sin factura) en Comprobantes, Caja y Gerencia. Sin esto no le aparecen; igual puede emitirlas si cobra.",
+    nombre: "Ver Recibos",
+    ayuda: "Ve las ventas con recibo (sin factura) en Comprobantes, Caja y Gerencia. Sin esto no le aparecen; igual puede emitirlas si cobra.",
   },
 ];
 

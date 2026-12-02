@@ -75,13 +75,13 @@ export type DocCC = {
   facturaId: string | null;
 };
 
-/** "Factura B 0006-00000120", "Recibo X P-3001": como se nombra la venta. */
+/** "Factura B 0006-00000120", "Recibo P-3001": como se nombra la venta. */
 export function nroVenta(d: { tipo: string; letra: string | null; pv: string; numero: number | null; pedido: number }): string {
   const n = d.letra && d.numero != null ? `${d.letra} ${d.pv}-${String(d.numero).padStart(8, "0")}` : `P-${d.pedido}`;
   const t: Record<string, string> = {
     factura: "Factura",
     "pedido-interno": "Pedido interno",
-    "sin-comprobante": "Recibo X",
+    "sin-comprobante": "Recibo",
     "nota-credito": "Nota de crédito",
     "nota-debito": "Nota de débito",
   };

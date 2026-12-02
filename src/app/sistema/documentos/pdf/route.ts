@@ -37,10 +37,10 @@ export async function GET(req: Request): Promise<Response> {
     // V.0.11.236: el Recibo X, solo con "Ver Recibo X".
     if (d.tipo === "sin-comprobante") {
       const yo = await yoPunto();
-      if (!yo || !puedePunto(yo.permisos, "recibox")) return json({ error: "Tu usuario no ve los Recibo X." });
+      if (!yo || !puedePunto(yo.permisos, "recibox")) return json({ error: "Tu usuario no ve los recibos." });
     }
     if ((remito || conRemito) && !["factura", "sin-comprobante", "pedido-interno", "remito"].includes(d.tipo))
-      return json({ error: "El remito sale de una venta: una factura, un recibo X o un pedido interno." });
+      return json({ error: "El remito sale de una venta: una factura, un recibo o un pedido interno." });
     // V.0.11.239: en el remito, el domicilio de entrega sale de la ficha del cliente.
     let entrega: { domicilio: string; localidad: string; provincia: string; cuit: string } | null = null;
     const cid = (d.datos as { cliente?: { id?: string } } | null)?.cliente?.id;
