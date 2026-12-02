@@ -56,7 +56,7 @@ jobs:
       # pregunta a ARCA el ultimo comprobante del punto 12 (scripts/probar-arca.mts).
       - name: Probar el certificado
         if: inputs.paso == 'probar'
-        run: $SSH "sudo bash -c 'set -a; . /etc/conesa.env; set +a; cd /opt/conesa && npx tsx scripts/probar-arca.mts cnc'"
+        run: $SSH "sudo bash -c 'set -a; . /etc/conesa.env; set +a; cd /opt/conesa && npx --yes tsx scripts/probar-arca.mts cnc'"
 
       - name: Cargar el certificado
         if: inputs.paso == 'cargar'
