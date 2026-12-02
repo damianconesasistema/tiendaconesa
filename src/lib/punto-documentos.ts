@@ -4,7 +4,8 @@ import { linkDocumento } from "@/lib/punto-link";
 import { moverStockEnTx, type StockArticulo } from "@/lib/punto-articulos";
 import { arcaDe, caeParaPunto, olvidarIntento, vaPorArca, type ArcaPunto } from "@/lib/punto-arca";
 import { nombreSucursalPunto } from "@/lib/punto-permisos";
-import { revisarFacturaDePedido } from "@/lib/punto-cobranzas-reglas";
+import { esCuentaCorriente, revisarFacturaDePedido, TIPOS_DEUDA } from "@/lib/punto-cobranzas-reglas";
+import { controlarVentaCC } from "@/lib/punto-cc";
 
 // Lo que se emite en el sistema Punto, guardado en la base (migracion 50).
 //
@@ -572,6 +573,14 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
             };
         }
       }
+      // V.0.12.10: en cuenta corriente sale solo para un cliente habilitado
+      // que no pasa su limite (src/lib/punto-cc.ts). Antes del numero y del
+      // CAE: si no puede, no se gasta nada. La factura de un pedido no suma
+      // deuda (ya la sumo el pedido): no se controla.
+      if (TIPOS_DEUDA.includes(d.tipo) && esCuentaCorriente(d.forma) && !dePedido) {
+        const no = await controlarVentaCC(tx, { clienteId: d.cliente.id, sucursal: d.sucursal, total: d.total });
+        if (no) return { error: no + " No se emitió nada." };
+      }
       // V.0.99.98: la factura de Traslasierra la autoriza ARCA (punto de
       // venta 6) y el numero es el suyo. Si ARCA no la autoriza, no se guarda
       // nada y la venta queda como estaba.
@@ -737,6 +746,19 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       const v = await ventaParaEmitir(tx, d.ventaId, usuario, "", d.letra, d.sucursal);
       if ("error" in v) return v;
       if ("cerrar" in v) cerrar = v.cerrar;
+    }
+    // V.0.12.10: si queda en cuenta corriente y pasa a deber mas (otro
+    // cliente, recien pasada a cuenta corriente, o un total mayor), el mismo
+    // control que al emitir, sin contar lo que ya sumaba este comprobante.
+    // Bajarle el total a una venta que ya estaba no se frena.
+    if (TIPOS_DEUDA.includes(actual.tipo) && esCuentaCorriente(d.forma)) {
+      const antes = (prev.cliente && typeof prev.cliente === "object" ? prev.cliente : {}) as Record<string, unknown>;
+      const debeMas =
+        !esCuentaCorriente(prev.forma) || antes.id !== d.cliente.id || Math.round(d.total * 100) > Math.round(Number(actual.total) * 100);
+      if (debeMas) {
+        const no = await controlarVentaCC(tx, { clienteId: d.cliente.id, sucursal: actual.sucursal, total: d.total, sinDoc: ed.id });
+        if (no) return { error: no + " No se guardó el cambio." };
+      }
     }
 
     const editadoAntes = prev.editado as { en?: string } | undefined;
