@@ -3460,6 +3460,25 @@ const MULT = {
 };
 /** El nombre sin el numero de adelante, para mostrarlo en los informes. */
 const formaCorta = f => f.replace(/^\\d+-/,"");
+/** V.0.12.10: la forma de cuenta corriente ("08-Cuenta corriente 30 días"). */
+function formaEsCC(f){ return /^\\s*08\\s*[-.]/.test(String(f || "")) || /cuenta\\s+corriente/i.test(String(f || "")); }
+/** V.0.12.10: las formas que se le ofrecen a ese cliente: la cuenta corriente
+    solo si la tiene habilitada (Damián: "no todos los clientes pueden tener
+    cuenta corriente, deberían autorizarse"). */
+function formasPara(c, extra){ return Object.keys(MULT).concat(extra || []).filter(f => !formaEsCC(f) || !!(c && c.cc)); }
+/** V.0.12.10: lo que debe y lo que tiene a favor en esa razón social. */
+function saldoSucCC(c, suc){
+  const x = c && c.id && typeof SALDOS_CC === "object" && SALDOS_CC && SALDOS_CC.porSuc ? SALDOS_CC.porSuc[c.id] : null;
+  const y = x && x[suc] ? x[suc] : null;
+  return { debe: y ? +y.debe || 0 : 0, aFavor: y ? +y.aFavor || 0 : 0 };
+}
+/** V.0.12.10: hasta cuánto puede comprar en cuenta corriente en esa razón
+    social: su límite (uno solo para las tres) menos lo que debe en total,
+    más lo que dejó a cuenta ahí. Lo mismo que controla el servidor. */
+function alcanzaCC(c, suc){
+  if(!c || !c.cc) return 0;
+  return Math.max(0, Math.round(((+c.lim || 0) - (+c.saldo || 0) + saldoSucCC(c, suc).aFavor) * 100) / 100);
+}
 
 const PRODUCTOS = [];
 
@@ -4549,9 +4568,12 @@ const esPresu = comp => comp.indexOf("Presupuesto") >= 0;
 /** El documento que está puesto ahora mismo. */
 function compAct(){ return S.comp || compDe(clienteVta())[0]; }
 function condVtaDe(c){
-  if(c && c.lim>0 && c.saldo<=c.lim)
-    return ["08-Cuenta corriente 30 días","tiene cuenta y le queda "+fmt(c.lim-c.saldo)];
-  if(c && c.lim>0) return ["01-Efectivo","se pasó del límite de su cuenta"];
+  // V.0.12.10: con la cuenta corriente habilitada y algo para gastar.
+  if(c && c.cc){
+    const al = alcanzaCC(c, sucAct().id);
+    return al > 0 ? ["08-Cuenta corriente 30 días","tiene cuenta corriente: puede comprar hasta "+fmt(al)]
+                  : ["01-Efectivo","su cuenta corriente no le alcanza"];
+  }
   return ["01-Efectivo","es lo más común en mostrador"];
 }
 /** El recargo de la forma elegida, dicho en criollo. */
@@ -4619,6 +4641,8 @@ function pintarCamposVenta(){
   // cuando ya se sabe qué documento es.
   pintarNroArriba();
   const c = clienteVta();
+  // V.0.12.10: si cambió a un cliente sin cuenta corriente, la forma vuelve a la sugerida.
+  if(S.cond && formaEsCC(S.cond) && !(c && c.cc)) S.cond = null;
   const sComp = compDe(c), sCond = condVtaDe(c);
   const comp = S.comp || sComp[0];
   const cond = S.cond || sCond[0];
@@ -4631,13 +4655,22 @@ function pintarCamposVenta(){
   if(!c){
     info = 'Venta al público. Si pide factura A, elegilo de la lista.';
   } else {
-    const libre = c.lim - c.saldo;
+    // V.0.12.10: lo que tiene a favor en la razón social de esta sucursal y
+    // hasta cuánto puede comprar (lo ven todos: "que el vendedor también vea
+    // el saldo que le queda"). Habilitar, con su permiso; el pago a cuenta,
+    // el que cobra.
+    const sx = saldoSucCC(c, sucAct().id), al = alcanzaCC(c, sucAct().id);
     info = txt(c.t)+' · '+(soloNum(c.doc).length === 11 ? 'CUIT ' : soloNum(c.doc).length ? 'DNI ' : 'documento ')+txt(c.doc)+
       (cuitDe(c) && soloNum(c.doc).length !== 11 ? ' · CUIT '+txt(conGuiones(cuitDe(c))) : '')+
-      (c.lim>0 ? ' · debe <b>'+fmt(c.saldo)+'</b> de <b>'+fmt(c.lim)+'</b>'+
-        (libre<=0 ? ' <span class="pill p-bad">pasado del límite</span>'
-                  : ' <span class="pill p-ok">le queda '+fmt(libre)+'</span>')
-      : ' · sin cuenta corriente');
+      (c.cc
+        ? ' · cuenta corriente'+(sx.aFavor > 0 ? ': <b>a favor '+fmt(sx.aFavor)+'</b>' : '')+
+          (c.saldo > 0 ? ' · debe <b>'+fmt(c.saldo)+'</b>'+(c.lim > 0 ? ' de <b>'+fmt(c.lim)+'</b>' : '') : '')+
+          (al > 0 ? ' <span class="pill p-ok">puede comprar hasta '+fmt(al)+'</span>' : ' <span class="pill p-bad">no le alcanza</span>')
+        : (c.saldo > 0 ? ' · debe <b>'+fmt(c.saldo)+'</b> (sin cuenta corriente habilitada)' : ' · sin cuenta corriente'))+
+      (c.id && c.srv && puede("habilitarcc")
+        ? ' <button class="link-chico" type="button" data-habcc="'+atrib(c.id)+'">'+(c.cc ? 'Cambiar límite' : 'Habilitar cuenta corriente')+'</button>' : '')+
+      (c.cc && c.srv && (puede("caja") || puede("cuentas"))
+        ? ' <button class="link-chico" type="button" data-acuenta="'+atrib(c.id)+'">Pago a cuenta</button>' : '');
   }
 
   const su = sucAct();
@@ -4677,7 +4710,7 @@ function pintarCamposVenta(){
     campo("vtaLista","Lista de precios",["Lista 2","Lista 1","Lista Mayorista"], nombreListaVta(),
           S.lista === 0 ? "por mayor: costo + su % mayorista (12 % si no tiene) y encima su % de Lista 2" :
           S.lista === 1 ? "los precios de la Lista 1" : "los precios de la Lista 2")+
-    campo("vtaCond","Condición de venta",Object.keys(MULT),cond,
+    campo("vtaCond","Condición de venta",formasPara(c),cond,
           recargoDe(cond)==="sin recargo" ? sCond[1] : recargoDe(cond),!S.cond)+
     // El descuento, pegado a la condicion de venta: son las dos cosas que se
     // le conceden al cliente. Las opciones las pone pintarDtos() despues de
@@ -4699,7 +4732,7 @@ function pintarCamposVenta(){
   // El mismo comprobante, en un renglón: lo que se mira de reojo antes de
   // emitir. Sin los números de orden adelante, que no los lee nadie.
   const limpio = t => String(t).replace(/^\\d+[.\\-]\\s*/, "");
-  const libre = c && c.lim > 0 ? c.lim - c.saldo : null;
+  const libre = c && c.cc ? alcanzaCC(c, sucAct().id) : null;
   const cel = (et, va) =>
     '<div class="vcel"><span class="vet">'+et+'</span>'+
     '<span class="vva">'+va+'</span></div>';
@@ -4712,8 +4745,11 @@ function pintarCamposVenta(){
     cel("Vendedor", txt(S.usuario))+
     cel("Depósito", txt(DEPOSITOS[depAct()])+
       (depAct() === su.dep ? "" : ' <i>se lo traen</i>'))+
-    (libre !== null && libre <= 0
-      ? '<span class="av ojo">'+txt(c.n)+' está pasado del límite de su cuenta.</span>'
+    (libre !== null && formaEsCC(cond) && totalDeVenta() > libre + 0.004
+      ? '<span class="av ojo">'+txt(c.n)+': en cuenta corriente puede comprar hasta '+fmt(libre)+' y la venta es de '+fmt(totalDeVenta())+'.'+
+        ((puede("caja") || puede("cuentas"))
+          ? ' <button class="link-chico" type="button" data-acuenta="'+atrib(c.id)+'" data-monto="'+(Math.round((totalDeVenta() - libre) * 100) / 100)+'">'+
+            'Anotar pago a cuenta por '+fmt(totalDeVenta() - libre)+'</button>' : '')+'</span>'
       : "");
   document.getElementById("camposVta").hidden = !S.verComp;
   // Mientras se editan los campos, la tira de arriba sobra: dice lo mismo
@@ -4921,6 +4957,8 @@ function abrirCliente(){
   document.getElementById("cnLista").value = "02.Lista 2";
   document.getElementById("cnIva").value = "Consumidor Final";
   document.getElementById("cnLim").value = 0;
+  // V.0.12.10: el límite de la cuenta corriente lo pone el que la habilita.
+  document.getElementById("cnLim").closest(".campo").hidden = !puede("habilitarcc");
   document.getElementById("cnAviso").innerHTML = "Sin guiones también vale.";
   document.getElementById("cliNuevo").hidden = false;
   document.getElementById("cnDoc").focus();
@@ -10572,13 +10610,13 @@ function pintarCliente(){
   const c = clienteDe(PED.cliente);
   // V.0.11.290: lo que debe de verdad (las ventas en cuenta corriente sin cobrar).
   if(c && c.id) traerSaldosCC();
-  const pasado = c.lim > 0 && c.saldo > c.lim;
+  const sx = saldoSucCC(c, sucAct().id), pasado = !!c.cc && c.saldo > c.lim;
   document.getElementById("cliDatos").innerHTML =
     '<div><span>Condición</span><b style="font-size:12.5px;font-family:var(--font-b)">'+txt(c.t)+'</b></div>'+
     '<div><span>'+(soloNum(c.doc).length === 11 || !soloNum(c.doc).length ? 'CUIT' : 'DNI')+'</span><b>'+txt(c.doc)+'</b></div>'+
-    (c.lim > 0
+    (c.cc
       ? '<div><span>Cuenta corriente</span><b style="color:'+(pasado?"var(--bad)":"var(--ink)")+'">'+
-        fmt(c.saldo)+' de '+fmt(c.lim)+'</b></div>'+
+        (sx.aFavor > 0 ? 'a favor '+fmt(sx.aFavor) : 'debe '+fmt(c.saldo)+' de '+fmt(c.lim))+'</b></div>'+
         (pasado?'<div><span>&nbsp;</span><span class="pill p-bad">pasó el límite</span></div>':'')
       : c.saldo > 0
         ? '<div><span>Cuenta corriente</span><b style="color:var(--bad)">debe '+fmt(c.saldo)+'</b></div>'
@@ -11112,17 +11150,18 @@ function docDe(c){
 }
 /** Si puede comprar en cuenta corriente o tiene que pagar ahora. */
 function condDe(c){
-  if(!c || c.lim<=0) return ["02-Transferencia","no tiene cuenta corriente abierta"];
-  if(c.saldo>c.lim) return ["02-Transferencia","ya se pasó del límite de su cuenta"];
-  return ["08-Cuenta corriente 30 días","tiene cuenta y le queda "+fmt(c.lim-c.saldo)];
+  if(!c || !c.cc) return ["02-Transferencia","no tiene cuenta corriente habilitada"];
+  const al = alcanzaCC(c, sucAct().id);
+  if(al <= 0) return ["02-Transferencia","su cuenta corriente no le alcanza"];
+  return ["08-Cuenta corriente 30 días","tiene cuenta corriente: puede comprar hasta "+fmt(al)];
 }
 function listaDe(c){
-  return (c && c.lim>0)
+  return (c && c.cc)
     ? ["03.Lista 3 corralón","compra en cuenta: le toca la de corralón"]
     : ["02.Lista 2","venta al público"];
 }
 function entregaPorDe(c){
-  return (c && c.lim>0)
+  return (c && c.cc)
     ? ["01-Reparto propio CABA/GBA","los pedidos de cuenta se mandan"]
     : ["00-Retira en Local","lo más común en mostrador"];
 }
@@ -11139,6 +11178,7 @@ function campo(id, et, opciones, valor, porque, auto){
 
 function pintarCamposPedido(){
   const c = clienteDe(PED.cliente);
+  if(PEDCFG.cond && formaEsCC(PEDCFG.cond) && !(c && c.cc)) PEDCFG.cond = null;
   const sDoc = docDe(c), sCond = condDe(c), sLis = listaDe(c), sEnt = entregaPorDe(c);
   // Lo que eligieron a mano manda; si no, va la sugerencia.
   const vDoc  = PEDCFG.doc     || sDoc[0];
@@ -11149,7 +11189,7 @@ function pintarCamposPedido(){
 
   document.getElementById("camposPed").innerHTML =
     campo("fDoc","Documento a emitir",DOCUMENTOS,vDoc,sDoc[1],!PEDCFG.doc)+
-    campo("fCond","Condición de venta",Object.keys(MULT).concat(["09-Cheque a 30 días"]),vCond,sCond[1],!PEDCFG.cond)+
+    campo("fCond","Condición de venta",formasPara(c, ["09-Cheque a 30 días"]),vCond,sCond[1],!PEDCFG.cond)+
     campo("fLista","Lista de precios",LISTAS,vLis,sLis[1],!PEDCFG.lista)+
     campo("fEnt","Entregar por",ENTREGAS,vEnt,sEnt[1],!PEDCFG.entrega)+
     '<div class="campo"><label for="fVend">Vendedor</label>'+
@@ -11947,6 +11987,10 @@ async function emitirEnServidor(doc){
     if(d && d.error){
       S.emision.enviada = false; guardarLocal();
       toast("No se guardó: " + d.error + " La venta sigue acá: probá de nuevo.");
+      // V.0.12.10: no le alcanza la cuenta corriente: el pago a cuenta que falta.
+      const mAC = /pago a cuenta por \\$ ([0-9.]+,[0-9]{2})/.exec(d.error), cAC = clienteVta();
+      if(mAC && cAC && cAC.id && cAC.srv && (puede("caja") || puede("cuentas")) && confirm(d.error + "\\n\\n¿Anotás ahora el pago a cuenta?"))
+        abrirPagoACuenta(cAC, aNum(mAC[1]));
       return null;
     }
     toast("Se cortó la respuesta. Me fijo si quedó guardado…");
@@ -16916,7 +16960,7 @@ function clienteDeServidor(c){
   const conDni = !!c.dni && (!c.cuit || c.condicionIva !== "Responsable Inscripto");
   return { id:c.id, n:c.nombre, t:c.condicionIva || "Consumidor Final",
     doc: conDni ? c.dni : (c.cuit ? conGuiones(c.cuit) : "—"), cuit: cuit.length === 11 ? cuit : "",
-    saldo:saldoCC({ id:c.id, cuit:c.cuit, dni:c.dni }), lim:+c.limite || 0, dir:c.domicilio || "", loc:c.localidad || "", prov:c.provincia || "",
+    saldo:saldoCC({ id:c.id, cuit:c.cuit, dni:c.dni }), lim:+c.limite || 0, cc:!!c.ccHabilitada, dir:c.domicilio || "", loc:c.localidad || "", prov:c.provincia || "",
     tel:c.telefono || "", mail:c.email || "", lista:c.lista || "", siempre:[], srv:true };
 }
 function repintarClientes(){
@@ -19961,7 +20005,7 @@ gbpG("gbpLimpiar").addEventListener("click", () => { GBP.lotes = {}; pintarLotes
    a banco santander"; "también deberíamos anotarlo". Cobrar salda la venta,
    anota la cobranza en la cuenta donde entró la plata y da el recibo.
    SALDOS_CC con var: la venta lo lee antes de que corra este bloque. */
-var SALDOS_CC = { en:0, porId:{}, porDoc:{}, docs:{}, cargando:null };
+var SALDOS_CC = { en:0, porId:{}, porDoc:{}, porSuc:{}, docs:{}, cargando:null };
 const CB_URL = "/sistema/cobranzas";
 const CB_FORMAS = { transferencia:"Transferencia", efectivo:"Efectivo", mercadopago:"Mercado Pago", cheque:"Cheque" };
 const CB_CUENTAS = { transferencia:["banco","mercadopago"], efectivo:["efectivo"], mercadopago:["mercadopago"], cheque:["banco"] };
@@ -19992,12 +20036,14 @@ function traerSaldosCC(forzar){
   SALDOS_CC.cargando = pedirJson("GET", CB_URL + "?saldos=1").then(d => {
     SALDOS_CC.cargando = null;
     if(!d || d.error) return null;
-    const porId = {}, porDoc = {};
+    const porId = {}, porDoc = {}, porSuc = {};
     for(const x of (d.saldos || [])){
       if(x.id) porId[x.id] = (porId[x.id] || 0) + (+x.debe || 0);
       else if(x.doc) porDoc[x.doc] = (porDoc[x.doc] || 0) + (+x.debe || 0);
+      // V.0.12.10: lo que debe y lo que tiene a favor en cada razón social.
+      if(x.id && x.porSuc) porSuc[x.id] = x.porSuc;
     }
-    SALDOS_CC.porId = porId; SALDOS_CC.porDoc = porDoc; SALDOS_CC.docs = d.docs || {}; SALDOS_CC.en = Date.now();
+    SALDOS_CC.porId = porId; SALDOS_CC.porDoc = porDoc; SALDOS_CC.porSuc = porSuc; SALDOS_CC.docs = d.docs || {}; SALDOS_CC.en = Date.now();
     aplicarSaldosCC();
     return SALDOS_CC;
   });
@@ -20110,6 +20156,7 @@ async function cbCliente(cli, docId){
   if(!CB.fondo) return;
   if(d.error){ cbG("cbCuerpo").innerHTML = '<p class="cx-res mal">' + txt(d.error) + '</p>'; return; }
   CB.d = d; CB.idLocal = cbMarca(); CB.marc = {}; CB.dia = d.hoy; CB.op = ""; CB.nota = ""; CB.listo = 0; CB.adj = null; CB.adjError = "";
+  CB.modo = "cobrar"; CB.monto = "";
   const deben = (d.pendientes || []).filter(p => p.debe > 0.004);
   // La venta desde la que se abrió, o la única que debe.
   const pre = docId ? deben.filter(p => p.docId === docId) : deben.length === 1 ? deben : [];
@@ -20126,7 +20173,17 @@ function cbPintarCliente(){
     '<div class="cx-resumen"><div class="t">' + txt(cli.n || "Cliente") + (docTxt ? ' <span style="font-weight:500;font-size:13px">· ' + txt(docTxt) + '</span>' : '') + '</div>' +
     '<div>' + (deben.length ? 'Debe <b>' + fmt2(total) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' en cuenta corriente.'
       : 'No debe nada en cuenta corriente.') + '</div></div>';
-  if(deben.length){
+  // V.0.12.10: lo que tiene a favor, y el pago a cuenta (plata sin ventas).
+  h += cbSaldoAFavorHtml();
+  const conId = /^[A-Za-z0-9_-]{8,40}$/.test(cli.id || "");
+  if(CB.modo === "a-cuenta")
+    h += '<button class="link-chico" type="button" data-cb-ventas>← Volver a sus ventas</button>' +
+      '<div class="cx-resumen"><div class="t">Pago a cuenta</div><div>La plata queda a favor de ' + txt(cli.n || "el cliente") +
+      ' en ' + txt(sucDe(sucDeCaja()).n) + ' y se descuenta sola de sus compras en cuenta corriente (si debe algo, primero paga eso).</div></div>' +
+      '<div id="cbForm"></div>';
+  else if(d.puedeCobrar && conId)
+    h += '<div class="cb-acc" style="margin:0 0 10px"><button class="b2" type="button" data-cb-acuenta>Pago a cuenta (deja plata)</button></div>';
+  if(CB.modo !== "a-cuenta" && deben.length){
     const c1 = d.puedeCobrar;
     h += '<div class="tabla-wrap"><table class="densa cb-tabla"><thead><tr>' + (c1 ? '<th></th>' : '') +
       '<th>Venta</th><th>Fecha</th><th class="r">Total</th><th class="r">Ya pagó</th><th class="r">Debe</th>' + (c1 ? '<th class="r">Paga ahora</th>' : '') +
@@ -20155,7 +20212,7 @@ const cbSucsMarcadas = () => [...new Set(cbMarcadas().map(p => p.sucursal))];
 /** Cómo pagó, a qué cuenta, qué día. Se rearma al tildar o al cambiar la forma. */
 function cbPintarForm(){
   const f = cbG("cbForm"); if(!f){ cbPintarPie(); return; }
-  const d = CB.d, sucs = cbSucsMarcadas(), suc = sucs.length === 1 ? sucs[0] : "";
+  const d = CB.d, aC = CB.modo === "a-cuenta", sucs = aC ? [sucDeCaja()] : cbSucsMarcadas(), suc = sucs.length === 1 ? sucs[0] : "";
   const tipos = CB_CUENTAS[CB.forma] || [];
   const cuentas = (d.cuentas || []).filter(c => tipos.indexOf(c.tipo) >= 0 && (!suc || c.sucursal === suc))
     .sort((a, b) => (a.tipo === "banco" ? 0 : 1) - (b.tipo === "banco" ? 0 : 1) || COLL_ES.compare(a.nombre, b.nombre));
@@ -20164,6 +20221,8 @@ function cbPintarForm(){
   const nomCta = c => txt(c.nombre) + (c.banco && plano(c.nombre).indexOf(plano(c.banco)) < 0 ? ' (' + txt(c.banco) + ')' : '') + (suc ? '' : ' · ' + txt(sucDe(c.sucursal).n));
   const soloHoy = !d.puedeTodo;
   f.innerHTML = '<div class="campos" style="margin-top:12px">' +
+    (aC ? '<div class="campo"><label for="cbMonto">¿Cuánto deja a cuenta?</label><input id="cbMonto" type="text" inputmode="decimal" autocomplete="off" value="' +
+      atrib(CB.monto) + '" placeholder="0,00" style="text-align:right"></div>' : '') +
     '<div class="campo"><label for="cbForma">¿Cómo pagó?</label><select id="cbForma">' +
       Object.keys(CB_FORMAS).map(k => '<option value="' + k + '"' + (k === CB.forma ? ' selected' : '') + '>' + CB_FORMAS[k] + '</option>').join("") + '</select></div>' +
     '<div class="campo"><label for="cbCuenta">¿A qué cuenta entró la plata?</label>' +
@@ -20193,6 +20252,16 @@ function cbSinCuentaTxt(suc){
 }
 function cbPintarTotal(){
   const t = cbG("cbTotal"), marc = cbMarcadas();
+  if(CB.modo === "a-cuenta"){
+    const m = aNum(CB.monto) || 0, suc = sucDeCaja();
+    const sv = ((CB.d && CB.d.saldos) || []).find(x => x.sucursal === suc) || { debe:0, aFavor:0 };
+    const despues = (cbCent(sv.debe) - cbCent(sv.aFavor) - cbCent(m)) / 100;
+    if(t) t.innerHTML = !(m > 0) ? 'Poné cuánto deja a cuenta.' :
+      'Deja <b>' + fmt2(m) + '</b> a cuenta · después ' + (despues < -0.004 ? 'le queda <b>a favor ' + fmt2(-despues) + '</b>' : despues > 0.004 ? 'sigue debiendo <b>' + fmt2(despues) + '</b>' : 'queda sin saldo');
+    CB.listo = m > 0 ? Math.round(m * 100) / 100 : 0;
+    cbPintarPie();
+    return;
+  }
   let tot = 0, mal = "";
   for(const p of marc){
     const m = aNum(CB.marc[p.docId]) || 0;
@@ -20214,12 +20283,14 @@ function cbPintarPie(){
   const puede = CB.listo > 0 && !!cbG("cbCuenta") && !CB.enviando;
   p.innerHTML = '<button class="b3" type="button" data-cb-no>Cancelar</button>' +
     '<button class="b1" type="button" id="cbOk" style="margin-left:auto"' + (puede ? '' : ' disabled') + '>' +
-    (CB.enviando ? 'Guardando…' : CB.listo > 0 ? 'Confirmar el pago de ' + fmt2(CB.listo) : 'Confirmar el pago') + '</button>';
+    (CB.enviando ? 'Guardando…' : CB.modo === "a-cuenta" ? (CB.listo > 0 ? 'Anotar el pago a cuenta de ' + fmt2(CB.listo) : 'Anotar el pago a cuenta')
+      : CB.listo > 0 ? 'Confirmar el pago de ' + fmt2(CB.listo) : 'Confirmar el pago') + '</button>';
 }
 function cbInput(e){
   const t = e.target;
   if(t.id === "cbBusca"){ cbPintarDeudores(); return; }
   if(t.dataset && t.dataset.cbM != null){ CB.marc[t.dataset.cbM] = t.value; cbPintarTotal(); return; }
+  if(t.id === "cbMonto"){ CB.monto = t.value; cbPintarTotal(); return; }
   if(t.id === "cbOp") CB.op = t.value;
   if(t.id === "cbNota") CB.nota = t.value;
   if(t.id === "cbDiaPago") CB.dia = t.value;
@@ -20303,20 +20374,25 @@ async function cbClic(e){
   if(t.closest("[data-cb-adj-quitar]")){ CB.adj = null; cbPintarForm(); return; }
   const ah = t.closest("[data-cb-adjuntar]");
   if(ah){ const inp = cbG("cbAdjHist"); if(inp){ inp.dataset.id = ah.dataset.cbAdjuntar; inp.click(); } return; }
+  if(t.closest("[data-cb-acuenta]")){ CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.monto = ""; CB.marc = {}; cbPintarCliente(); const m = cbG("cbMonto"); if(m) m.focus(); return; }
+  if(t.closest("[data-cb-ventas]")){ CB.modo = "cobrar"; CB.idLocal = cbMarca(); cbPintarCliente(); return; }
   if(t.closest("#cbOk")) await cbConfirmar();
 }
 async function cbConfirmar(){
   if(!(CB.listo > 0) || CB.enviando) return;
+  const aC = CB.modo === "a-cuenta";
   const imputaciones = cbMarcadas().map(p => ({ docId:p.docId, monto: aNum(CB.marc[p.docId]) || 0 }));
   const sel = cbG("cbCuenta"), cuentaId = sel ? sel.value : "";
   const dia = (cbG("cbDiaPago") || {}).value || CB.d.hoy;
   if(dia > CB.d.hoy){ toast("La fecha del pago no puede ser de más adelante."); return; }
   CB.enviando = true; cbPintarPie();
-  const r = await pedirJson("POST", CB_URL, { accion:"cobrar", yo: soyYo(), idLocal: CB.idLocal, forma: CB.forma, cuentaId: cuentaId || null,
-    dia, operacion: CB.op, nota: CB.nota, imputaciones });
+  const base = { yo: soyYo(), idLocal: CB.idLocal, forma: CB.forma, cuentaId: cuentaId || null, dia, operacion: CB.op, nota: CB.nota };
+  const r = await pedirJson("POST", CB_URL, aC
+    ? Object.assign({ accion:"a-cuenta", clienteId: CB.cli.id, sucursal: sucDeCaja(), monto: CB.listo }, base)
+    : Object.assign({ accion:"cobrar", imputaciones }, base));
   CB.enviando = false;
   if(!CB.fondo) return;
-  if(r.error){ cbPintarPie(); toast("No se cobró: " + r.error); return; }
+  if(r.error){ cbPintarPie(); toast((aC ? "No se anotó: " : "No se cobró: ") + r.error); return; }
   CB.hecho = r.cobranza;
   cbRefrescar();
   if(CB.adj){
@@ -20331,16 +20407,19 @@ async function cbConfirmar(){
 }
 /** Lo que debe cada uno cambió: la venta, Comprobantes y la caja se vuelven a leer. */
 function cbRefrescar(){
-  traerSaldosCC(true).then(() => { try{ if(CP.docs && CP.docs.length) pintarListaCp(); }catch(e){} });
+  traerSaldosCC(true).then(() => { try{ if(CP.docs && CP.docs.length) pintarListaCp(); }catch(e){} try{ repintarVentaConFoco(); }catch(e){} });
   try{ EFE.en = 0; }catch(e){}
 }
 function cbPintarHecho(){
   const c = CB.hecho, pend = (CB.d && CB.d.pendientes) || [];
-  const lineas = c.imputaciones.map(i => {
+  const dsp = c.saldoDespues;
+  const lineas = c.tipo === "a-cuenta"
+    ? '<li>A cuenta de sus próximas compras' + (dsp == null ? '' : ' · queda ' + (dsp < -0.004 ? '<b>a favor ' + fmt2(-dsp) + '</b>' : dsp > 0.004 ? 'debiendo ' + fmt2(dsp) : 'sin saldo')) + '</li>'
+    : c.imputaciones.map(i => {
     const p = pend.find(x => x.docId === i.docId), queda = p ? (cbCent(p.debe) - cbCent(i.monto)) / 100 : 0;
     return '<li><b>' + txt(i.nro) + '</b>: ' + fmt2(i.monto) + (queda > 0.004 ? ' · queda debiendo ' + fmt2(queda) : ' · <span class="pill p-ok">queda pagada</span>') + '</li>';
   }).join("");
-  cbG("cbCuerpo").innerHTML = '<div class="cb-ok"><div class="t">Pago confirmado · Recibo Nº ' + nroReciboCC(c.numero) + '</div>' +
+  cbG("cbCuerpo").innerHTML = '<div class="cb-ok"><div class="t">' + (c.tipo === "a-cuenta" ? 'Pago a cuenta anotado' : 'Pago confirmado') + ' · Recibo Nº ' + nroReciboCC(c.numero) + '</div>' +
     '<div>' + txt(c.cliente) + ' pagó <b>' + fmt2(c.monto) + '</b> · ' + CB_FORMAS[c.forma] +
       (c.cuentaNombre ? (c.forma === "efectivo" ? ' (' + txt(c.cuentaNombre) + ')' : ' a ' + txt(c.cuentaNombre)) : c.forma === "cheque" ? ' (en cartera)' : '') +
       ' · el ' + cbDia(c.dia) + '</div>' +
@@ -20366,7 +20445,7 @@ function cbHistoriaHtml(){
       const anula = !c.anulado && (CB.d.puedeTodo || (CB.d.puedeCobrar && c.usuario === yo && cbDiaDe(c.creadoEn) === hoy));
       return '<tr' + (c.anulado ? ' class="cb-anul"' : '') + '><td style="white-space:nowrap">' + cbDia(c.dia) + '<small>' + txt(c.usuario) + '</small></td>' +
         '<td>' + nroReciboCC(c.numero) + '<small>' + txt(sucDe(c.sucursal).n) + '</small></td>' +
-        '<td style="font-size:12.5px">' + c.imputaciones.map(i => txt(i.nro)).join("<br>") + '</td>' +
+        '<td style="font-size:12.5px">' + (c.tipo === "a-cuenta" ? 'A cuenta' : c.tipo === "devolucion" ? 'Devolución del saldo' : c.imputaciones.map(i => txt(i.nro)).join("<br>")) + '</td>' +
         '<td style="font-size:12.5px">' + (CB_FORMAS[c.forma] || txt(c.forma)) + (c.cuentaNombre ? '<small>' + txt(c.cuentaNombre) + '</small>' : '') +
           (c.operacion ? '<small>' + txt(c.operacion) + '</small>' : '') + '</td>' +
         '<td class="r"><b>' + fmt2(c.monto) + '</b>' + (c.anulado ? '<small><span class="pill p-bad" title="' + atrib(c.motivo || "") + '">anulada</span></small>' : '') + '</td>' +
@@ -20404,12 +20483,82 @@ async function cbAnular(id){
   const motivo = (prompt("¿Por qué se anula esta cobranza? La venta vuelve a deberse y se anula su movimiento en la cuenta.\\n\\nRecibo " +
     nroReciboCC(c.numero) + " · " + c.cliente + " · " + fmt2(c.monto)) || "").trim();
   if(!motivo) return;
-  const r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo });
+  let r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo });
+  // V.0.12.10: un pago a cuenta que ya se usó: cuánto vuelve a deberse.
+  if(r.aviso){
+    if(!confirm(r.aviso + "\\n\\n¿Lo anulo igual?")) return;
+    r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo, confirmado: true });
+  }
   if(r.error){ toast("No se anuló: " + r.error); return; }
-  toast("Cobranza anulada: la venta vuelve a deberse.");
+  toast(c.tipo === "a-cuenta" ? "Pago a cuenta anulado." : c.tipo === "devolucion" ? "Devolución anulada: vuelve a tener ese saldo a favor." : "Cobranza anulada: la venta vuelve a deberse.");
   cbRefrescar();
   if(CB.fondo && CB.cli) await cbCliente(CB.cli);
 }
+
+/* V.0.12.10: cuenta corriente con saldo a favor. */
+/** Lo que tiene a favor el cliente abierto en la ventana, por razón social. */
+function cbSaldoAFavorHtml(){
+  const ss = ((CB.d && CB.d.saldos) || []).filter(x => x.aFavor > 0.004);
+  if(!ss.length) return "";
+  return '<div class="cx-resumen"><div class="t">A favor: ' + ss.map(x => fmt2(x.aFavor) + ' <span style="font-weight:500;font-size:13px">en ' + txt(sucDe(x.sucursal).n) + '</span>').join(" · ") +
+    '</div><div>Lo que dejó a cuenta y todavía no usó.</div></div>';
+}
+/** El pago a cuenta de ese cliente, con el monto ya puesto (desde la venta). */
+async function abrirPagoACuenta(c, monto){
+  if(!(puede("caja") || puede("cuentas"))){ toast("Anotar un pago a cuenta lo hace el que tiene Caja o Cuentas y gastos."); return; }
+  await abrirCobranza({ id:c.id, n:c.n, doc: soloNum(c.cuit || c.doc || "") }, null);
+  if(!CB.fondo || !CB.d) return;
+  CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.monto = monto > 0 ? plata2(monto) : ""; CB.marc = {};
+  cbPintarCliente();
+  const m = cbG("cbMonto"); if(m) m.focus();
+}
+/** Habilitar (o no) la cuenta corriente y el límite. cli = {id, n, cc, lim}.
+    Solo con el permiso "Habilitar cuenta corriente" (Damián: "que [el
+    encargado] en su usuario tenga esa opción"). */
+function abrirHabilitarCC(cli, alTerminar){
+  if(!puede("habilitarcc")){ toast('La cuenta corriente la habilita el que tiene "Habilitar cuenta corriente".'); return; }
+  if(!cli || !/^[A-Za-z0-9_-]{8,40}$/.test(cli.id || "")){ toast("Primero guardá el cliente."); return; }
+  const viejo = document.getElementById("hcModal"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "hcModal";
+  fondo.innerHTML = '<div class="envio-caja" role="dialog" aria-label="Cuenta corriente" style="max-width:460px">' +
+    '<div class="envio-h"><h3>Cuenta corriente</h3><button class="x" type="button" data-hc-no aria-label="cerrar">×</button></div>' +
+    '<p class="cx-nota" style="margin:10px 0 4px"><b>' + txt(cli.n || "") + '</b></p>' +
+    '<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="hcSi"' + (cli.cc ? ' checked' : '') + '> Cuenta corriente habilitada</label>' +
+    '<div class="campo"><label for="hcLim">Hasta cuánto puede deber</label>' +
+      '<input id="hcLim" type="text" inputmode="decimal" autocomplete="off" value="' + atrib(plata2(+cli.lim || 0)) + '" style="text-align:right">' +
+      '<span class="por">Con 0 solo gasta lo que deja a cuenta. Es uno solo para las tres razones sociales.</span></div>' +
+    '<div style="display:flex;gap:8px;margin-top:14px"><button class="b3" type="button" data-hc-no>Cancelar</button>' +
+      '<button class="b1" type="button" id="hcOk" style="margin-left:auto">Guardar</button></div></div>';
+  document.body.appendChild(fondo);
+  const cerrar = () => fondo.remove();
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } });
+  fondo.addEventListener("click", async e => {
+    if(e.target.closest("[data-hc-no]")){ cerrar(); return; }
+    const ok = e.target.closest("#hcOk"); if(!ok) return;
+    const limite = aNum(fondo.querySelector("#hcLim").value) || 0;
+    if(!(limite >= 0)){ toast("El límite tiene que ser un monto (0 o más)."); return; }
+    ok.disabled = true;
+    const r = await pedirJson("PATCH", "/sistema/clientes", { yo: soyYo(), id: cli.id, ccHabilitada: fondo.querySelector("#hcSi").checked, limite });
+    ok.disabled = false;
+    if(r.error){ toast("No se guardó: " + r.error); return; }
+    cerrar();
+    const g = r.cliente || {};
+    for(const x of CLIENTES) if(x && x.id === cli.id){ x.cc = !!g.ccHabilitada; x.lim = +g.limite || 0; }
+    toast(g.ccHabilitada ? "Cuenta corriente habilitada: puede deber hasta " + fmt2(+g.limite || 0) + "." : "Cuenta corriente deshabilitada.");
+    try{ repintarClientes(); }catch(e2){}
+    try{ pintarCliente(); }catch(e2){}
+    if(alTerminar) alTerminar(g);
+  });
+  const i = fondo.querySelector("#hcLim"); if(i) i.focus();
+}
+document.addEventListener("click", e => {
+  const t = e.target; if(!t || !t.closest) return;
+  const a = t.closest("[data-acuenta]");
+  if(a){ const c = CLIENTES.find(x => x && x.id === a.dataset.acuenta); if(c) abrirPagoACuenta(c, +a.dataset.monto || 0); return; }
+  const h = t.closest("[data-habcc]");
+  if(h){ const c = CLIENTES.find(x => x && x.id === h.dataset.habcc); if(c) abrirHabilitarCC({ id:c.id, n:c.n, cc:c.cc, lim:c.lim }); }
+});
 
 /* En la ficha del cliente (Clientes): lo que debe y el botón para cobrar. */
 let CS_CC = 0;
