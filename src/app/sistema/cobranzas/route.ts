@@ -1,14 +1,28 @@
 import { prisma } from "@/lib/db";
 import { registrar } from "@/lib/actividad";
-import { adjuntoDe, anularCobranza, cobrar, cobranzaPorId, deudasCC, guardarAdjunto, listarCobranzas } from "@/lib/punto-cobranzas";
+import {
+  adjuntoDe,
+  anularCobranza,
+  cobrar,
+  cobranzaPorId,
+  deudasCC,
+  devolverSaldo,
+  guardarAdjunto,
+  listarCobranzas,
+  pagarACuenta,
+} from "@/lib/punto-cobranzas";
+import { leerCuentaCC } from "@/lib/punto-cc";
 import {
   NOMBRE_FORMA,
   type Pendiente,
+  type SaldoCC,
   armarCobranza,
   deudores,
   esDelCliente,
   limpiarAdjunto,
+  limpiarPedidoACuenta,
   limpiarPedidoCobranza,
+  limpiarPedidoDevolucion,
   nroRecibo,
   pesosTxt,
   revisarCuenta,
@@ -16,7 +30,7 @@ import {
 import { cuentaPorId, hoyAR, listarCuentas } from "@/lib/punto-cuentas";
 import { type Cuenta, type PedidoMovimiento, diaAR, puedeMover } from "@/lib/punto-cuentas-reglas";
 import { emisorDe } from "@/lib/punto-emisor";
-import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
+import { esSucursalPunto, fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
 import { generarReciboPdf, nombreArchivoRecibo } from "@/lib/punto-recibo-pdf";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
@@ -46,7 +60,18 @@ import { quienEntra } from "../clave";
 //   - "adjunto" {id, nombre, tipo, datos (base64)}: el comprobante de pago
 //     (foto o PDF, hasta 6 MB). Uno por cobranza; cambiarlo es de Gerencia o
 //     del que lo adjunto.
-// Sin "Ver Recibo X" no aparece lo vendido con Recibo X.
+// V.0.12.10, saldo a favor (docs/superpowers/specs/2026-12-02-cuenta-
+// corriente-saldo-a-favor-design.md):
+//   - GET ?saldos=1 suma a cada cliente aFavor y porSuc {suc: {debe, aFavor}};
+//     docs[docId] suma aCuenta (lo que pago el saldo a cuenta).
+//   - GET ?aFavor=1 -> {aFavor: [{clienteId, cliente, sucursal, aFavor}]}.
+//   - GET de un cliente suma saldos (sus SaldoCC).
+//   - POST "a-cuenta" {idLocal, clienteId, sucursal, forma, cuentaId, dia,
+//     operacion, nota, monto}: el cliente (habilitado) deja plata. Como cobrar.
+//   - POST "devolver" {idLocal, clienteId, sucursal, cuentaId, dia, nota,
+//     monto}: se le devuelve lo que tiene a favor. Solo Gerencia.
+//   - POST "anular" {.., confirmado}: un pago a cuenta ya usado contesta
+//     {aviso} hasta que llega con confirmado: true.
 // Los errores van con 200 y {error}: Cloudflare tapa los 5xx con su pagina.
 
 export const dynamic = "force-dynamic";
@@ -107,6 +132,23 @@ async function nombreDe(usuario: string): Promise<string> {
   }
 }
 
+/** V.0.12.10: lo que debe cada cliente (como antes) y lo que tiene a favor,
+ *  en total y por razón social. Los que solo tienen saldo a favor también. */
+function saldosPorCliente(pend: readonly Pendiente[], saldos: readonly SaldoCC[]) {
+  type Fila = { clave: string; id: string; doc: string; debe: number; aFavor: number; porSuc: Record<string, { debe: number; aFavor: number }> };
+  const c = (n: number) => Math.round(n * 100);
+  const filas = new Map<string, Fila>();
+  for (const d of deudores(pend)) filas.set(d.clave, { clave: d.clave, id: d.clienteId, doc: d.clienteDoc, debe: d.debe, aFavor: 0, porSuc: {} });
+  for (const x of saldos) {
+    if (!(x.debe > 0) && !(x.aFavor > 0)) continue;
+    let f = filas.get(x.clave);
+    if (!f) filas.set(x.clave, (f = { clave: x.clave, id: x.clienteId, doc: "", debe: 0, aFavor: 0, porSuc: {} }));
+    f.aFavor = (c(f.aFavor) + c(x.aFavor)) / 100;
+    f.porSuc[x.sucursal] = { debe: x.debe, aFavor: x.aFavor };
+  }
+  return [...filas.values()];
+}
+
 export async function GET(req: Request): Promise<Response> {
   const yo = await quienSoy();
   if (yo instanceof Response) return yo;
@@ -115,17 +157,35 @@ export async function GET(req: Request): Promise<Response> {
   try {
     if (u.searchParams.get("saldos")) {
       // Lo que debe cada cliente, de todas las razones sociales: el límite
-      // de la cuenta corriente es uno solo.
-      const pend = visible(yo, false)(await deudasCC());
-      const docs: Record<string, { debe: number; total: number }> = {};
-      for (const p of pend) docs[p.docId] = { debe: p.debe, total: p.total };
+      // de la cuenta corriente es uno solo. V.0.12.10: y lo que tiene a favor,
+      // que es de cada razón social.
+      const cc = await leerCuentaCC();
+      const pend = visible(yo, false)(cc.pendientes);
+      const docs: Record<string, { debe: number; total: number; aCuenta: number }> = {};
+      for (const p of pend) docs[p.docId] = { debe: p.debe, total: p.total, aCuenta: p.aCuenta };
+      return json({ saldos: saldosPorCliente(pend, cc.saldos), docs, hoy });
+    }
+    if (!puedeVer(yo)) return json({ error: NO_VE });
+
+    if (u.searchParams.get("aFavor")) {
+      const conSaldo = (await leerCuentaCC()).saldos.filter(
+        (x) => x.aFavor > 0 && x.clienteId && (!yo.sucursales || yo.sucursales.includes(x.sucursal)),
+      );
+      const nombres = new Map(
+        (
+          await prisma.puntoCliente.findMany({
+            where: { id: { in: [...new Set(conSaldo.map((x) => x.clienteId))] } },
+            select: { id: true, nombre: true },
+          })
+        ).map((c) => [c.id, c.nombre]),
+      );
       return json({
-        saldos: deudores(pend).map((d) => ({ clave: d.clave, id: d.clienteId, doc: d.clienteDoc, debe: d.debe })),
-        docs,
+        aFavor: conSaldo
+          .map((x) => ({ clienteId: x.clienteId, cliente: nombres.get(x.clienteId) ?? "", sucursal: x.sucursal, aFavor: x.aFavor }))
+          .sort((a, b) => b.aFavor - a.aFavor),
         hoy,
       });
     }
-    if (!puedeVer(yo)) return json({ error: NO_VE });
 
     const adj = u.searchParams.get("adjunto");
     if (adj) {
@@ -164,8 +224,8 @@ export async function GET(req: Request): Promise<Response> {
       });
     }
 
-    const [todas, cuentas] = await Promise.all([deudasCC(), listarCuentas()]);
-    const pend = visible(yo, true)(todas);
+    const [cc, cuentas] = await Promise.all([leerCuentaCC(), listarCuentas()]);
+    const pend = visible(yo, true)(cc.pendientes);
     const base = {
       hoy,
       puedeTodo: puedeTodo(yo),
@@ -193,7 +253,8 @@ export async function GET(req: Request): Promise<Response> {
       .filter((c) => !vistas.has(c.id) && (vistas.add(c.id), true))
       .filter((c) => !yo.sucursales || yo.sucursales.includes(c.sucursal))
       .sort((a, b) => (a.creadoEn < b.creadoEn ? 1 : -1));
-    return json({ ...base, pendientes: delCliente, cobranzas });
+    const saldos = cc.saldos.filter((x) => ids.has(x.clienteId) && (!yo.sucursales || yo.sucursales.includes(x.sucursal)));
+    return json({ ...base, pendientes: delCliente, cobranzas, saldos });
   } catch {
     return json({ error: "No pude leer la cuenta corriente: probá de nuevo en un momento." });
   }
@@ -261,6 +322,78 @@ export async function POST(req: Request): Promise<Response> {
       return json({ ok: true, ...r });
     }
 
+    if (cuerpo.accion === "a-cuenta" || cuerpo.accion === "devolver") {
+      const devolver = cuerpo.accion === "devolver";
+      if (devolver ? !puedeTodo(yo) : !puedeCobrar(yo))
+        return json({
+          error: devolver
+            ? "Devolver el saldo a favor lo hace Gerencia (Cuentas y gastos)."
+            : "Anotar un pago a cuenta lo hace el que tiene Caja o Cuentas y gastos.",
+        });
+      const sucursal = typeof cuerpo.sucursal === "string" ? cuerpo.sucursal : "";
+      if (!esSucursalPunto(sucursal)) return json({ error: "No sé de qué razón social es: recargá la página." });
+      if (yo.sucursales && fueraDeSucursal(yo.sucursales, sucursal))
+        return json({ error: `Tu usuario es de ${nombresSucursales(yo.sucursales)}: no puede anotar en ${nombreSucursalPunto(sucursal)}.` });
+      const p = devolver ? limpiarPedidoDevolucion(cuerpo, hoy) : limpiarPedidoACuenta(cuerpo, hoy);
+      if (typeof p === "string") return json({ error: p });
+      const cli = await prisma.puntoCliente.findUnique({
+        where: { id: p.clienteId },
+        select: { id: true, nombre: true, cuit: true, dni: true, ccHabilitada: true, inactivo: true },
+      });
+      if (!cli) return json({ error: "Ese cliente ya no está." });
+      // Devolver lo que tiene a favor se puede aunque ya no esté habilitado.
+      if (!devolver && (!cli.ccHabilitada || cli.inactivo))
+        return json({ error: `${cli.nombre} no tiene la cuenta corriente habilitada. La habilita el que tiene el permiso "Habilitar cuenta corriente".` });
+      const cliente = { id: cli.id, nombre: cli.nombre, doc: cli.cuit || cli.dni };
+      let cuenta: Cuenta | null = null;
+      if (p.cuentaId) {
+        cuenta = await cuentaPorId(p.cuentaId);
+        if (!cuenta) return json({ error: "Esa cuenta ya no está: recargá la ventana." });
+      }
+      if ("forma" in p) {
+        const mal = revisarCuenta(p.forma, cuenta, sucursal);
+        if (mal) return json({ error: mal });
+        if (cuenta) {
+          const mov: PedidoMovimiento = {
+            idLocal: p.idLocal,
+            tipo: "cobranza",
+            cuentaId: cuenta.id,
+            cuentaDestinoId: null,
+            monto: p.monto,
+            sentido: null,
+            rubro: "",
+            detalle: "",
+            iva: 0,
+            reparto: null,
+            fecha: p.dia ? p.dia + "T15:00:00.000Z" : null,
+          };
+          const no = puedeMover(yo, mov, cuenta, null);
+          if (no) return json({ error: no });
+        } else if (!puedeTodo(yo)) return json({ error: "Un cheque sin depositar lo anota Gerencia. Desde la caja, elegí la caja de efectivo." });
+        const r = await pagarACuenta(p, cliente, sucursal, cuenta, quien, hoy);
+        if (typeof r === "string") return json({ error: r });
+        if (!r.yaEstaba)
+          await registrar(
+            "Punto: pago a cuenta",
+            `Recibo ${nroRecibo(r.cobranza.numero)} (${sucursal}) · ${cliente.nombre} · ${pesosTxt(r.cobranza.monto)} · ${NOMBRE_FORMA[p.forma]}` +
+              `${cuenta ? ` a ${cuenta.nombre}` : " sin depositar"}${p.dia ? ` · pagó el ${p.dia.split("-").reverse().join("/")}` : ""}`,
+            quien,
+          );
+        return json({ ok: true, ...r });
+      }
+      if (!cuenta || !cuenta.activa) return json({ error: "Elegí de qué cuenta sale la plata." });
+      if (cuenta.sucursal !== sucursal) return json({ error: "La cuenta tiene que ser de la misma razón social." });
+      const r = await devolverSaldo(p, cliente, sucursal, cuenta, quien, hoy);
+      if (typeof r === "string") return json({ error: r });
+      if (!r.yaEstaba)
+        await registrar(
+          "Punto: devolvió saldo a favor",
+          `Constancia ${nroRecibo(r.cobranza.numero)} (${sucursal}) · ${cliente.nombre} · ${pesosTxt(r.cobranza.monto)} de ${cuenta.nombre}`,
+          quien,
+        );
+      return json({ ok: true, ...r });
+    }
+
     if (cuerpo.accion === "anular") {
       const id = typeof cuerpo.id === "string" ? cuerpo.id.trim().slice(0, 40) : "";
       const motivo = motivoDe(cuerpo.motivo);
@@ -271,11 +404,12 @@ export async function POST(req: Request): Promise<Response> {
         return json({ error: `Esa cobranza es de ${nombreSucursalPunto(c.sucursal)}.` });
       if (!puedeTodo(yo) && (c.usuario !== quien || diaAR(c.creadoEn) !== hoy || !puedeCobrar(yo)))
         return json({ error: "Desde la caja solo se anula lo que cobraste vos hoy. Lo demás, desde Gerencia." });
-      const r = await anularCobranza(c.id, quien, motivo);
+      const r = await anularCobranza(c.id, quien, motivo, cuerpo.confirmado === true);
       if (typeof r === "string") return json({ error: r });
+      if ("aviso" in r) return json({ aviso: r.aviso });
       if (!c.anulado)
         await registrar(
-          "Punto: anuló una cobranza",
+          c.tipo === "a-cuenta" ? "Punto: anuló un pago a cuenta" : c.tipo === "devolucion" ? "Punto: anuló una devolución de saldo" : "Punto: anuló una cobranza",
           `Recibo ${nroRecibo(c.numero)} (${c.sucursal}) · ${c.cliente} · ${pesosTxt(c.monto)} · ${motivo}`,
           quien,
         );

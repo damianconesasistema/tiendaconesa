@@ -22,7 +22,10 @@
 
 export type TipoCuenta = "efectivo" | "mercadopago" | "banco";
 export type ClaseBanco = "ca" | "cc";
-export type TipoMovimiento = "gasto" | "pago-proveedor" | "retiro" | "cobranza" | "sena" | "transferencia" | "ajuste";
+// V.0.12.10: "devolucion" es la plata que se le devuelve a un cliente de lo
+// que tenia a favor (src/lib/punto-cobranzas.ts, devolverSaldo). Monto
+// negativo. No es gasto y no se anota a mano: no va en TIPOS_MOVIMIENTO.
+export type TipoMovimiento = "gasto" | "pago-proveedor" | "retiro" | "cobranza" | "sena" | "transferencia" | "ajuste" | "devolucion";
 
 export const SUCURSALES_CUENTAS = ["srl", "cnc", "tsl"] as const;
 export const TIPOS_CUENTA: readonly TipoCuenta[] = ["efectivo", "mercadopago", "banco"];

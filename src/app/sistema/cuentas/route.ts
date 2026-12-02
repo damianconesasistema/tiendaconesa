@@ -69,6 +69,7 @@ const esDia = (x: string | null): x is string => !!x && /^\d{4}-\d{2}-\d{2}$/.te
 const NOMBRE_TIPO: Record<string, string> = {
   gasto: "un gasto", "pago-proveedor": "un pago a proveedor", retiro: "un retiro", cobranza: "una cobranza",
   sena: "una seña", transferencia: "un pase entre cuentas", ajuste: "un ajuste",
+  devolucion: "una devolución a un cliente",
 };
 
 const puedeTodo = (yo: YoPunto) => puedePunto(yo.permisos, "cuentas");

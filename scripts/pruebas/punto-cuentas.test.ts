@@ -161,3 +161,13 @@ test("permiso cuentas", () => {
   assert.ok(permisosEfectivos(null).includes("cuentas"));
   assert.equal(permisosEfectivos(["caja"]).includes("cuentas"), false);
 });
+
+// V.0.12.10: la devolucion del saldo a favor de un cliente sale de la cuenta
+// pero no es un gasto.
+test("la devolución a un cliente baja el saldo y no es gasto", () => {
+  const c = cuenta("efSrl", "srl", "efectivo", { saldoInicial: 1000 });
+  const movs = [mov("d1", "efSrl", "srl", -100, "2026-11-02T15:00:00.000Z", { tipo: "devolucion", rubro: "" })];
+  assert.equal(saldoDe(c, movs), 900);
+  const r = resumenGastos(movs, [c], "2026-11-01", "2026-11-30");
+  assert.equal(r.porSucursal.srl?.total ?? 0, 0);
+});

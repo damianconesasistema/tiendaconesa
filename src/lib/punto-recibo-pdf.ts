@@ -8,6 +8,9 @@ import type { FormaCobro } from "@/lib/punto-cobranzas-reglas";
 // 27/11/2026: al confirmar el pago sale un recibo para mandarle al cliente.
 // No es fiscal y no se llama "Recibo X": asi se llama en Conesa lo vendido
 // sin factura. Mismo estilo que los comprobantes (src/lib/punto-pdf.ts).
+// V.0.12.10: tambien el recibo del pago a cuenta y la constancia de la
+// devolucion del saldo a favor (con renglon para la firma del cliente), los
+// dos con el saldo que le queda.
 
 export type ReciboDatos = {
   numero: number;
@@ -25,7 +28,19 @@ export type ReciboDatos = {
   anulado: boolean;
   /** El que lo cobro (nombre para mostrar). */
   cobro: string;
+  /** V.0.12.10: sin esto es una cobranza. */
+  tipo?: "cobranza" | "a-cuenta" | "devolucion";
+  /** V.0.12.10: el saldo despues (positivo = debe, negativo = a favor). */
+  saldoDespues?: number | null;
 };
+
+const TITULO = { cobranza: "Recibo de cobranza", "a-cuenta": "Recibo de pago a cuenta", devolucion: "Constancia de devolución" } as const;
+const ARCHIVO = { cobranza: "Recibo-de-cobranza", "a-cuenta": "Recibo-de-pago-a-cuenta", devolucion: "Constancia-de-devolucion" } as const;
+const PIE_TXT = {
+  cobranza: "Recibo de cobranza de cuenta corriente. Documento no válido como factura.",
+  "a-cuenta": "Recibo de pago a cuenta: queda a favor del cliente para sus próximas compras. Documento no válido como factura.",
+  devolucion: "Constancia de devolución del saldo a favor de cuenta corriente. Documento no válido como factura.",
+} as const;
 
 // Sin imports de valores a proposito: el simulador lo carga con node solo.
 const NOMBRE_FORMA: Record<string, string> = {
@@ -57,16 +72,24 @@ function logo(): Buffer | null {
   }
 }
 
-export function nombreArchivoRecibo(r: Pick<ReciboDatos, "numero">): string {
-  return `Recibo-de-cobranza-${nroRecibo(r.numero)}.pdf`;
+export function nombreArchivoRecibo(r: Pick<ReciboDatos, "numero" | "tipo">): string {
+  return `${ARCHIVO[r.tipo ?? "cobranza"]}-${nroRecibo(r.numero)}.pdf`;
+}
+
+/** "A favor $ 640.000,00", "Debe $ 120.000,00" o "Sin saldo". */
+function saldoTxt(n: number): string {
+  const c = Math.round(n * 100);
+  return c < 0 ? `A favor ${pesos(-c / 100)}` : c > 0 ? `Debe ${pesos(c / 100)}` : "Sin saldo";
 }
 
 export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<Buffer> {
+  const tipo = r.tipo ?? "cobranza";
+  const devuelve = tipo === "devolucion";
   const doc = new PDFDocument({
     size: "A4",
     margin: 0,
     bufferPages: true,
-    info: { Title: `Recibo de cobranza ${nroRecibo(r.numero)}`, Author: "Sanitarios Conesa" },
+    info: { Title: `${TITULO[tipo]} ${nroRecibo(r.numero)}`, Author: "Sanitarios Conesa" },
   });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
@@ -106,7 +129,7 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
   doc.fillColor(GRIS).font("Helvetica").fontSize(7.5).text(lineasEmisor.join("\n"), M + 14, tope + 68, { width: 215, lineGap: 1 });
 
   const dx = W / 2 + 10;
-  doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(15).text("RECIBO DE COBRANZA", dx, tope + 14, { width: der - dx - 10 });
+  doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(15).text(TITULO[tipo].toUpperCase(), dx, tope + 14, { width: der - dx - 10 });
   doc
     .font("Helvetica")
     .fontSize(9.5)
@@ -114,14 +137,14 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
     .text(`Nº ${nroRecibo(r.numero)}`, dx, tope + 36)
     .fillColor(GRIS)
     .fontSize(8)
-    .text(`Fecha del pago: ${diaTxt(r.dia)}`, dx, tope + 52)
+    .text(`${devuelve ? "Fecha" : "Fecha del pago"}: ${diaTxt(r.dia)}`, dx, tope + 52)
     .text(`Hecho el ${fechaHora(r.creadoEn)}`, dx, tope + 64)
-    .text(`Cobró: ${r.cobro}`, dx, tope + 76, { width: der - dx - 10 });
+    .text(`${devuelve ? "Devolvió" : "Cobró"}: ${r.cobro}`, dx, tope + 76, { width: der - dx - 10 });
 
   // ----------------------------------------------------------------- CLIENTE
   let y = tope + altoCab + 16;
   doc.rect(M, y, anchoUtil, 46).strokeColor(BORDE).lineWidth(1).stroke();
-  doc.fillColor(GRIS).font("Helvetica").fontSize(7.5).text("RECIBIMOS DE", M + 12, y + 8);
+  doc.fillColor(GRIS).font("Helvetica").fontSize(7.5).text(devuelve ? "LE DEVOLVEMOS A" : "RECIBIMOS DE", M + 12, y + 8);
   doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(11).text(r.cliente || "-", M + 12, y + 19, { width: anchoUtil - 200 });
   if (r.clienteDoc) doc.fillColor(GRIS).font("Helvetica").fontSize(8).text(docTxt(r.clienteDoc), M + 12, y + 33);
   doc.fillColor(GRIS).font("Helvetica").fontSize(7.5).text("LA SUMA DE", der - 180, y + 8, { width: 168, align: "right" });
@@ -129,6 +152,14 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
   y += 62;
 
   // ------------------------------------------------------------- LO QUE PAGA
+  if (tipo !== "cobranza") {
+    doc
+      .fillColor(NEGRO)
+      .font("Helvetica-Bold")
+      .fontSize(9)
+      .text(devuelve ? "Devolución de lo que tenía a favor en su cuenta corriente" : "A cuenta de sus próximas compras", M, y, { width: anchoUtil });
+    y += 24;
+  } else {
   doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(9).text("En pago de", M, y);
   y += 16;
   doc.rect(M, y, anchoUtil, 20).fill("#F4F4F4");
@@ -148,15 +179,21 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
   doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(12).text("Total", der - 260, y, { width: 120, align: "right" });
   doc.text(pesos(r.monto), der - 130, y, { width: 120, align: "right" });
   y += 28;
+  }
 
   // ------------------------------------------------------------ COMO PAGO
   const como =
     `${NOMBRE_FORMA[r.forma] ?? r.forma}` +
     (r.cuentaNombre ? (r.forma === "efectivo" ? ` (${r.cuentaNombre})` : ` a ${r.cuentaNombre}`) : r.forma === "cheque" ? " (en cartera)" : "") +
     (r.operacion ? ` · ${r.forma === "cheque" ? "cheque" : "operación"} ${r.operacion}` : "");
-  doc.fillColor(GRIS).font("Helvetica").fontSize(8).text("FORMA DE PAGO", M, y);
-  doc.fillColor(NEGRO).font("Helvetica").fontSize(9.5).text(como, M, y + 11, { width: anchoUtil });
+  doc.fillColor(GRIS).font("Helvetica").fontSize(8).text(devuelve ? "SALE DE" : "FORMA DE PAGO", M, y);
+  doc.fillColor(NEGRO).font("Helvetica").fontSize(9.5).text(devuelve ? r.cuentaNombre || "-" : como, M, y + 11, { width: anchoUtil });
   y += 30;
+  if (r.saldoDespues != null && Number.isFinite(r.saldoDespues)) {
+    doc.fillColor(GRIS).font("Helvetica").fontSize(8).text("SALDO DE SU CUENTA DESPUÉS DE ESTE " + (devuelve ? "MOVIMIENTO" : "PAGO"), M, y);
+    doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text(saldoTxt(r.saldoDespues), M, y + 11, { width: anchoUtil });
+    y += 30;
+  }
   if (r.nota) {
     doc.fillColor(GRIS).font("Helvetica").fontSize(8).text("NOTA", M, y);
     doc.fillColor(NEGRO).font("Helvetica").fontSize(9).text(r.nota, M, y + 11, { width: anchoUtil });
@@ -166,7 +203,11 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
   // ----------------------------------------------------------------- FIRMA
   const fy = Math.max(y + 50, PIE - 70);
   doc.moveTo(der - 200, fy).lineTo(der, fy).strokeColor(GRIS).lineWidth(0.7).stroke();
-  doc.fillColor(GRIS).font("Helvetica").fontSize(7.5).text("Firma y aclaración", der - 200, fy + 5, { width: 200, align: "center" });
+  doc
+    .fillColor(GRIS)
+    .font("Helvetica")
+    .fontSize(7.5)
+    .text(devuelve ? "Firma y aclaración del cliente: recibí la plata" : "Firma y aclaración", der - 200, fy + 5, { width: 200, align: "center" });
 
   // ------------------------------------------------------------------- PIE
   const rango = doc.bufferedPageRange();
@@ -177,7 +218,7 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
       .font("Helvetica")
       .fontSize(7)
       .text(
-        r.anulado ? "Este recibo está ANULADO: no vale como constancia de pago." : "Recibo de cobranza de cuenta corriente. Documento no válido como factura.",
+        r.anulado ? `${devuelve ? "Esta constancia" : "Este recibo"} está ANULAD${devuelve ? "A" : "O"}: no vale como constancia.` : PIE_TXT[tipo],
         M,
         H - 50,
         { width: anchoUtil - 60 },

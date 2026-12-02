@@ -1,16 +1,25 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { siguienteRecibo } from "@/lib/punto-documentos";
-import { leerCuentaCC } from "@/lib/punto-cc";
+import { bloquearCliente, leerCuentaCC } from "@/lib/punto-cc";
 import type { Cuenta } from "@/lib/punto-cuentas-reglas";
 import {
   type CobranzaArmada,
   type FormaCobro,
   type Imputacion,
+  type PedidoACuenta,
   type PedidoCobranza,
+  type PedidoDevolucion,
   type Pendiente,
+  type TipoCobranza,
+  TIPOS_COBRANZA,
   armarCobranza,
+  avisoAnularACuenta,
+  detalleACuenta,
   detalleCobranza,
+  detalleDevolucion,
+  revisarDevolucion,
+  saldoCCDe,
 } from "@/lib/punto-cobranzas-reglas";
 
 // La cuenta corriente de los clientes y sus cobranzas en la base (migracion
@@ -43,6 +52,10 @@ export type Cobranza = {
   nota: string;
   monto: number;
   imputaciones: Imputacion[];
+  /** V.0.12.10: "cobranza", "a-cuenta" o "devolucion". */
+  tipo: TipoCobranza;
+  /** V.0.12.10: el saldo despues (positivo = debe, negativo = a favor). */
+  saldoDespues: number | null;
   anulado: boolean;
   anuladoEn: string | null;
   anuladoPor: string | null;
@@ -59,6 +72,7 @@ const CAMPOS = {
   id: true, idLocal: true, numero: true, sucursal: true, dia: true, creadoEn: true, usuario: true, clienteId: true, cliente: true,
   clienteDoc: true, forma: true, cuentaId: true, cuentaNombre: true, operacion: true, nota: true, monto: true, imputaciones: true,
   anuladoEn: true, anuladoPor: true, motivo: true, adjuntoTipo: true, adjuntoNombre: true, adjuntoEn: true, adjuntoPor: true,
+  tipo: true, saldoDespues: true,
 } as const;
 type FilaCobranza = Prisma.PuntoCobranzaGetPayload<{ select: typeof CAMPOS }>;
 
@@ -87,6 +101,8 @@ const cobranzaDe = (c: FilaCobranza): Cobranza => ({
   nota: c.nota,
   monto: c.monto,
   imputaciones: imputacionesDe(c.imputaciones),
+  tipo: (TIPOS_COBRANZA as readonly string[]).includes(c.tipo) ? (c.tipo as TipoCobranza) : "cobranza",
+  saldoDespues: c.saldoDespues,
   anulado: c.anuladoEn != null,
   anuladoEn: c.anuladoEn ? c.anuladoEn.toISOString() : null,
   anuladoPor: c.anuladoPor,
@@ -236,11 +252,22 @@ export async function cobrar(
 }
 
 /** Anula la cobranza (vuelve a deberse) y su movimiento en la cuenta. Si ya
- *  estaba anulada, la devuelve igual. */
-export async function anularCobranza(id: string, quien: string, motivo: string): Promise<Cobranza | string> {
+ *  estaba anulada, la devuelve igual. V.0.12.10: un pago a cuenta que ya se
+ *  uso no se anula sin confirmar: devuelve {aviso} con cuanto vuelve a deberse. */
+export async function anularCobranza(
+  id: string,
+  quien: string,
+  motivo: string,
+  confirmado = false,
+): Promise<Cobranza | string | { aviso: string }> {
   const c = await prisma.puntoCobranza.findUnique({ where: { id }, select: CAMPOS });
   if (!c) return "Esa cobranza ya no está.";
   if (c.anuladoEn) return cobranzaDe(c);
+  if (c.tipo === "a-cuenta" && !confirmado && c.clienteId) {
+    const s = saldoCCDe((await leerCuentaCC()).saldos, c.clienteId, c.sucursal);
+    const aviso = avisoAnularACuenta(c.monto, s.aFavor);
+    if (aviso) return { aviso };
+  }
   const ahora = new Date();
   await prisma.$transaction([
     prisma.puntoCobranza.updateMany({ where: { id, anuladoEn: null }, data: { anuladoEn: ahora, anuladoPor: quien, motivo } }),
@@ -251,4 +278,162 @@ export async function anularCobranza(id: string, quien: string, motivo: string):
   ]);
   const ahoraC = await prisma.puntoCobranza.findUniqueOrThrow({ where: { id }, select: CAMPOS });
   return cobranzaDe(ahoraC);
+}
+
+// ------------------------------------------ V.0.12.10: SALDO A FAVOR
+// Damian, 2/12/2026: "un cliente viene y me deja 1.000.000 de pesos a
+// cuenta, y se puede ir descontando de ahi". El pago a cuenta y la
+// devolucion son filas de PuntoCobranza (mismo recibo, misma numeracion) y su
+// movimiento en la cuenta, todo en una transaccion, de a un cliente por vez
+// (bloquearCliente: la otra caja espera y ve lo que hizo esta).
+
+type ClienteRecibo = { id: string; nombre: string; doc: string };
+const cent = (n: number): number => Math.round((Number(n) || 0) * 100);
+
+/** El cliente deja plata a cuenta. Mismo pedido repetido = lo ya guardado. */
+export async function pagarACuenta(
+  p: PedidoACuenta,
+  cliente: ClienteRecibo,
+  sucursal: string,
+  cuenta: Cuenta | null,
+  quien: string,
+  hoy: string,
+): Promise<{ cobranza: Cobranza; yaEstaba: boolean } | string> {
+  const otro = "Ese pago ya se había guardado con otros datos: cerrá la ventana y anotalo de nuevo.";
+  const mismo = (c: Cobranza) => c.tipo === "a-cuenta" && c.clienteId === cliente.id && cent(c.monto) === cent(p.monto);
+  const antes = await prisma.puntoCobranza.findUnique({ where: { idLocal: p.idLocal }, select: CAMPOS });
+  if (antes) return mismo(cobranzaDe(antes)) ? { cobranza: cobranzaDe(antes), yaEstaba: true } : otro;
+  const dia = p.dia ?? hoy;
+  const fecha = p.dia ? new Date(p.dia + "T15:00:00Z") : new Date();
+  try {
+    const fila = await prisma.$transaction(
+      async (tx) => {
+        await bloquearCliente(tx, cliente.id);
+        const numero = await siguienteRecibo(tx, sucursal);
+        const s = saldoCCDe((await leerCuentaCC(tx)).saldos, cliente.id, sucursal);
+        const c = await tx.puntoCobranza.create({
+          select: CAMPOS,
+          data: {
+            idLocal: p.idLocal,
+            sucursal,
+            numero,
+            dia,
+            usuario: quien,
+            clienteId: cliente.id,
+            cliente: cliente.nombre,
+            clienteDoc: cliente.doc,
+            forma: p.forma,
+            cuentaId: cuenta?.id ?? null,
+            cuentaNombre: cuenta ? cuenta.nombre : "",
+            operacion: p.operacion,
+            nota: p.nota,
+            monto: p.monto,
+            imputaciones: [] as unknown as Prisma.InputJsonValue,
+            tipo: "a-cuenta",
+            saldoDespues: (cent(s.debe) - cent(s.aFavor) - cent(p.monto)) / 100,
+          },
+        });
+        if (cuenta)
+          await tx.puntoMovimiento.create({
+            data: {
+              idLocal: p.idLocal,
+              grupo: p.idLocal,
+              fecha,
+              usuario: quien,
+              sucursal: cuenta.sucursal,
+              tipo: "cobranza",
+              cuentaId: cuenta.id,
+              monto: p.monto,
+              detalle: detalleACuenta(cliente.nombre, numero, p.forma, p.operacion),
+            },
+          });
+        return c;
+      },
+      { maxWait: 15_000, timeout: 60_000 },
+    );
+    return { cobranza: cobranzaDe(fila), yaEstaba: false };
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const ya = await prisma.puntoCobranza.findUnique({ where: { idLocal: p.idLocal }, select: CAMPOS });
+      if (ya) return mismo(cobranzaDe(ya)) ? { cobranza: cobranzaDe(ya), yaEstaba: true } : otro;
+    }
+    throw e;
+  }
+}
+
+/** La forma con la que sale la plata de esa cuenta (para el recibo). */
+const formaDeCuenta = (c: Cuenta): FormaCobro => (c.tipo === "efectivo" ? "efectivo" : c.tipo === "mercadopago" ? "mercadopago" : "transferencia");
+
+/** Se le devuelve al cliente lo que tiene a favor (o una parte). No mas de lo
+ *  que tiene a favor en esa razon social en ese momento. */
+export async function devolverSaldo(
+  p: PedidoDevolucion,
+  cliente: ClienteRecibo,
+  sucursal: string,
+  cuenta: Cuenta,
+  quien: string,
+  hoy: string,
+): Promise<{ cobranza: Cobranza; yaEstaba: boolean } | string> {
+  const otro = "Esa devolución ya se había guardado con otros datos: cerrá la ventana y hacela de nuevo.";
+  const mismo = (c: Cobranza) => c.tipo === "devolucion" && c.clienteId === cliente.id && cent(c.monto) === cent(p.monto);
+  const antes = await prisma.puntoCobranza.findUnique({ where: { idLocal: p.idLocal }, select: CAMPOS });
+  if (antes) return mismo(cobranzaDe(antes)) ? { cobranza: cobranzaDe(antes), yaEstaba: true } : otro;
+  const dia = p.dia ?? hoy;
+  const fecha = p.dia ? new Date(p.dia + "T15:00:00Z") : new Date();
+  try {
+    const fila = await prisma.$transaction(
+      async (tx) => {
+        await bloquearCliente(tx, cliente.id);
+        const s = saldoCCDe((await leerCuentaCC(tx)).saldos, cliente.id, sucursal);
+        const no = revisarDevolucion(p.monto, s);
+        if (no) throw new NoSePudo(no);
+        const numero = await siguienteRecibo(tx, sucursal);
+        const c = await tx.puntoCobranza.create({
+          select: CAMPOS,
+          data: {
+            idLocal: p.idLocal,
+            sucursal,
+            numero,
+            dia,
+            usuario: quien,
+            clienteId: cliente.id,
+            cliente: cliente.nombre,
+            clienteDoc: cliente.doc,
+            forma: formaDeCuenta(cuenta),
+            cuentaId: cuenta.id,
+            cuentaNombre: cuenta.nombre,
+            operacion: "",
+            nota: p.nota,
+            monto: p.monto,
+            imputaciones: [] as unknown as Prisma.InputJsonValue,
+            tipo: "devolucion",
+            saldoDespues: (cent(s.debe) - cent(s.aFavor) + cent(p.monto)) / 100,
+          },
+        });
+        await tx.puntoMovimiento.create({
+          data: {
+            idLocal: p.idLocal,
+            grupo: p.idLocal,
+            fecha,
+            usuario: quien,
+            sucursal: cuenta.sucursal,
+            tipo: "devolucion",
+            cuentaId: cuenta.id,
+            monto: -p.monto,
+            detalle: detalleDevolucion(cliente.nombre, numero),
+          },
+        });
+        return c;
+      },
+      { maxWait: 15_000, timeout: 60_000 },
+    );
+    return { cobranza: cobranzaDe(fila), yaEstaba: false };
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const ya = await prisma.puntoCobranza.findUnique({ where: { idLocal: p.idLocal }, select: CAMPOS });
+      if (ya) return mismo(cobranzaDe(ya)) ? { cobranza: cobranzaDe(ya), yaEstaba: true } : otro;
+    }
+    throw e;
+  }
 }
