@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.10";
+export const APP_VERSION = "V.0.12.11";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.11",
+    date: "2026-12-02",
+    changes: [
+      "Punto: el cuadro de Cuenta corriente (habilitar y límite) quedó prolijo, como los otros cuadros (Damián: \"que quede bien estéticamente el cuadro ese\"): el tilde con su explicación, el monto con el signo $ y apagado si no está habilitada, y los dos botones parejos. Antes el monto aparecía vacío y con el borde rojo.",
+      "Punto: la Lista 2 es siempre la que se pone por defecto (Damián: \"siempre lista 2 que ponga por default\"). En Pedidos ya no se sugiere la Lista 3 corralón al cliente con cuenta corriente; en la ficha del cliente, el que no tiene lista muestra Lista 2; y los clientes nuevos quedan con Lista 2.",
+      "Punto, ficha del cliente: el límite de cuenta corriente se ve siempre en pesos, con el signo ($ 200.000,00) (\"poné ahí símbolo y números en pesos siempre\").",
+    ],
+  },
   {
     version: "V.0.12.10",
     date: "2026-12-02",

@@ -980,6 +980,24 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .envio-acc{display:flex; flex-wrap:wrap; gap:8px; padding:14px 16px 16px}
 .envio-acc .b1,.envio-acc .b2{flex:1 1 auto; text-align:center; text-decoration:none; line-height:1.3}
 .envio-acc[hidden]{display:none}   /* el flex le gana al hidden si no se dice */
+/* V.0.12.11: el cuadro de Cuenta corriente (habilitar y límite). Damián: "que
+   quede bien estéticamente el cuadro ese". */
+.hc-caja{width:min(460px,100%)}
+.hc-tilde{display:flex; align-items:flex-start; gap:11px; margin:14px 16px 0; padding:12px 14px;
+  border:1px solid var(--line-2); border-radius:10px; background:var(--surface-2); cursor:pointer}
+.hc-tilde:hover{border-color:var(--accent)}
+.hc-tilde input{width:18px; height:18px; margin:1px 0 0; flex:0 0 auto; accent-color:var(--accent); cursor:pointer}
+.hc-tilde b{display:block; font-size:14px; color:var(--ink)}
+.hc-tilde small{display:block; margin-top:3px; font-size:12px; line-height:1.4; color:var(--ink-2)}
+.hc-monto{display:flex; align-items:center; gap:6px; border:1px solid var(--line-2); border-radius:10px;
+  background:var(--surface-2); padding:0 12px}
+.hc-monto:focus-within{border-color:var(--accent)}
+.hc-monto span{font-family:var(--font-m); color:var(--ink-3)}
+.hc-monto input{flex:1; min-width:0; border:0; background:none; outline:none; padding:10px 0;
+  font-family:var(--font-m); font-size:16px; text-align:right; color:var(--ink)}
+.hc-ayuda{margin:7px 0 0; font-size:12px; line-height:1.45; color:var(--ink-2)}
+.hc-off .hc-monto, .hc-off .hc-ayuda, .hc-off label{opacity:.45}
+.hc-caja .envio-acc .b1, .hc-caja .envio-acc .b2{flex:1 1 0}
 
 /* Proveedores (V.0.99.82): el formulario de alta y edición, y los pedidos a
    proveedores. Los campos del formulario son texto: el .campo input de las
@@ -11163,9 +11181,8 @@ function condDe(c){
   return ["08-Cuenta corriente 30 días","tiene cuenta corriente: puede comprar hasta "+fmt(al)];
 }
 function listaDe(c){
-  return (c && c.cc)
-    ? ["03.Lista 3 corralón","compra en cuenta: le toca la de corralón"]
-    : ["02.Lista 2","venta al público"];
+  // V.0.12.11. Damián: "siempre lista 2 que ponga por default".
+  return ["02.Lista 2","la de siempre"];
 }
 function entregaPorDe(c){
   return (c && c.cc)
@@ -14316,19 +14333,21 @@ function abrirFormCls(c){
   const opc = (lista, val) => lista.concat(val && lista.indexOf(val) < 0 ? [val] : [])
     .map(x => '<option value="' + atrib(x) + '">' + txt(x || "—") + '</option>').join("");
   clsG("csIva").innerHTML = opc(IVA_CLS, v.condicionIva);
-  clsG("csLista").innerHTML = [""].concat(LISTAS).concat(v.lista && LISTAS.indexOf(v.lista) < 0 ? [v.lista] : [])
+  clsG("csLista").innerHTML = LISTAS.concat(v.lista && LISTAS.indexOf(v.lista) < 0 ? [v.lista] : [])
     .map(x => '<option value="' + atrib(x) + '">' + txt(listaCorta(x) || "—") + "</option>").join("");
   clsG("csCuit").value = v.cuit ? conGuiones(v.cuit) : "";
   clsG("csDni").value = v.dni;
   clsG("csNom").value = v.nombre;
   clsG("csIva").value = v.condicionIva;
-  clsG("csLista").value = v.lista;
+  // V.0.12.11: el que no tiene lista, Lista 2 ("siempre lista 2 que ponga por default").
+  clsG("csLista").value = v.lista || "02.Lista 2";
   clsG("csDom").value = v.domicilio;
   clsG("csLoc").value = v.localidad;
   clsG("csProv").value = v.provincia;
   clsG("csTel").value = v.telefono;
   clsG("csMail").value = v.email;
-  clsG("csLim").value = v.limite > 0 ? String(v.limite).replace(".", ",") : "";
+  // V.0.12.11: en pesos, con el signo (Damián: "poné ahí símbolo y números en pesos siempre").
+  clsG("csLim").value = fmt2(+v.limite || 0);
   clsG("csBaja").checked = v.inactivo;
   // Uno nuevo no se da de baja. Ojo: .campo es flex y le gana al hidden.
   clsG("csBajaCampo").style.display = c ? "" : "none";
@@ -20627,15 +20646,16 @@ function abrirHabilitarCC(cli, alTerminar){
   const viejo = document.getElementById("hcModal"); if(viejo) viejo.remove();
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "hcModal";
-  fondo.innerHTML = '<div class="envio-caja" role="dialog" aria-label="Cuenta corriente" style="max-width:460px">' +
+  fondo.innerHTML = '<div class="envio-caja hc-caja" role="dialog" aria-label="Cuenta corriente de ' + atrib(cli.n || "") + '">' +
     '<div class="envio-h"><h3>Cuenta corriente</h3><button class="x" type="button" data-hc-no aria-label="cerrar">×</button></div>' +
-    '<p class="cx-nota" style="margin:10px 0 4px"><b>' + txt(cli.n || "") + '</b></p>' +
-    '<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="hcSi"' + (cli.cc ? ' checked' : '') + '> Cuenta corriente habilitada</label>' +
-    '<div class="campo"><label for="hcLim">Hasta cuánto puede deber</label>' +
-      '<input id="hcLim" type="text" inputmode="decimal" autocomplete="off" value="' + atrib(plata2(+cli.lim || 0)) + '" style="text-align:right">' +
-      '<span class="por">Con 0 solo gasta lo que deja a cuenta. Es uno solo para las tres razones sociales.</span></div>' +
-    '<div style="display:flex;gap:8px;margin-top:14px"><button class="b3" type="button" data-hc-no>Cancelar</button>' +
-      '<button class="b1" type="button" id="hcOk" style="margin-left:auto">Guardar</button></div></div>';
+    '<p class="envio-n"><b style="color:var(--ink)">' + txt(cli.n || "") + '</b></p>' +
+    '<label class="hc-tilde"><input type="checkbox" id="hcSi"' + (cli.cc ? ' checked' : '') + '>' +
+      '<span><b>Cuenta corriente habilitada</b><small>Puede comprar con la forma de pago «Cuenta corriente» y dejar plata a cuenta.</small></span></label>' +
+    '<div class="envio-link" id="hcLimite"><label for="hcLim">Hasta cuánto puede deber</label>' +
+      '<div class="hc-monto"><span>$</span><input id="hcLim" type="text" inputmode="decimal" autocomplete="off" value="' + atrib(plata2(+cli.lim || 0)) + '"></div>' +
+      '<p class="hc-ayuda">Con 0 solo gasta lo que deja a cuenta. Es uno solo para las tres razones sociales.</p></div>' +
+    '<div class="envio-acc"><button class="b2" type="button" data-hc-no>Cancelar</button>' +
+      '<button class="b1" type="button" id="hcOk">Guardar</button></div></div>';
   document.body.appendChild(fondo);
   const cerrar = () => fondo.remove();
   fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } });
@@ -20656,7 +20676,13 @@ function abrirHabilitarCC(cli, alTerminar){
     try{ pintarCliente(); }catch(e2){}
     if(alTerminar) alTerminar(g);
   });
-  const i = fondo.querySelector("#hcLim"); if(i) i.focus();
+  // Sin habilitar, el límite no cuenta: se ve apagado.
+  const si = fondo.querySelector("#hcSi"), box = fondo.querySelector("#hcLimite");
+  const pintarOff = () => { box.classList.toggle("hc-off", !si.checked); fondo.querySelector("#hcLim").disabled = !si.checked; };
+  si.addEventListener("change", pintarOff);
+  pintarOff();
+  // El foco en el tilde: en el monto, Punto borra el 0 al entrar y se veía vacío.
+  si.focus();
 }
 document.addEventListener("click", e => {
   const t = e.target; if(!t || !t.closest) return;
@@ -20694,7 +20720,7 @@ async function pintarCCCls(c){
     hb.hidden = false; hb.textContent = c.ccHabilitada ? "Cambiar límite" : "Habilitar cuenta corriente";
     hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0 }, g => {
       c.ccHabilitada = !!g.ccHabilitada; c.limite = +g.limite || 0;
-      clsG("csLim").value = c.limite > 0 ? String(c.limite).replace(".", ",") : "";
+      clsG("csLim").value = fmt2(+c.limite || 0);
       pintarCCCls(c);
     });
   }

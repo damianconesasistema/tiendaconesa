@@ -126,7 +126,8 @@ export function limpiarCliente(x: unknown): { cliente: ClienteNuevo } | { error:
       provincia: texto(o.provincia, 80),
       telefono: texto(o.telefono, 60),
       email: texto(o.email, 120),
-      lista: texto(o.lista, 40),
+      // V.0.12.11. Damian: "siempre lista 2 que ponga por default".
+      lista: texto(o.lista, 40) || "02.Lista 2",
       limite: Number.isFinite(limite) && limite > 0 && limite < 1e11 ? Math.round(limite * 100) / 100 : 0,
       inactivo: o.inactivo === true,
     },
