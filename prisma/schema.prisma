@@ -781,6 +781,14 @@ model PuntoCierre {
   destino     String    @default("")
   /// Con lo que abre el siguiente: contado - retiro.
   queda       Float
+  /// V.0.12.25: los dolares de la caja, aparte de los pesos (cobros en dolares).
+  usdApertura   Float @default(0)
+  usdVentas     Float @default(0)
+  usdEsperado   Float @default(0)
+  usdContado    Float @default(0)
+  usdDiferencia Float @default(0)
+  usdRetiro     Float @default(0)
+  usdQueda      Float @default(0)
   /// {"20000": 12, ..., "monedas": 1350}
   billetes    Json
   nota        String    @default("")

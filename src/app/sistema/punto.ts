@@ -614,7 +614,9 @@ tr.mov-eliminado td:last-child{opacity:1}
 .cnt-l b{font-variant-numeric:tabular-nums;font-size:16px}
 .cnt-l.grande{border-top:1px solid var(--line);margin-top:4px;padding-top:7px}
 .cnt-l.grande b{font-family:Montserrat,sans-serif;font-size:22px}
-.cnt-retiro,.cnt-nota{display:flex;flex-wrap:wrap;gap:8px 14px;padding:10px 18px 0;font-size:13px;text-transform:none;letter-spacing:0;font-weight:600}
+.cnt-retiro,.cnt-nota,.cnt-usd{display:flex;flex-wrap:wrap;gap:8px 14px;padding:10px 18px 0;font-size:13px;text-transform:none;letter-spacing:0;font-weight:600}
+.cnt-usd label{display:flex;align-items:center;gap:6px}
+.cnt-usd input{width:120px}
 .cnt-retiro label{display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0}
 .cnt-retiro input{width:150px}
 #cntDestino{width:240px}
@@ -787,6 +789,15 @@ td.pg-acc button{padding:4px 10px}
 .efe-vuelto{font-size:15px;color:var(--ink-3);min-height:34px;margin:8px 0 0}
 .efe-vuelto.ok{font-family:Montserrat,sans-serif;font-size:26px;font-weight:800;color:var(--ok)}
 .efe-vuelto.falta{font-size:18px;font-weight:700;color:var(--bad)}
+/* V.0.12.25: paga en dólares. */
+.efe-usd{display:flex; align-items:center; gap:10px; margin:0 0 12px; padding:10px 12px; border:1px solid var(--line-2);
+  border-radius:10px; background:var(--surface-2); cursor:pointer; font-size:14px; font-weight:600}
+.efe-usd input{width:18px; height:18px; margin:0; accent-color:var(--accent)}
+.efe-usd small{margin-left:auto; font-weight:500; color:var(--ink-2); font-size:12.5px; text-align:right}
+.efe-usd:has(input:checked){border-color:var(--accent); background:var(--surface)}
+#efeUsd{width:100%;box-sizing:border-box;font-size:28px;font-weight:700;padding:10px 14px;text-align:right}
+.efe-mas{display:flex; align-items:center; gap:8px; margin:8px 0 0; font-size:13px; color:var(--ink-2)}
+.efe-mas input{flex:1; min-width:0; text-align:right; padding:7px 10px}
 .us-perfil{display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600; text-transform:none; letter-spacing:0}
 .us-perfil select{padding:4px 8px; font-size:13px}
 .us-suc{display:inline-flex; align-items:center; gap:5px; margin-right:12px; font-weight:600; text-transform:none; letter-spacing:0; font-size:13px}
@@ -5827,12 +5838,17 @@ async function cerrar(conComp){
   if(esCobro && /^01-Efectivo/.test(S.forma || "")){
     pago = await pedirEfectivo(+doc.total || 0);
     if(!pago) return;              // canceló: no se emite nada
+    // V.0.12.25: en dólares, queda asentado en el comprobante (el servidor
+    // vuelve a revisar la cotización y calcula el vuelto).
+    if(pago.dolares) doc.dolares = pago.dolares;
   }
   // Lo que pasa después (anotarla, descontar, limpiar, avisar) está en
   // trasEmitir(), igual para todos los comprobantes.
   const res = await emitirEnServidor(doc);
   trasEmitir(res);
-  if(res && pago && pago.vuelto > 0.004) setTimeout(() => toast("Vuelto: " + fmt2(pago.vuelto) + " (pagó con " + fmt2(pago.recibido) + ")."), 2600);
+  if(res && pago && pago.vuelto > 0.004) setTimeout(() => toast("Vuelto: " + fmt2(pago.vuelto) + (pago.dolares
+    ? " en pesos (pagó US$ " + pago.dolares.usd.toLocaleString("es-AR") + " a " + fmt2(pago.dolares.cotizacion) + (pago.dolares.pesos > 0 ? " y " + fmt2(pago.dolares.pesos) : "") + ")."
+    : " (pagó con " + fmt2(pago.recibido) + ").")), 2600);
 }
 
 /* V.0.12.18. Damián: "al lado de descuento, un label también que dé para
@@ -5913,24 +5929,79 @@ function pedirEfectivo(total){
     }
     const fondo = document.createElement("div");
     fondo.className = "envio"; fondo.id = "efeCaja";
+    // V.0.12.25. Damián: "que aparezca la opción de dólares, tildarlo, y que
+    // me tome el tipo de cambio Banco Nación venta [...] y la diferencia se da
+    // en pesos, el vuelto, y que quede asentado".
+    const pesosHtml = '<label class="efe-et" for="efeRecibido">¿Con cuánto paga?</label>' +
+        '<input id="efeRecibido" type="text" inputmode="decimal" autocomplete="off" placeholder="' + plata2(total) + '">' +
+        '<div class="efe-rapidos"><button class="b3" type="button" data-efe="' + total + '">Justo</button>' +
+          rapidos.slice(0, 3).map(v => '<button class="b3" type="button" data-efe="' + v + '">' + fmt2(v) + '</button>').join("") + '</div>';
     fondo.innerHTML = '<div class="envio-caja" style="width:min(460px,100%)" role="dialog" aria-label="Cobro en efectivo">' +
       '<div class="envio-h"><h3>Cobro en efectivo</h3><button class="x" type="button" data-efe-no aria-label="cerrar">×</button></div>' +
       '<div class="efe-cuerpo">' +
         '<div class="efe-fila"><span>Total a cobrar</span><b>' + fmt2(total) + '</b></div>' +
-        '<label class="efe-et" for="efeRecibido">¿Con cuánto paga?</label>' +
-        '<input id="efeRecibido" type="text" inputmode="decimal" autocomplete="off" placeholder="' + plata2(total) + '">' +
-        '<div class="efe-rapidos"><button class="b3" type="button" data-efe="' + total + '">Justo</button>' +
-          rapidos.slice(0, 3).map(v => '<button class="b3" type="button" data-efe="' + v + '">' + fmt2(v) + '</button>').join("") + '</div>' +
+        '<label class="efe-usd"><input type="checkbox" id="efeEnUsd"><span>Paga en dólares</span><small id="efeCot">al Banco Nación venta</small></label>' +
+        '<div id="efeMedio">' + pesosHtml + '</div>' +
         '<div class="efe-vuelto" id="efeVuelto" aria-live="polite">Escribí con cuánto paga.</div>' +
       '</div>' +
       '<div class="envio-acc"><button class="b3" type="button" data-efe-no>Cancelar</button>' +
         '<button class="b1" type="button" id="efeOk" disabled>Cobrar y emitir</button></div>' +
     '</div>';
     document.body.appendChild(fondo);
-    const inp = fondo.querySelector("#efeRecibido"), ok = fondo.querySelector("#efeOk"), vu = fondo.querySelector("#efeVuelto");
+    let inp = fondo.querySelector("#efeRecibido");
+    const ok = fondo.querySelector("#efeOk"), vu = fondo.querySelector("#efeVuelto");
     let listo = false;
     const fin = v => { if(listo) return; listo = true; fondo.remove(); resolve(v); };
+    // En dólares: la cotización BNA venta de ahora (se lee al tildar).
+    const USD = { cot: 0, en: "" };
+    const enUsd = () => fondo.querySelector("#efeEnUsd").checked && USD.cot > 0;
+    const usd2 = n => "US$ " + (Math.round(n * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const pintarMedio = () => {
+      const m = fondo.querySelector("#efeMedio");
+      if(enUsd()){
+        const justo = Math.ceil(total / USD.cot * 100) / 100, entero = Math.ceil(justo);
+        const rap = [];
+        for(const r of [entero, Math.ceil(entero / 10) * 10, Math.ceil(entero / 50) * 50, Math.ceil(entero / 100) * 100])
+          if(rap.indexOf(r) < 0) rap.push(r);
+        m.innerHTML = '<label class="efe-et" for="efeUsd">¿Cuántos dólares? <span style="text-transform:none;letter-spacing:0;font-weight:500">son ' + usd2(justo) + '</span></label>' +
+          '<input id="efeUsd" type="text" inputmode="decimal" autocomplete="off" placeholder="' + plata2(entero) + '">' +
+          '<div class="efe-rapidos">' + rap.slice(0, 4).map(v => '<button class="b3" type="button" data-usd="' + v + '">' + usd2(v) + '</button>').join("") + '</div>' +
+          '<label class="efe-mas">y en pesos (si completa con pesos) $ <input id="efePesos" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></label>';
+        inp = fondo.querySelector("#efeUsd");
+      } else {
+        m.innerHTML = pesosHtml;
+        inp = fondo.querySelector("#efeRecibido");
+      }
+      cuenta();
+      setTimeout(() => inp.focus(), 0);
+    };
+    fondo.querySelector("#efeEnUsd").addEventListener("change", async e => {
+      const cot = fondo.querySelector("#efeCot");
+      if(e.target.checked && !(USD.cot > 0)){
+        cot.textContent = "buscando el dólar…";
+        try{
+          const r = await fetch("/sistema/dolar", { cache:"no-store", credentials:"same-origin", signal: AbortSignal.timeout(12000) });
+          const d = r.ok ? await r.json() : null;
+          const v = d && d.oficial ? +d.oficial.venta || 0 : 0;
+          if(v > 0){ USD.cot = Math.round(v * 100) / 100; USD.en = d.consultado || ""; }
+        }catch(e2){}
+        if(!(USD.cot > 0)){ e.target.checked = false; cot.textContent = "al Banco Nación venta"; toast("No pude leer el dólar del Banco Nación: probá de nuevo."); return; }
+      }
+      cot.textContent = USD.cot > 0 ? "BNA venta: " + fmt2(USD.cot) : "al Banco Nación venta";
+      pintarMedio();
+    });
     const cuenta = () => {
+      if(enUsd()){
+        const u = aNum((fondo.querySelector("#efeUsd") || {}).value || "") || 0;
+        const ps = aNum((fondo.querySelector("#efePesos") || {}).value || "") || 0;
+        if(!(u > 0)){ vu.className = "efe-vuelto"; vu.textContent = "Escribí cuántos dólares paga."; ok.disabled = true; return null; }
+        const enPesos = Math.round(u * USD.cot * 100) / 100;
+        const dif = Math.round((enPesos + ps - total) * 100) / 100;
+        if(dif < 0){ vu.className = "efe-vuelto falta"; vu.textContent = "Falta " + fmt2(-dif) + " (" + usd2(-dif / USD.cot) + ")"; ok.disabled = true; return null; }
+        vu.className = "efe-vuelto ok"; vu.textContent = dif > 0 ? "Vuelto en pesos: " + fmt2(dif) : "Justo, sin vuelto";
+        ok.disabled = false;
+        return { recibido: enPesos + ps, vuelto: dif, dolares: { usd: Math.round(u * 100) / 100, cotizacion: USD.cot, pesos: Math.round(ps * 100) / 100 } };
+      }
       const r = aNum(inp.value);
       if(!(r > 0)){ vu.className = "efe-vuelto"; vu.textContent = "Escribí con cuánto paga."; ok.disabled = true; return null; }
       const dif = Math.round((r - total) * 100) / 100;
@@ -5939,15 +6010,17 @@ function pedirEfectivo(total){
       ok.disabled = false;
       return { recibido: r, vuelto: dif };
     };
-    inp.addEventListener("input", cuenta);
-    inp.addEventListener("keydown", e => {
-      if(e.key === "Enter"){ e.preventDefault(); const p = cuenta(); if(p) fin(p); }
+    fondo.addEventListener("input", e => { if(e.target && e.target.id !== "efeEnUsd") cuenta(); });
+    fondo.addEventListener("keydown", e => {
+      if(e.key === "Enter" && e.target && /^(efeRecibido|efeUsd|efePesos)$/.test(e.target.id)){ e.preventDefault(); const p = cuenta(); if(p) fin(p); }
     });
     fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(null); } });
     fondo.addEventListener("click", e => {
       if(e.target.closest("[data-efe-no]")){ fin(null); return; }
       const b = e.target.closest("[data-efe]");
       if(b){ inp.value = plata2(+b.dataset.efe); cuenta(); inp.focus(); return; }
+      const bu = e.target.closest("[data-usd]");
+      if(bu){ const i = fondo.querySelector("#efeUsd"); if(i){ i.value = plata2(+bu.dataset.usd); cuenta(); i.focus(); } return; }
       if(e.target.closest("#efeOk")){ const p = cuenta(); if(p) fin(p); }
     });
     setTimeout(() => inp.focus(), 0);
@@ -10194,6 +10267,11 @@ function dibujarEfectivo(){
       tile("Cobrado en efectivo", fmt2(e.ventas), "desde que abrió · factura y recibo") +
       tile("Gastos y retiros", fmt2(e.movimientos), "lo anotado en Plata de la caja") +
       tile("Tendría que haber", fmt2(e.esperado), "ahora, en la caja", "acc") +
+      // V.0.12.25: los dólares, aparte (si hay o entraron).
+      (e.usd && (e.usd.esperado > 0.004 || e.usd.apertura > 0.004)
+        ? tile("Dólares", "US$ " + (+e.usd.esperado).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+            "abrió con US$ " + (+e.usd.apertura).toLocaleString("es-AR") + " · cobrados US$ " + (+e.usd.ventas).toLocaleString("es-AR"))
+        : "") +
     '</div>' + hist;
 }
 
@@ -10223,6 +10301,9 @@ function abrirConteo(acc){
       '<input type="text" inputmode="decimal" data-den="monedas" placeholder="0"><span class="cnt-sub" data-sub="monedas">—</span></label>' +
     '</div>' +
     '<div class="cnt-cuenta" id="cntCuenta"></div>' +
+    // V.0.12.25: los dólares de la caja, aparte de los pesos.
+    '<div class="cnt-usd"><label>Dólares en la caja US$ <input type="text" inputmode="decimal" id="cntUsd" placeholder="0"></label>' +
+      (cerrar ? '<label>Se retiran US$ <input type="text" inputmode="decimal" id="cntUsdRet" placeholder="0"></label>' : '') + '</div>' +
     (cerrar ? '<div class="cnt-retiro">' +
       '<label>Se retira de la caja (al banco, al dueño) $ <input type="text" inputmode="decimal" id="cntRetiro" placeholder="0"></label>' +
       '<label>¿Adónde va? <input type="text" id="cntDestino" maxlength="120" placeholder="Depósito banco, retiro del dueño…"></label></div>' : '') +
@@ -10243,9 +10324,19 @@ function abrirConteo(acc){
     }
     return { b, total: Math.round(total * 100) / 100 };
   };
+  const usdEsp = compara && e && e.usd ? +e.usd.esperado || 0 : 0;
+  const usd2 = n => "US$ " + (Math.round(n * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const cuenta = () => {
     const { b, total } = leer();
     const ret = cerrar ? Math.max(0, aNum(fondo.querySelector("#cntRetiro").value) || 0) : 0;
+    const usd = Math.max(0, aNum(fondo.querySelector("#cntUsd").value) || 0);
+    const usdRet = cerrar ? Math.max(0, aNum(fondo.querySelector("#cntUsdRet").value) || 0) : 0;
+    const usdDif = Math.round((usd - usdEsp) * 100) / 100;
+    const lineaUsd = (usd > 0.004 || usdEsp > 0.004)
+      ? '<div class="cnt-l"><span>Dólares: contados ' + usd2(usd) + (compara ? ' · tendría que haber ' + usd2(usdEsp) : '') + '</span><b style="color:' +
+          (compara ? difColor(usdDif) : 'inherit') + '">' + (compara ? (Math.abs(usdDif) < 0.005 ? "JUSTO" : (usdDif > 0 ? "SOBRAN " : "FALTAN ") + usd2(Math.abs(usdDif))) : usd2(usd)) + '</b></div>' +
+        (cerrar && usdRet > 0 ? '<div class="cnt-l"><span>Dólares que quedan</span><b>' + usd2(usd - usdRet) + '</b></div>' : '')
+      : '';
     const dif = Math.round((total - esperado) * 100) / 100;
     fondo.querySelector("#cntCuenta").innerHTML =
       '<div class="cnt-l"><span>Contado</span><b>' + fmt2(total) + '</b></div>' +
@@ -10255,8 +10346,8 @@ function abrirConteo(acc){
         '<div class="cnt-l grande"><span>Queda para mañana</span><b' + (ret > total ? ' style="color:var(--bad)"' : '') + '>' + fmt2(total - ret) + '</b></div>'
       : (compara ? '<div class="cnt-l"><span>Quedó al cerrar</span><b>' + fmt2(esperado) + '</b></div>' +
           '<div class="cnt-l"><span>Diferencia</span><b style="color:' + difColor(dif) + '">' + difTxt(dif).toUpperCase() + '</b></div>' : '') +
-        '<div class="cnt-l grande"><span>La caja abre con</span><b>' + fmt2(total) + '</b></div>');
-    return { b, total, ret };
+        '<div class="cnt-l grande"><span>La caja abre con</span><b>' + fmt2(total) + '</b></div>') + lineaUsd;
+    return { b, total, ret, usd, usdRet };
   };
   const fin = () => fondo.remove();
   fondo.addEventListener("input", cuenta);
@@ -10264,11 +10355,12 @@ function abrirConteo(acc){
   fondo.addEventListener("click", async ev => {
     if(ev.target.closest("[data-cnt-no]")){ fin(); return; }
     if(!ev.target.closest("#cntOk")) return;
-    const { b, total, ret } = cuenta();
+    const { b, total, ret, usd, usdRet } = cuenta();
     if(ret > total){ toast("No se puede retirar más de lo que se contó."); return; }
+    if(usdRet > usd){ toast("No se pueden retirar más dólares de los que se contaron."); return; }
     if(!(total > 0) && !confirm(cerrar ? "Contaste $0: ¿la caja queda vacía?" : "¿La caja arranca en $0?")) return;
     const ok = fondo.querySelector("#cntOk"); ok.disabled = true; ok.textContent = "Guardando…";
-    const r = await pedirJson("POST", CIE_URL, { accion: acc, sucursal: suc, idLocal, billetes: b, retiro: ret,
+    const r = await pedirJson("POST", CIE_URL, { accion: acc, sucursal: suc, idLocal, billetes: b, retiro: ret, usdContado: usd, usdRetiro: usdRet,
       destino: cerrar ? fondo.querySelector("#cntDestino").value : "", nota: fondo.querySelector("#cntNota").value, yo: soyYo() });
     if(r.error){ ok.disabled = false; ok.textContent = cerrar ? "Cerrar caja" : "Abrir caja"; toast("No se guardó: " + r.error); return; }
     fin();
@@ -12755,6 +12847,9 @@ function pintarListaCp(){
         '</tbody></table><div class="cp-mas">' +
         'Forma de pago: ' + txt(formaCorta(dt.forma || "")) +
         (dt.caja && dt.caja.nombre ? ' · entró en ' + txt(dt.caja.nombre) : '') +
+        (dt.dolares ? ' · <b>pagó US$ ' + (+dt.dolares.usd || 0).toLocaleString("es-AR") + ' a ' + fmt2(+dt.dolares.cotizacion || 0) +
+          ' (BNA venta) = ' + fmt2(+dt.dolares.enPesos || 0) + '</b>' + (+dt.dolares.pesos > 0 ? ' y ' + fmt2(+dt.dolares.pesos) + ' en pesos' : '') +
+          (+dt.dolares.vuelto > 0 ? ' · vuelto ' + fmt2(+dt.dolares.vuelto) + ' en pesos' : '') : '') +
         (dt.desc ? ' · descuento ' + (+dt.desc) + '% (' + fmt(+dt.descuento || 0) + ')' : '') +
         (dt.recargo && dt.recargo !== 1 ? ' · recargo de tarjeta ' + pTxt(Math.round((dt.recargo - 1) * 1000) / 10) + '%' : '') +
         ' · depósito ' + txt(DEPOSITOS[dt.deposito] || dt.deposito || "") + (dt.traida ? ' (se trae)' : '') +

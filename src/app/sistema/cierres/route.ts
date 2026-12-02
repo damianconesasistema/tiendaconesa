@@ -168,6 +168,8 @@ export async function POST(req: Request): Promise<Response> {
       destino: c.destino,
       nota: c.nota,
       usuario: yo.usuario,
+      usdContado: c.usdContado,
+      usdRetiro: c.usdRetiro,
     });
     if ("error" in r) return json({ error: r.error });
     const k = r.cierre;

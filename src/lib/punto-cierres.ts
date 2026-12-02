@@ -2,6 +2,7 @@ import { Prisma, type PuntoCierre } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { cuentaCierre, limpiarBilletes, pesos, type Billetes } from "@/lib/punto-cierres-reglas";
 import { nroVenta } from "@/lib/punto-cobranzas-reglas";
+import { cuentaCierreUsd } from "@/lib/punto-dolares";
 import { esRubroDeGerencia, GASTO_DE_GERENCIA } from "@/lib/punto-cuentas-reglas";
 
 // El cierre de la caja de efectivo (V.0.11.255). Las reglas estan en
@@ -34,6 +35,8 @@ export type CierreGuardado = {
   billetes: Billetes;
   nota: string;
   usuario: string;
+  /** V.0.12.25: los dólares de la caja, aparte. */
+  usd: { apertura: number; ventas: number; esperado: number; contado: number; diferencia: number; retiro: number; queda: number };
   /** V.0.11.297: si se dio de baja (reset o eliminado), cuando y quien. Solo
    *  viene en el historial: la caja no la cuenta. */
   baja: { en: string; por: string } | null;
@@ -50,6 +53,8 @@ export type EstadoCaja = {
   movimientos: number;
   /** Lo que tendria que haber ahora. */
   esperado: number;
+  /** V.0.12.25: los dólares: con cuántos abrió, cuántos entraron y cuántos tendría que haber. */
+  usd: { apertura: number; ventas: number; esperado: number };
   ahora: string;
   /** V.0.11.256: abierta (se puede cobrar) o cerrada (se abre a la mañana). */
   abierta: boolean;
@@ -82,6 +87,10 @@ function aGuardado(c: PuntoCierre): CierreGuardado {
     billetes: (c.billetes && typeof c.billetes === "object" ? c.billetes : {}) as Billetes,
     nota: c.nota,
     usuario: c.usuario,
+    usd: {
+      apertura: c.usdApertura ?? 0, ventas: c.usdVentas ?? 0, esperado: c.usdEsperado ?? 0, contado: c.usdContado ?? 0,
+      diferencia: c.usdDiferencia ?? 0, retiro: c.usdRetiro ?? 0, queda: c.usdQueda ?? 0,
+    },
     baja: c.reseteadoEn ? { en: c.reseteadoEn.toISOString(), por: c.reseteadoPor ?? "?" } : null,
   };
 }
@@ -90,17 +99,23 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 const TIPOS_PLATA = Prisma.sql`('factura', 'sin-comprobante', 'nota-debito', 'nota-credito')`;
 const SIGNO = Prisma.sql`CASE WHEN "tipo" = 'nota-credito' THEN -"total" ELSE "total" END`;
+/** V.0.12.25: lo que movió en PESOS: pagada en dólares, solo lo que dio en
+ *  pesos menos el vuelto (los dólares van aparte, USD). */
+const PESOS_DE = Prisma.sql`CASE WHEN "datos"->'dolares' IS NOT NULL
+  THEN COALESCE(("datos"->'dolares'->>'pesos')::float8, 0) - COALESCE(("datos"->'dolares'->>'vuelto')::float8, 0)
+  ELSE ${SIGNO} END`;
+const USD_DE = Prisma.sql`COALESCE(("datos"->'dolares'->>'usd')::float8, 0)`;
 
 /** Lo cobrado en efectivo y los movimientos del efectivo entre (desde, hasta]. */
-async function efectivoEntre(db: Db, sucursal: string, desde: Date, hasta: Date): Promise<{ ventas: number; movimientos: number }> {
-  const [cobrado] = await db.$queryRaw<{ v: number }[]>`
-    SELECT COALESCE(SUM(${SIGNO}), 0)::float8 AS "v" FROM "PuntoDocumento"
+async function efectivoEntre(db: Db, sucursal: string, desde: Date, hasta: Date): Promise<{ ventas: number; movimientos: number; usd: number }> {
+  const [cobrado] = await db.$queryRaw<{ v: number; u: number }[]>`
+    SELECT COALESCE(SUM(${PESOS_DE}), 0)::float8 AS "v", COALESCE(SUM(${USD_DE}), 0)::float8 AS "u" FROM "PuntoDocumento"
      WHERE "sucursal" = ${sucursal} AND "tipo" IN ${TIPOS_PLATA}
        AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
        AND "eliminadoEn" IS NULL AND "createdAt" > ${desde} AND "createdAt" <= ${hasta}`;
   // Cobrado antes y eliminado en este tiempo: la plata se devolvio.
-  const [devuelto] = await db.$queryRaw<{ v: number }[]>`
-    SELECT COALESCE(SUM(${SIGNO}), 0)::float8 AS "v" FROM "PuntoDocumento"
+  const [devuelto] = await db.$queryRaw<{ v: number; u: number }[]>`
+    SELECT COALESCE(SUM(${PESOS_DE}), 0)::float8 AS "v", COALESCE(SUM(${USD_DE}), 0)::float8 AS "u" FROM "PuntoDocumento"
      WHERE "sucursal" = ${sucursal} AND "tipo" IN ${TIPOS_PLATA}
        AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
        AND "createdAt" <= ${desde} AND "eliminadoEn" > ${desde} AND "eliminadoEn" <= ${hasta}`;
@@ -112,6 +127,7 @@ async function efectivoEntre(db: Db, sucursal: string, desde: Date, hasta: Date)
   return {
     ventas: pesos(Number(cobrado?.v ?? 0) - Number(devuelto?.v ?? 0)),
     movimientos: pesos(Number(movs?.v ?? 0)),
+    usd: pesos(Number(cobrado?.u ?? 0) - Number(devuelto?.u ?? 0)),
   };
 }
 
@@ -127,9 +143,11 @@ export async function estadoCaja(sucursal: string): Promise<EstadoCaja> {
   if (!ult)
     return {
       sucursal, ultimo: null, desde: null, apertura: 0, ventas: 0, movimientos: 0, esperado: 0,
+      usd: { apertura: 0, ventas: 0, esperado: 0 },
       ahora: ahora.toISOString(), abierta: false, vieja: false,
     };
-  const { ventas, movimientos } = await efectivoEntre(prisma, sucursal, ult.hasta, ahora);
+  const { ventas, movimientos, usd } = await efectivoEntre(prisma, sucursal, ult.hasta, ahora);
+  const usdApertura = ult.usdQueda ?? 0;
   const c = cuentaCierre({ apertura: ult.queda, ventas, movimientos, contado: 0, retiro: 0 });
   const abierta = ult.tipo === "apertura";
   return {
@@ -140,6 +158,7 @@ export async function estadoCaja(sucursal: string): Promise<EstadoCaja> {
     ventas,
     movimientos,
     esperado: "error" in c ? 0 : c.esperado,
+    usd: { apertura: usdApertura, ventas: usd, esperado: pesos(usdApertura + usd) },
     ahora: ahora.toISOString(),
     abierta,
     vieja: abierta && diaAR(ult.hasta) !== diaAR(ahora),
@@ -217,6 +236,9 @@ export async function cerrarCaja(p: {
   destino: unknown;
   nota: unknown;
   usuario: string;
+  /** V.0.12.25: los dólares contados y los que se retiran al cerrar. */
+  usdContado?: unknown;
+  usdRetiro?: unknown;
 }): Promise<{ cierre: CierreGuardado; repetido: boolean } | { error: string }> {
   const idLocal = typeof p.idLocal === "string" ? p.idLocal.trim() : "";
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(idLocal)) return { error: "Falta la marca del cierre: recargá la página y probá de nuevo." };
@@ -238,11 +260,17 @@ export async function cerrarCaja(p: {
       if (p.accion === "cerrar" && !ult) return { error: "Esa caja todavía no se abrió: primero contá con cuánto arranca." };
       if (p.accion === "cerrar" && !abierta) return { error: "Esa caja ya está cerrada: se abre a la mañana, contando los billetes." };
       const hasta = new Date();
-      const plata = ult ? await efectivoEntre(tx, p.sucursal, ult.hasta, hasta) : { ventas: 0, movimientos: 0 };
+      const plata = ult ? await efectivoEntre(tx, p.sucursal, ult.hasta, hasta) : { ventas: 0, movimientos: 0, usd: 0 };
       // La primera vez no hay con qué comparar: lo contado es lo que hay.
       const apertura = ult ? ult.queda : b.contado;
       const c = cuentaCierre({ apertura, ventas: plata.ventas, movimientos: plata.movimientos, contado: b.contado, retiro });
       if ("error" in c) return c;
+      // V.0.12.25: los dólares, aparte (como los pesos: la primera vez lo contado es lo que hay).
+      const usdContado = p.usdContado == null || p.usdContado === "" ? 0 : Number(p.usdContado);
+      const usdRetiro = p.accion === "cerrar" ? Number(p.usdRetiro) || 0 : 0;
+      const usdApertura = ult ? ult.usdQueda ?? 0 : usdContado;
+      const u = cuentaCierreUsd({ apertura: usdApertura, ventas: plata.usd, contado: usdContado, retiro: usdRetiro });
+      if ("error" in u) return u;
       const nuevo = await tx.puntoCierre.create({
         data: {
           idLocal,
@@ -262,6 +290,13 @@ export async function cerrarCaja(p: {
           billetes: b.billetes as Prisma.InputJsonValue,
           nota: texto(p.nota, 300),
           usuario: p.usuario,
+          usdApertura: ult ? usdApertura : 0,
+          usdVentas: plata.usd,
+          usdEsperado: ult ? u.esperado : usdContado,
+          usdContado,
+          usdDiferencia: ult ? u.diferencia : 0,
+          usdRetiro,
+          usdQueda: u.queda,
         },
       });
       return { cierre: aGuardado(nuevo), repetido: false };
@@ -288,7 +323,7 @@ const NOMBRE_MOV: Record<string, string> = {
 
 export type DetalleCierre = {
   cierre: CierreGuardado;
-  ventas: { hora: string; comprobante: string; cliente: string; monto: number }[];
+  ventas: { hora: string; comprobante: string; cliente: string; monto: number; usd?: number }[];
   movimientos: { hora: string; que: string; detalle: string; usuario: string; monto: number }[];
 };
 
@@ -305,28 +340,37 @@ export async function detalleCierre(
   const cierre = aGuardado(c);
   if (cierre.tipo === "apertura" || !c.desde) return { cierre, ventas: [], movimientos: [] };
   const desde = c.desde, hasta = c.hasta;
-  type Doc = { tipo: string; letra: string | null; pv: string; numero: number | null; pedido: number; createdAt: Date; eliminadoEn: Date | null; total: number; cliente: string };
+  type Doc = { tipo: string; letra: string | null; pv: string; numero: number | null; pedido: number; createdAt: Date; eliminadoEn: Date | null; total: number; cliente: string; dolares: { usd?: number; cotizacion?: number; pesos?: number; vuelto?: number } | null };
   const cobrados = await prisma.$queryRaw<Doc[]>`
-    SELECT "tipo", "letra", "pv", "numero", "pedido", "createdAt", "eliminadoEn", "total", "cliente" FROM "PuntoDocumento"
+    SELECT "tipo", "letra", "pv", "numero", "pedido", "createdAt", "eliminadoEn", "total", "cliente", "datos"->'dolares' AS "dolares" FROM "PuntoDocumento"
      WHERE "sucursal" = ${c.sucursal} AND "tipo" IN ${TIPOS_PLATA}
        AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
        AND "eliminadoEn" IS NULL AND "createdAt" > ${desde} AND "createdAt" <= ${hasta}
      ORDER BY "createdAt"`;
   const devueltos = await prisma.$queryRaw<Doc[]>`
-    SELECT "tipo", "letra", "pv", "numero", "pedido", "createdAt", "eliminadoEn", "total", "cliente" FROM "PuntoDocumento"
+    SELECT "tipo", "letra", "pv", "numero", "pedido", "createdAt", "eliminadoEn", "total", "cliente", "datos"->'dolares' AS "dolares" FROM "PuntoDocumento"
      WHERE "sucursal" = ${c.sucursal} AND "tipo" IN ${TIPOS_PLATA}
        AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
        AND "createdAt" <= ${desde} AND "eliminadoEn" > ${desde} AND "eliminadoEn" <= ${hasta}
      ORDER BY "eliminadoEn"`;
   const nro = (d: Doc) => nroVenta({ tipo: d.tipo, letra: d.letra, pv: d.pv, numero: d.numero == null ? null : Number(d.numero), pedido: Number(d.pedido) });
-  const signo = (d: Doc) => (d.tipo === "nota-credito" ? -1 : 1) * Number(d.total);
+  // V.0.12.25: pagada en dólares, en pesos cuenta lo que dio en pesos menos el vuelto.
+  const signo = (d: Doc) =>
+    d.dolares ? (Number(d.dolares.pesos) || 0) - (Number(d.dolares.vuelto) || 0) : (d.tipo === "nota-credito" ? -1 : 1) * Number(d.total);
+  const usdTxt = (d: Doc) =>
+    d.dolares
+      ? " · pagó US$ " + (Number(d.dolares.usd) || 0).toLocaleString("es-AR", { maximumFractionDigits: 2 }) +
+        " a $ " + (Number(d.dolares.cotizacion) || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "";
+  const usdDe = (d: Doc) => (d.dolares ? Number(d.dolares.usd) || 0 : 0);
   const ventas = [
-    ...cobrados.map((d) => ({ hora: d.createdAt.toISOString(), comprobante: nro(d), cliente: d.cliente || "", monto: pesos(signo(d)) })),
+    ...cobrados.map((d) => ({ hora: d.createdAt.toISOString(), comprobante: nro(d) + usdTxt(d), cliente: d.cliente || "", monto: pesos(signo(d)), usd: usdDe(d) })),
     ...devueltos.map((d) => ({
       hora: (d.eliminadoEn ?? d.createdAt).toISOString(),
-      comprobante: nro(d) + " (eliminado: se devolvió)",
+      comprobante: nro(d) + usdTxt(d) + " (eliminado: se devolvió)",
       cliente: d.cliente || "",
       monto: pesos(-signo(d)),
+      usd: -usdDe(d),
     })),
   ];
   const movs = await prisma.$queryRaw<{ fecha: Date; tipo: string; rubro: string; detalle: string; usuario: string; monto: number }[]>`

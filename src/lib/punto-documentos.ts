@@ -6,6 +6,18 @@ import { arcaDe, caeParaPunto, olvidarIntento, vaPorArca, type ArcaPunto } from 
 import { esCuentaCorriente, revisarFacturaDePedido, TIPOS_DEUDA } from "@/lib/punto-cobranzas-reglas";
 import { controlarVentaCC } from "@/lib/punto-cc";
 import { cajaParaCobro, type Cuenta } from "@/lib/punto-cuentas-reglas";
+import { limpiarPagoDolares, type PagoDolares } from "@/lib/punto-dolares";
+
+/** V.0.12.25: el BNA venta que guardó /sistema/dolar (null si no hay). */
+async function bnaVenta(): Promise<number | null> {
+  try {
+    const f = await prisma.setting.findUnique({ where: { key: "punto.dolar.cotizaciones" } });
+    const v = f ? Number((JSON.parse(f.value) as { oficial?: { venta?: number } | null }).oficial?.venta) : Number.NaN;
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 // Lo que se emite en el sistema Punto, guardado en la base (migracion 50).
 //
@@ -103,6 +115,8 @@ export type DocumentoNuevo = {
    *  que elige el que cobra). Null = no se eligio (presupuesto, cuenta
    *  corriente, o la sucursal no tiene cuentas cargadas). */
   cuentaId: string | null;
+  /** V.0.12.25: el pago en dólares tal como llegó (lo revisa crear()). */
+  dolares: unknown;
 };
 
 export type DocumentoGuardado = {
@@ -223,6 +237,7 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
   const ventaId = texto(o.ventaId, 40) || null;
   if (ventaId && !ID_VALIDO.test(ventaId)) return { error: "No sé de qué venta sale este comprobante." };
   const cuentaId = letra === "X" ? null : texto(o.cuentaId, 40) || null;
+  const dolares = letra === "X" ? null : o.dolares ?? null;
   if (cuentaId && !ID_VALIDO.test(cuentaId)) return { error: "No sé en qué caja entra la plata." };
 
   return {
@@ -256,6 +271,7 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
       actualizaDe,
       ventaId,
       cuentaId,
+      dolares,
     },
   };
 }
@@ -522,6 +538,18 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
     caja = { id: k.id, nombre: k.nombre, tipo: k.tipo };
   }
 
+  // V.0.12.25: pagó en dólares (en efectivo, una factura o un recibo). Se
+  // revisa contra el BNA venta que tiene el servidor y queda asentado.
+  let dolares: (PagoDolares & { en: string }) | null = null;
+  if (d.dolares != null) {
+    if (!/^\s*01\s*[-.]/.test(d.forma) || !["factura", "sin-comprobante"].includes(d.tipo))
+      return { error: "En dólares se cobra en efectivo, con factura o recibo. No se emitió nada." };
+    const r = limpiarPagoDolares(d.dolares, d.total, await bnaVenta());
+    if (!r) return { error: "No entendí el pago en dólares. No se emitió nada." };
+    if ("error" in r) return { error: r.error + " No se emitió nada." };
+    dolares = { ...r.dolares, en: new Date().toISOString() };
+  }
+
   const datos = {
     v: 1,
     cliente: d.cliente,
@@ -535,6 +563,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
     descuento: d.descuento,
     fiscal: false,
     ...(caja ? { caja } : {}),
+    ...(dolares ? { dolares } : {}),
     // El presupuesto viejo que este pone a precios de hoy. No es origenId:
     // ese quiere decir "se vendio de", y el viejo no se vendio.
     ...(d.actualizaDe ? { actualizaDe: d.actualizaDe } : {}),

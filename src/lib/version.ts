@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.24";
+export const APP_VERSION = "V.0.12.25";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.25",
+    date: "2026-12-02",
+    changes: [
+      "Punto: cobro en dólares en efectivo (Damián: \"que aparezca la opción de dólares, tildarlo, y que me tome el tipo de cambio Banco Nación venta [...] y la diferencia se da en pesos, el vuelto, y que quede asentado\"). En «Cobro en efectivo», el tilde «Paga en dólares» trae el BNA venta del momento, muestra cuántos dólares son, pide cuántos entrega (y si completa con pesos) y da el vuelto en pesos. Queda asentado en el comprobante: dólares, cotización, lo que dio en pesos y el vuelto; el servidor controla que la cotización sea la del BNA venta.",
+      "Punto: la caja cuenta los dólares aparte (lo eligió Damián): en pesos solo baja el vuelto, y al abrir y cerrar se cuentan los dólares (con lo que tendría que haber, la diferencia, lo que se retira y lo que queda). Se ve en Caja y en el detalle impreso del cierre (migración 69).",
+    ],
+  },
   {
     version: "V.0.12.24",
     date: "2026-12-02",

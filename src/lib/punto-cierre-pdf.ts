@@ -28,6 +28,8 @@ export type DetalleCierrePdf = {
   nota: string;
   /** El que cerro (nombre para mostrar). */
   cerro: string;
+  /** V.0.12.25: los dólares de la caja, aparte. */
+  usd?: { apertura: number; ventas: number; esperado: number; contado: number; diferencia: number; retiro: number; queda: number };
   anulado: boolean;
   /** Lo cobrado en efectivo en ese tiempo (la nota de credito y lo devuelto, en negativo). */
   ventasDetalle: { hora: string; comprobante: string; cliente: string; monto: number }[];
@@ -138,6 +140,26 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
     if (Math.abs(c.diferencia) > 0.004) fila("Diferencia", diferenciaTxt(c.diferencia), true, ROJO);
   }
   y += 14;
+
+  // ---------------------------------------------------------------- DÓLARES
+  // V.0.12.25: los cobros en dólares se cuentan aparte de los pesos.
+  const u = c.usd;
+  if (u && [u.apertura, u.ventas, u.esperado, u.contado, u.retiro, u.queda].some((n) => Math.abs(n || 0) > 0.004)) {
+    const usd = (n: number) => "US$ " + (n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    lugar(60);
+    doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text("DÓLARES (APARTE DE LOS PESOS)", M, y);
+    y += 16;
+    if (cierre) {
+      fila("Con cuántos abrió", usd(u.apertura));
+      fila("Cobrados en dólares", usd(u.ventas));
+      fila("Tendría que haber", usd(u.esperado), true);
+      fila("Contados", usd(u.contado), true);
+      fila("Diferencia", (u.diferencia > 0.004 ? "sobran " : u.diferencia < -0.004 ? "faltan " : "") + usd(Math.abs(u.diferencia)), true, Math.abs(u.diferencia) < 0.005 ? NEGRO : ROJO);
+      fila("Se retiraron al cerrar", usd(u.retiro));
+      fila("Quedan para abrir la próxima", usd(u.queda), true);
+    } else fila("Contados al abrir", usd(u.contado), true);
+    y += 14;
+  }
 
   // --------------------------------------------------------------- BILLETES
   lugar(60);
