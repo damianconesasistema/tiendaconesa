@@ -3084,10 +3084,7 @@ footer{
         <div class="card-h"><h3>Por forma de pago</h3></div>
         <div class="barras" id="porPago"></div>
       </div>
-      <div class="card">
-        <div class="card-h"><h3>Por vendedor</h3><span class="sub">lo que cobró cada uno</span></div>
-        <div class="barras" id="cajaPorVend"></div>
-      </div>
+      <!-- V.0.12.13: "Por vendedor" pasó a Gerencia ("esto en gerencia que se muestre"). -->
     </div>
   </div>
   <!-- V.0.11.226: la plata de la caja (Gerencia, parte 1: cuentas y gastos). -->
@@ -3184,6 +3181,10 @@ footer{
       </div>
     </div>
     <div>
+      <div class="card" style="margin-bottom:16px">
+        <div class="card-h"><h3>Por vendedor</h3><span class="sub">lo que cobró cada uno</span></div>
+        <div class="barras" id="gerPorVend"></div>
+      </div>
       <div class="card" style="margin-bottom:16px">
         <div class="card-h"><h3>Margen por vendedor</h3></div>
         <div class="barras" id="gerPuesto"></div>
@@ -10139,14 +10140,6 @@ function pintarCaja(){
   document.getElementById("porPago").innerHTML = Object.entries(pagos)
     .sort((a,b)=>b[1]-a[1]).map(([k,v])=>barra(formaCorta(k), v, mx1)).join("");
 
-  // Quien vendio cuanto. Sin el filtro de vendedor puesto, para poder
-  // comparar: si no, se veria una sola barra.
-  const sinV = S.cajaSuc ? S.ventas.filter(v=>v.suc===S.cajaSuc) : S.ventas;
-  const pvd = {};
-  for(const v of sinV) pvd[v.vend||"—"] = (pvd[v.vend||"—"]||0) + ventaCobrado(v);
-  const mxVd = Math.max(1, ...Object.values(pvd));
-  document.getElementById("cajaPorVend").innerHTML = Object.entries(pvd)
-    .sort((a,b)=>b[1]-a[1]).map(([k,n])=>barra(k, n, mxVd)).join("");
 
   // V.0.12.13: solo la sucursal en la que estás ("acá tiene que mostrar
   // dónde estoy"), no las tres.
@@ -10578,6 +10571,15 @@ function pintarGerencia(){
     tile("Salió con factura", (div0(fact, cobrado)*100).toFixed(0)+"%", fmt(fact)+" de "+fmt(cobrado)) +
     tile("Se venden bajo costo", fmt0(bajo.length), "artículos del catálogo", bajo.length?"alerta":"") +
     tile("Plata en riesgo", fmt(expuesto), "si se vende todo ese stock", expuesto>0?"alerta":"");
+
+  // V.0.12.13: lo que cobró cada vendedor, de la sucursal elegida (antes
+  // estaba en Caja). Damián: "esto en gerencia que se muestre".
+  const cobroVend = {};
+  for(const v of vs) cobroVend[v.vend||"—"] = (cobroVend[v.vend||"—"]||0) + ventaCobrado(v);
+  const mxCobroVend = Math.max(1, ...Object.values(cobroVend));
+  document.getElementById("gerPorVend").innerHTML = Object.keys(cobroVend).length
+    ? Object.entries(cobroVend).sort((a,b)=>b[1]-a[1]).map(([k,n])=>barra(k, n, mxCobroVend)).join("")
+    : '<p class="nota" style="padding:0 14px">Todavía no hay ventas.</p>';
 
   /* Los hallazgos son cuentas sobre los datos de arriba, no opiniones. */
   const hz = [];
