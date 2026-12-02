@@ -1053,6 +1053,10 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .envio-link .hc-plata-fila select{width:100%; min-width:0; border:1px solid var(--line-2); border-radius:10px; padding:9px 10px;
   font-family:var(--font-b); font-size:13px; color:var(--ink); background:var(--surface-2)}
 .hc-plata .hc-ayuda b{color:var(--ink)}
+.emi-caja{width:min(640px,100%)}
+.emi-listo{margin:14px 16px 0}
+.emi-acc{display:flex; flex-wrap:wrap; gap:6px; padding:14px 16px 0}
+.emi-acc button{padding:6px 12px}
 .hc-borrar{padding:0 16px 14px; text-align:center}
 .hc-borrar .link-chico{color:var(--bad)}
 .hc-borrar .hc-aviso{margin:0; text-align:left}
@@ -12486,6 +12490,38 @@ function trasEmitir(res){
   // (un solo PDF); si no se imprimía nada (Recibo X, pedido interno), el remito solo.
   if(imprime) traerPdf(g, null, true, false, conRemito);
   else if(conRemito) traerPdf(g, null, true, true);
+  // V.0.12.24. Damián: "cuando emitís debería darte las opciones de acá
+  // [Editar, PDF, WhatsApp, Imprimir, Remito, Despachado] además de abrirse
+  // automáticamente para imprimir".
+  if(g && g.id && !g.eliminado){ try{ mostrarEmitido(g); }catch(e){ /* la ventana es una ayuda: si falla, lo emitido ya está */ } }
+}
+/** La ventana "Emitido": qué salió y los mismos botones que en Comprobantes. */
+function mostrarEmitido(g){
+  const viejo = document.getElementById("emiFondo"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "emiFondo";
+  const nro = g.letra ? numeroCorto(g) : "P-" + g.pedido;
+  fondo.innerHTML = '<div class="envio-caja emi-caja" role="dialog" aria-label="Comprobante emitido">' +
+    '<div class="envio-h"><h3>Emitido</h3><button class="x" type="button" data-emi-no aria-label="cerrar">×</button></div>' +
+    '<div class="hc-listo emi-listo"><span class="ic">✓</span><span><b>' + txt(nombreDoc(g)) + ' ' + txt(nro) + ' · ' + fmt(g.total) + '</b>' +
+      '<small>' + txt(g.cliente || "Consumidor final") + ' · ' + txt(sucDe(g.sucursal).n) + '. Queda en Comprobantes.</small></span></div>' +
+    '<div class="emi-acc">' + accionesCp(g, false) + '</div>' +
+    '<div class="envio-acc"><button class="b1" type="button" data-emi-no>Listo, otra venta</button></div></div>';
+  document.body.appendChild(fondo);
+  const cerrar = () => { fondo.remove(); try{ const q = document.getElementById("q"); if(q && !document.getElementById("v-mostrador").hidden) q.focus(); }catch(e){} };
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } });
+  fondo.addEventListener("click", e => {
+    if(e.target === fondo || e.target.closest("[data-emi-no]")){ cerrar(); return; }
+    const b = e.target.closest("[data-pasar]");
+    if(b){ cerrar(); pasarAVenta(g); return; }
+    const acc = e.target.closest("[data-acc]"); if(!acc) return;
+    const a = acc.dataset.acc;
+    // Bajar, mandar, imprimir: la ventana queda. Lo demás cambia el
+    // comprobante o abre otra pantalla: primero se cierra.
+    if(["pdf", "whats", "imprimir", "remito"].indexOf(a) < 0) cerrar();
+    accionCp(g, a, acc);
+  });
+  const ok = fondo.querySelector(".envio-acc .b1"); if(ok) ok.focus();
 }
 
 function limpiarVentaEmitida(){
@@ -12746,7 +12782,18 @@ function clicCp(e){
   if(acc){
     const d = CP.docs.find(x => x.id === acc.dataset.id);
     if(!d) return;
-    const a = acc.dataset.acc;
+    accionCp(d, acc.dataset.acc, acc);
+    return;
+  }
+  const f = e.target.closest("tr[data-cp]");
+  if(!f) return;
+  CP.abierto = CP.abierto === f.dataset.cp ? null : f.dataset.cp;
+  pintarListaCp();
+}
+/** Lo que hace cada botón de un comprobante (Comprobantes y, desde la
+    V.0.12.24, la ventana "Emitido" de la venta). */
+function accionCp(d, a, acc){
+  {
     if(a === "editar"){ if(d.tipo === "presupuesto") editarPresu(d); else editarVenta(d); }
     if(a === "actualizar") actualizarPresu(d);
     if(a === "pdf") traerPdf(d, acc, false);
@@ -12766,12 +12813,7 @@ function clicCp(e){
       // V.0.11.302 (Damián: "que pregunte cuando cambian los precios si se los actualizamos o no").
       if(a === "cobrarcc") preguntarPreciosCC(d, abrir); else abrir();
     }
-    return;
   }
-  const f = e.target.closest("tr[data-cp]");
-  if(!f) return;
-  CP.abierto = CP.abierto === f.dataset.cp ? null : f.dataset.cp;
-  pintarListaCp();
 }
 for(const id of ["tbCp","tbPresu"]) document.getElementById(id).addEventListener("click", clicCp);
 for(const id of ["cpTipo","cpSuc","cpDias"])

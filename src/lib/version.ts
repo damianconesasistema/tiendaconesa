@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.23";
+export const APP_VERSION = "V.0.12.24";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.24",
+    date: "2026-12-02",
+    changes: [
+      "Punto: al emitir en la venta, además de abrirse para imprimir, aparece la ventana \"Emitido\" con los mismos botones que en Comprobantes: Editar, PDF, WhatsApp, Imprimir, Remito, Despachado y los demás (Damián: \"cuando emitís debería darte las opciones de acá además de abrirse automáticamente para imprimir\").",
+    ],
+  },
   {
     version: "V.0.12.23",
     date: "2026-12-02",
