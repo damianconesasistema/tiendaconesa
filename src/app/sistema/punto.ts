@@ -300,6 +300,10 @@ section[hidden]{display:none}
 }
 @media (max-width:900px){.dos, #v-mostrador > .dos{grid-template-columns:1fr}}
 #v-mostrador .acc-arriba{flex-direction:row; flex-wrap:wrap; justify-content:flex-end; padding:0; margin:0 0 10px}
+/* V.0.12.04: "Sale con remito", al lado de Emitir factura. */
+.chk-remito{display:inline-flex; align-items:center; gap:6px; font-size:14px; font-weight:600; color:var(--ink-2); padding:0 6px; cursor:pointer; user-select:none}
+.chk-remito[hidden]{display:none}
+.chk-remito input{width:17px; height:17px; margin:0; accent-color:var(--accent)}
 @media (max-width:900px){#v-mostrador .acc-arriba #masAcc, #v-mostrador .acc-arriba #cajaElige{flex:1 1 100%}}
 /* Los borradores, arriba de los artículos. */
 #v-mostrador #borradores{margin:0 0 12px; padding:9px 12px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r)}
@@ -1806,6 +1810,9 @@ footer{
       <div class="tk-acc acc-arriba" id="vtaAcc">
         <button class="b1" id="btnGuardarEd" type="button" hidden>Guardar cambios</button>
         <button class="b1" id="btnFactura" hidden>Emitir factura</button>
+        <!-- V.0.12.04. Damián: "cuando vas a pagar un comprobante emitís una
+             factura, podés poner un check que diga que salga con remito". -->
+        <label class="chk-remito" id="chkRemitoL" hidden><input type="checkbox" id="chkRemito"> Sale con remito</label>
         <button class="b2" id="btnSinFacturaC" type="button" hidden>Emitir Recibo X</button>
         <button class="b2" id="btnPedInt" type="button" hidden title="Sin factura: queda anotado como pedido interno y pasa a preparación">Cerrar como pedido interno</button>
         <button class="b1 suave" id="btnPresu">Emitir presupuesto</button>
@@ -2001,7 +2008,7 @@ footer{
       <option value="preparacion">En preparación (sin despachar)</option>
       <option value="eliminados">Eliminados</option>
     </select>
-    <select id="cpSuc" aria-label="Sucursal"></select>
+    <select id="cpSuc" aria-label="Sucursal" hidden></select>
     <select id="cpDias" aria-label="Desde cuándo">
       <option value="1">Hoy</option>
       <option value="7">Últimos 7 días</option>
@@ -4406,6 +4413,8 @@ document.getElementById("selSuc").addEventListener("change",e=>{
   toast("Estás vendiendo como "+sucAct().n+". La mercadería sale del depósito de "+DEPOSITOS[depAct()]+".");
   // V.0.11.254: Caja y Gerencia muestran la sucursal donde estás.
   if(VISTA_ABIERTA === "caja" || GERENCIA_ADENTRO.indexOf(VISTA_ABIERTA) >= 0){ informesEnMiSucursal(); avisarVista(VISTA_ABIERTA); }
+  // V.0.12.04: y Comprobantes, los de esa sucursal.
+  if(VISTA_ABIERTA === "comprobantes"){ CP.abierto = null; CP.docs = []; traerPorCobrar(); traerPresuHoy(); pintarComprobantes(); }
 });
 
 /* Quien entro. En el sistema de verdad esto lo fija el login y no se
@@ -12090,6 +12099,9 @@ function trasEmitir(res){
     pintarTicket();
     return;
   }
+  const chkR = document.getElementById("chkRemito");
+  const conRemito = !!(chkR && chkR.checked) && !!(g && g.id && !g.eliminado) && ["factura", "sin-comprobante", "pedido-interno"].indexOf(g.tipo) >= 0;
+  if(chkR) chkR.checked = false;
   limpiarVentaEmitida();
   // V.0.11.302 (Damián: "la persona retira no paga pero se lleva el
   // producto ... tiene que firmar el recibo de retiro"): la venta nueva en
@@ -12102,7 +12114,11 @@ function trasEmitir(res){
   // V.0.11.274: la factura A o B también (Damián: "cuando emitís una factura
   // a o b ... debería abrir para guardar o imprimir la factura"). La ventana
   // de imprimir del navegador deja elegir la impresora o "Guardar como PDF".
-  if(g && g.id && (g.tipo === "presupuesto" || (g.tipo === "factura" && !(g.datos || {}).editado) || ccRetiro)) traerPdf(g, null, true);
+  const imprime = !!(g && g.id && (g.tipo === "presupuesto" || (g.tipo === "factura" && !(g.datos || {}).editado) || ccRetiro));
+  // V.0.12.04: "Sale con remito": lo que se imprime lleva el remito atrás
+  // (un solo PDF); si no se imprimía nada (Recibo X, pedido interno), el remito solo.
+  if(imprime) traerPdf(g, null, true, false, conRemito);
+  else if(conRemito) traerPdf(g, null, true, true);
 }
 
 function limpiarVentaEmitida(){
@@ -12220,7 +12236,10 @@ document.getElementById("cpSuc").innerHTML = '<option value="">Las tres sucursal
 async function pintarComprobantes(silencioso){
   const dias = +document.getElementById("cpDias").value || 30;
   const tipo = document.getElementById("cpTipo").value;
-  const suc = document.getElementById("cpSuc").value;
+  // V.0.12.04. Damián: "no tengo que ver los comprobantes de Traslasierra en
+  // la sucursal de Sanitarios CNC, y así viceversa ... porque son otras
+  // sucursales". Solo los de la sucursal en la que estás (la de la caja).
+  const suc = sucDeCaja();
   // Si se cambia un filtro mientras viaja el anterior, gana el último.
   const este = ++CP.pedido;
   if(!silencioso){ CP.cargando = true; pintarListaCp(); }
@@ -12283,7 +12302,7 @@ function pintarListaCp(){
   const suma = tipo => lista.filter(d => d.tipo === tipo && !d.eliminado).reduce((a, d) => a + d.total, 0);
   // V.0.100.1: los presupuestos van en su propia lista, abajo.
   const comps = lista.filter(d => d.tipo !== "presupuesto"), presus = lista.filter(d => d.tipo === "presupuesto");
-  cuenta.textContent = comps.length + (comps.length === 1 ? " comprobante" : " comprobantes") +
+  cuenta.textContent = sucDe(sucDeCaja()).n + " · " + comps.length + (comps.length === 1 ? " comprobante" : " comprobantes") +
     (lista.some(d => d.tipo === "factura") ? " · facturado " + fmt(suma("factura")) : "") +
     (lista.some(d => d.tipo === "sin-comprobante") ? " · sin comprobante " + fmt(suma("sin-comprobante")) : "") +
     (lista.some(d => d.tipo === "nota-credito") ? " · notas de crédito " + fmt(suma("nota-credito")) : "") +
@@ -12563,12 +12582,12 @@ const nombrePdf = d => (nombreDoc(d) + " " + numeroCorto(d)).normalize("NFD").re
   .replace(/[^A-Za-z0-9 _.-]/g, "").trim().replace(/\\s+/g, "-") + ".pdf";
 
 /** Baja el PDF que arma el servidor, o lo manda a la impresora. */
-async function traerPdf(d, boton, imprimir, remito){
+async function traerPdf(d, boton, imprimir, remito, conRemito){
   if(boton) boton.disabled = true;
   try{
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 30000);
-    const r = await fetch(DOCS_URL + "/pdf?id=" + encodeURIComponent(d.id) + (remito ? "&remito=1" : ""),
+    const r = await fetch(DOCS_URL + "/pdf?id=" + encodeURIComponent(d.id) + (remito ? "&remito=1" : conRemito ? "&conRemito=1" : ""),
       { cache:"no-store", credentials:"same-origin", signal:ctl.signal });
     clearTimeout(t);
     if(r.status === 401){ toast("Se cerró tu sesión: entrá de nuevo con tu usuario."); return; }
@@ -16585,12 +16604,12 @@ function aplicarCobrar(){
   const bg = document.getElementById("btnGuardarEd");
   if(bg){ bg.hidden = !ed; if(ed) bg.textContent = "Guardar cambios · " + (S.editando.comp || "").replace(/^\\d+\\./, "") + " " + S.editando.nro; }
   if(ed){
-    for(const id of ["btnFactura","btnSinFacturaC","btnPedInt","btnPresu","btnCaja","btnBorrador","btnMasAcc","masAcc","btnWhatsVta","btnOtraSuc","cajaElige"]){ const b = document.getElementById(id); if(b) b.hidden = true; }
+    for(const id of ["btnFactura","chkRemitoL","btnSinFacturaC","btnPedInt","btnPresu","btnCaja","btnBorrador","btnMasAcc","masAcc","btnWhatsVta","btnOtraSuc","cajaElige"]){ const b = document.getElementById(id); if(b) b.hidden = true; }
     return;
   }
   // V.0.11.223: sin "Otras opciones"; WhatsApp, a la vista.
   for(const id of ["btnPresu","btnBorrador","btnWhatsVta"]){ const b = document.getElementById(id); if(b) b.hidden = false; }
-  for(const id of ["btnFactura", "btnSinFacturaC", "btnPedInt"]){ const b = document.getElementById(id); if(b) b.hidden = !(c && cobrando); }
+  for(const id of ["btnFactura", "chkRemitoL", "btnSinFacturaC", "btnPedInt"]){ const b = document.getElementById(id); if(b) b.hidden = !(c && cobrando); }
   const bs = document.getElementById("btnSinFactura"); if(bs) bs.hidden = true;
   const bc = document.getElementById("btnCaja"); if(bc){ bc.hidden = cobrando; bc.className = "b1"; }
   const bo = document.getElementById("btnOtraSuc"); if(bo) bo.hidden = cobrando || SUCURSALES.length < 2;
@@ -16600,6 +16619,7 @@ function aplicarCobrar(){
   if(facturandoPedido()){
     for(const id of ["btnSinFacturaC","btnPedInt","btnCaja","btnPresu","btnBorrador","btnOtraSuc"]){ const b = document.getElementById(id); if(b) b.hidden = true; }
     const bf = document.getElementById("btnFactura"); if(bf) bf.hidden = !c;
+    const cr = document.getElementById("chkRemitoL"); if(cr) cr.hidden = !c;
   }
 }
 /** V.0.11.302: la venta de la pantalla es la factura de un pedido interno. */

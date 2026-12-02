@@ -94,11 +94,16 @@ export async function GET(req: Request): Promise<Response> {
       const docs = veRecibos ? r.documentos : r.documentos.filter((d) => d.tipo !== "sin-comprobante");
       return json({ documentos: docs, hayMas: r.hayMas });
     }
+    // V.0.12.04: cada sucursal ve sus comprobantes ("son otras sucursales"),
+    // y nadie pide los de una sucursal donde no trabaja.
+    const suc = u.searchParams.get("suc") || undefined;
+    if (suc && yo && fueraDeSucursal(yo.sucursales, suc))
+      return json({ error: `Tu usuario no trabaja en ${nombreSucursalPunto(suc)}.` }, 403);
     const [lista, numeros] = await Promise.all([
       listarDocumentos({
         dias,
         tipo: u.searchParams.get("tipo") || undefined,
-        sucursal: u.searchParams.get("suc") || undefined,
+        sucursal: suc,
       }),
       contadores(),
     ]);

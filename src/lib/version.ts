@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.03";
+export const APP_VERSION = "V.0.12.04";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.04",
+    date: "2026-12-01",
+    changes: [
+      "Punto, Comprobantes: cada sucursal ve solo sus comprobantes (Damián: \"no tengo que ver los comprobantes de Traslasierra en la sucursal de Sanitarios CNC, y así viceversa\"). Ya no está \"Las tres sucursales\": se ven los de la sucursal en la que estás y, si cambiás de sucursal arriba, la lista cambia sola. El servidor no da los de una sucursal donde el usuario no trabaja.",
+      "Punto, Venta: al cobrar, al lado de \"Emitir factura\" está el check \"Sale con remito\". Tildado, la factura sale a la impresora con su remito atrás, en un solo PDF; con Recibo X o pedido interno sale el remito. Se destilda solo para la venta siguiente.",
+      "SANITARIOS CNC ya factura con CAE de ARCA (CUIT de Carlos Nicolás, punto de venta 12): certificado sanitarioscnc cargado y probado sin emitir. scripts/probar-arca.mts prueba el certificado de una sucursal (cnc).",
+    ],
+  },
   {
     version: "V.0.12.03",
     date: "2026-12-01",
