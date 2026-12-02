@@ -62,6 +62,13 @@ test("lo anulado no cuenta", () => {
   assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 500, aFavor: 0 });
 });
 
+test("anular el pago a cuenta después de una devolución: lo devuelto se debe", () => {
+  // Se le devolvieron 300 de un pago de 1000 que después se anuló: debe los
+  // 300 que se llevó, más la venta.
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 500)], [], [aCuenta(1000, "srl", true), devolucion(300)]);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 800, aFavor: 0 });
+});
+
 test("nota de crédito sobre una venta cubierta con saldo", () => {
   const nc: DocCC = { ...venta("nc1aaaaa", "2026-12-03", 100), tipo: "nota-credito", facturaId: "v1aaaaaa" };
   const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 500)], [nc], [aCuenta(500)]);

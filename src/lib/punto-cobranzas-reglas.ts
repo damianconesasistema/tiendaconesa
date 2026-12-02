@@ -289,7 +289,10 @@ export function cuentaCorriente(
   for (const p of pendientes) de(p.clave, ID.test(p.clave) ? p.clave : p.clienteId, p.sucursal).debe += cent(p.debe);
   for (const [l, queda] of pozo) {
     const [clave, sucursal] = l.split("|");
-    de(clave, clave, sucursal).aFavor += Math.max(0, queda);
+    // Negativo: se le devolvio mas de lo que dejo (se anulo el pago a cuenta
+    // despues de devolverle): eso lo debe.
+    if (queda >= 0) de(clave, clave, sucursal).aFavor += queda;
+    else de(clave, clave, sucursal).debe += -queda;
   }
   return {
     pendientes,

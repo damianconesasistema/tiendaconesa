@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.09";
+export const APP_VERSION = "V.0.12.10";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.10",
+    date: "2026-12-02",
+    changes: [
+      "Punto, cuenta corriente con saldo a favor (Damián: \"un cliente viene y me deja 1.000.000 de pesos a cuenta, y se puede ir descontando de ahí\"). En Cobranzas, en la ficha del cliente o desde la venta: \"Pago a cuenta\". Sale un recibo con el saldo que le queda y la plata entra a la caja o al banco. Sus compras en cuenta corriente se pagan solas con ese saldo (si debía algo de antes, primero eso). Es de cada razón social: lo que dejó en CONESA SRL paga compras de CONESA SRL.",
+      "Punto, cuenta corriente solo para clientes habilitados (\"no todos los clientes pueden tener cuenta corriente, deberían autorizarse\"). Permiso nuevo en Usuarios: \"Habilitar cuenta corriente\" (no da acceso a Gerencia). Con él se habilita al cliente y se le pone hasta cuánto puede deber (con 0, solo gasta lo que dejó). Los clientes que ya tenían límite quedan habilitados con ese límite. El servidor no deja vender en cuenta corriente a un cliente no habilitado ni pasarse del límite (uno solo para las tres razones sociales); si no le alcanza, ofrece anotar el pago a cuenta que falta.",
+      "Punto: el vendedor y el cajero ven en la venta lo que el cliente tiene a favor y hasta cuánto puede comprar. En la ficha del cliente y en Cobranzas, el estado de cuenta con el saldo que va quedando, y la lista \"Con saldo a favor\". En Comprobantes, \"pagada con saldo a cuenta\".",
+      "Punto: Gerencia puede devolverle al cliente lo que tiene a favor (sale de la cuenta que elija, con una constancia para firmar). Anular un pago a cuenta que ya se usó avisa cuánto vuelve a deberse.",
+    ],
+  },
   {
     version: "V.0.12.09",
     date: "2026-12-02",
