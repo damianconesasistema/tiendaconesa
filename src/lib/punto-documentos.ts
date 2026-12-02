@@ -5,6 +5,7 @@ import { moverStockEnTx, type StockArticulo } from "@/lib/punto-articulos";
 import { arcaDe, caeParaPunto, olvidarIntento, vaPorArca, type ArcaPunto } from "@/lib/punto-arca";
 import { esCuentaCorriente, revisarFacturaDePedido, TIPOS_DEUDA } from "@/lib/punto-cobranzas-reglas";
 import { controlarVentaCC } from "@/lib/punto-cc";
+import { cajaParaCobro, type Cuenta } from "@/lib/punto-cuentas-reglas";
 
 // Lo que se emite en el sistema Punto, guardado en la base (migracion 50).
 //
@@ -98,6 +99,10 @@ export type DocumentoNuevo = {
   /** La venta del servidor (PuntoVenta, src/lib/punto-ventas.ts) de la que
    *  sale este comprobante: al emitir pasa a "cobrada" (V.0.99.82). */
   ventaId: string | null;
+  /** V.0.12.18: la cuenta de Cuentas y gastos donde entra la plata (la caja
+   *  que elige el que cobra). Null = no se eligio (presupuesto, cuenta
+   *  corriente, o la sucursal no tiene cuentas cargadas). */
+  cuentaId: string | null;
 };
 
 export type DocumentoGuardado = {
@@ -217,6 +222,8 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
   if (actualizaDe && !ID_VALIDO.test(actualizaDe)) return { error: "No sé qué presupuesto estás actualizando." };
   const ventaId = texto(o.ventaId, 40) || null;
   if (ventaId && !ID_VALIDO.test(ventaId)) return { error: "No sé de qué venta sale este comprobante." };
+  const cuentaId = letra === "X" ? null : texto(o.cuentaId, 40) || null;
+  if (cuentaId && !ID_VALIDO.test(cuentaId)) return { error: "No sé en qué caja entra la plata." };
 
   return {
     doc: {
@@ -248,6 +255,7 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
       origenId,
       actualizaDe,
       ventaId,
+      cuentaId,
     },
   };
 }
@@ -504,6 +512,16 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
   const ya = await prisma.puntoDocumento.findUnique({ where: { idLocal: d.idLocal } });
   if (ya) return { doc: aGuardado(ya), repetido: true };
 
+  // V.0.12.18: la caja donde entra la plata. Tiene que ser de esta sucursal,
+  // estar activa y ser del tipo de la forma de pago; si no, no se emite nada.
+  let caja: { id: string; nombre: string; tipo: string } | null = null;
+  if (d.cuentaId) {
+    const k = await prisma.puntoCuenta.findUnique({ where: { id: d.cuentaId } });
+    const mal = cajaParaCobro(k ? { sucursal: k.sucursal, tipo: k.tipo as Cuenta["tipo"], activa: k.activa } : null, d.sucursal, d.forma);
+    if (mal || !k) return { error: mal ?? "Esa caja ya no está." };
+    caja = { id: k.id, nombre: k.nombre, tipo: k.tipo };
+  }
+
   const datos = {
     v: 1,
     cliente: d.cliente,
@@ -516,6 +534,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
     bruto: d.bruto,
     descuento: d.descuento,
     fiscal: false,
+    ...(caja ? { caja } : {}),
     // El presupuesto viejo que este pone a precios de hoy. No es origenId:
     // ese quiere decir "se vendio de", y el viejo no se vendio.
     ...(d.actualizaDe ? { actualizaDe: d.actualizaDe } : {}),
@@ -805,6 +824,8 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       // salio, quien lo despacho.
       ...(prev.stock !== undefined ? { stock: prev.stock } : {}),
       ...(prev.despacho !== undefined ? { despacho: prev.despacho } : {}),
+      // V.0.12.18: la caja donde entro la plata no cambia al editarlo.
+      ...(prev.caja !== undefined ? { caja: prev.caja } : {}),
       ed: veces + 1,
       editado: { en: new Date().toISOString(), por: usuario, veces: veces + 1 },
       marcas: [...marcas, d.idLocal].slice(-MAX_MARCAS),

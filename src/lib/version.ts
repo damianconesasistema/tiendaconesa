@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.17";
+export const APP_VERSION = "V.0.12.18";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.18",
+    date: "2026-12-02",
+    changes: [
+      "Punto: en la venta, al lado de Descuento, el campo Caja para elegir dónde entra la plata: las cuentas de la sucursal cargadas en Gerencia → Cuentas y gastos (SRL: efectivo, Mercado Pago y Santander; CNC: efectivo, Mercado Pago y BBVA). En efectivo va sola a la caja de efectivo y con QR a Mercado Pago; en cuenta corriente no va caja. El servidor controla que sea de esa sucursal y del tipo de la forma de pago, y queda guardada en el comprobante (se ve en Comprobantes: \"entró en ...\").",
+      "Punto: en la ficha del cliente, la cuenta corriente se edita (\"Editar cuenta corriente\") y se deshabilita con su propio botón, por si se cae la opción de darle cuenta corriente. Avisa lo que debe y lo que tiene a favor: lo que debe se le sigue cobrando y lo que tiene a favor se lo devuelve Gerencia.",
+    ],
+  },
   {
     version: "V.0.12.17",
     date: "2026-12-02",

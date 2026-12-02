@@ -1014,6 +1014,10 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .hc-listo b{display:block; font-size:14px; color:var(--ink)}
 .hc-listo small{display:block; margin-top:3px; font-size:12px; line-height:1.4; color:var(--ink-2)}
 .hc-pregunta{margin:14px 16px 0; font-size:13.5px; line-height:1.45; color:var(--ink)}
+.hc-aviso{margin:14px 16px 0; padding:12px 14px; border:1px solid var(--bad); border-radius:10px; background:var(--bad-soft)}
+.hc-aviso b{display:block; font-size:14px; color:var(--bad)}
+.hc-aviso small{display:block; margin-top:3px; font-size:12px; line-height:1.4; color:var(--ink-2)}
+.hc-caja .b1.hc-rojo{background:var(--bad); border-color:var(--bad)}
 .hc-pregunta small{display:block; margin-top:4px; font-size:12px; color:var(--ink-2)}
 
 /* Proveedores (V.0.99.82): el formulario de alta y edición, y los pedidos a
@@ -2969,7 +2973,9 @@ footer{
           <!-- V.0.12.10: habilitar, pago a cuenta y devolver el saldo a favor. -->
           <button class="b2" type="button" id="csACuenta" style="padding:5px 14px" hidden>Pago a cuenta</button>
           <button class="b2" type="button" id="csDevolver" style="padding:5px 14px" hidden>Devolver saldo</button>
-          <button class="b3" type="button" id="csHabCC" style="padding:5px 14px" hidden>Habilitar cuenta corriente</button></div>
+          <button class="b3" type="button" id="csHabCC" style="padding:5px 14px" hidden>Habilitar cuenta corriente</button>
+          <!-- V.0.12.18: "por si se cae la opción de darle cuenta corriente". -->
+          <button class="b3" type="button" id="csDesCC" style="padding:5px 14px;color:var(--bad)" hidden>Deshabilitar</button></div>
       </div>
       <!-- V.0.11.242: lo que compró, con el PDF de cada uno. -->
       <div id="csCompras" hidden>
@@ -4759,6 +4765,11 @@ function pintarCamposVenta(){
     '<div class="campo"><label for="selDto">Descuento</label>'+
       '<select id="selDto"></select>'+
       '<span class="por">se descuenta del subtotal</span></div>'+
+    // V.0.12.18: en qué caja entra la plata. Las opciones las pone
+    // pintarCajaVta() (las cuentas de la sucursal en Cuentas y gastos).
+    (puede("cobrar") ? '<div class="campo"><label for="vtaCaja">Caja</label>'+
+      '<select id="vtaCaja"></select>'+
+      '<span class="por" id="vtaCajaPor"></span></div>' : '')+
     // El deposito solo se muestra cuando hay algo para elegir. Traslasierra
     // puede vender de Buenos Aires -se lo traen en el proximo viaje-; desde
     // Buenos Aires no hay segunda opcion, asi que no se pregunta.
@@ -4769,6 +4780,7 @@ function pintarCamposVenta(){
                                   : "se lo traen de Buenos Aires y se le entrega acá",
               depAct() === su.dep)
       : "");
+  pintarCajaVta();
 
   // El mismo comprobante, en un renglón: lo que se mira de reojo antes de
   // emitir. Sin los números de orden adelante, que no los lee nadie.
@@ -4828,6 +4840,7 @@ document.getElementById("camposVta").closest(".card").addEventListener("change",
   }
   if(id==="vtaComp") S.comp = e.target.value;
   if(id==="vtaCond"){ S.cond = e.target.value; S.forma = e.target.value; }
+  if(id==="vtaCaja") S.caja = e.target.value;
   if(id==="vtaLista") S.lista = e.target.value === "Lista Mayorista" ? 0 : e.target.value === "Lista 1" ? 1 : 2;
   if(id==="vtaVend" && !VENDEDOR_LOGIN){
     S.usuario = e.target.value;
@@ -5697,6 +5710,17 @@ async function cerrar(conComp){
   // después sale el comprobante (factura de ARCA o Recibo X). El presupuesto
   // y el pedido interno no son cobros: no se pregunta.
   const esCobro = !(conComp && (esPresu(comp) || /pedido interno/i.test(comp)));
+  // V.0.12.18: en qué caja entra la plata. Si la sucursal tiene cuentas
+  // cargadas, hay que elegirla (el efectivo se elige solo).
+  if(esCobro && !formaEsCC(S.forma)){
+    const caja = cajaVta();
+    if(cajasPara(S.suc, S.forma).length && !caja){
+      toast("Elegí en qué caja entra la plata (al lado de Descuento).");
+      const sc = document.getElementById("vtaCaja"); if(sc) sc.focus();
+      return;
+    }
+    if(caja) doc.cuentaId = caja;
+  }
   if(esCobro){
     const no = await cajaNoCobra(S.suc);
     if(no){ toast(no); return; }
@@ -5713,6 +5737,59 @@ async function cerrar(conComp){
   if(res && pago && pago.vuelto > 0.004) setTimeout(() => toast("Vuelto: " + fmt2(pago.vuelto) + " (pagó con " + fmt2(pago.recibido) + ")."), 2600);
 }
 
+/* V.0.12.18. Damián: "al lado de descuento, un label también que dé para
+   elegir la caja: efectivo, Mercado Pago, Banco Santander, Banco BBVA". SRL
+   usa efectivo, Mercado Pago y Santander; CNC, efectivo, Mercado Pago y BBVA.
+   Las opciones son las cuentas de la sucursal cargadas en Gerencia → Cuentas
+   y gastos: en efectivo, la caja de efectivo (se elige sola); lo demás,
+   Mercado Pago o un banco. El servidor lo vuelve a mirar (cajaParaCobro) y lo
+   guarda en el comprobante. */
+const CAJAS_VTA = { lista: null, cargando: false, cuando: 0 };
+async function traerCajasVta(){
+  if(CAJAS_VTA.cargando || !puede("cobrar")) return;
+  if(CAJAS_VTA.lista && Date.now() - CAJAS_VTA.cuando < 5 * 60e3) return;
+  CAJAS_VTA.cargando = true;
+  const { d } = await pedirSrv("/sistema/cuentas");
+  CAJAS_VTA.cargando = false;
+  CAJAS_VTA.cuando = Date.now();
+  CAJAS_VTA.lista = d && Array.isArray(d.cuentas)
+    ? d.cuentas.concat(Array.isArray(d.destinos) ? d.destinos : []).filter(c => c && c.activa)
+    : [];
+  pintarCajaVta();
+}
+const esEfectivoVta = f => /^\s*01\s*[-.]/.test(String(f || "")) || /efectivo/i.test(String(f || ""));
+function cajasPara(suc, forma){
+  if(formaEsCC(forma)) return [];
+  const ef = esEfectivoVta(forma);
+  return (CAJAS_VTA.lista || []).filter(c => c.sucursal === suc && (ef ? c.tipo === "efectivo" : c.tipo !== "efectivo"));
+}
+/** La caja elegida, o la que va sola: la única que hay (el efectivo), o el
+    Mercado Pago para el QR. "" = hay que elegirla. */
+function cajaVta(){
+  const cs = cajasPara(S.suc, S.forma);
+  if(!cs.length) return "";
+  if(S.caja && cs.some(c => c.id === S.caja)) return S.caja;
+  if(cs.length === 1) return cs[0].id;
+  if(/^\s*03\s*[-.]/.test(String(S.forma || ""))){
+    const mp = cs.filter(c => c.tipo === "mercadopago");
+    if(mp.length === 1) return mp[0].id;
+  }
+  return "";
+}
+const nombreCajaVta = c => c.nombre || (c.tipo === "efectivo" ? "Efectivo" : c.tipo === "mercadopago" ? "Mercado Pago" : (c.banco || "Banco"));
+function pintarCajaVta(){
+  const sel = document.getElementById("vtaCaja"); if(!sel) return;
+  const por = document.getElementById("vtaCajaPor");
+  const poner = (html, apagado, nota) => { sel.innerHTML = html; sel.disabled = apagado; if(por) por.textContent = nota; };
+  if(formaEsCC(S.forma)){ poner('<option value="">No entra plata</option>', true, "es cuenta corriente"); return; }
+  if(!CAJAS_VTA.lista){ poner('<option value="">Buscando…</option>', true, ""); traerCajasVta(); return; }
+  const cs = cajasPara(S.suc, S.forma);
+  if(!cs.length){ poner('<option value="">Sin cajas cargadas</option>', true, "se cargan en Gerencia → Cuentas y gastos"); return; }
+  const elegida = cajaVta();
+  poner((elegida ? '' : '<option value="" selected>Elegí la caja</option>') +
+    cs.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === elegida ? ' selected' : '') + '>' + txt(nombreCajaVta(c)) + '</option>').join(""),
+    false, elegida ? "dónde entra la plata" : "dónde entra la plata: elegila");
+}
 /** V.0.11.256: por qué no se puede cobrar en esa caja (o "" si se puede). Si
     no se puede leer (sin permiso de Caja, sin conexión), no frena: el
     servidor lo vuelve a mirar al emitir. */
@@ -12544,6 +12621,7 @@ function pintarListaCp(){
           '<td class="r">' + fmt(+r.contado || 0) + '</td><td class="r">' + fmt((+r.contado || 0) * (+r.cant || 0)) + '</td></tr>').join("") +
         '</tbody></table><div class="cp-mas">' +
         'Forma de pago: ' + txt(formaCorta(dt.forma || "")) +
+        (dt.caja && dt.caja.nombre ? ' · entró en ' + txt(dt.caja.nombre) : '') +
         (dt.desc ? ' · descuento ' + (+dt.desc) + '% (' + fmt(+dt.descuento || 0) + ')' : '') +
         (dt.recargo && dt.recargo !== 1 ? ' · recargo de tarjeta ' + pTxt(Math.round((dt.recargo - 1) * 1000) / 10) + '%' : '') +
         ' · depósito ' + txt(DEPOSITOS[dt.deposito] || dt.deposito || "") + (dt.traida ? ' (se trae)' : '') +
@@ -20787,6 +20865,46 @@ async function abrirDevolucion(cli){
   if(!cbAFavorDe().length){ toast("No tiene saldo a favor."); return; }
   cbModoDevolver();
 }
+/** V.0.12.18: deshabilitar la cuenta corriente desde la ficha ("por si se cae
+    la opción de darle cuenta corriente"). Avisa lo que debe y lo que tiene a
+    favor en esta sucursal: lo que debe se le sigue cobrando y lo que tiene a
+    favor se lo devuelve Gerencia. El límite vuelve a 0. */
+function abrirDeshabilitarCC(cli, saldo, alTerminar){
+  if(!puede("habilitarcc")){ toast('La cuenta corriente la maneja el que tiene "Habilitar cuenta corriente".'); return; }
+  const viejo = document.getElementById("hcModal"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "hcModal";
+  const debe = +saldo.debe || 0;
+  const aFav = (saldo.aFav || []).filter(x => x && x.aFavor > 0.004);
+  fondo.innerHTML = '<div class="envio-caja hc-caja" role="dialog" aria-label="Deshabilitar la cuenta corriente de ' + atrib(cli.n || "") + '">' +
+    '<div class="envio-h"><h3>Deshabilitar cuenta corriente</h3><button class="x" type="button" data-hd-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n"><b style="color:var(--ink)">' + txt(cli.n || "") + '</b></p>' +
+    '<div class="hc-aviso"><b>Ya no va a poder comprar en cuenta corriente ni dejar plata a cuenta.</b>' +
+      '<small>Vale para las tres razones sociales y el límite vuelve a $ 0. Si después se arregla, se habilita de nuevo.</small></div>' +
+    (debe > 0.004 ? '<p class="hc-pregunta"><b>Debe ' + fmt2(debe) + ' en ' + txt(sucDe(saldo.suc).n) + '.</b><small>Se le sigue pudiendo cobrar con Cobrar, en la ficha o en Caja.</small></p>' : '') +
+    (aFav.length ? '<p class="hc-pregunta"><b>Tiene a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '.</b>' +
+      '<small>Esa plata es del cliente: Gerencia se la devuelve con Devolver saldo.</small></p>' : '') +
+    '<div class="envio-acc"><button class="b2" type="button" data-hd-no>Cancelar</button>' +
+      '<button class="b1 hc-rojo" type="button" id="hdOk">Deshabilitar</button></div></div>';
+  document.body.appendChild(fondo);
+  const cerrar = () => fondo.remove();
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } });
+  fondo.addEventListener("click", async e => {
+    if(e.target.closest("[data-hd-no]")){ cerrar(); return; }
+    const ok = e.target.closest("#hdOk"); if(!ok || ok.disabled) return;
+    ok.disabled = true; ok.textContent = "Deshabilitando…";
+    const r = await pedirJson("PATCH", "/sistema/clientes", { yo: soyYo(), id: cli.id, ccHabilitada: false, limite: 0 });
+    if(r.error){ ok.disabled = false; ok.textContent = "Deshabilitar"; toast("No se deshabilitó: " + r.error); return; }
+    cerrar();
+    const g = r.cliente || {};
+    for(const x of CLIENTES) if(x && x.id === cli.id){ x.cc = !!g.ccHabilitada; x.lim = +g.limite || 0; }
+    toast("Cuenta corriente deshabilitada.");
+    try{ repintarClientes(); }catch(e2){}
+    try{ pintarCliente(); }catch(e2){}
+    if(alTerminar) alTerminar(g);
+  });
+  const no = fondo.querySelector(".envio-acc .b2"); if(no) no.focus();
+}
 /** Habilitar (o no) la cuenta corriente y el límite. cli = {id, n, cc, lim}.
     Solo con el permiso "Habilitar cuenta corriente" (Damián: "que [el
     encargado] en su usuario tenga esa opción"). */
@@ -20873,8 +20991,8 @@ async function pintarCCCls(c){
   if(!c || !puedeVerCC()){ box.hidden = true; return; }
   box.hidden = false;
   const sub = clsG("csCCSub"), b = clsG("csCobrar");
-  const hb = clsG("csHabCC"), ac = clsG("csACuenta"), dv = clsG("csDevolver");
-  sub.textContent = "Buscando…"; b.hidden = true; hb.hidden = ac.hidden = dv.hidden = true;
+  const hb = clsG("csHabCC"), ac = clsG("csACuenta"), dv = clsG("csDevolver"), ds = clsG("csDesCC");
+  sub.textContent = "Buscando…"; b.hidden = true; hb.hidden = ac.hidden = dv.hidden = ds.hidden = true;
   const conDni = !!c.dni && (!c.cuit || c.condicionIva !== "Responsable Inscripto");
   const doc = soloNum(conDni ? c.dni : c.cuit);
   const q = new URLSearchParams({ id:c.id, suc: sucDeCaja() }); if(doc.length >= 7) q.set("doc", doc);
@@ -20891,12 +21009,20 @@ async function pintarCCCls(c){
     : (d.pendientes || []).length ? 'no debe nada: lo vendido en cuenta corriente está pagado' : 'no tiene ventas en cuenta corriente') +
     (aFav.length ? ' · <b style="color:var(--ok)">a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '</b>' : '');
   if(puede("habilitarcc")){
-    hb.hidden = false; hb.textContent = c.ccHabilitada ? "Cambiar límite" : "Habilitar cuenta corriente";
-    hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0, cuit:c.cuit, doc }, g => {
+    const alGuardar = g => {
       c.ccHabilitada = !!g.ccHabilitada; c.limite = +g.limite || 0;
       clsG("csLim").value = fmt2(+c.limite || 0);
       pintarCCCls(c);
-    });
+    };
+    // V.0.12.18. Damián: "lo de cuenta corriente debería poder editarse o
+    // eliminarse o deshabilitar, por si se cae la opción de darle cuenta
+    // corriente".
+    hb.hidden = false; hb.textContent = c.ccHabilitada ? "Editar cuenta corriente" : "Habilitar cuenta corriente";
+    hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0, cuit:c.cuit, doc }, alGuardar);
+    if(c.ccHabilitada){
+      ds.hidden = false;
+      ds.onclick = () => abrirDeshabilitarCC({ id:c.id, n:c.nombre }, { debe: tot, aFav, suc: sucDeCaja() }, alGuardar);
+    }
   }
   if(d.puedeCobrar && c.ccHabilitada && !c.inactivo){ ac.hidden = false; ac.onclick = () => abrirPagoACuenta({ id:c.id, n:c.nombre, cuit:c.cuit, doc }, 0); }
   if(d.puedeTodo && aFav.length){ dv.hidden = false; dv.onclick = () => abrirDevolucion({ id:c.id, n:c.nombre, doc }); }

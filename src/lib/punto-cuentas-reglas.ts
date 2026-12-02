@@ -50,6 +50,31 @@ export const RUBROS_DE_GERENCIA: readonly string[] = [
   "Gastos bancarios", "Honorarios del contador", "Publicidad",
 ];
 
+/**
+ * V.0.12.18. Damián: "al lado de descuento, para elegir la caja: efectivo,
+ * Mercado Pago, Banco Santander, Banco BBVA" (SRL: efectivo, Mercado Pago y
+ * Santander; CNC: efectivo, Mercado Pago y BBVA). Por qué esa cuenta no sirve
+ * para cobrar esa venta, o null si sirve. Lo mira el servidor antes de emitir.
+ */
+export function cajaParaCobro(
+  c: Pick<Cuenta, "sucursal" | "tipo" | "activa"> | null,
+  sucursal: string,
+  forma: string,
+): string | null {
+  const NO = " No se emitió nada.";
+  if (!c) return "Esa caja ya no está: elegila de nuevo." + NO;
+  if (!c.activa) return "Esa caja está dada de baja: elegí otra." + NO;
+  if (c.sucursal !== sucursal) return "Esa caja es de otra sucursal: elegí una de esta." + NO;
+  const f = String(forma || "");
+  if (/^\s*08\s*[-.]/.test(f) || /cuenta\s+corriente/i.test(f))
+    return "En cuenta corriente no entra plata: no va caja." + NO;
+  const efectivo = /^\s*01\s*[-.]/.test(f) || /efectivo/i.test(f);
+  if (efectivo && c.tipo !== "efectivo") return "En efectivo la plata entra en la caja de efectivo." + NO;
+  if (!efectivo && c.tipo === "efectivo")
+    return "Lo que no es efectivo entra en Mercado Pago o en un banco, no en la caja de efectivo." + NO;
+  return null;
+}
+
 /** Como lo ve el que no es Gerencia: sin el rubro ni el detalle. */
 export const GASTO_DE_GERENCIA = "Gasto de Gerencia";
 

@@ -13,6 +13,7 @@ import {
   resumenGastos,
   puedeMover,
   esRubroDeGerencia,
+  cajaParaCobro,
   ocultarRubrosDeGerencia,
   signoOrigen,
   mismoPedido,
@@ -198,4 +199,22 @@ test("rubros de Gerencia", () => {
   assert.deepEqual(oculta[1], lista[1]);
   assert.deepEqual(oculta[2], lista[2]);
   assert.equal(lista[0].rubro, "Sueldos", "no cambia la lista original");
+});
+
+test("cajaParaCobro: en qué caja entra la plata de una venta", () => {
+  const efSrl = cuenta("efSrl", "srl", "efectivo");
+  const mpSrl = cuenta("mpSrl", "srl", "mercadopago");
+  const santander = cuenta("santander", "srl", "banco");
+  const bbva = cuenta("bbva", "cnc", "banco");
+  const baja = cuenta("vieja", "srl", "banco", { activa: false });
+  assert.equal(cajaParaCobro(efSrl, "srl", "01-Efectivo"), null);
+  assert.equal(cajaParaCobro(mpSrl, "srl", "03-QR o billetera"), null);
+  assert.equal(cajaParaCobro(santander, "srl", "02-Transferencia"), null);
+  assert.equal(cajaParaCobro(mpSrl, "srl", "07-Tarjeta de crédito 6 cuotas"), null);
+  assert.match(String(cajaParaCobro(null, "srl", "01-Efectivo")), /ya no está/);
+  assert.match(String(cajaParaCobro(baja, "srl", "02-Transferencia")), /de baja/);
+  assert.match(String(cajaParaCobro(bbva, "srl", "02-Transferencia")), /otra sucursal/);
+  assert.match(String(cajaParaCobro(santander, "srl", "01-Efectivo")), /efectivo/);
+  assert.match(String(cajaParaCobro(efSrl, "srl", "02-Transferencia")), /no en la caja de efectivo/);
+  assert.match(String(cajaParaCobro(mpSrl, "srl", "08-Cuenta corriente 30 días")), /cuenta corriente/);
 });
