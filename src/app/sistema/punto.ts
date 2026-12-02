@@ -2922,15 +2922,19 @@ footer{
         <div class="campo"><label for="csMail">Mail</label>
           <input id="csMail" type="email" maxlength="120" autocomplete="off"></div>
         <div class="campo"><label for="csLim">Límite de cuenta corriente</label>
-          <input id="csLim" type="text" inputmode="decimal" placeholder="0" autocomplete="off">
-          <span class="por">0 = sin cuenta corriente</span></div>
+          <input id="csLim" type="text" inputmode="decimal" placeholder="0" autocomplete="off" disabled>
+          <span class="por">se cambia con "Cuenta corriente", abajo (V.0.12.10)</span></div>
         <div class="campo" id="csBajaCampo"><label for="csBaja">Baja</label>
           <label class="cs-tilde"><input type="checkbox" id="csBaja"> dado de baja (no se borra)</label></div>
       </div>
       <!-- V.0.11.290: la cuenta corriente: lo que debe y el botón para cobrar. -->
       <div id="csCC" hidden>
         <div class="cs-compras-h"><h4>Cuenta corriente</h4><span class="sub" id="csCCSub"></span>
-          <button class="b1" type="button" id="csCobrar" style="margin-left:auto;padding:5px 14px" hidden>Cobrar</button></div>
+          <button class="b1" type="button" id="csCobrar" style="margin-left:auto;padding:5px 14px" hidden>Cobrar</button>
+          <!-- V.0.12.10: habilitar, pago a cuenta y devolver el saldo a favor. -->
+          <button class="b2" type="button" id="csACuenta" style="padding:5px 14px" hidden>Pago a cuenta</button>
+          <button class="b2" type="button" id="csDevolver" style="padding:5px 14px" hidden>Devolver saldo</button>
+          <button class="b3" type="button" id="csHabCC" style="padding:5px 14px" hidden>Habilitar cuenta corriente</button></div>
       </div>
       <!-- V.0.11.242: lo que compró, con el PDF de cada uno. -->
       <div id="csCompras" hidden>
@@ -10078,7 +10082,7 @@ function tile(k,v,d,cls){
 const CTA_URL = "/sistema/cuentas";
 const PLATA = { d:null, error:"", en:0 };
 const TIPO_MOV = { gasto:"Gasto", "pago-proveedor":"Pago a proveedor", retiro:"Retiro", cobranza:"Cobranza de cuenta corriente",
-  sena:"Seña", transferencia:"Pasar a otra cuenta", ajuste:"Ajuste" };
+  sena:"Seña", transferencia:"Pasar a otra cuenta", ajuste:"Ajuste", devolucion:"Devolución de saldo a un cliente" };
 const TIPO_CTA = { efectivo:"Efectivo", mercadopago:"Mercado Pago", banco:"Banco" };
 const nomSuc = id => (SUCURSALES.find(x => x.id === id) || {}).n || id;
 /** Plata con el signo adelante: −$1.500,00 (fmt2 pondría $-1.500,00). */
@@ -20076,7 +20080,9 @@ function pillCC(d){
   if(!x) return ' <span class="pill p-n">cuenta corriente</span>';
   return x.debe > 0.004
     ? ' <span class="pill p-warn" title="Cuenta corriente: falta cobrar">debe ' + fmt2(x.debe) + '</span>'
-    : ' <span class="pill p-ok" title="Cuenta corriente: ya se cobró">pagada</span>';
+    : x.aCuenta > 0.004
+      ? ' <span class="pill p-ok" title="Se pagó con lo que el cliente dejó a cuenta">pagada con saldo a cuenta</span>'
+      : ' <span class="pill p-ok" title="Cuenta corriente: ya se cobró">pagada</span>';
 }
 function cbBotonCp(d, bt){
   const x = SALDOS_CC && SALDOS_CC.docs[d.id];
@@ -20129,6 +20135,16 @@ async function cbDeudores(){
       : '<p class="cx-res">Nadie debe nada: no hay ventas en cuenta corriente sin cobrar.</p>');
   cbPintarDeudores();
   const b = cbG("cbBusca"); if(b) b.focus();
+  // V.0.12.10: los que dejaron plata a cuenta y todavía la tienen.
+  const af = await pedirJson("GET", CB_URL + "?aFavor=1");
+  if(!CB.fondo || CB.cli || !af || af.error || !(af.aFavor || []).length) return;
+  CB.aFavor = af.aFavor;
+  cbG("cbCuerpo").insertAdjacentHTML("beforeend", '<h4 class="as-sec">Con saldo a favor</h4>' +
+    '<div class="tabla-wrap" style="max-height:32vh;overflow:auto"><table class="densa cb-tabla"><thead><tr><th>Cliente</th><th>Razón social</th>' +
+    '<th class="r">A favor</th><th></th></tr></thead><tbody>' + CB.aFavor.map((x, i) =>
+      '<tr data-cb-fav="' + i + '" style="cursor:pointer"><td><b>' + txt(x.cliente || "(sin nombre)") + '</b></td><td>' + txt(sucDe(x.sucursal).n) + '</td>' +
+      '<td class="r"><b>' + fmt2(x.aFavor) + '</b></td><td class="r"><button class="b2" type="button" data-cb-fav="' + i + '" style="padding:4px 12px">Ver</button></td></tr>').join("") +
+    '</tbody></table></div>');
 }
 function cbPintarDeudores(){
   const tb = cbG("cbTbD"); if(!tb) return;
@@ -20181,9 +20197,15 @@ function cbPintarCliente(){
       '<div class="cx-resumen"><div class="t">Pago a cuenta</div><div>La plata queda a favor de ' + txt(cli.n || "el cliente") +
       ' en ' + txt(sucDe(sucDeCaja()).n) + ' y se descuenta sola de sus compras en cuenta corriente (si debe algo, primero paga eso).</div></div>' +
       '<div id="cbForm"></div>';
-  else if(d.puedeCobrar && conId)
-    h += '<div class="cb-acc" style="margin:0 0 10px"><button class="b2" type="button" data-cb-acuenta>Pago a cuenta (deja plata)</button></div>';
-  if(CB.modo !== "a-cuenta" && deben.length){
+  else if(CB.modo === "devolver")
+    h += '<button class="link-chico" type="button" data-cb-ventas>← Volver a sus ventas</button>' +
+      '<div class="cx-resumen"><div class="t">Devolver saldo a favor</div><div>Le devolvés al cliente lo que dejó a cuenta y no usó. Sale una constancia para que la firme.</div></div>' +
+      '<div id="cbForm"></div>';
+  else if(conId && (d.puedeCobrar || d.puedeTodo))
+    h += '<div class="cb-acc" style="margin:0 0 10px">' +
+      (d.puedeCobrar ? '<button class="b2" type="button" data-cb-acuenta>Pago a cuenta (deja plata)</button>' : '') +
+      (d.puedeTodo && cbAFavorDe().length ? '<button class="b3" type="button" data-cb-devolver>Devolver saldo</button>' : '') + '</div>';
+  if(CB.modo === "cobrar" && deben.length){
     const c1 = d.puedeCobrar;
     h += '<div class="tabla-wrap"><table class="densa cb-tabla"><thead><tr>' + (c1 ? '<th></th>' : '') +
       '<th>Venta</th><th>Fecha</th><th class="r">Total</th><th class="r">Ya pagó</th><th class="r">Debe</th>' + (c1 ? '<th class="r">Paga ahora</th>' : '') +
@@ -20203,6 +20225,7 @@ function cbPintarCliente(){
     '<div class="tabla-wrap"><table class="densa cb-tabla"><thead><tr><th>Venta</th><th>Fecha</th><th class="r">Total</th></tr></thead><tbody>' +
     pagadas.slice().reverse().map(p => '<tr><td>' + txt(p.nro) + '<small>' + txt(sucDe(p.sucursal).n) + '</small></td><td>' + fechaAR(p.fecha) + '</td>' +
       '<td class="r">' + fmt2(p.total) + ' <span class="pill p-ok">pagada</span></td></tr>').join("") + '</tbody></table></div></details>';
+  if(CB.modo === "cobrar") h += cbEstadoHtml();
   h += cbHistoriaHtml();
   cbG("cbCuerpo").innerHTML = h;
   cbPintarForm();
@@ -20212,6 +20235,7 @@ const cbSucsMarcadas = () => [...new Set(cbMarcadas().map(p => p.sucursal))];
 /** Cómo pagó, a qué cuenta, qué día. Se rearma al tildar o al cambiar la forma. */
 function cbPintarForm(){
   const f = cbG("cbForm"); if(!f){ cbPintarPie(); return; }
+  if(CB.modo === "devolver"){ cbPintarFormDev(f); return; }
   const d = CB.d, aC = CB.modo === "a-cuenta", sucs = aC ? [sucDeCaja()] : cbSucsMarcadas(), suc = sucs.length === 1 ? sucs[0] : "";
   const tipos = CB_CUENTAS[CB.forma] || [];
   const cuentas = (d.cuentas || []).filter(c => tipos.indexOf(c.tipo) >= 0 && (!suc || c.sucursal === suc))
@@ -20252,6 +20276,14 @@ function cbSinCuentaTxt(suc){
 }
 function cbPintarTotal(){
   const t = cbG("cbTotal"), marc = cbMarcadas();
+  if(CB.modo === "devolver"){
+    const m = aNum(CB.monto) || 0, x = cbAFavorDe().find(y => y.sucursal === CB.devSuc) || { aFavor:0 };
+    const mal = !(m > 0) ? "Poné cuánto le devolvés." : cbCent(m) > cbCent(x.aFavor) ? "Tiene " + fmt2(x.aFavor) + " a favor en esta razón social: no se puede devolver más." : "";
+    if(t) t.innerHTML = mal ? '<b style="color:var(--bad)">' + txt(mal) + '</b>' : 'Le devolvés <b>' + fmt2(m) + '</b> · le queda a favor ' + fmt2((cbCent(x.aFavor) - cbCent(m)) / 100);
+    CB.listo = mal ? 0 : Math.round(m * 100) / 100;
+    cbPintarPie();
+    return;
+  }
   if(CB.modo === "a-cuenta"){
     const m = aNum(CB.monto) || 0, suc = sucDeCaja();
     const sv = ((CB.d && CB.d.saldos) || []).find(x => x.sucursal === suc) || { debe:0, aFavor:0 };
@@ -20283,7 +20315,7 @@ function cbPintarPie(){
   const puede = CB.listo > 0 && !!cbG("cbCuenta") && !CB.enviando;
   p.innerHTML = '<button class="b3" type="button" data-cb-no>Cancelar</button>' +
     '<button class="b1" type="button" id="cbOk" style="margin-left:auto"' + (puede ? '' : ' disabled') + '>' +
-    (CB.enviando ? 'Guardando…' : CB.modo === "a-cuenta" ? (CB.listo > 0 ? 'Anotar el pago a cuenta de ' + fmt2(CB.listo) : 'Anotar el pago a cuenta')
+    (CB.enviando ? 'Guardando…' : CB.modo === "devolver" ? (CB.listo > 0 ? 'Devolver ' + fmt2(CB.listo) : 'Devolver') : CB.modo === "a-cuenta" ? (CB.listo > 0 ? 'Anotar el pago a cuenta de ' + fmt2(CB.listo) : 'Anotar el pago a cuenta')
       : CB.listo > 0 ? 'Confirmar el pago de ' + fmt2(CB.listo) : 'Confirmar el pago') + '</button>';
 }
 function cbInput(e){
@@ -20306,6 +20338,7 @@ function cbCambio(e){
     return;
   }
   if(t.id === "cbForma"){ CB.forma = t.value; CB.cuenta = null; cbPintarForm(); const s = cbG("cbForma"); if(s) s.focus(); return; }
+  if(t.id === "cbDevSuc"){ CB.devSuc = t.value; CB.cuenta = null; const x = cbAFavorDe().find(y => y.sucursal === CB.devSuc); CB.monto = x ? plata2(x.aFavor) : ""; cbPintarForm(); return; }
   if(t.id === "cbCuenta"){ CB.cuenta = t.value; cbPintarPie(); return; }
   if(t.id === "cbDiaPago") CB.dia = t.value;
   if(t.id === "cbAdj"){
@@ -20368,6 +20401,9 @@ async function cbClic(e){
   if(t.closest("[data-cb-todos]")){ await cbDeudores(); return; }
   const cl = t.closest("[data-cb-cli]");
   if(cl){ const x = CB.lista && CB.lista[+cl.dataset.cbCli]; if(x) await cbCliente({ clave:x.clave, id:x.clienteId, doc:x.clienteDoc, n:x.cliente }); return; }
+  const fv = t.closest("[data-cb-fav]");
+  if(fv){ const x = CB.aFavor && CB.aFavor[+fv.dataset.cbFav]; if(x) await cbCliente({ id:x.clienteId, n:x.cliente }); return; }
+  if(t.closest("[data-cb-devolver]")){ cbModoDevolver(); return; }
   const pdf = t.closest("[data-cb-pdf]"); if(pdf){ cbPdf(pdf.dataset.cbPdf, pdf.dataset.cbImp === "1", pdf); return; }
   const an = t.closest("[data-cb-anular]"); if(an){ await cbAnular(an.dataset.cbAnular); return; }
   if(t.closest("[data-cb-otra]")){ await cbCliente(CB.cli); return; }
@@ -20387,12 +20423,15 @@ async function cbConfirmar(){
   if(dia > CB.d.hoy){ toast("La fecha del pago no puede ser de más adelante."); return; }
   CB.enviando = true; cbPintarPie();
   const base = { yo: soyYo(), idLocal: CB.idLocal, forma: CB.forma, cuentaId: cuentaId || null, dia, operacion: CB.op, nota: CB.nota };
-  const r = await pedirJson("POST", CB_URL, aC
+  const dev = CB.modo === "devolver";
+  const r = await pedirJson("POST", CB_URL, dev
+    ? { accion:"devolver", yo: soyYo(), idLocal: CB.idLocal, clienteId: CB.cli.id, sucursal: CB.devSuc, cuentaId, dia, nota: CB.nota, monto: CB.listo }
+    : aC
     ? Object.assign({ accion:"a-cuenta", clienteId: CB.cli.id, sucursal: sucDeCaja(), monto: CB.listo }, base)
     : Object.assign({ accion:"cobrar", imputaciones }, base));
   CB.enviando = false;
   if(!CB.fondo) return;
-  if(r.error){ cbPintarPie(); toast((aC ? "No se anotó: " : "No se cobró: ") + r.error); return; }
+  if(r.error){ cbPintarPie(); toast((dev ? "No se devolvió: " : aC ? "No se anotó: " : "No se cobró: ") + r.error); return; }
   CB.hecho = r.cobranza;
   cbRefrescar();
   if(CB.adj){
@@ -20413,25 +20452,28 @@ function cbRefrescar(){
 function cbPintarHecho(){
   const c = CB.hecho, pend = (CB.d && CB.d.pendientes) || [];
   const dsp = c.saldoDespues;
-  const lineas = c.tipo === "a-cuenta"
-    ? '<li>A cuenta de sus próximas compras' + (dsp == null ? '' : ' · queda ' + (dsp < -0.004 ? '<b>a favor ' + fmt2(-dsp) + '</b>' : dsp > 0.004 ? 'debiendo ' + fmt2(dsp) : 'sin saldo')) + '</li>'
+  const queda = dsp == null ? '' : ' · queda ' + (dsp < -0.004 ? '<b>a favor ' + fmt2(-dsp) + '</b>' : dsp > 0.004 ? 'debiendo ' + fmt2(dsp) : 'sin saldo');
+  const dev = c.tipo === "devolucion", doc = dev ? "la constancia" : "el recibo";
+  const lineas = c.tipo === "a-cuenta" ? '<li>A cuenta de sus próximas compras' + queda + '</li>'
+    : dev ? '<li>Devolución del saldo a favor' + queda + '</li>'
     : c.imputaciones.map(i => {
     const p = pend.find(x => x.docId === i.docId), queda = p ? (cbCent(p.debe) - cbCent(i.monto)) / 100 : 0;
     return '<li><b>' + txt(i.nro) + '</b>: ' + fmt2(i.monto) + (queda > 0.004 ? ' · queda debiendo ' + fmt2(queda) : ' · <span class="pill p-ok">queda pagada</span>') + '</li>';
   }).join("");
-  cbG("cbCuerpo").innerHTML = '<div class="cb-ok"><div class="t">' + (c.tipo === "a-cuenta" ? 'Pago a cuenta anotado' : 'Pago confirmado') + ' · Recibo Nº ' + nroReciboCC(c.numero) + '</div>' +
-    '<div>' + txt(c.cliente) + ' pagó <b>' + fmt2(c.monto) + '</b> · ' + CB_FORMAS[c.forma] +
+  cbG("cbCuerpo").innerHTML = '<div class="cb-ok"><div class="t">' + (dev ? 'Devolución anotada · Constancia' : c.tipo === "a-cuenta" ? 'Pago a cuenta anotado · Recibo' : 'Pago confirmado · Recibo') +
+      ' Nº ' + nroReciboCC(c.numero) + '</div>' +
+    '<div>' + txt(c.cliente) + (dev ? ' recibió <b>' : ' pagó <b>') + fmt2(c.monto) + '</b> · ' + CB_FORMAS[c.forma] +
       (c.cuentaNombre ? (c.forma === "efectivo" ? ' (' + txt(c.cuentaNombre) + ')' : ' a ' + txt(c.cuentaNombre)) : c.forma === "cheque" ? ' (en cartera)' : '') +
       ' · el ' + cbDia(c.dia) + '</div>' +
     '<ul style="margin:8px 0 0 18px;padding:0">' + lineas + '</ul>' +
-    (c.cuentaNombre ? '<p class="cx-nota" style="margin:8px 0 0">La cobranza quedó anotada en ' + txt(c.cuentaNombre) + ' (Gerencia → Cuentas y gastos): no hace falta anotarla a mano.</p>' : '') +
+    (c.cuentaNombre ? '<p class="cx-nota" style="margin:8px 0 0">' + (dev ? 'La devolución salió de ' : 'La cobranza quedó anotada en ') + txt(c.cuentaNombre) + ' (Gerencia → Cuentas y gastos): no hace falta anotarla a mano.</p>' : '') +
     '<p class="cx-nota" style="margin:8px 0 0">' + (CB.subiendo ? 'Subiendo el comprobante…'
       : c.adjuntoTipo ? 'Comprobante adjunto: <a href="' + CB_URL + '?adjunto=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">' + txt(c.adjuntoNombre || "ver") + '</a>'
       : (CB.adjError ? '<b style="color:var(--bad)">El comprobante no se adjuntó (' + txt(CB.adjError) + ').</b> ' : 'Sin comprobante adjunto. ') +
         '<button class="link-chico" type="button" data-cb-adjuntar="' + atrib(c.id) + '">Adjuntar comprobante</button>') + '</p>' +
     '<input type="file" id="cbAdjHist" accept="image/*,application/pdf" hidden>' +
-    '<div class="cb-acc"><button class="b1" type="button" data-cb-pdf="' + atrib(c.id) + '" data-cb-num="' + c.numero + '">Bajar el recibo</button>' +
-      '<button class="b2" type="button" data-cb-pdf="' + atrib(c.id) + '" data-cb-num="' + c.numero + '" data-cb-imp="1">Imprimir el recibo</button>' +
+    '<div class="cb-acc"><button class="b1" type="button" data-cb-pdf="' + atrib(c.id) + '" data-cb-num="' + c.numero + '" data-cb-tipo="' + atrib(c.tipo || "") + '">Bajar ' + doc + '</button>' +
+      '<button class="b2" type="button" data-cb-pdf="' + atrib(c.id) + '" data-cb-num="' + c.numero + '" data-cb-tipo="' + atrib(c.tipo || "") + '" data-cb-imp="1">Imprimir ' + doc + '</button>' +
       '<button class="b3" type="button" data-cb-otra>Volver a la cuenta del cliente</button></div></div>';
   cbPintarPie();
 }
@@ -20449,7 +20491,7 @@ function cbHistoriaHtml(){
         '<td style="font-size:12.5px">' + (CB_FORMAS[c.forma] || txt(c.forma)) + (c.cuentaNombre ? '<small>' + txt(c.cuentaNombre) + '</small>' : '') +
           (c.operacion ? '<small>' + txt(c.operacion) + '</small>' : '') + '</td>' +
         '<td class="r"><b>' + fmt2(c.monto) + '</b>' + (c.anulado ? '<small><span class="pill p-bad" title="' + atrib(c.motivo || "") + '">anulada</span></small>' : '') + '</td>' +
-        '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-cb-pdf="' + atrib(c.id) + '" data-cb-num="' + c.numero + '" style="padding:3px 10px">Recibo</button>' +
+        '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-cb-pdf="' + atrib(c.id) + '" data-cb-num="' + c.numero + '" data-cb-tipo="' + atrib(c.tipo || "") + '" style="padding:3px 10px">' + (c.tipo === "devolucion" ? 'Constancia' : 'Recibo') + '</button>' +
           (c.adjuntoTipo ? ' <a class="b3" href="' + CB_URL + '?adjunto=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener" style="padding:3px 10px;text-decoration:none" title="' + atrib(c.adjuntoNombre || "") + '">Comprobante</a>'
             : !c.anulado && CB.d.puedeCobrar ? ' <button class="b3" type="button" data-cb-adjuntar="' + atrib(c.id) + '" style="padding:3px 10px">Adjuntar</button>' : '') +
           (anula ? ' <button class="b3" type="button" data-cb-anular="' + atrib(c.id) + '" style="padding:3px 10px">Anular</button>' : '') + '</td></tr>';
@@ -20465,7 +20507,8 @@ async function cbPdf(id, imprimir, boton){
     const url = URL.createObjectURL(await r.blob());
     if(imprimir) mandarAImprimir(url);
     else {
-      const nom = "Recibo-de-cobranza-" + nroReciboCC(boton ? boton.dataset.cbNum : 0) + ".pdf";
+      const tp = boton ? boton.dataset.cbTipo : "";
+      const nom = (tp === "a-cuenta" ? "Recibo-de-pago-a-cuenta-" : tp === "devolucion" ? "Constancia-de-devolucion-" : "Recibo-de-cobranza-") + nroReciboCC(boton ? boton.dataset.cbNum : 0) + ".pdf";
       const a = document.createElement("a");
       a.href = url; a.download = nom;
       document.body.appendChild(a); a.click(); a.remove();
@@ -20503,6 +20546,56 @@ function cbSaldoAFavorHtml(){
   return '<div class="cx-resumen"><div class="t">A favor: ' + ss.map(x => fmt2(x.aFavor) + ' <span style="font-weight:500;font-size:13px">en ' + txt(sucDe(x.sucursal).n) + '</span>').join(" · ") +
     '</div><div>Lo que dejó a cuenta y todavía no usó.</div></div>';
 }
+/** Lo que tiene a favor el cliente abierto, por razón social (con algo). */
+function cbAFavorDe(){ return ((CB.d && CB.d.saldos) || []).filter(x => x.aFavor > 0.004); }
+/** Pasa la ventana a "devolver saldo" (Gerencia). */
+function cbModoDevolver(){
+  const af = cbAFavorDe(); if(!af.length) return;
+  CB.modo = "devolver"; CB.idLocal = cbMarca(); CB.devSuc = af[0].sucursal; CB.monto = plata2(af[0].aFavor); CB.cuenta = null; CB.nota = "";
+  cbPintarCliente();
+}
+/** El formulario de la devolución: de qué razón social, cuánto, de qué cuenta sale. */
+function cbPintarFormDev(f){
+  const d = CB.d, af = cbAFavorDe(), suc = CB.devSuc;
+  const cuentas = (d.cuentas || []).filter(c => c.sucursal === suc).sort((a, b) => COLL_ES.compare(a.nombre, b.nombre));
+  if(!cuentas.some(c => c.id === CB.cuenta)) CB.cuenta = (cuentas.find(c => c.tipo === "efectivo") || cuentas[0] || {}).id || "";
+  f.innerHTML = '<div class="campos" style="margin-top:12px">' +
+    '<div class="campo"><label for="cbDevSuc">Razón social</label><select id="cbDevSuc">' +
+      af.map(x => '<option value="' + atrib(x.sucursal) + '"' + (x.sucursal === suc ? ' selected' : '') + '>' + txt(sucDe(x.sucursal).n) + ' · a favor ' + fmt2(x.aFavor) + '</option>').join("") + '</select></div>' +
+    '<div class="campo"><label for="cbMonto">¿Cuánto le devolvés?</label><input id="cbMonto" type="text" inputmode="decimal" autocomplete="off" value="' + atrib(CB.monto) + '" style="text-align:right"></div>' +
+    '<div class="campo"><label for="cbCuenta">¿De qué cuenta sale la plata?</label>' +
+      (cuentas.length ? '<select id="cbCuenta">' + cuentas.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === CB.cuenta ? ' selected' : '') + '>' + txt(c.nombre) + '</option>').join("") + '</select>'
+        : '<span class="por" style="color:var(--bad)">No hay cuentas de ' + txt(sucDe(suc).n) + ' cargadas: cargalas en Gerencia → Cuentas y gastos.</span>') + '</div>' +
+    '<div class="campo"><label for="cbDiaPago">Fecha</label><input id="cbDiaPago" type="date" max="' + atrib(d.hoy) + '" value="' + atrib(CB.dia || d.hoy) + '"></div>' +
+    '<div class="campo ancho"><label for="cbNota">Nota (sale en la constancia)</label><input id="cbNota" type="text" maxlength="200" autocomplete="off" value="' + atrib(CB.nota) + '" placeholder="opcional" style="text-align:left"></div>' +
+    '</div><div class="cb-total" id="cbTotal"></div>';
+  cbPintarTotal();
+}
+/** El estado de cuenta: lo vendido en cuenta corriente, lo que pagó, lo que
+    dejó a cuenta y lo devuelto, con el saldo de cada razón social. */
+function cbEstadoHtml(){
+  const d = CB.d || {}, movs = [];
+  for(const p of (d.pendientes || []))
+    movs.push({ k: p.fecha, dia: cbDiaDe(p.fecha), suc: p.sucursal, que: p.nro + (p.notas ? (p.notas < 0 ? ' (con nota de crédito)' : ' (con nota de débito)') : ''), mas: cbCent(p.total) + cbCent(p.notas) });
+  for(const c of (d.cobranzas || [])){
+    if(c.anulado) continue;
+    const que = c.tipo === "a-cuenta" ? 'Pago a cuenta · recibo ' : c.tipo === "devolucion" ? 'Devolución · constancia ' : 'Cobranza · recibo ';
+    movs.push({ k: c.dia + String(c.creadoEn || "").slice(10), dia: c.dia, suc: c.sucursal, que: que + nroReciboCC(c.numero), mas: c.tipo === "devolucion" ? cbCent(c.monto) : -cbCent(c.monto) });
+  }
+  if(!movs.length) return "";
+  movs.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
+  const saldo = {};
+  const filas = movs.map(m => {
+    saldo[m.suc] = (saldo[m.suc] || 0) + m.mas;
+    const x = saldo[m.suc];
+    return '<tr><td style="white-space:nowrap">' + cbDia(m.dia) + '</td><td>' + txt(sucDe(m.suc).n) + '</td><td>' + txt(m.que) + '</td>' +
+      '<td class="r">' + (m.mas > 0 ? fmt2(m.mas / 100) : '') + '</td><td class="r">' + (m.mas < 0 ? fmt2(-m.mas / 100) : '') + '</td>' +
+      '<td class="r">' + (x < -0 ? 'a favor ' + fmt2(-x / 100) : x > 0 ? 'debe ' + fmt2(x / 100) : '—') + '</td></tr>';
+  });
+  return '<details style="margin:12px 0 0"><summary class="cx-nota" style="cursor:pointer;margin:0">Estado de cuenta (' + movs.length + ' movimientos)</summary>' +
+    '<div class="tabla-wrap" style="max-height:40vh;overflow:auto"><table class="densa cb-tabla"><thead><tr><th>Fecha</th><th>Razón social</th><th>Qué</th>' +
+    '<th class="r">Compró</th><th class="r">Pagó</th><th class="r">Saldo</th></tr></thead><tbody>' + filas.reverse().join("") + '</tbody></table></div></details>';
+}
 /** El pago a cuenta de ese cliente, con el monto ya puesto (desde la venta). */
 async function abrirPagoACuenta(c, monto){
   if(!(puede("caja") || puede("cuentas"))){ toast("Anotar un pago a cuenta lo hace el que tiene Caja o Cuentas y gastos."); return; }
@@ -20511,6 +20604,14 @@ async function abrirPagoACuenta(c, monto){
   CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.monto = monto > 0 ? plata2(monto) : ""; CB.marc = {};
   cbPintarCliente();
   const m = cbG("cbMonto"); if(m) m.focus();
+}
+/** Devolver el saldo a favor desde la ficha del cliente (Gerencia). */
+async function abrirDevolucion(cli){
+  if(!puede("cuentas")){ toast("Devolver el saldo a favor lo hace Gerencia (Cuentas y gastos)."); return; }
+  await abrirCobranza({ id:cli.id, n:cli.n, doc: soloNum(cli.doc || "") }, null);
+  if(!CB.fondo || !CB.d) return;
+  if(!cbAFavorDe().length){ toast("No tiene saldo a favor."); return; }
+  cbModoDevolver();
 }
 /** Habilitar (o no) la cuenta corriente y el límite. cli = {id, n, cc, lim}.
     Solo con el permiso "Habilitar cuenta corriente" (Damián: "que [el
@@ -20568,7 +20669,8 @@ async function pintarCCCls(c){
   if(!c || !puedeVerCC()){ box.hidden = true; return; }
   box.hidden = false;
   const sub = clsG("csCCSub"), b = clsG("csCobrar");
-  sub.textContent = "Buscando…"; b.hidden = true;
+  const hb = clsG("csHabCC"), ac = clsG("csACuenta"), dv = clsG("csDevolver");
+  sub.textContent = "Buscando…"; b.hidden = true; hb.hidden = ac.hidden = dv.hidden = true;
   const conDni = !!c.dni && (!c.cuit || c.condicionIva !== "Responsable Inscripto");
   const doc = soloNum(conDni ? c.dni : c.cuit);
   const q = new URLSearchParams({ id:c.id }); if(doc.length >= 7) q.set("doc", doc);
@@ -20577,9 +20679,22 @@ async function pintarCCCls(c){
   if(d.error){ sub.textContent = d.error; return; }
   const deben = (d.pendientes || []).filter(p => p.debe > 0.004);
   const tot = deben.reduce((a, p) => a + cbCent(p.debe), 0) / 100;
-  sub.innerHTML = deben.length
+  // V.0.12.10: habilitada, con su límite, y lo que tiene a favor.
+  const aFav = (d.saldos || []).filter(x => x.aFavor > 0.004);
+  sub.innerHTML = (c.ccHabilitada ? 'habilitada · puede deber hasta <b>' + fmt2(+c.limite || 0) + '</b> · ' : 'sin cuenta corriente habilitada · ') + (deben.length
     ? 'debe <b style="color:var(--bad)">' + fmt2(tot) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' · la más vieja del ' + fechaAR(deben[0].fecha)
-    : (d.pendientes || []).length ? 'no debe nada: lo vendido en cuenta corriente está pagado' : 'no tiene ventas en cuenta corriente';
+    : (d.pendientes || []).length ? 'no debe nada: lo vendido en cuenta corriente está pagado' : 'no tiene ventas en cuenta corriente') +
+    (aFav.length ? ' · <b style="color:var(--ok)">a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '</b>' : '');
+  if(puede("habilitarcc")){
+    hb.hidden = false; hb.textContent = c.ccHabilitada ? "Cambiar límite" : "Habilitar cuenta corriente";
+    hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0 }, g => {
+      c.ccHabilitada = !!g.ccHabilitada; c.limite = +g.limite || 0;
+      clsG("csLim").value = c.limite > 0 ? String(c.limite).replace(".", ",") : "";
+      pintarCCCls(c);
+    });
+  }
+  if(d.puedeCobrar && c.ccHabilitada && !c.inactivo){ ac.hidden = false; ac.onclick = () => abrirPagoACuenta({ id:c.id, n:c.nombre, cuit:c.cuit, doc }, 0); }
+  if(d.puedeTodo && aFav.length){ dv.hidden = false; dv.onclick = () => abrirDevolucion({ id:c.id, n:c.nombre, doc }); }
   // V.0.11.294: aunque no deba, si tiene cobranzas se pueden ver (y anular).
   b.hidden = !deben.length && !(d.cobranzas || []).length;
   b.textContent = deben.length ? (d.puedeCobrar ? "Cobrar" : "Ver") : "Ver cobranzas";
