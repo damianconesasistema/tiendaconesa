@@ -1813,7 +1813,7 @@ footer{
         <!-- V.0.12.04. Damián: "cuando vas a pagar un comprobante emitís una
              factura, podés poner un check que diga que salga con remito". -->
         <label class="chk-remito" id="chkRemitoL" hidden><input type="checkbox" id="chkRemito"> Sale con remito</label>
-        <button class="b2" id="btnSinFacturaC" type="button" hidden>Emitir Recibo X</button>
+        <button class="b2" id="btnSinFacturaC" type="button" hidden>Emitir Recibo</button>
         <button class="b2" id="btnPedInt" type="button" hidden title="Sin factura: queda anotado como pedido interno y pasa a preparación">Cerrar como pedido interno</button>
         <button class="b1 suave" id="btnPresu">Emitir presupuesto</button>
         <button class="b1" id="btnCaja" title="Va a la caja de la sucursal donde estás (Caja → Por cobrar): lo cobra el cajero.">CONFIRMAR PEDIDO</button>
@@ -1829,7 +1829,7 @@ footer{
         <button class="b3" id="btnCerrarSG" type="button" hidden title="Deja la venta en blanco sin guardar nada; el presupuesto original queda como estaba">Cerrar sin guardar</button>
         <button class="b3" id="btnMasAcc" aria-expanded="false" hidden>Otras opciones</button>
         <div id="masAcc" hidden>
-          <button class="b2" id="btnSinFactura">Emitir Recibo X</button>
+          <button class="b2" id="btnSinFactura">Emitir Recibo</button>
           <p class="nota" style="padding:4px 0 0">La venta sin comprobante queda anotada igual, marcada como tal: no hay un segundo libro.</p>
         </div>
       </div>
