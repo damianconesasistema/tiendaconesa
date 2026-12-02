@@ -17,6 +17,19 @@
 //   razon social (la plata entra a una cuenta de esa razon social). Puede
 //   pagar una parte: el resto sigue debiendose. Nunca mas de lo que se debe.
 // - La plata se suma en centavos enteros.
+//
+// V.0.12.10, cuenta corriente con saldo a favor (Damian, 2/12/2026: "un
+// cliente viene y me deja 1.000.000 de pesos a cuenta, y se puede ir
+// descontando de ahi"; docs/superpowers/specs/2026-12-02-cuenta-corriente-
+// saldo-a-favor-design.md):
+// - Ademas de la cobranza que tilda ventas, el "pago a cuenta" (plata sin
+//   ventas) y la "devolucion" (se le devuelve lo que tiene a favor). Son de
+//   un cliente guardado (su id) en una razon social.
+// - Lo que dejo a cuenta se aplica solo a sus ventas en cuenta corriente de
+//   esa razon social que todavia se deben, de la mas vieja a la mas nueva.
+//   Lo que sobra queda a favor. Se calcula: no se guarda la aplicacion.
+// - Solo se le vende en cuenta corriente si esta habilitado y no pasa su
+//   limite, que es uno solo para las tres razones sociales.
 
 export const FORMAS_COBRO = ["transferencia", "efectivo", "mercadopago", "cheque"] as const;
 export type FormaCobro = (typeof FORMAS_COBRO)[number];
@@ -39,6 +52,10 @@ export const CUENTAS_DE_FORMA: Record<FormaCobro, readonly string[]> = {
 export const TIPOS_DEUDA: readonly string[] = ["factura", "pedido-interno", "sin-comprobante"];
 /** Los que corrigen a una factura (datos.facturaId). */
 export const TIPOS_NOTA: readonly string[] = ["nota-credito", "nota-debito"];
+
+/** V.0.12.10: que es cada fila de PuntoCobranza. */
+export type TipoCobranza = "cobranza" | "a-cuenta" | "devolucion";
+export const TIPOS_COBRANZA: readonly TipoCobranza[] = ["cobranza", "a-cuenta", "devolucion"];
 
 export const MONTO_MAXIMO = 1e10;
 export const MAX_IMPUTACIONES = 60;
@@ -124,8 +141,22 @@ export function docCCDe(d: {
 
 export type Imputacion = { docId: string; nro: string; monto: number };
 
-/** Lo que importa de una cobranza para la cuenta (la base tiene mas). */
-export type CobranzaCC = { imputaciones: readonly Imputacion[]; anulado: boolean };
+/** Lo que importa de una cobranza para la cuenta (la base tiene mas). Sin
+ *  tipo es una "cobranza" (salda las ventas tildadas). V.0.12.10: el pago a
+ *  cuenta y la devolucion no tienen imputaciones: cuentan por su monto, del
+ *  cliente (clienteId) en su razon social (sucursal). */
+export type CobranzaCC = {
+  imputaciones: readonly Imputacion[];
+  anulado: boolean;
+  tipo?: TipoCobranza;
+  monto?: number;
+  sucursal?: string;
+  clienteId?: string;
+};
+
+/** Como esta un cliente en una razon social: lo que debe y lo que tiene a
+ *  favor (lo que dejo a cuenta y no se uso). Nunca las dos cosas a la vez. */
+export type SaldoCC = { clave: string; clienteId: string; sucursal: string; debe: number; aFavor: number };
 
 export type Pendiente = {
   docId: string;
@@ -137,6 +168,8 @@ export type Pendiente = {
   /** Lo que movieron las notas: negativo la de credito, positivo la de debito. */
   notas: number;
   cobrado: number;
+  /** V.0.12.10: lo que cubrio lo que el cliente dejo a cuenta. */
+  aCuenta: number;
   /** Lo que falta (0 = pagada). */
   debe: number;
   /** De quien es: el mismo cliente tiene la misma clave en todas sus ventas. */
@@ -161,16 +194,21 @@ export type Deudor = {
 const nombreClave = (n: string) =>
   "n:" + String(n || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-/** Cuanto debe cada venta de cuenta corriente (las pagadas tambien, con
- *  debe 0). Cada una lleva la clave de su cliente: el id del cliente; si la
- *  venta no lo tiene (se escribio a mano), su CUIT o DNI, que se junta con
- *  el cliente guardado que tiene ese documento. Ordenadas de la mas vieja a
- *  la mas nueva. */
-export function calcularDeudas(
+/** La cuenta corriente: cuanto debe cada venta (las pagadas tambien, con
+ *  debe 0) y como esta cada cliente en cada razon social. Cada venta lleva
+ *  la clave de su cliente: el id del cliente; si la venta no lo tiene (se
+ *  escribio a mano), su CUIT o DNI, que se junta con el cliente guardado que
+ *  tiene ese documento, salvo que el documento este en mas de un cliente
+ *  (docsRepetidos, o dos clientes distintos en las ventas): ahi queda aparte,
+ *  para que la plata de uno nunca pague lo de otro. Lo que el cliente dejo a
+ *  cuenta paga sus ventas de esa razon social de la mas vieja a la mas nueva.
+ *  Las ventas, ordenadas de la mas vieja a la mas nueva. */
+export function cuentaCorriente(
   docs: readonly DocCC[],
   notas: readonly DocCC[],
   cobranzas: readonly CobranzaCC[],
-): Pendiente[] {
+  docsRepetidos: ReadonlySet<string> = new Set(),
+): { pendientes: Pendiente[]; saldos: SaldoCC[] } {
   const ventas = docs.filter((d) => TIPOS_DEUDA.includes(d.tipo) && esCuentaCorriente(d.forma));
   const ajuste = new Map<string, number>();
   for (const n of notas) {
@@ -179,42 +217,101 @@ export function calcularDeudas(
   }
   const cobrado = new Map<string, number>();
   for (const c of cobranzas) {
-    if (c.anulado) continue;
+    if (c.anulado || (c.tipo ?? "cobranza") !== "cobranza") continue;
     for (const i of c.imputaciones) cobrado.set(i.docId, (cobrado.get(i.docId) ?? 0) + cent(i.monto));
   }
-  // Las claves: primero los que tienen id (y su documento queda atado a ese
-  // id), despues los que solo tienen documento, despues solo el nombre.
-  const deDoc = new Map<string, string>();
+  // Las claves: el id; sin id, el documento si es de un solo cliente; si no,
+  // el nombre.
+  const idsDeDoc = new Map<string, Set<string>>();
   for (const d of ventas) {
     const doc = soloNum(d.cliente.doc);
-    if (ID.test(d.cliente.id) && doc.length >= 7 && !deDoc.has(doc)) deDoc.set(doc, d.cliente.id);
+    if (!ID.test(d.cliente.id) || doc.length < 7) continue;
+    const ids = idsDeDoc.get(doc) ?? new Set<string>();
+    ids.add(d.cliente.id);
+    idsDeDoc.set(doc, ids);
   }
   const claveDe = (d: DocCC): string => {
     if (ID.test(d.cliente.id)) return d.cliente.id;
     const doc = soloNum(d.cliente.doc);
-    if (doc.length >= 7) return deDoc.get(doc) ?? "doc:" + doc;
+    if (doc.length >= 7) {
+      const ids = idsDeDoc.get(doc);
+      return ids && ids.size === 1 && !docsRepetidos.has(doc) ? [...ids][0] : "doc:" + doc;
+    }
     return nombreClave(d.cliente.n);
   };
-  return ventas
+  // Lo que dejo cada cliente en cada razon social, menos lo devuelto.
+  const lugar = (clave: string, sucursal: string) => clave + "|" + sucursal;
+  const pozo = new Map<string, number>();
+  for (const c of cobranzas) {
+    const tipo = c.tipo ?? "cobranza";
+    if (c.anulado || tipo === "cobranza" || !c.sucursal || !ID.test(String(c.clienteId ?? ""))) continue;
+    const l = lugar(String(c.clienteId), c.sucursal);
+    pozo.set(l, (pozo.get(l) ?? 0) + (tipo === "a-cuenta" ? 1 : -1) * cent(c.monto ?? 0));
+  }
+  const filas = ventas
     .map((d) => {
       const t = cent(d.total), a = ajuste.get(d.id) ?? 0, c = cobrado.get(d.id) ?? 0;
-      return {
-        docId: d.id,
-        tipo: d.tipo,
-        nro: d.nro,
-        sucursal: d.sucursal,
-        fecha: d.fecha,
-        total: pesos(t),
-        notas: pesos(a),
-        cobrado: pesos(c),
-        debe: pesos(Math.max(0, t + a - c)),
-        clave: claveDe(d),
-        cliente: d.cliente.n,
-        clienteId: ID.test(d.cliente.id) ? d.cliente.id : "",
-        clienteDoc: soloNum(d.cliente.doc),
-      };
+      return { d, t, a, c, resto: Math.max(0, t + a - c), clave: claveDe(d) };
     })
-    .sort((x, y) => (x.fecha < y.fecha ? -1 : x.fecha > y.fecha ? 1 : 0));
+    .sort((x, y) => (x.d.fecha < y.d.fecha ? -1 : x.d.fecha > y.d.fecha ? 1 : 0));
+  const pendientes: Pendiente[] = filas.map((f) => {
+    let usado = 0;
+    if (ID.test(f.clave)) {
+      const l = lugar(f.clave, f.d.sucursal);
+      const hay = pozo.get(l) ?? 0;
+      usado = Math.max(0, Math.min(hay, f.resto));
+      if (usado) pozo.set(l, hay - usado);
+    }
+    return {
+      docId: f.d.id,
+      tipo: f.d.tipo,
+      nro: f.d.nro,
+      sucursal: f.d.sucursal,
+      fecha: f.d.fecha,
+      total: pesos(f.t),
+      notas: pesos(f.a),
+      cobrado: pesos(f.c),
+      aCuenta: pesos(usado),
+      debe: pesos(f.resto - usado),
+      clave: f.clave,
+      cliente: f.d.cliente.n,
+      clienteId: ID.test(f.d.cliente.id) ? f.d.cliente.id : "",
+      clienteDoc: soloNum(f.d.cliente.doc),
+    };
+  });
+  const sal = new Map<string, { clave: string; clienteId: string; sucursal: string; debe: number; aFavor: number }>();
+  const de = (clave: string, clienteId: string, sucursal: string) => {
+    const l = lugar(clave, sucursal);
+    let x = sal.get(l);
+    if (!x) sal.set(l, (x = { clave, clienteId, sucursal, debe: 0, aFavor: 0 }));
+    return x;
+  };
+  for (const p of pendientes) de(p.clave, ID.test(p.clave) ? p.clave : p.clienteId, p.sucursal).debe += cent(p.debe);
+  for (const [l, queda] of pozo) {
+    const [clave, sucursal] = l.split("|");
+    de(clave, clave, sucursal).aFavor += Math.max(0, queda);
+  }
+  return {
+    pendientes,
+    saldos: [...sal.values()].map((x) => ({ ...x, debe: pesos(x.debe), aFavor: pesos(x.aFavor) })),
+  };
+}
+
+/** Cuanto debe cada venta de cuenta corriente (ver cuentaCorriente). */
+export function calcularDeudas(
+  docs: readonly DocCC[],
+  notas: readonly DocCC[],
+  cobranzas: readonly CobranzaCC[],
+  docsRepetidos?: ReadonlySet<string>,
+): Pendiente[] {
+  return cuentaCorriente(docs, notas, cobranzas, docsRepetidos).pendientes;
+}
+
+/** Como esta ese cliente en esa razon social (en cero si no tiene nada). */
+export function saldoCCDe(saldos: readonly SaldoCC[], clienteId: string, sucursal: string): SaldoCC {
+  return (
+    saldos.find((x) => x.clienteId === clienteId && x.sucursal === sucursal) ?? { clave: clienteId, clienteId, sucursal, debe: 0, aFavor: 0 }
+  );
 }
 
 /** Los que deben algo, el que mas debe primero. */
@@ -265,6 +362,16 @@ const esDia = (x: unknown): x is string => {
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === x;
 };
 
+/** El dia del pago (null = hoy). String = el error. */
+function diaDelPago(x: unknown, hoy: string): { dia: string | null } | string {
+  if (x == null || x === "") return { dia: null };
+  if (!esDia(x)) return "La fecha del pago no se entiende.";
+  if (x > hoy) return "La fecha del pago no puede ser de más adelante.";
+  if (Date.parse(hoy + "T12:00:00Z") - Date.parse(x + "T12:00:00Z") > 400 * 86_400_000)
+    return "La fecha del pago es de hace más de un año: revisala.";
+  return { dia: x === hoy ? null : x };
+}
+
 /** Lo que manda la pagina para cobrar. String = el error. */
 export function limpiarPedidoCobranza(x: unknown, hoy: string): PedidoCobranza | string {
   if (!x || typeof x !== "object") return "No entendí el cobro.";
@@ -275,14 +382,9 @@ export function limpiarPedidoCobranza(x: unknown, hoy: string): PedidoCobranza |
   if (!FORMAS_COBRO.includes(forma)) return "Elegí cómo pagó: transferencia, efectivo, Mercado Pago o cheque.";
   const cuentaId = typeof o.cuentaId === "string" && o.cuentaId.trim() ? o.cuentaId.trim().slice(0, 40) : null;
   if (!cuentaId && forma !== "cheque") return "Elegí a qué cuenta entró la plata.";
-  let dia: string | null = null;
-  if (o.dia != null && o.dia !== "") {
-    if (!esDia(o.dia)) return "La fecha del pago no se entiende.";
-    if (o.dia > hoy) return "La fecha del pago no puede ser de más adelante.";
-    if (Date.parse(hoy + "T12:00:00Z") - Date.parse(o.dia + "T12:00:00Z") > 400 * 86_400_000)
-      return "La fecha del pago es de hace más de un año: revisala.";
-    dia = o.dia === hoy ? null : o.dia;
-  }
+  const dp = diaDelPago(o.dia, hoy);
+  if (typeof dp === "string") return dp;
+  const dia = dp.dia;
   if (!Array.isArray(o.imputaciones) || !o.imputaciones.length) return "Tildá qué venta paga.";
   if (o.imputaciones.length > MAX_IMPUTACIONES) return `Se cobran hasta ${MAX_IMPUTACIONES} ventas de una vez.`;
   const imputaciones: { docId: string; monto: number }[] = [];
@@ -386,6 +488,131 @@ export function detalleCobranza(
   const ventas = a.imputaciones.map((i) => i.nro).join(", ");
   const s = `${a.cliente} · ${ventas} · recibo ${nroRecibo(numero)} · ${NOMBRE_FORMA[forma]}${operacion ? ` ${operacion}` : ""}`;
   return s.replace(/[<>]/g, "").slice(0, 200);
+}
+
+// ------------------------------------------ V.0.12.10: SALDO A FAVOR
+/** El cliente como lo mira el control de la venta en cuenta corriente. */
+export type ClienteCC = { id: string; nombre: string; ccHabilitada: boolean; limite: number };
+
+/** null si se le puede vender en cuenta corriente; si no, por que no. El
+ *  limite es uno solo: suma lo que debe en las otras razones sociales y, en
+ *  la de esta venta, lo que debe menos lo que tiene a favor mas esta venta.
+ *  Lo que tiene a favor en una razon social no paga lo de otra. */
+export function revisarVentaCC(c: ClienteCC | null, sucursal: string, total: number, saldos: readonly SaldoCC[]): string | null {
+  if (!c || !ID.test(c.id)) return "Para vender en cuenta corriente elegí un cliente guardado.";
+  if (!c.ccHabilitada)
+    return `${c.nombre} no tiene la cuenta corriente habilitada. La habilita el que tiene el permiso "Habilitar cuenta corriente".`;
+  const lim = Math.max(0, cent(c.limite));
+  let otras = 0;
+  for (const x of saldos) if (x.clienteId === c.id && x.sucursal !== sucursal) otras += cent(x.debe);
+  if (otras > lim)
+    return `Debe ${pesosTxt(pesos(otras))} en otra razón social y su límite es ${pesosTxt(pesos(lim))}: primero hay que cobrar eso, o cobrá esta venta con otra forma.`;
+  const aca = saldoCCDe(saldos, c.id, sucursal);
+  const deuda = otras + Math.max(0, cent(aca.debe) - cent(aca.aFavor) + cent(total));
+  if (deuda <= lim) return null;
+  const falta = pesosTxt(pesos(deuda - lim));
+  return lim === 0
+    ? `Le quedan ${pesosTxt(aca.aFavor)} a favor y la venta es de ${pesosTxt(total)}. Anotá antes un pago a cuenta por ${falta}, o cobrala con otra forma.`
+    : `Con esta venta debería ${pesosTxt(pesos(deuda))} y su límite es ${pesosTxt(pesos(lim))}. Anotá antes un pago a cuenta por ${falta}, o cobrala con otra forma.`;
+}
+
+export type PedidoACuenta = {
+  idLocal: string;
+  clienteId: string;
+  forma: FormaCobro;
+  cuentaId: string | null;
+  dia: string | null;
+  operacion: string;
+  nota: string;
+  monto: number;
+};
+
+/** El monto de un pago a cuenta o una devolucion. String = el error. */
+function montoDe(x: unknown): number | string {
+  const m = typeof x === "number" ? x : Number.NaN;
+  if (!Number.isFinite(m) || m <= 0) return "El monto tiene que ser mayor que cero.";
+  if (m > MONTO_MAXIMO) return "El monto es demasiado grande.";
+  const monto = pesos(cent(m));
+  return monto > 0 ? monto : "El monto tiene que ser mayor que cero.";
+}
+
+/** Lo que manda la pagina para un pago a cuenta. String = el error. */
+export function limpiarPedidoACuenta(x: unknown, hoy: string): PedidoACuenta | string {
+  if (!x || typeof x !== "object") return "No entendí el pago.";
+  const o = x as Record<string, unknown>;
+  const idLocal = typeof o.idLocal === "string" ? o.idLocal : "";
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(idLocal)) return "Falta la marca del pago: recargá la página.";
+  const clienteId = typeof o.clienteId === "string" ? o.clienteId.trim() : "";
+  if (!ID.test(clienteId)) return "Elegí el cliente.";
+  const forma = String(o.forma ?? "") as FormaCobro;
+  if (!FORMAS_COBRO.includes(forma)) return "Elegí cómo pagó: transferencia, efectivo, Mercado Pago o cheque.";
+  const cuentaId = typeof o.cuentaId === "string" && o.cuentaId.trim() ? o.cuentaId.trim().slice(0, 40) : null;
+  if (!cuentaId && forma !== "cheque") return "Elegí a qué cuenta entró la plata.";
+  const dp = diaDelPago(o.dia, hoy);
+  if (typeof dp === "string") return dp;
+  const monto = montoDe(o.monto);
+  if (typeof monto === "string") return monto;
+  return { idLocal, clienteId, forma, cuentaId, dia: dp.dia, operacion: texto(o.operacion, 120), nota: texto(o.nota, 200), monto };
+}
+
+export type PedidoDevolucion = { idLocal: string; clienteId: string; cuentaId: string; dia: string | null; nota: string; monto: number };
+
+/** Lo que manda la pagina para devolver el saldo a favor. String = el error. */
+export function limpiarPedidoDevolucion(x: unknown, hoy: string): PedidoDevolucion | string {
+  if (!x || typeof x !== "object") return "No entendí la devolución.";
+  const o = x as Record<string, unknown>;
+  const idLocal = typeof o.idLocal === "string" ? o.idLocal : "";
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(idLocal)) return "Falta la marca de la devolución: recargá la página.";
+  const clienteId = typeof o.clienteId === "string" ? o.clienteId.trim() : "";
+  if (!ID.test(clienteId)) return "Elegí el cliente.";
+  const cuentaId = typeof o.cuentaId === "string" && o.cuentaId.trim() ? o.cuentaId.trim().slice(0, 40) : "";
+  if (!cuentaId) return "Elegí de qué cuenta sale la plata.";
+  const dp = diaDelPago(o.dia, hoy);
+  if (typeof dp === "string") return dp;
+  const monto = montoDe(o.monto);
+  if (typeof monto === "string") return monto;
+  return { idLocal, clienteId, cuentaId, dia: dp.dia, nota: texto(o.nota, 200), monto };
+}
+
+/** null si se le puede devolver ese monto: no mas de lo que tiene a favor. */
+export function revisarDevolucion(monto: number, s: SaldoCC): string | null {
+  return cent(monto) > cent(s.aFavor)
+    ? `Tiene ${pesosTxt(s.aFavor)} a favor en esta razón social: no se puede devolver más.`
+    : null;
+}
+
+/** El detalle del movimiento de un pago a cuenta (Cuentas y gastos). */
+export function detalleACuenta(cliente: string, numero: number, forma: FormaCobro, operacion: string): string {
+  const s = `${cliente} · pago a cuenta · recibo ${nroRecibo(numero)} · ${NOMBRE_FORMA[forma]}${operacion ? ` ${operacion}` : ""}`;
+  return s.replace(/[<>]/g, "").slice(0, 200);
+}
+
+/** El detalle del movimiento de una devolucion (Cuentas y gastos). */
+export function detalleDevolucion(cliente: string, numero: number): string {
+  return `${cliente} · devolución del saldo a favor · constancia ${nroRecibo(numero)}`.replace(/[<>]/g, "").slice(0, 200);
+}
+
+/** Antes de anular un pago a cuenta que ya se uso: cuanto vuelve a deberse.
+ *  null si no se uso (o se uso menos de lo que hay a favor). */
+export function avisoAnularACuenta(monto: number, aFavor: number): string | null {
+  const usado = cent(monto) - cent(aFavor);
+  if (usado <= 0) return null;
+  const t = pesosTxt(pesos(usado));
+  return `Ya se usaron ${t} de este pago: al anularlo, ${t} vuelven a deberse.`;
+}
+
+/** El limite y la habilitacion de un cliente que llega del Excel de GBP: el
+ *  que ya esta conserva los suyos; uno nuevo trae el limite del Excel (y
+ *  queda habilitado si es mayor que cero) solo si el que importa tiene el
+ *  permiso "Habilitar cuenta corriente". */
+export function camposCCDelImport(
+  viejo: { limite: number; ccHabilitada: boolean } | null,
+  limiteExcel: number,
+  puedeHabilitar: boolean,
+): { limite: number; ccHabilitada: boolean } {
+  if (viejo) return { limite: viejo.limite, ccHabilitada: viejo.ccHabilitada };
+  const limite = puedeHabilitar && Number.isFinite(limiteExcel) && limiteExcel > 0 ? pesos(cent(limiteExcel)) : 0;
+  return { limite, ccHabilitada: limite > 0 };
 }
 
 // ---------------------------------------------------- el comprobante adjunto

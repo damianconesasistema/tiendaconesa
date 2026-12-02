@@ -1,0 +1,159 @@
+// node --test scripts/pruebas/punto-cc.test.ts
+// Cuenta corriente con saldo a favor (V.0.12.10;
+// docs/superpowers/specs/2026-12-02-cuenta-corriente-saldo-a-favor-design.md).
+// Los nombres y montos son inventados.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  type CobranzaCC,
+  type DocCC,
+  type SaldoCC,
+  avisoAnularACuenta,
+  camposCCDelImport,
+  cuentaCorriente,
+  limpiarPedidoACuenta,
+  revisarDevolucion,
+  revisarVentaCC,
+  saldoCCDe,
+} from "../../src/lib/punto-cobranzas-reglas.ts";
+
+const CC = "08-Cuenta corriente 30 días";
+const ID = "clienteAAAA1";
+const cli = { id: ID, n: "CLIENTE DE PRUEBA", doc: "20111111112" };
+const venta = (id: string, dia: string, total: number, sucursal = "srl", cliente = cli): DocCC => ({
+  id, tipo: "factura", nro: "B " + id, sucursal, fecha: dia + "T15:00:00.000Z", total, forma: CC, cliente, facturaId: null,
+});
+const aCuenta = (monto: number, sucursal = "srl", anulado = false, clienteId = ID): CobranzaCC => ({
+  imputaciones: [], anulado, tipo: "a-cuenta", monto, sucursal, clienteId,
+});
+const devolucion = (monto: number, sucursal = "srl"): CobranzaCC => ({
+  imputaciones: [], anulado: false, tipo: "devolucion", monto, sucursal, clienteId: ID,
+});
+const pick = (s: SaldoCC) => ({ debe: s.debe, aFavor: s.aFavor });
+const saldo = (sucursal: string, debe: number, aFavor: number): SaldoCC => ({ clave: ID, clienteId: ID, sucursal, debe, aFavor });
+const habilitado = { id: ID, nombre: "CLIENTE DE PRUEBA", ccHabilitada: true, limite: 0 };
+
+test("el pago a cuenta salda primero la venta más vieja", () => {
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 300), venta("v2aaaaaa", "2026-12-02", 500)], [], [aCuenta(600)]);
+  assert.deepEqual(r.pendientes.map((p) => [p.aCuenta, p.debe]), [[300, 0], [300, 200]]);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 200, aFavor: 0 });
+});
+
+test("lo que sobra queda a favor", () => {
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 360_000)], [], [aCuenta(1_000_000)]);
+  assert.equal(r.pendientes[0].debe, 0);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 0, aFavor: 640_000 });
+});
+
+test("no se cruza entre razones sociales", () => {
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 400, "cnc")], [], [aCuenta(1000, "srl")]);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "cnc")), { debe: 400, aFavor: 0 });
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 0, aFavor: 1000 });
+});
+
+test("la devolución baja el saldo a favor", () => {
+  const r = cuentaCorriente([], [], [aCuenta(1000), devolucion(300)]);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 0, aFavor: 700 });
+});
+
+test("lo anulado no cuenta", () => {
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 500)], [], [aCuenta(500, "srl", true)]);
+  assert.equal(r.pendientes[0].debe, 500);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 500, aFavor: 0 });
+});
+
+test("nota de crédito sobre una venta cubierta con saldo", () => {
+  const nc: DocCC = { ...venta("nc1aaaaa", "2026-12-03", 100), tipo: "nota-credito", facturaId: "v1aaaaaa" };
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 500)], [nc], [aCuenta(500)]);
+  assert.equal(r.pendientes[0].debe, 0);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 0, aFavor: 100 });
+});
+
+test("la venta sin cliente guardado no recibe saldo", () => {
+  const aMano = { id: "", n: "OTRO A MANO", doc: "" };
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 500, "srl", aMano)], [], [aCuenta(500)]);
+  assert.equal(r.pendientes[0].debe, 500);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 0, aFavor: 500 });
+});
+
+test("CUIT repetido en dos fichas: la venta a mano no se junta", () => {
+  const conId = venta("v1aaaaaa", "2026-12-01", 100);
+  const aMano = venta("v2aaaaaa", "2026-12-02", 400, "srl", { id: "", n: "CLIENTE DE PRUEBA", doc: "20-11111111-2" });
+  // Sin repetidos se junta con el cliente y el saldo la paga.
+  const junta = cuentaCorriente([conId, aMano], [], [aCuenta(500)]);
+  assert.equal(junta.pendientes[1].clave, ID);
+  assert.equal(junta.pendientes[1].debe, 0);
+  // Con el documento en dos fichas, queda aparte.
+  const r = cuentaCorriente([conId, aMano], [], [aCuenta(500)], new Set(["20111111112"]));
+  assert.equal(r.pendientes[1].clave, "doc:20111111112");
+  assert.equal(r.pendientes[1].debe, 400);
+  // Y si en las ventas aparece con dos clientes distintos, tampoco.
+  const otro = venta("v3aaaaaa", "2026-12-01", 100, "srl", { id: "clienteBBBB2", n: "OTRO", doc: "20111111112" });
+  const r2 = cuentaCorriente([conId, otro, aMano], [], [aCuenta(500)]);
+  assert.equal(r2.pendientes.find((p) => p.docId === "v2aaaaaa")?.clave, "doc:20111111112");
+});
+
+test("revisarVentaCC: sin cliente y no habilitado", () => {
+  assert.equal(revisarVentaCC(null, "srl", 100, []), "Para vender en cuenta corriente elegí un cliente guardado.");
+  assert.equal(
+    revisarVentaCC({ ...habilitado, ccHabilitada: false }, "srl", 100, []),
+    'CLIENTE DE PRUEBA no tiene la cuenta corriente habilitada. La habilita el que tiene el permiso "Habilitar cuenta corriente".',
+  );
+});
+
+test("revisarVentaCC: límite 0, solo gasta lo que dejó", () => {
+  const saldos = [saldo("srl", 0, 640_000)];
+  assert.equal(
+    revisarVentaCC(habilitado, "srl", 700_000, saldos),
+    "Le quedan $ 640.000,00 a favor y la venta es de $ 700.000,00. Anotá antes un pago a cuenta por $ 60.000,00, o cobrala con otra forma.",
+  );
+  assert.equal(revisarVentaCC(habilitado, "srl", 640_000, saldos), null);
+});
+
+test("revisarVentaCC: el límite es uno solo para las tres razones sociales", () => {
+  const c = { ...habilitado, limite: 500_000 };
+  assert.equal(revisarVentaCC(c, "srl", 400_000, []), null);
+  assert.equal(
+    revisarVentaCC(c, "srl", 300_000, [saldo("cnc", 300_000, 0)]),
+    "Con esta venta debería $ 600.000,00 y su límite es $ 500.000,00. Anotá antes un pago a cuenta por $ 100.000,00, o cobrala con otra forma.",
+  );
+});
+
+test("revisarVentaCC: el saldo a favor de una razón social no paga la otra", () => {
+  const c = { ...habilitado, limite: 500_000 };
+  assert.notEqual(revisarVentaCC(c, "cnc", 100_000, [saldo("srl", 0, 1_000_000), saldo("cnc", 450_000, 0)]), null);
+  assert.equal(revisarVentaCC(c, "srl", 100_000, [saldo("srl", 0, 1_000_000), saldo("cnc", 450_000, 0)]), null);
+});
+
+test("revisarVentaCC: lo que debe en otra razón social ya pasa su límite", () => {
+  // Un pago a cuenta acá no paga lo de la otra: no se le puede pedir eso.
+  assert.equal(
+    revisarVentaCC(habilitado, "srl", 500, [saldo("srl", 0, 1000), saldo("cnc", 100, 0)]),
+    "Debe $ 100,00 en otra razón social y su límite es $ 0,00: primero hay que cobrar eso, o cobrá esta venta con otra forma.",
+  );
+});
+
+test("revisarDevolucion", () => {
+  assert.equal(revisarDevolucion(701, saldo("srl", 0, 700)), "Tiene $ 700,00 a favor en esta razón social: no se puede devolver más.");
+  assert.equal(revisarDevolucion(700, saldo("srl", 0, 700)), null);
+});
+
+test("limpiarPedidoACuenta", () => {
+  const bien = { idLocal: "acuenta0001", clienteId: ID, forma: "efectivo", cuentaId: "cuenta0001", monto: 1000 };
+  assert.equal(limpiarPedidoACuenta({ ...bien, clienteId: "" }, "2026-12-02"), "Elegí el cliente.");
+  assert.equal(typeof limpiarPedidoACuenta({ ...bien, monto: 0 }, "2026-12-02"), "string");
+  assert.equal(typeof limpiarPedidoACuenta({ ...bien, cuentaId: "" }, "2026-12-02"), "string");
+  const p = limpiarPedidoACuenta(bien, "2026-12-02");
+  assert.ok(typeof p === "object" && p.monto === 1000 && p.clienteId === ID && p.dia === null);
+});
+
+test("avisoAnularACuenta", () => {
+  assert.equal(avisoAnularACuenta(1000, 700), "Ya se usaron $ 300,00 de este pago: al anularlo, $ 300,00 vuelven a deberse.");
+  assert.equal(avisoAnularACuenta(1000, 1000), null);
+});
+
+test("camposCCDelImport", () => {
+  assert.deepEqual(camposCCDelImport({ limite: 500_000, ccHabilitada: true }, 0, false), { limite: 500_000, ccHabilitada: true });
+  assert.deepEqual(camposCCDelImport(null, 50_000, true), { limite: 50_000, ccHabilitada: true });
+  assert.deepEqual(camposCCDelImport(null, 50_000, false), { limite: 0, ccHabilitada: false });
+});
