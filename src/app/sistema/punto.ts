@@ -1806,7 +1806,7 @@ footer{
       <div class="tk-acc acc-arriba" id="vtaAcc">
         <button class="b1" id="btnGuardarEd" type="button" hidden>Guardar cambios</button>
         <button class="b1" id="btnFactura" hidden>Emitir factura</button>
-        <button class="b2" id="btnSinFacturaC" type="button" hidden title="Sin factura: sale un Recibo X, no fiscal">Emitir Recibo X</button>
+        <button class="b2" id="btnSinFacturaC" type="button" hidden>Emitir Recibo X</button>
         <button class="b2" id="btnPedInt" type="button" hidden title="Sin factura: queda anotado como pedido interno y pasa a preparación">Cerrar como pedido interno</button>
         <button class="b1 suave" id="btnPresu">Emitir presupuesto</button>
         <button class="b1" id="btnCaja" title="Va a la caja de la sucursal donde estás (Caja → Por cobrar): lo cobra el cajero.">CONFIRMAR PEDIDO</button>
