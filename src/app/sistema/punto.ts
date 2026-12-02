@@ -1048,6 +1048,11 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .hc-suc:has(input:checked){border-color:var(--accent); background:var(--surface)}
 .hc-suc.trabada, .hc-suc.trabada input{cursor:not-allowed}
 .hc-off .hc-sucs{opacity:.45}
+/* V.0.12.20: "plata y recibo juntos" en la ventana de habilitar. */
+.hc-plata-fila{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:8px}
+.envio-link .hc-plata-fila select{width:100%; min-width:0; border:1px solid var(--line-2); border-radius:10px; padding:9px 10px;
+  font-family:var(--font-b); font-size:13px; color:var(--ink); background:var(--surface-2)}
+.hc-plata .hc-ayuda b{color:var(--ink)}
 /* V.0.12.16: habilitada -> "¿deja plata a cuenta ahora?" */
 .hc-listo{display:flex; align-items:flex-start; gap:11px; margin:14px 16px 0; padding:12px 14px;
   border:1px solid var(--ok); border-radius:10px; background:var(--surface-2)}
@@ -21010,6 +21015,12 @@ function abrirHabilitarCC(cli, alTerminar){
     id: x.id, n: x.n, trabada: trabadas,
     marcada: antes.length ? antes.indexOf(x.id) >= 0 : x.id === aca,
   }));
+  // V.0.12.20. Damián (plata y recibo juntos): al habilitarla, en la misma
+  // ventana se pone cuánto deja y cómo pagó; al Guardar se habilita, se anota
+  // el pago a cuenta y sale el recibo en PDF. Solo el que cobra (Caja o
+  // Cuentas y gastos) y solo al habilitarla; después está "Pago a cuenta".
+  const conPlata = !cli.cc && (puede("caja") || puede("cuentas"));
+  const PL = { cuentas: [], hoy: "", forma: "efectivo", idLocal: cbMarca(), listo: false };
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "hcModal";
   fondo.innerHTML = '<div class="envio-caja hc-caja" role="dialog" aria-label="Cuenta corriente de ' + atrib(cli.n || "") + '">' +
@@ -21026,6 +21037,8 @@ function abrirHabilitarCC(cli, alTerminar){
     '<div class="envio-link" id="hcLimite"><label for="hcLim">Hasta cuánto puede deber</label>' +
       '<div class="hc-monto"><span>$</span><input id="hcLim" type="text" inputmode="decimal" autocomplete="off" value="' + atrib(plata2(+cli.lim || 0)) + '"></div>' +
       '<p class="hc-ayuda">Con 0 solo gasta lo que deja a cuenta. Es uno solo para todas sus sucursales.</p></div>' +
+    // V.0.12.20: lo que deja ahora (se arma cuando llegan las cuentas).
+    (conPlata ? '<div class="envio-link hc-plata" id="hcPlata"><label>¿Deja plata ahora?</label><p class="hc-ayuda">Buscando las cajas…</p></div>' : '') +
     '<div class="envio-acc"><button class="b2" type="button" data-hc-no>Cancelar</button>' +
       '<button class="b1" type="button" id="hcOk">Guardar</button></div></div>';
   document.body.appendChild(fondo);
@@ -21034,12 +21047,24 @@ function abrirHabilitarCC(cli, alTerminar){
   fondo.addEventListener("click", async e => {
     if(e.target.closest("[data-hc-no]")){ cerrar(); return; }
     if(e.target.closest("#hcACuenta")){ cerrar(); abrirPagoACuenta({ id:cli.id, n:cli.n, cuit:cli.cuit, doc:cli.doc }, 0); return; }
+    const rec = e.target.closest("[data-hc-rec]");
+    if(rec){ if(!rec.disabled) cbPdf(rec.dataset.hcRec, rec.dataset.imp === "1", rec); return; }
     const ok = e.target.closest("#hcOk"); if(!ok) return;
     const limite = aNum(fondo.querySelector("#hcLim").value) || 0;
     if(!(limite >= 0)){ toast("El límite tiene que ser un monto (0 o más)."); return; }
     const habilita = fondo.querySelector("#hcSi").checked;
     const elegidas = Array.from(fondo.querySelectorAll("#hcSucs input:checked")).map(x => x.value);
     if(habilita && !trabadas && !elegidas.length){ toast("Elegí en qué sucursal tiene cuenta corriente."); return; }
+    // V.0.12.20: lo que deja ahora, revisado antes de guardar nada.
+    const mi = fondo.querySelector("#hcMonto");
+    const deja = habilita && mi ? Math.round((aNum(mi.value) || 0) * 100) / 100 : 0;
+    const cta = (fondo.querySelector("#hcCuenta") || {}).value || "";
+    if(deja < 0){ toast("Lo que deja tiene que ser un monto."); return; }
+    if(deja > 0 && !cta){ toast("Elegí a qué caja entra la plata que deja."); return; }
+    if(deja > 0 && (trabadas ? antes : elegidas).indexOf(aca) < 0){
+      toast("La plata se anota en " + sucDe(aca).n + ": tildá " + sucDe(aca).n + ", o anotala después desde la ficha.");
+      return;
+    }
     ok.disabled = true;
     const r = await pedirJson("PATCH", "/sistema/clientes", Object.assign({ yo: soyYo(), id: cli.id, ccHabilitada: habilita, limite },
       trabadas ? {} : { ccSucursales: elegidas }));
@@ -21049,7 +21074,37 @@ function abrirHabilitarCC(cli, alTerminar){
     for(const x of CLIENTES) if(x && x.id === cli.id){ x.cc = !!g.ccHabilitada; x.lim = +g.limite || 0; x.ccSuc = Array.isArray(g.ccSucursales) ? g.ccSucursales : []; }
     try{ repintarClientes(); }catch(e2){}
     try{ pintarCliente(); }catch(e2){}
+    // V.0.12.20: el pago a cuenta, en el mismo paso (con su marca: si se
+    // toca dos veces o se corta, no se anota dos veces).
+    let pago = null, pagoError = "";
+    if(deja > 0 && g.ccHabilitada){
+      ok.disabled = true; ok.textContent = "Anotando el pago…";
+      const rp = await pedirJson("POST", CB_URL, { accion:"a-cuenta", yo: soyYo(), idLocal: PL.idLocal, clienteId: cli.id, sucursal: aca,
+        monto: deja, forma: PL.forma, cuentaId: cta, dia: PL.hoy || null, operacion: ((fondo.querySelector("#hcOp") || {}).value || "").trim(), nota: "" });
+      ok.disabled = false; ok.textContent = "Guardar";
+      if(rp.error) pagoError = rp.error; else { pago = rp.cobranza || null; try{ cbRefrescar(); }catch(e2){} }
+    }
     if(alTerminar) alTerminar(g);
+    if(pago){
+      const lim = +g.limite || 0, afavor = pago.saldoDespues != null && pago.saldoDespues < -0.004 ? -pago.saldoDespues : 0;
+      const bt = (imp, t, cl) => '<button class="' + cl + '" type="button" data-hc-rec="' + atrib(pago.id) + '" data-cb-num="' + pago.numero +
+        '" data-cb-tipo="a-cuenta"' + (imp ? ' data-imp="1"' : '') + '>' + t + '</button>';
+      fondo.querySelector(".hc-caja").innerHTML =
+        '<div class="envio-h"><h3>Cuenta corriente</h3><button class="x" type="button" data-hc-no aria-label="cerrar">×</button></div>' +
+        '<p class="envio-n"><b style="color:var(--ink)">' + txt(cli.n || "") + '</b></p>' +
+        '<div class="hc-listo"><span class="ic">✓</span><span><b>Cuenta corriente habilitada en ' + txt(nombresCC(g.ccSucursales || [])) + '</b>' +
+          '<small>' + (lim > 0 ? 'Puede deber hasta ' + fmt2(lim) + ', además de lo que deje a cuenta.' : 'Solo gasta lo que deje a cuenta.') + '</small></span></div>' +
+        '<div class="hc-listo"><span class="ic">✓</span><span><b>Dejó ' + fmt2(pago.monto) + ' a cuenta · Recibo Nº ' + nroReciboCC(pago.numero) + '</b>' +
+          '<small>' + txt(CB_FORMAS[pago.forma] || pago.forma) + (pago.cuentaNombre ? ' · ' + txt(pago.cuentaNombre) : '') +
+          ' · ' + txt(sucDe(pago.sucursal || aca).n) + (afavor ? ' · le queda a favor ' + fmt2(afavor) : '') + '</small></span></div>' +
+        '<p class="hc-pregunta"><b>El recibo, para imprimir y que lo firme.</b><small>También queda en la ficha del cliente, en «Lo que dejó a cuenta».</small></p>' +
+        '<div class="envio-acc">' + bt(false, "Bajar el recibo", "b2") + bt(true, "Imprimir el recibo", "b1") + '</div>';
+      // Sale solo para imprimir; los botones quedan por si hace falta otra copia.
+      const bi = fondo.querySelector('[data-hc-rec][data-imp="1"]');
+      if(bi){ bi.focus(); cbPdf(pago.id, true, bi); }
+      return;
+    }
+    if(pagoError) toast("La cuenta corriente quedó habilitada, pero el pago no se anotó: " + pagoError + " Anotalo con «Deja plata a cuenta».");
     // V.0.12.16. Damián: "cuando se habilita la cuenta corriente, que se pueda
     // imprimir un comprobante de lo que se deja". Recién habilitada: la misma
     // ventana pregunta si deja plata y abre el pago a cuenta, que termina en
@@ -21086,6 +21141,45 @@ function abrirHabilitarCC(cli, alTerminar){
   pintarOff();
   // El foco en el tilde: en el monto, Punto borra el 0 al entrar y se veía vacío.
   si.focus();
+  if(conPlata) armarPlataHC(fondo, PL, aca, () => si.checked);
+}
+/** V.0.12.20: "¿Deja plata ahora?" en la ventana de habilitar: cuánto, cómo
+    pagó y a qué caja entra (las de esta sucursal que el usuario puede usar,
+    las mismas que en Cobranzas). */
+async function armarPlataHC(fondo, PL, suc, habilitada){
+  const d = await pedirJson("GET", CB_URL + "?" + new URLSearchParams({ suc }).toString());
+  const box = fondo.querySelector("#hcPlata"); if(!box || !document.body.contains(fondo)) return;
+  if(d.error || !d.puedeCobrar){
+    box.innerHTML = '<label>¿Deja plata ahora?</label><p class="hc-ayuda">' + txt(d.error || "Tu usuario no anota pagos.") + ' Se anota después desde la ficha, con «Pago a cuenta».</p>';
+    return;
+  }
+  PL.hoy = d.hoy || "";
+  PL.cuentas = (d.cuentas || []).filter(c => c.sucursal === suc);
+  const formas = Object.keys(CB_FORMAS).filter(k => PL.cuentas.some(c => (CB_CUENTAS[k] || []).indexOf(c.tipo) >= 0))
+    .sort((a, b) => (a === "efectivo" ? -1 : b === "efectivo" ? 1 : 0));
+  if(!formas.length){
+    box.innerHTML = '<label>¿Deja plata ahora?</label><p class="hc-ayuda">No hay ninguna caja de ' + txt(sucDe(suc).n) + ' que tu usuario pueda usar: el pago se anota después desde la ficha.</p>';
+    return;
+  }
+  if(formas.indexOf(PL.forma) < 0) PL.forma = formas[0];
+  const pintar = () => {
+    const monto = (box.querySelector("#hcMonto") || {}).value || "", op = (box.querySelector("#hcOp") || {}).value || "";
+    const ctas = PL.cuentas.filter(c => (CB_CUENTAS[PL.forma] || []).indexOf(c.tipo) >= 0);
+    box.innerHTML = '<label for="hcMonto">¿Deja plata ahora? (opcional)</label>' +
+      '<div class="hc-monto"><span>$</span><input id="hcMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + atrib(monto) + '"></div>' +
+      '<div class="hc-plata-fila">' +
+        '<select id="hcForma" aria-label="Cómo pagó">' + formas.map(k => '<option value="' + k + '"' + (k === PL.forma ? ' selected' : '') + '>' + txt(CB_FORMAS[k]) + '</option>').join("") + '</select>' +
+        '<select id="hcCuenta" aria-label="A qué caja entra">' + ctas.map(c => '<option value="' + atrib(c.id) + '">' + txt(c.nombre) + '</option>').join("") + '</select>' +
+      '</div>' +
+      (PL.forma === "efectivo" ? '' : '<input id="hcOp" type="text" maxlength="120" autocomplete="off" placeholder="Nº de operación (opcional)" value="' + atrib(op) + '" style="margin-top:8px">') +
+      '<p class="hc-ayuda">Se anota como pago a cuenta en <b>' + txt(sucDe(suc).n) + '</b> y sale el recibo en PDF para imprimir y que lo firme.</p>';
+    const apagado = !habilitada();
+    box.classList.toggle("hc-off", apagado);
+    for(const x of box.querySelectorAll("input, select")) x.disabled = apagado;
+  };
+  pintar();
+  box.addEventListener("change", e => { if(e.target && e.target.id === "hcForma"){ PL.forma = e.target.value; pintar(); } });
+  const si = fondo.querySelector("#hcSi"); if(si) si.addEventListener("change", pintar);
 }
 document.addEventListener("click", e => {
   const t = e.target; if(!t || !t.closest) return;
