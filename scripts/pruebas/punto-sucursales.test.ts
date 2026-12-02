@@ -49,3 +49,11 @@ test("los Recibos los ven todos y no hay permiso para tildar", () => {
   assert.ok(puedePunto(["venta", "caja", "cobrar"], "recibox"));
   assert.equal(puedePunto(["venta"], "cobrar"), false);
 });
+
+// Cuenta corriente con saldo a favor: un permiso suelto, que no da áreas.
+test("permiso Habilitar cuenta corriente: suelto, lo tienen los de todo", () => {
+  assert.ok(ACCIONES_PUNTO.some((a) => a.id === "habilitarcc" && a.nombre === "Habilitar cuenta corriente"));
+  assert.ok(permisosEfectivos(null).includes("habilitarcc"));
+  assert.equal(permisosEfectivos(["venta", "caja", "cobrar"]).includes("habilitarcc"), false);
+  assert.ok(puedePunto(["venta", "habilitarcc"], "habilitarcc"));
+});

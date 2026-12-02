@@ -88,6 +88,18 @@ export const ACCIONES_PUNTO: readonly DatosPermisoPunto[] = [
     nombre: "Despachar en el depósito",
     ayuda: "Marca que la mercadería de una venta salió del depósito y quién la entregó.",
   },
+  // V.0.12.10. Damian, 2/12/2026: "lo que necesito que [el encargado] en su
+  // usuario tenga esa opcion de habilitar la cuenta corriente" / "es una
+  // decision de gerencia pero no tiene que ver el resto de las cosas de
+  // gerencia". Habilita la cuenta corriente de un cliente y le pone el
+  // limite (docs/superpowers/specs/2026-12-02-cuenta-corriente-saldo-a-favor-
+  // design.md). No da ninguna solapa. El que tiene todo (null) lo tiene; al
+  // que tiene una lista hay que tildarselo.
+  {
+    id: "habilitarcc",
+    nombre: "Habilitar cuenta corriente",
+    ayuda: "Habilita la cuenta corriente de un cliente y le pone el límite. No da acceso a Gerencia.",
+  },
   // V.0.12.09: ya no esta "Ver Recibos" (era el id "recibox", V.0.11.236).
   // Damian, 2/12/2026: "lo del Recibo X yo se lo sacaria, lo dejaria por
   // default a todos" / "en los permisos de los usuarios". Lo ven todos: ver
