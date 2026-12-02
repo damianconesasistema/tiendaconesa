@@ -4,9 +4,12 @@ import {
   cambiarCliente,
   clientesPorIds,
   crearCliente,
+  habilitarCC,
   limpiarCliente,
   listarClientes,
+  SIN_PERMISO_LIMITE,
 } from "@/lib/punto-clientes";
+import { camposCCDelImport, pesosTxt } from "@/lib/punto-cobranzas-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import { yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
@@ -26,6 +29,9 @@ import { quienEntra } from "../clave";
 //   PUT  {id, cambios, yo?} -> { ok, cliente } cambia solo eso (area
 //                           "clientes"); CUIT repetido: { error, id } con el
 //                           id del que ya lo tiene
+//   PATCH {id, ccHabilitada, limite, yo?} -> { ok, cliente } V.0.12.10: la
+//                           cuenta corriente (permiso "habilitarcc", sin area)
+// V.0.12.10: el limite (alta, cambio o import) solo con "habilitarcc".
 // Todo solo con usuario y permiso de "Sistema Punto" (../clave.ts); dar de
 // alta ademas con "venta" o "pedidos" de Punto (src/lib/punto-permisos.ts).
 // Los errores del servidor van con 200 y {error}: Cloudflare tapa los 5xx.
@@ -111,6 +117,10 @@ export async function POST(req: Request): Promise<Response> {
       return json({ error: "Tu usuario no tiene permiso para importar de GBP." }, 403);
     const lista = (cuerpo as { clientes: unknown[] }).clientes;
     if (lista.length > MAX_TANDA) return json({ error: `Son más de ${MAX_TANDA} clientes: mandalos de a tandas.` }, 400);
+    // V.0.12.10: el limite y la habilitacion solo los trae el que tiene
+    // "Habilitar cuenta corriente"; el cliente que ya estaba queda como esta
+    // (camposCCDelImport en src/lib/punto-cobranzas-reglas.ts).
+    const puedeHabilitar = puedePunto(yo.permisos, "habilitarcc");
     let nuevos = 0;
     let yaEstaban = 0;
     const errores: { i: number; error: string }[] = [];
@@ -121,7 +131,8 @@ export async function POST(req: Request): Promise<Response> {
         continue;
       }
       try {
-        const r = await crearCliente(l.cliente, quien);
+        const cc = camposCCDelImport(null, l.cliente.limite, puedeHabilitar);
+        const r = await crearCliente({ ...l.cliente, limite: cc.limite }, quien, cc.ccHabilitada);
         if (r.yaEstaba) yaEstaban++;
         else nuevos++;
       } catch {
@@ -138,8 +149,12 @@ export async function POST(req: Request): Promise<Response> {
 
   const limpio = limpiarCliente(cuerpo.cliente);
   if ("error" in limpio) return json({ error: limpio.error }, 400);
+  // V.0.12.10: el alta con limite (y la cuenta corriente habilitada) es del
+  // que tiene "Habilitar cuenta corriente".
+  const conLimite = limpio.cliente.limite > 0;
+  if (conLimite && !puedePunto(yo.permisos, "habilitarcc")) return json({ error: SIN_PERMISO_LIMITE });
   try {
-    const { cliente, yaEstaba } = await crearCliente(limpio.cliente, quien);
+    const { cliente, yaEstaba } = await crearCliente(limpio.cliente, quien, conLimite);
     if (!yaEstaba)
       await registrar(
         `Punto: dio de alta el cliente ${cliente.nombre}`,
@@ -192,7 +207,7 @@ export async function PUT(req: Request): Promise<Response> {
     return json({ error: "Tu usuario no tiene Clientes. Pedíselo a quien administra los usuarios." }, 403);
   const id = typeof cuerpo.id === "string" ? cuerpo.id.trim() : "";
   try {
-    const r = await cambiarCliente(id, cuerpo.cambios);
+    const r = await cambiarCliente(id, cuerpo.cambios, puedePunto(yo.permisos, "habilitarcc"));
     if ("error" in r) return json(r.id ? { error: r.error, id: r.id } : { error: r.error });
     const { cliente, antes } = r;
     const cambiados = (Object.keys(NOMBRE_CAMPO) as (keyof typeof antes)[])
@@ -203,5 +218,52 @@ export async function PUT(req: Request): Promise<Response> {
     return json({ ok: true, cliente });
   } catch {
     return json({ error: "No pude guardar el cliente: probá de nuevo en un momento." });
+  }
+}
+
+/** V.0.12.10: habilitar (o no) la cuenta corriente de un cliente y su limite.
+ *  PATCH {yo, id, ccHabilitada, limite}. Solo con "Habilitar cuenta
+ *  corriente" (Damian: "una decision de gerencia pero no tiene que ver el
+ *  resto de las cosas de gerencia"): no pide la solapa Clientes, asi el
+ *  encargado lo hace desde la venta. */
+export async function PATCH(req: Request): Promise<Response> {
+  if ((await quienEntra()) !== "ok") return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
+  let cuerpo: { id?: unknown; ccHabilitada?: unknown; limite?: unknown; yo?: unknown };
+  try {
+    cuerpo = (await req.json()) as typeof cuerpo;
+  } catch {
+    return json({ error: "No entendí lo que me mandaste." }, 400);
+  }
+  if (!cuerpo || typeof cuerpo !== "object") return json({ error: "No entendí lo que me mandaste." }, 400);
+  let yo: Awaited<ReturnType<typeof yoPunto>>;
+  try {
+    yo = await yoPunto();
+  } catch {
+    return json({ error: "No pude leer los permisos de tu usuario: probá de nuevo en un momento." });
+  }
+  if (!yo) return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
+  const quien = yo.usuario;
+  const otro = deOtroUsuario(cuerpo.yo, quien);
+  if (otro) return json({ error: otro });
+  if (!puedePunto(yo.permisos, "habilitarcc"))
+    return json({ error: 'La cuenta corriente la habilita el que tiene "Habilitar cuenta corriente".' }, 403);
+  const id = typeof cuerpo.id === "string" ? cuerpo.id.trim() : "";
+  try {
+    const r = await habilitarCC(id, cuerpo.ccHabilitada, cuerpo.limite);
+    if ("error" in r) return json({ error: r.error });
+    const { cliente, antes } = r;
+    if (antes.ccHabilitada !== cliente.ccHabilitada || antes.limite !== cliente.limite)
+      await registrar(
+        cliente.ccHabilitada
+          ? antes.ccHabilitada
+            ? `Punto: cambió el límite de la cuenta corriente de ${cliente.nombre}`
+            : `Punto: habilitó la cuenta corriente de ${cliente.nombre}`
+          : `Punto: deshabilitó la cuenta corriente de ${cliente.nombre}`,
+        `Límite ${pesosTxt(cliente.limite)}${antes.ccHabilitada ? ` (antes ${pesosTxt(antes.limite)})` : ""}`,
+        quien,
+      );
+    return json({ ok: true, cliente });
+  } catch {
+    return json({ error: "No pude guardar: probá de nuevo en un momento." });
   }
 }

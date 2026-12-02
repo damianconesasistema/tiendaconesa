@@ -40,13 +40,16 @@ export type ClienteGuardado = {
   email: string;
   lista: string;
   limite: number;
+  /** V.0.12.10: la cuenta corriente habilitada. Solo la cambia el que tiene
+   *  "Habilitar cuenta corriente" (habilitarCC, abajo). */
+  ccHabilitada: boolean;
   inactivo: boolean;
   creadoPor: string;
   creadoEn: string;
   actualizadoEn: string;
 };
 
-export type ClienteNuevo = Omit<ClienteGuardado, "id" | "creadoPor" | "creadoEn" | "actualizadoEn">;
+export type ClienteNuevo = Omit<ClienteGuardado, "id" | "creadoPor" | "creadoEn" | "actualizadoEn" | "ccHabilitada">;
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{8,40}$/;
 /** El mayor que entra en una columna INTEGER de Postgres. */
@@ -89,6 +92,7 @@ export function aGuardado(c: PuntoCliente): ClienteGuardado {
     email: c.email,
     lista: c.lista,
     limite: c.limite,
+    ccHabilitada: c.ccHabilitada,
     inactivo: c.inactivo,
     creadoPor: c.creadoPor,
     creadoEn: c.creadoEn.toISOString(),
@@ -134,6 +138,7 @@ export function limpiarCliente(x: unknown): { cliente: ClienteNuevo } | { error:
 export async function crearCliente(
   c: ClienteNuevo,
   por: string,
+  ccHabilitada = false,
 ): Promise<{ cliente: ClienteGuardado; yaEstaba: boolean }> {
   return prisma.$transaction(
     async (tx) => {
@@ -152,7 +157,7 @@ export async function crearCliente(
         const ya = await tx.puntoCliente.findUnique({ where: { gbpId: c.gbpId } });
         if (ya) return { cliente: aGuardado(ya), yaEstaba: true };
       }
-      const nuevo = await tx.puntoCliente.create({ data: { ...c, creadoPor: por } });
+      const nuevo = await tx.puntoCliente.create({ data: { ...c, ccHabilitada, creadoPor: por } });
       return { cliente: aGuardado(nuevo), yaEstaba: false };
     },
     { maxWait: 10_000, timeout: 15_000 },
@@ -219,6 +224,7 @@ const CAMBIABLES = [
 export async function cambiarCliente(
   id: string,
   cambios: unknown,
+  puedeLimite = false,
 ): Promise<{ cliente: ClienteGuardado; antes: ClienteGuardado } | { error: string; id?: string }> {
   if (!ID_VALIDO.test(id)) return { error: "No sé qué cliente es." };
   if (!cambios || typeof cambios !== "object" || Array.isArray(cambios)) return { error: "No llegaron los cambios." };
@@ -234,6 +240,8 @@ export async function cambiarCliente(
       const limpio = limpiarCliente(mezcla);
       if ("error" in limpio) return { error: limpio.error };
       const n = limpio.cliente;
+      // V.0.12.10: el limite de la cuenta corriente es del que la habilita.
+      if (!puedeLimite && Math.round(n.limite * 100) !== Math.round(actual.limite * 100)) return { error: SIN_PERMISO_LIMITE };
       if (n.cuit && n.cuit !== actual.cuit) {
         // Como el alta: dos puestos que ponen el mismo CUIT esperan uno al otro.
         await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${"punto-cliente:cuit:" + n.cuit}))`;
@@ -261,6 +269,31 @@ export async function cambiarCliente(
     },
     { maxWait: 10_000, timeout: 15_000 },
   );
+}
+
+export const SIN_PERMISO_LIMITE = "El límite lo cambia el que tiene Habilitar cuenta corriente.";
+
+/** V.0.12.10: habilita (o no) la cuenta corriente de un cliente y le pone el
+ *  limite: hasta cuanto puede deber (0 = solo gasta lo que dejo a cuenta).
+ *  Deshabilitar no borra nada: lo que debe se sigue debiendo y lo que tiene a
+ *  favor sigue a favor. Lo llama /sistema/clientes (PATCH), solo con el
+ *  permiso "Habilitar cuenta corriente". */
+export async function habilitarCC(
+  id: string,
+  ccHabilitada: unknown,
+  limite: unknown,
+): Promise<{ cliente: ClienteGuardado; antes: ClienteGuardado } | { error: string }> {
+  if (!ID_VALIDO.test(id)) return { error: "No sé qué cliente es." };
+  if (typeof ccHabilitada !== "boolean") return { error: "No entendí si queda habilitada." };
+  const l = typeof limite === "number" ? limite : Number.NaN;
+  if (!Number.isFinite(l) || l < 0 || l >= 1e11) return { error: "El límite tiene que ser un monto (0 o más)." };
+  const actual = await prisma.puntoCliente.findUnique({ where: { id } });
+  if (!actual) return { error: "Ese cliente ya no está." };
+  const nuevo = await prisma.puntoCliente.update({
+    where: { id },
+    data: { ccHabilitada, limite: Math.round(l * 100) / 100 },
+  });
+  return { cliente: aGuardado(nuevo), antes: aGuardado(actual) };
 }
 
 /** Los clientes con esos ids, en el mismo orden. Los que no estan, no. */
