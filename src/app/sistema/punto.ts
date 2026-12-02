@@ -1006,6 +1006,15 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .hc-ayuda{margin:7px 0 0; font-size:12px; line-height:1.45; color:var(--ink-2)}
 .hc-off .hc-monto, .hc-off .hc-ayuda, .hc-off label{opacity:.45}
 .hc-caja .envio-acc .b1, .hc-caja .envio-acc .b2{flex:1 1 0}
+/* V.0.12.16: habilitada -> "¿deja plata a cuenta ahora?" */
+.hc-listo{display:flex; align-items:flex-start; gap:11px; margin:14px 16px 0; padding:12px 14px;
+  border:1px solid var(--ok); border-radius:10px; background:var(--surface-2)}
+.hc-listo .ic{flex:0 0 auto; width:22px; height:22px; border-radius:50%; background:var(--ok); color:#fff;
+  display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700}
+.hc-listo b{display:block; font-size:14px; color:var(--ink)}
+.hc-listo small{display:block; margin-top:3px; font-size:12px; line-height:1.4; color:var(--ink-2)}
+.hc-pregunta{margin:14px 16px 0; font-size:13.5px; line-height:1.45; color:var(--ink)}
+.hc-pregunta small{display:block; margin-top:4px; font-size:12px; color:var(--ink-2)}
 
 /* Proveedores (V.0.99.82): el formulario de alta y edición, y los pedidos a
    proveedores. Los campos del formulario son texto: el .campo input de las
@@ -20783,6 +20792,7 @@ function abrirHabilitarCC(cli, alTerminar){
   fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } });
   fondo.addEventListener("click", async e => {
     if(e.target.closest("[data-hc-no]")){ cerrar(); return; }
+    if(e.target.closest("#hcACuenta")){ cerrar(); abrirPagoACuenta({ id:cli.id, n:cli.n, cuit:cli.cuit, doc:cli.doc }, 0); return; }
     const ok = e.target.closest("#hcOk"); if(!ok) return;
     const limite = aNum(fondo.querySelector("#hcLim").value) || 0;
     if(!(limite >= 0)){ toast("El límite tiene que ser un monto (0 o más)."); return; }
@@ -20790,13 +20800,35 @@ function abrirHabilitarCC(cli, alTerminar){
     const r = await pedirJson("PATCH", "/sistema/clientes", { yo: soyYo(), id: cli.id, ccHabilitada: fondo.querySelector("#hcSi").checked, limite });
     ok.disabled = false;
     if(r.error){ toast("No se guardó: " + r.error); return; }
-    cerrar();
     const g = r.cliente || {};
     for(const x of CLIENTES) if(x && x.id === cli.id){ x.cc = !!g.ccHabilitada; x.lim = +g.limite || 0; }
-    toast(g.ccHabilitada ? "Cuenta corriente habilitada: puede deber hasta " + fmt2(+g.limite || 0) + "." : "Cuenta corriente deshabilitada.");
     try{ repintarClientes(); }catch(e2){}
     try{ pintarCliente(); }catch(e2){}
     if(alTerminar) alTerminar(g);
+    // V.0.12.16. Damián: "cuando se habilita la cuenta corriente, que se pueda
+    // imprimir un comprobante de lo que se deja". Recién habilitada: la misma
+    // ventana pregunta si deja plata y abre el pago a cuenta, que termina en
+    // el recibo (PDF) para imprimir y que firme.
+    const cobra = puede("caja") || puede("cuentas");
+    if(!cli.cc && g.ccHabilitada){
+      const lim = +g.limite || 0;
+      fondo.querySelector(".hc-caja").innerHTML =
+        '<div class="envio-h"><h3>Cuenta corriente</h3><button class="x" type="button" data-hc-no aria-label="cerrar">×</button></div>' +
+        '<p class="envio-n"><b style="color:var(--ink)">' + txt(cli.n || "") + '</b></p>' +
+        '<div class="hc-listo"><span class="ic">✓</span><span><b>Cuenta corriente habilitada</b>' +
+          '<small>' + (lim > 0 ? 'Puede deber hasta ' + fmt2(lim) + ', además de lo que deje a cuenta.' : 'Solo gasta lo que deje a cuenta.') + '</small></span></div>' +
+        (cobra
+          ? '<p class="hc-pregunta"><b>¿Deja plata a cuenta ahora?</b><small>Se anota el pago a cuenta en la caja y sale el recibo en PDF para imprimir y que lo firme.</small></p>' +
+            '<div class="envio-acc"><button class="b2" type="button" data-hc-no>Ahora no</button>' +
+            '<button class="b1" type="button" id="hcACuenta">Deja plata a cuenta</button></div>'
+          : '<p class="hc-pregunta"><b>Si deja plata a cuenta,</b><small>la anota el cajero: Clientes → este cliente → Pago a cuenta. Ahí sale el recibo en PDF para que firme.</small></p>' +
+            '<div class="envio-acc"><button class="b1" type="button" data-hc-no>Listo</button></div>');
+      const b = fondo.querySelector("#hcACuenta") || fondo.querySelector(".envio-acc .b1");
+      if(b) b.focus();
+      return;
+    }
+    cerrar();
+    toast(g.ccHabilitada ? "Cuenta corriente habilitada: puede deber hasta " + fmt2(+g.limite || 0) + "." : "Cuenta corriente deshabilitada.");
   });
   // Sin habilitar, el límite no cuenta: se ve apagado.
   const si = fondo.querySelector("#hcSi"), box = fondo.querySelector("#hcLimite");
@@ -20811,7 +20843,7 @@ document.addEventListener("click", e => {
   const a = t.closest("[data-acuenta]");
   if(a){ const c = CLIENTES.find(x => x && x.id === a.dataset.acuenta); if(c) abrirPagoACuenta(c, +a.dataset.monto || 0); return; }
   const h = t.closest("[data-habcc]");
-  if(h){ const c = CLIENTES.find(x => x && x.id === h.dataset.habcc); if(c) abrirHabilitarCC({ id:c.id, n:c.n, cc:c.cc, lim:c.lim }); }
+  if(h){ const c = CLIENTES.find(x => x && x.id === h.dataset.habcc); if(c) abrirHabilitarCC({ id:c.id, n:c.n, cc:c.cc, lim:c.lim, cuit:c.cuit, doc:c.doc }); }
 });
 
 /* En la ficha del cliente (Clientes): lo que debe y el botón para cobrar. */
@@ -20841,7 +20873,7 @@ async function pintarCCCls(c){
     (aFav.length ? ' · <b style="color:var(--ok)">a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '</b>' : '');
   if(puede("habilitarcc")){
     hb.hidden = false; hb.textContent = c.ccHabilitada ? "Cambiar límite" : "Habilitar cuenta corriente";
-    hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0 }, g => {
+    hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0, cuit:c.cuit, doc }, g => {
       c.ccHabilitada = !!g.ccHabilitada; c.limite = +g.limite || 0;
       clsG("csLim").value = fmt2(+c.limite || 0);
       pintarCCCls(c);
