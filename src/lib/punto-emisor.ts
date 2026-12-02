@@ -16,6 +16,17 @@ const NOMBRE: Record<string, string> = {
   tsl: "SANITARIOS CONESA TRASLASIERRA",
 };
 
+/** Lo fiscal de SANITARIOS CNC, tal cual figura en ARCA (1/12/2026). Los
+ *  Ingresos Brutos y el inicio de actividades van vacios hasta que los pase
+ *  Damian: vacio no se imprime, y un dato inventado en una factura es peor. */
+const CNC = {
+  razonSocial: "CONESA CARLOS NICOLAS",
+  cuit: "20-10299775-2",
+  direccion: "Rincón 43, Ciudad Autónoma de Buenos Aires",
+  iibb: "",
+  inicioAct: "",
+};
+
 export async function emisorDe(sucursal: string): Promise<Emisor> {
   const nombre = NOMBRE[sucursal] ?? "SANITARIOS CONESA";
   try {
@@ -33,6 +44,22 @@ export async function emisorDe(sucursal: string): Promise<Emisor> {
         inicioAct: true,
       },
     });
+    // V.0.12.02: SANITARIOS CNC factura con el CUIT de Carlos Nicolas Conesa
+    // (punto de venta 12, domicilio fiscal Rincon 43), no con el de la S.R.L.,
+    // que es la del local de Buenos Aires (Branch bsas). Del local, solo el
+    // telefono y el mail.
+    if (sucursal === "cnc") {
+      return {
+        nombre,
+        direccion: CNC.direccion,
+        telefono: b?.phone || undefined,
+        email: b?.email || undefined,
+        razonSocial: CNC.razonSocial,
+        cuit: CNC.cuit,
+        iibb: CNC.iibb || undefined,
+        inicioAct: CNC.inicioAct || undefined,
+      };
+    }
     if (!b) return { nombre };
     const lugar = [b.address, b.city, b.province].filter((x) => x && x.trim()).join(", ");
     // V.0.99.98: lo fiscal, para la factura con CAE (la de Traslasierra). Lo

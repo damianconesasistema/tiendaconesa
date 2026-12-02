@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.01";
+export const APP_VERSION = "V.0.12.02";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.02",
+    date: "2026-12-01",
+    changes: [
+      "Punto: SANITARIOS CNC queda lista para facturar con CAE de ARCA, con el CUIT de Carlos Nicolás Conesa (20-10299775-2) y el punto de venta 12 \"SANITARIOS CNC\" (dado de alta ese día en ARCA; el 6 de su CUIT es de Factuweb y el 11 es de GBP). Se activa sola recién cuando su certificado está cargado en el servidor; hasta entonces CNC sigue con comprobantes internos. Traslasierra no cambia.",
+      "El comprobante de CNC sale con los datos fiscales de Carlos Nicolás (antes tomaba los de la S.R.L.) y con el punto de venta 0012. Los comprobantes con CAE guardan el punto de venta que dio ARCA.",
+      "Servidor: arca-pedido-certificado.sh y arca-cargar-certificado.sh saben armar y cargar el certificado de CNC (sanitarioscnc ... cnc) sin tipear el CUIT; el de cargar comprueba que el certificado sea de ese CUIT.",
+    ],
+  },
   {
     version: "V.0.12.01",
     date: "2026-12-01",

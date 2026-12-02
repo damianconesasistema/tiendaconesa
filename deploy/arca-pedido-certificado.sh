@@ -11,6 +11,9 @@
 #
 #   sudo bash arca-pedido-certificado.sh [alias] [sucursal]
 #
+# Sanitarios CNC (CUIT de Carlos Nicolas Conesa, punto de venta 12):
+#   sudo bash arca-pedido-certificado.sh sanitarioscnc cnc
+#
 # El alias es el nombre con el que el certificado figura en ARCA. Tiene que
 # ser uno NUEVO: dar de alta un alias que ya existe PISA el certificado del
 # otro sistema y ese sistema deja de facturar en ese mismo momento, sin
@@ -33,7 +36,16 @@ SUCURSAL="${2:-}"
 
 set -a; . /etc/conesa.env; set +a
 
-if [ -n "$SUCURSAL" ]; then
+if [ "$SUCURSAL" = "cnc" ]; then
+  # V.0.12.02: SANITARIOS CNC (la sucursal "cnc" de Punto) factura con el
+  # CUIT de Carlos Nicolas Conesa como persona, no con el de la S.R.L., y no
+  # tiene fila propia en la tabla Branch. Los datos van fijos aca, tal cual
+  # figuran en ARCA, para no tipearlos a mano.
+  CUIT=20102997752
+  RAZON="CONESA CARLOS NICOLAS"
+  CLAVE=/etc/conesa.arca.cnc.key
+  PEDIDO=/etc/conesa.arca.cnc.csr
+elif [ -n "$SUCURSAL" ]; then
   # De la base: es donde estan los datos de cada local y los edita el panel.
   LEER="SELECT cuit, \"razonSocial\" FROM \"Branch\""
   LEER="$LEER WHERE slug = '$SUCURSAL' OR subdominio = '$SUCURSAL' LIMIT 1"

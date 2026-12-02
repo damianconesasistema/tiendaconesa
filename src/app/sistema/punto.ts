@@ -3463,7 +3463,8 @@ const PRODUCTOS = [];
 const DEPOSITOS = { BA:"Buenos Aires", TS:"Córdoba" };
 const SUCURSALES = [
   {id:"srl", n:"CONESA SRL",     dep:"BA", pv:"0003"},
-  {id:"cnc", n:"SANITARIOS CNC", dep:"BA", pv:"0004"},
+  // V.0.12.02: CNC factura en el punto de venta 12 de Carlos Nicolas (ARCA).
+  {id:"cnc", n:"SANITARIOS CNC", dep:"BA", pv:"0012"},
   {id:"tsl", n:"TRASLASIERRA",   dep:"TS", pv:"0006"}
 ];
 const sucAct  = () => SUCURSALES.find(x=>x.id===S.suc) || SUCURSALES[0];

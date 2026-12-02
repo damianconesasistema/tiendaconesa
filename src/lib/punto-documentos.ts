@@ -253,6 +253,8 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
 }
 
 const pad8 = (n: number) => String(n).padStart(8, "0");
+/** El punto de venta como lo muestra Punto: 12 -> "0012". */
+const pv4 = (n: number) => String(n).padStart(4, "0");
 
 /** Prefijo de los numeradores desde que Punto arranco de cero (22/11/2026,
  *  migracion 53). Los de antes (sin prefijo) eran de la demo y se ignoran. */
@@ -608,7 +610,9 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
           comp: d.comp,
           letra: d.letra,
           sucursal: d.sucursal,
-          pv: d.pv,
+          // V.0.12.02: con CAE, el punto de venta es el de ARCA (CNC factura
+          // en el 12 aunque la pantalla tenga otro).
+          pv: arca ? pv4(arca.ptoVta) : d.pv,
           numero,
           pedido,
           usuario,
@@ -1034,7 +1038,7 @@ export async function crearNota(facturaId: string, n: NotaNueva, usuario: string
             comp: `${tipo === "nota-credito" ? "Nota de crédito" : "Nota de débito"} ${f.letra}`,
             letra: f.letra,
             sucursal: f.sucursal,
-            pv: f.pv,
+            pv: arca ? pv4(arca.ptoVta) : f.pv,
             numero,
             pedido: f.pedido,
             usuario,

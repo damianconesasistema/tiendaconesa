@@ -1,7 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { afipConfigurado, cuitSiHay, puntoVenta } from "@/lib/afip/config";
+import { afipClavePropia, afipConfigurado, cuitSiHay, puntoVenta } from "@/lib/afip/config";
 import { consultarComprobante, solicitarCae, ultimoAutorizado } from "@/lib/afip/wsfe";
+import { confArcaDe } from "@/lib/punto-arca-sucursales";
 
 // Las facturas de Punto con CAE de ARCA (V.0.99.98).
 //
@@ -26,10 +27,13 @@ import { consultarComprobante, solicitarCae, ultimoAutorizado } from "@/lib/afip
 //   borra).
 // - Un pedido de CAE a la vez por punto de venta y tipo (lock hasta el COMMIT):
 //   el numero es el ultimo autorizado + 1.
+//
+// V.0.12.02: tambien SANITARIOS CNC (CUIT de Carlos Nicolas, punto de venta
+// 12), cuando su certificado esta cargado. Quien factura por ARCA y con que
+// datos esta en src/lib/punto-arca-sucursales.ts.
 
-const ARCA_DE: Record<string, { slug: string; cuit: string; pv: number }> = {
-  tsl: { slug: "traslasierra", cuit: "20275870685", pv: 6 },
-};
+/** Como factura esa sucursal por ARCA, o null si no factura por ARCA. */
+const confArca = (sucursal: string) => confArcaDe(sucursal, afipClavePropia);
 
 /** El codigo de ARCA de cada comprobante. */
 const TIPO_CBTE: Record<string, Record<string, number>> = {
@@ -70,7 +74,7 @@ const iso = (d: Date) =>
 
 /** Este comprobante sale por ARCA. */
 export function vaPorArca(sucursal: string, tipo: string, letra: string | null): boolean {
-  return !!ARCA_DE[sucursal] && !!letra && !!TIPO_CBTE[tipo]?.[letra];
+  return !!confArca(sucursal) && !!letra && !!TIPO_CBTE[tipo]?.[letra];
 }
 
 /** Lo que trae datos.arca, si es un comprobante autorizado. */
@@ -133,8 +137,9 @@ const claveIntento = (idLocal: string) => "punto.arca.intento:" + idLocal;
 
 /** El lock de ARCA de ese punto de venta y tipo, hasta el COMMIT. Se toma
  *  DESPUES de bloquear la venta o la factura, igual en todos lados. */
-async function bloquearArca(tx: Prisma.TransactionClient, pv: number, cbteTipo: number): Promise<void> {
-  const clave = `punto-arca:${pv}:${cbteTipo}`;
+async function bloquearArca(tx: Prisma.TransactionClient, cuit: string, pv: number, cbteTipo: number): Promise<void> {
+  // V.0.12.02: con el CUIT, porque cada contribuyente numera por su cuenta.
+  const clave = `punto-arca:${cuit}:${pv}:${cbteTipo}`;
   await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${clave}))`;
 }
 
@@ -185,11 +190,11 @@ export async function caeParaPunto(
   tx: Prisma.TransactionClient,
   p: PedidoCae,
 ): Promise<ArcaPunto | { error: string } | { repetidoId: string }> {
-  const conf = ARCA_DE[p.sucursal];
+  const conf = confArca(p.sucursal);
   const cbteTipo = TIPO_CBTE[p.tipo]?.[p.letra];
   if (!conf || !cbteTipo) return { error: "Ese comprobante no va por ARCA." };
   if (!afipConfigurado(conf.slug))
-    return { error: "Falta configurar ARCA en el servidor para Traslasierra. No se emitió nada." };
+    return { error: `Falta configurar ARCA en el servidor para ${conf.nombre}. No se emitió nada.` };
   const cuit = cuitSiHay(conf.slug);
   let pv = 0;
   try {
@@ -199,7 +204,7 @@ export async function caeParaPunto(
   }
   if (cuit !== conf.cuit || pv !== conf.pv)
     return {
-      error: `El certificado de ARCA del servidor no es el de Traslasierra (CUIT ${conf.cuit}, punto de venta ${conf.pv}). No se emitió nada.`,
+      error: `El certificado de ARCA del servidor no es el de ${conf.nombre} (CUIT ${conf.cuit}, punto de venta ${conf.pv}). No se emitió nada.`,
     };
   if (!(p.total > 0)) return { error: "El total es cero: ARCA no lo autoriza. No se emitió nada." };
   const rec = receptorDe(p.letra, p.cliente);
@@ -208,7 +213,7 @@ export async function caeParaPunto(
   const neto = red2(alicuotas.reduce((a, x) => a + x.base, 0));
   const iva = red2(alicuotas.reduce((a, x) => a + x.importe, 0));
 
-  await bloquearArca(tx, pv, cbteTipo);
+  await bloquearArca(tx, cuit, pv, cbteTipo);
   // Con el lock tomado: si el mismo comprobante (la misma marca) se guardo
   // mientras se esperaba (doble clic, reintento), vuelve ese. Tiene que ser
   // ANTES de pedir el CAE: despues ya habria otra factura en ARCA.

@@ -3,6 +3,11 @@
 #
 #   sudo bash arca-cargar-certificado.sh /ruta/al/certificado.crt [sucursal]
 #
+# Sanitarios CNC (Carlos Nicolas Conesa, punto de venta 12):
+#   sudo bash arca-cargar-certificado.sh sanitarioscnc.crt cnc
+# Ademas del certificado deja AFIP_CUIT_CNC y AFIP_PTO_VTA_CNC. Desde que
+# esta cargado, las facturas A y B de CNC en Punto salen con CAE de ARCA.
+#
 # La sucursal es el slug del local (bsas, traslasierra). Con sucursal, el
 # certificado se guarda aparte y las variables salen con el sufijo del local
 # (AFIP_CERT_BSAS, AFIP_KEY_BSAS): son dos contribuyentes distintos y cada
@@ -55,6 +60,14 @@ fi
 VENCE=$(openssl x509 -in "$CRT" -noout -enddate | cut -d= -f2)
 SUJETO=$(openssl x509 -in "$CRT" -noout -subject | sed 's/^subject= *//')
 
+# CNC: el certificado tiene que ser del CUIT de Carlos Nicolas. Uno de otro
+# contribuyente facturaria con el CUIT equivocado.
+if [ "$SUCURSAL" = "cnc" ] && ! printf '%s' "$SUJETO" | grep -q "20102997752"; then
+  echo "Ese certificado no es del CUIT de Carlos Nicolas Conesa (20102997752): $SUJETO"
+  echo "No se cargo nada."
+  exit 1
+fi
+
 install -m 600 "$CRT" "$DESTINO"
 
 fijar() {
@@ -68,6 +81,12 @@ fijar() {
 
 fijar "AFIP_CERT$SUFIJO" "$(base64 -w0 "$DESTINO")"
 fijar "AFIP_KEY$SUFIJO"  "$(base64 -w0 "$CLAVE")"
+# V.0.12.02: CNC factura con el CUIT de Carlos Nicolas y el punto de venta
+# 12 (src/lib/punto-arca.ts compara los dos antes de pedir el CAE).
+if [ "$SUCURSAL" = "cnc" ]; then
+  fijar "AFIP_CUIT_CNC" "20102997752"
+  fijar "AFIP_PTO_VTA_CNC" "12"
+fi
 
 cat <<FIN
 
@@ -78,8 +97,8 @@ Certificado cargado.
   variables: AFIP_CERT$SUFIJO y AFIP_KEY$SUFIJO
   ambiente actual: ${AFIP_ENV:-homologacion}
 
-Para que la tienda lo tome:
-  sudo /opt/conesa/deploy/actualizar.sh
+Para que la tienda lo tome, reiniciala (corta unos segundos):
+  sudo systemctl restart "\$(bash /opt/conesa/deploy/cambiar-version.sh --servicio)"
 
 En homologacion los comprobantes NO tienen validez fiscal: sirven para
 probar y nada mas. Recien cuando una prueba salga bien conviene pasar
