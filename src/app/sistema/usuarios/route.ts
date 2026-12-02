@@ -21,6 +21,7 @@ import {
   usuarioLimpio,
 } from "@/lib/usuarios";
 import { FRENO_INGRESO } from "@/lib/freno-ingreso";
+import { nombrePropio } from "@/lib/nombre-persona";
 import { quienEntra } from "../clave";
 
 // Los usuarios de Punto: que solapas ve cada uno, que puede hacer y con que
@@ -192,6 +193,7 @@ export async function GET(): Promise<Response> {
   if (yo instanceof Response) return yo;
   try {
     const filas = await prisma.adminUser.findMany({ orderBy: { nombre: "asc" }, select: CAMPOS });
+    await nombresParejos(filas, yo.usuario);
     return json({
       usuarios: filas.map(paraLaPantalla),
       areas: AREAS_PUNTO,
@@ -204,14 +206,31 @@ export async function GET(): Promise<Response> {
   }
 }
 
+/** V.0.12.05: los nombres que se guardaron antes de la regla (todo en
+ *  mayuscula, "FREDY LOPEZ") quedan con mayuscula inicial la primera vez que
+ *  alguien abre Usuarios. Despues ya no cambia nada: crear y cambiar el
+ *  nombre lo guardan asi (src/lib/nombre-persona.ts). Si falla, se muestra
+ *  como estaba y se reintenta la proxima vez. */
+async function nombresParejos(filas: Fila[], quien: string): Promise<void> {
+  const cambios: string[] = [];
+  for (const f of filas) {
+    const bien = nombrePropio(f.nombre);
+    if (!bien || bien === f.nombre) continue;
+    const ok = await prisma.adminUser
+      .update({ where: { id: f.id }, data: { nombre: bien }, select: { id: true } })
+      .then(() => true, () => false);
+    if (!ok) continue;
+    cambios.push(`${f.nombre} → ${bien}`);
+    f.nombre = bien;
+  }
+  if (cambios.length) await registrar("Punto: nombres de usuarios con mayúscula inicial", cambios.join(" · "), quien).catch(() => {});
+}
+
 type Cuerpo = Record<string, unknown>;
 
 async function crear(c: Cuerpo, yo: YoPunto): Promise<Response> {
-  const nombre = (typeof c.nombre === "string" ? c.nombre : "")
-    .replace(/[<>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 60);
+  // V.0.12.05: con mayuscula inicial, se escriba como se escriba.
+  const nombre = nombrePropio(typeof c.nombre === "string" ? c.nombre : "");
   const username = usuarioLimpio(typeof c.usuario === "string" ? c.usuario : "");
   if (!nombre) return json({ error: "Poné el nombre de la persona." }, 400);
   if (username.length < 3) return json({ error: "El usuario tiene que tener al menos 3 letras (sin espacios)." }, 400);

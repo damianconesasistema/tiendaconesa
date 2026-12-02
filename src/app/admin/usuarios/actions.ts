@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { guardarPermisos as aGuardar } from "@/lib/permisos";
 import { claveProvisoria, huella, olvidarVigencia, PRINCIPAL, problemaConLaClave, usuarioLimpio } from "@/lib/usuarios";
 import { conRegistro } from "@/lib/actividad";
+import { nombrePropio } from "@/lib/nombre-persona";
 
 // Los usuarios del panel (src/lib/usuarios.ts). Crear, desactivar, borrar y
 // cambiarle la contrasena a otro: solo "admin". Cambiar la propia: cualquiera.
@@ -22,7 +23,8 @@ async function soloPrincipal(): Promise<string | null> {
 async function crearUsuario__(datos: { nombre: string; usuario: string; clave: string }): Promise<R> {
   const no = await soloPrincipal();
   if (no) return { error: no };
-  const nombre = String(datos.nombre ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  // V.0.12.05: con mayuscula inicial, se escriba como se escriba.
+  const nombre = nombrePropio(String(datos.nombre ?? ""));
   const username = usuarioLimpio(datos.usuario);
   if (!nombre) return { error: "Poné el nombre de la persona." };
   if (username.length < 3) return { error: "El usuario tiene que tener al menos 3 letras (sin espacios)." };
@@ -77,7 +79,7 @@ async function resetearClave__(id: string): Promise<R & { clave?: string }> {
 async function cambiarNombre__(id: string, nombre: string): Promise<R> {
   const no = await soloPrincipal();
   if (no) return { error: no };
-  const limpio = String(nombre ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const limpio = nombrePropio(String(nombre ?? ""));
   if (!limpio) return { error: "Poné el nombre de la persona." };
   const fila = await prisma.adminUser.update({ where: { id }, data: { nombre: limpio } }).catch(() => null);
   if (!fila) return { error: "No está ese usuario." };
