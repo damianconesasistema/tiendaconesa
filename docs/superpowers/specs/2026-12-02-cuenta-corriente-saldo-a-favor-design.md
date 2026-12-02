@@ -201,7 +201,7 @@ Dos cosas:
   Reparto propio en Pedidos) pasan a mirar **`ccHabilitada`** (decisión del que diseña: "tiene
   cuenta" es estar habilitado). Son sugerencias: se pueden cambiar en la venta.
 - **Un pago a cuenta salda también las ventas con Recibo** de ese cliente (es su plata y su
-  deuda), aunque lo anote alguien sin el permiso "Ver Recibos".
+  deuda).
 
 ### 7. Quién ve el saldo
 
@@ -213,18 +213,14 @@ vendedor también vea el saldo que le queda"*. Entonces:
   y los dos en la ficha y el estado de cuenta. Es el mismo número con el que el servidor deja
   o no vender, y el que sale en el recibo del cliente. Nunca un número distinto según quién
   mira.
-- **"Ver Recibos" sigue escondiendo el detalle:** el que no tiene ese permiso (el vendedor)
-  ve el saldo real, pero en el estado de cuenta lo vendido con Recibo va **en un solo
-  renglón sin detalle** ("Otras compras: $ X"), así la cuenta cierra sin mostrar qué se vendió
-  con Recibo.
+- **Todos ven todo el estado de cuenta**, también lo vendido con Recibo: desde V.0.12.09
+  "Ver Recibos" ya no es un permiso (Damián: *"lo dejaría por default a todos"*).
 
 ### 8. Lo que no cambia
 
 - Las ventas en cuenta corriente que ya existen siguen debiéndose como hoy, aunque el cliente
   quede sin habilitar.
 - La cobranza que tilda ventas sigue igual (y sigue sin dejar cobrar de más).
-- El permiso "Ver Recibos": lo vendido con Recibo sigue sin verse para el que no lo tiene,
-  también en el estado de cuenta.
 
 ## Lo que queda a criterio del que lo programa
 
