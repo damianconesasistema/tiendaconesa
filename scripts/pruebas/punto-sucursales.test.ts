@@ -39,10 +39,13 @@ test("nombresSucursales", () => {
   assert.equal(nombresSucursales(["tsl"]), "TRASLASIERRA");
 });
 
-import { ACCIONES_PUNTO, permisosEfectivos } from "../../src/lib/punto-permisos.ts";
-test("permiso Ver Recibo X: lo tienen los de todo, no los de una lista", () => {
-  assert.ok(ACCIONES_PUNTO.some((a) => a.id === "recibox"));
+import { ACCIONES_PUNTO, permisosEfectivos, puedePunto } from "../../src/lib/punto-permisos.ts";
+// V.0.12.09: "Ver Recibos" ya no es un permiso: los ven todos.
+test("los Recibos los ven todos y no hay permiso para tildar", () => {
+  assert.equal(ACCIONES_PUNTO.some((a) => a.id === "recibox"), false);
   assert.ok(permisosEfectivos(null).includes("recibox"));
-  assert.equal(permisosEfectivos(["venta", "caja", "cobrar"]).includes("recibox"), false);
-  assert.ok(permisosEfectivos(["venta", "recibox"]).includes("recibox"));
+  assert.ok(permisosEfectivos(["venta"]).includes("recibox"));
+  assert.ok(permisosEfectivos([]).includes("recibox"));
+  assert.ok(puedePunto(["venta", "caja", "cobrar"], "recibox"));
+  assert.equal(puedePunto(["venta"], "cobrar"), false);
 });

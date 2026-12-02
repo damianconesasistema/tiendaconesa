@@ -4326,8 +4326,9 @@ const CP_ACC = [
 document.getElementById("accCp").innerHTML = CP_ACC.map(([v, t, k]) =>
   '<button type="button" data-cp="' + v + '"' + (v === "nuevo" ? ' class="fuerte"' : ' aria-pressed="false"') + '>' +
   '<span class="ic">' + icoSvg(k) + '</span>' + t + '</button>').join("");
-/** V.0.11.236: ¿ve los Recibo X? (permiso "Ver Recibo X"). */
-const veRecibosX = () => { try{ return puede("recibox"); }catch(e){ return false; } };
+/** V.0.12.09: los Recibos los ven todos (ya no es un permiso; era "Ver
+    Recibo X", V.0.11.236). Damián: "lo dejaría por default a todos". */
+const veRecibosX = () => true;
 function pintarAccCp(){
   const caja = document.getElementById("accCp"), sel = document.getElementById("cpTipo");
   if(!caja || !sel) return;
@@ -13164,10 +13165,10 @@ const US_OCULTAS = ["pedidos"];
     el perfil se reconoce por lo tildado. p null = todo. */
 const PERFILES_US = [
   { k:"vendedor", t:"Vendedor", p:["venta","comprobantes","clientes"] },
-  { k:"cajero", t:"Cajero", p:["venta","comprobantes","clientes","caja","cobrar","recibox"] },
-  // V.0.11.248: con Ver Recibo X, así ve y despacha también lo vendido con Recibo X.
-  { k:"deposito", t:"Depósito", p:["comprobantes","despachar","recibox"] },
-  { k:"encargado", t:"Encargado", p:["venta","comprobantes","clientes","caja","cobrar","recibox","despachar",
+  { k:"cajero", t:"Cajero", p:["venta","comprobantes","clientes","caja","cobrar"] },
+  // V.0.11.248 / V.0.12.09: los Recibos ya los ven todos (no es más un permiso).
+  { k:"deposito", t:"Depósito", p:["comprobantes","despachar"] },
+  { k:"encargado", t:"Encargado", p:["venta","comprobantes","clientes","caja","cobrar","despachar",
     "productos","proveedores","listas","simulador","importar","eliminar"] },
   { k:"gerencia", t:"Gerencia", p:null }
 ];

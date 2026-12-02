@@ -88,15 +88,10 @@ export const ACCIONES_PUNTO: readonly DatosPermisoPunto[] = [
     nombre: "Despachar en el depósito",
     ayuda: "Marca que la mercadería de una venta salió del depósito y quién la entregó.",
   },
-  // V.0.11.236. Damian, 24/11/2026: que los empleados no vean lo vendido con
-  // Recibo X. No se esconde del sistema (un solo libro: queda anotado y en los
-  // informes de gerencia): solo no le aparece al que no lo tiene. El que tiene
-  // todo (null) lo tiene; al que tiene una lista hay que tildarselo.
-  {
-    id: "recibox",
-    nombre: "Ver Recibos",
-    ayuda: "Ve las ventas con recibo (sin factura) en Comprobantes, Caja y Gerencia. Sin esto no le aparecen; igual puede emitirlas si cobra.",
-  },
+  // V.0.12.09: ya no esta "Ver Recibos" (era el id "recibox", V.0.11.236).
+  // Damian, 2/12/2026: "lo del Recibo X yo se lo sacaria, lo dejaria por
+  // default a todos" / "en los permisos de los usuarios". Lo ven todos: ver
+  // VEN_TODOS abajo. Lo guardado con "recibox" se ignora al leer.
 ];
 
 const TODOS = [...AREAS_PUNTO, ...ACCIONES_PUNTO].map((p) => p.id);
@@ -122,14 +117,18 @@ export function guardarPunto(lista: readonly string[]): string | null {
   return TODOS.filter((id) => validas.has(id)).join(",");
 }
 
+/** Lo que ya no es un permiso y tienen todos (V.0.12.09). Se sigue
+ *  preguntando por "recibox" en el codigo: contesta que si. */
+const VEN_TODOS: readonly string[] = ["recibox"];
+
 export function puedePunto(lista: readonly string[] | null, id: string): boolean {
-  return lista === null || lista.includes(id);
+  return lista === null || VEN_TODOS.includes(id) || lista.includes(id);
 }
 
 /** La lista de verdad: null (todo) pasa a todos los ids. Es lo que recibe la
  *  pagina, que no tiene que saber que null quiere decir todo. */
 export function permisosEfectivos(lista: readonly string[] | null): string[] {
-  return lista === null ? [...TODOS] : TODOS.filter((id) => lista.includes(id));
+  return [...(lista === null ? TODOS : TODOS.filter((id) => lista.includes(id))), ...VEN_TODOS];
 }
 
 // Las sucursales con las que se emite (las mismas de

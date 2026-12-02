@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.08";
+export const APP_VERSION = "V.0.12.09";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.09",
+    date: "2026-12-02",
+    changes: [
+      "Punto, Usuarios: ya no está el permiso \"Ver Recibos\" (Damián: \"lo del Recibo X yo se lo sacaría, lo dejaría por default a todos\"). Todos los usuarios ven las ventas con Recibo en Comprobantes, Caja, Gerencia y Cobranzas, y pueden bajar su PDF. Los perfiles Cajero, Depósito y Encargado quedan igual, sin ese tilde.",
+    ],
+  },
   {
     version: "V.0.12.08",
     date: "2026-12-02",
