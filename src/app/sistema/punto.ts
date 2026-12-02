@@ -3477,11 +3477,13 @@ function saldoSucCC(c, suc){
   return { debe: y ? +y.debe || 0 : 0, aFavor: y ? +y.aFavor || 0 : 0 };
 }
 /** V.0.12.10: hasta cuánto puede comprar en cuenta corriente en esa razón
-    social: su límite (uno solo para las tres) menos lo que debe en total,
-    más lo que dejó a cuenta ahí. Lo mismo que controla el servidor. */
+    social: lo que dejó a cuenta ahí (eso no aumenta lo que debe), más lo que
+    le queda de su límite (uno solo para las tres) después de lo que debe en
+    total. Lo mismo que controla el servidor (revisarVentaCC). */
 function alcanzaCC(c, suc){
   if(!c || !c.cc) return 0;
-  return Math.max(0, Math.round(((+c.lim || 0) - (+c.saldo || 0) + saldoSucCC(c, suc).aFavor) * 100) / 100);
+  const queda = Math.max(0, (+c.lim || 0) - (+c.saldo || 0));
+  return Math.max(0, Math.round((saldoSucCC(c, suc).aFavor + queda) * 100) / 100);
 }
 
 const PRODUCTOS = [];
@@ -4962,7 +4964,8 @@ function abrirCliente(){
   document.getElementById("cnIva").value = "Consumidor Final";
   document.getElementById("cnLim").value = 0;
   // V.0.12.10: el límite de la cuenta corriente lo pone el que la habilita.
-  document.getElementById("cnLim").closest(".campo").hidden = !puede("habilitarcc");
+  // Con style.display: .campo es flex y le gana al hidden.
+  document.getElementById("cnLim").closest(".campo").style.display = puede("habilitarcc") ? "" : "none";
   document.getElementById("cnAviso").innerHTML = "Sin guiones también vale.";
   document.getElementById("cliNuevo").hidden = false;
   document.getElementById("cnDoc").focus();
@@ -17025,7 +17028,9 @@ async function subirCliente(c){
         // monotributista cargado por DNI: la Factura A va con el CUIT).
         cuit: dig.length === 11 ? dig : (cuit.length === 11 ? cuit : ""), dni: dig.length === 7 || dig.length === 8 ? dig : "",
         nombre:c.n, condicionIva:c.t, domicilio:c.dir || "", localidad:c.loc || "", provincia:c.prov || "",
-        telefono:c.tel || "", email:c.mail || "", lista:c.lista || "", limite:+c.lim || 0 } });
+        // V.0.12.10: el límite solo lo manda el que habilita la cuenta corriente
+        // (si no, el servidor no guarda el cliente).
+        telefono:c.tel || "", email:c.mail || "", lista:c.lista || "", limite: puede("habilitarcc") ? (+c.lim || 0) : 0 } });
       if(!d.ok || !d.cliente || !ID_SRV.test(d.cliente.id)) return;
       const nuevo = d.cliente.id;
       const otro = CLIENTES.find(y => y.id === nuevo && y !== c);

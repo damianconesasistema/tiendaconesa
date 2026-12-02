@@ -138,11 +138,15 @@ function saldosPorCliente(pend: readonly Pendiente[], saldos: readonly SaldoCC[]
   type Fila = { clave: string; id: string; doc: string; debe: number; aFavor: number; porSuc: Record<string, { debe: number; aFavor: number }> };
   const c = (n: number) => Math.round(n * 100);
   const filas = new Map<string, Fila>();
-  for (const d of deudores(pend)) filas.set(d.clave, { clave: d.clave, id: d.clienteId, doc: d.clienteDoc, debe: d.debe, aFavor: 0, porSuc: {} });
+  // El nombre y el documento de los que deben; lo que debe y lo que tiene a
+  // favor, de los saldos (que tambien cuentan lo devuelto de mas), asi la
+  // pantalla dice lo mismo que controla el servidor.
+  for (const d of deudores(pend)) filas.set(d.clave, { clave: d.clave, id: d.clienteId, doc: d.clienteDoc, debe: 0, aFavor: 0, porSuc: {} });
   for (const x of saldos) {
     if (!(x.debe > 0) && !(x.aFavor > 0)) continue;
     let f = filas.get(x.clave);
     if (!f) filas.set(x.clave, (f = { clave: x.clave, id: x.clienteId, doc: "", debe: 0, aFavor: 0, porSuc: {} }));
+    f.debe = (c(f.debe) + c(x.debe)) / 100;
     f.aFavor = (c(f.aFavor) + c(x.aFavor)) / 100;
     f.porSuc[x.sucursal] = { debe: x.debe, aFavor: x.aFavor };
   }

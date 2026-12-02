@@ -254,6 +254,27 @@ export function cuentaCorriente(
       return { d, t, a, c, resto: Math.max(0, t + a - c), clave: claveDe(d) };
     })
     .sort((x, y) => (x.d.fecha < y.d.fecha ? -1 : x.d.fecha > y.d.fecha ? 1 : 0));
+  // Revision final: lo que se cobro de mas de una venta (una nota de credito
+  // despues de cobrarla, o se le bajo el total) y lo cobrado de una venta que
+  // ya no esta (se elimino, o es la que se esta editando) es plata del
+  // cliente: queda a favor y paga lo que debe. Sin cliente guardado no hay
+  // a quien ponersela.
+  const ventaIds = new Set(ventas.map((d) => d.id));
+  for (const f of filas) {
+    const sobra = f.c - (f.t + f.a);
+    if (sobra > 0 && ID.test(f.clave)) {
+      const l = lugar(f.clave, f.d.sucursal);
+      pozo.set(l, (pozo.get(l) ?? 0) + sobra);
+    }
+  }
+  for (const c of cobranzas) {
+    if (c.anulado || (c.tipo ?? "cobranza") !== "cobranza" || !c.sucursal || !ID.test(String(c.clienteId ?? ""))) continue;
+    for (const i of c.imputaciones) {
+      if (ventaIds.has(i.docId)) continue;
+      const l = lugar(String(c.clienteId), c.sucursal);
+      pozo.set(l, (pozo.get(l) ?? 0) + cent(i.monto));
+    }
+  }
   const pendientes: Pendiente[] = filas.map((f) => {
     let usado = 0;
     if (ID.test(f.clave)) {
@@ -508,11 +529,15 @@ export function revisarVentaCC(c: ClienteCC | null, sucursal: string, total: num
   const lim = Math.max(0, cent(c.limite));
   let otras = 0;
   for (const x of saldos) if (x.clienteId === c.id && x.sucursal !== sucursal) otras += cent(x.debe);
+  const aca = saldoCCDe(saldos, c.id, sucursal);
+  const despues = cent(aca.debe) - cent(aca.aFavor) + cent(total);
+  // Revision final: si la paga entera con lo que dejo aca, no aumenta lo que
+  // debe: sale aunque deba en otra razon social.
+  if (despues <= 0) return null;
+  const deuda = otras + despues;
+  if (deuda <= lim) return null;
   if (otras > lim)
     return `Debe ${pesosTxt(pesos(otras))} en otra razón social y su límite es ${pesosTxt(pesos(lim))}: primero hay que cobrar eso, o cobrá esta venta con otra forma.`;
-  const aca = saldoCCDe(saldos, c.id, sucursal);
-  const deuda = otras + Math.max(0, cent(aca.debe) - cent(aca.aFavor) + cent(total));
-  if (deuda <= lim) return null;
   const falta = pesosTxt(pesos(deuda - lim));
   return lim === 0
     ? `Le quedan ${pesosTxt(aca.aFavor)} a favor y la venta es de ${pesosTxt(total)}. Anotá antes un pago a cuenta por ${falta}, o cobrala con otra forma.`

@@ -133,11 +133,36 @@ test("revisarVentaCC: el saldo a favor de una razón social no paga la otra", ()
 });
 
 test("revisarVentaCC: lo que debe en otra razón social ya pasa su límite", () => {
-  // Un pago a cuenta acá no paga lo de la otra: no se le puede pedir eso.
+  // Si la compra entra en lo que dejó acá, no aumenta lo que debe: sale.
+  assert.equal(revisarVentaCC(habilitado, "srl", 500, [saldo("srl", 0, 1000), saldo("cnc", 100, 0)]), null);
+  assert.equal(revisarVentaCC(habilitado, "srl", 1000, [saldo("srl", 0, 1000), saldo("cnc", 100, 0)]), null);
+  // Si pasa de eso, un pago a cuenta acá no paga lo de la otra: no se le puede pedir eso.
   assert.equal(
-    revisarVentaCC(habilitado, "srl", 500, [saldo("srl", 0, 1000), saldo("cnc", 100, 0)]),
+    revisarVentaCC(habilitado, "srl", 1500, [saldo("srl", 0, 1000), saldo("cnc", 100, 0)]),
     "Debe $ 100,00 en otra razón social y su límite es $ 0,00: primero hay que cobrar eso, o cobrá esta venta con otra forma.",
   );
+});
+
+// Revisión final: lo cobrado de más no se pierde: queda a favor.
+const cobranza = (docId: string, monto: number, clienteId = ID): CobranzaCC => ({
+  imputaciones: [{ docId, nro: "B " + docId, monto }], anulado: false, tipo: "cobranza", monto, sucursal: "srl", clienteId,
+});
+
+test("nota de crédito después de cobrar la venta: lo pagado de más queda a favor", () => {
+  const nc: DocCC = { ...venta("nc1aaaaa", "2026-12-03", 200), tipo: "nota-credito", facturaId: "v1aaaaaa" };
+  const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 1000)], [nc], [cobranza("v1aaaaaa", 1000)]);
+  assert.equal(r.pendientes[0].debe, 0);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 0, aFavor: 200 });
+});
+
+test("venta cobrada y después eliminada: lo pagado queda a favor y paga lo que debe", () => {
+  // "vborrada" ya no está (se eliminó); lo cobrado de ella paga la venta nueva.
+  const r = cuentaCorriente([venta("v2aaaaaa", "2026-12-05", 300)], [], [cobranza("vborrada", 500)]);
+  assert.equal(r.pendientes[0].debe, 0);
+  assert.deepEqual(pick(saldoCCDe(r.saldos, ID, "srl")), { debe: 0, aFavor: 200 });
+  // Sin cliente guardado en la cobranza no hay a quién ponérselo.
+  const r2 = cuentaCorriente([], [], [cobranza("vborrada", 500, "")]);
+  assert.equal(r2.saldos.length, 0);
 });
 
 test("revisarDevolucion", () => {

@@ -579,7 +579,14 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
       // deuda (ya la sumo el pedido): no se controla.
       if (TIPOS_DEUDA.includes(d.tipo) && esCuentaCorriente(d.forma) && !dePedido) {
         const no = await controlarVentaCC(tx, { clienteId: d.cliente.id, sucursal: d.sucursal, total: d.total });
-        if (no) return { error: no + " No se emitió nada." };
+        if (no) {
+          // El mismo comprobante mandado dos veces a la vez: el segundo espero
+          // al primero en el bloqueo del cliente y aca lo ve guardado. No es
+          // un "no se emitio": es el que ya salio.
+          const yaSalio = await tx.puntoDocumento.findUnique({ where: { idLocal: d.idLocal } });
+          if (yaSalio) return { doc: aGuardado(yaSalio), repetido: true };
+          return { error: no + " No se emitió nada." };
+        }
       }
       // V.0.99.98: la factura de Traslasierra la autoriza ARCA (punto de
       // venta 6) y el numero es el suyo. Si ARCA no la autoriza, no se guarda
