@@ -26,6 +26,7 @@ export const VERSION_HISTORY: VersionEntry[] = [
     date: "2026-12-02",
     changes: [
       "Punto: en Clientes, el botón \"Ficha\" pasa a llamarse \"Editar\" y la ventana \"Editar cliente\" (Damián: \"cambiame la palabra ficha por editar en clientes\"). Los avisos de cuenta corriente dicen \"Clientes → Editar\".",
+      "Punto: Gerencia puede borrar la cuenta corriente de un cliente (Damián: \"dame posibilidad de que Gerencia pueda borrar eso\"): queda como si nunca se le hubiera habilitado, sin sucursales y con límite $ 0, pidiendo confirmación. No toca la plata: lo que dejó o lo que debe sigue. El texto de las sucursales explica que la primera vez se eligen y después las cambia solo Gerencia.",
     ],
   },
   {

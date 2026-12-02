@@ -228,6 +228,9 @@ test("sucursalesCC: se eligen la primera vez y después solo Gerencia", () => {
   assert.deepEqual(sucursalesCC(undefined, ["srl"], encargado, false), { sucursales: ["srl"] });
   // Gerencia cambia lo que quiera.
   assert.deepEqual(sucursalesCC(["tsl", "srl"], ["srl"], gerencia, true), { sucursales: ["srl", "tsl"] });
+  // V.0.12.21: Gerencia la borra (queda como si nunca se hubiera habilitado); el encargado no.
+  assert.deepEqual(sucursalesCC([], ["srl", "cnc"], gerencia, false), { sucursales: [] });
+  assert.deepEqual(sucursalesCC([], ["srl"], encargado, false), { error: "Las sucursales de la cuenta corriente ya están puestas: las cambia Gerencia." });
 });
 
 test("SUCURSALES_CC son las de SUCURSALES_PUNTO", () => {

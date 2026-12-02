@@ -1053,6 +1053,10 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .envio-link .hc-plata-fila select{width:100%; min-width:0; border:1px solid var(--line-2); border-radius:10px; padding:9px 10px;
   font-family:var(--font-b); font-size:13px; color:var(--ink); background:var(--surface-2)}
 .hc-plata .hc-ayuda b{color:var(--ink)}
+.hc-borrar{padding:0 16px 14px; text-align:center}
+.hc-borrar .link-chico{color:var(--bad)}
+.hc-borrar .hc-aviso{margin:0; text-align:left}
+.hc-borrar .envio-acc{padding-left:0; padding-right:0; padding-bottom:0}
 /* V.0.12.16: habilitada -> "¿deja plata a cuenta ahora?" */
 .hc-listo{display:flex; align-items:flex-start; gap:11px; margin:14px 16px 0; padding:12px 14px;
   border:1px solid var(--ok); border-radius:10px; background:var(--surface-2)}
@@ -21033,19 +21037,56 @@ function abrirHabilitarCC(cli, alTerminar){
     '<div class="envio-link" id="hcSucs"><label>En qué sucursales</label><div class="hc-sucs">' +
       sucsOpc.map(x => '<label class="hc-suc' + (x.trabada ? ' trabada' : '') + '"><input type="checkbox" value="' + atrib(x.id) + '"' +
         (x.marcada ? ' checked' : '') + (x.trabada ? ' disabled' : '') + '><span>' + txt(x.n) + '</span></label>').join("") + '</div>' +
-      '<p class="hc-ayuda">' + (trabadas ? 'Ya están puestas: las cambia solo Gerencia.' : ger ? 'Gerencia las puede cambiar cuando quiera.' : 'Una vez puestas, las cambia solo Gerencia.') + '</p></div>' +
+      '<p class="hc-ayuda">' + (trabadas ? 'Ya están puestas: las cambia solo Gerencia.'
+        : antes.length ? 'Ya están puestas. Como sos Gerencia, las podés cambiar o borrar la cuenta corriente.'
+        : 'Elegí en qué sucursales. Una vez guardadas, las cambia solo Gerencia.') + '</p></div>' +
     '<div class="envio-link" id="hcLimite"><label for="hcLim">Hasta cuánto puede deber</label>' +
       '<div class="hc-monto"><span>$</span><input id="hcLim" type="text" inputmode="decimal" autocomplete="off" value="' + atrib(plata2(+cli.lim || 0)) + '"></div>' +
       '<p class="hc-ayuda">Con 0 solo gasta lo que deja a cuenta. Es uno solo para todas sus sucursales.</p></div>' +
     // V.0.12.20: lo que deja ahora (se arma cuando llegan las cuentas).
     (conPlata ? '<div class="envio-link hc-plata" id="hcPlata"><label>¿Deja plata ahora?</label><p class="hc-ayuda">Buscando las cajas…</p></div>' : '') +
     '<div class="envio-acc"><button class="b2" type="button" data-hc-no>Cancelar</button>' +
-      '<button class="b1" type="button" id="hcOk">Guardar</button></div></div>';
+      '<button class="b1" type="button" id="hcOk">Guardar</button></div>' +
+    // V.0.12.21. Damián: "dame posibilidad de que Gerencia pueda borrar eso".
+    // Deja el cliente como si nunca se le hubiera habilitado: sin cuenta
+    // corriente, sin sucursales y con límite 0. No toca la plata: lo que dejó
+    // a cuenta y lo que debe siguen (se devuelve o se cobra aparte).
+    (ger && (cli.cc || antes.length || (+cli.lim || 0) > 0)
+      ? '<div class="hc-borrar" id="hcBorrar"><button class="link-chico" type="button" data-hc-borrar>Borrar la cuenta corriente (Gerencia)</button></div>' : '') +
+    '</div>';
   document.body.appendChild(fondo);
   const cerrar = () => fondo.remove();
   fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } });
   fondo.addEventListener("click", async e => {
     if(e.target.closest("[data-hc-no]")){ cerrar(); return; }
+    // V.0.12.21: borrar (Gerencia), con un segundo toque para confirmar.
+    if(e.target.closest("[data-hc-borrar]")){
+      fondo.querySelector("#hcBorrar").innerHTML = '<div class="hc-aviso"><b>¿Borrás la cuenta corriente de ' + txt(cli.n || "este cliente") + '?</b>' +
+        '<small>Queda como si nunca se le hubiera habilitado: sin cuenta corriente, sin sucursales y con límite $ 0. No borra pagos ni ventas: ' +
+        'si dejó plata o debe algo, eso sigue (se devuelve o se cobra aparte).</small></div>' +
+        '<div class="envio-acc" style="padding-top:10px"><button class="b2" type="button" data-hc-borrar-no>No, dejala</button>' +
+        '<button class="b1 hc-rojo" type="button" data-hc-borrar-si>Sí, borrarla</button></div>';
+      return;
+    }
+    if(e.target.closest("[data-hc-borrar-no]")){
+      fondo.querySelector("#hcBorrar").innerHTML = '<button class="link-chico" type="button" data-hc-borrar>Borrar la cuenta corriente (Gerencia)</button>';
+      return;
+    }
+    const bsi = e.target.closest("[data-hc-borrar-si]");
+    if(bsi){
+      if(bsi.disabled) return;
+      bsi.disabled = true; bsi.textContent = "Borrando…";
+      const rb = await pedirJson("PATCH", "/sistema/clientes", { yo: soyYo(), id: cli.id, ccHabilitada: false, limite: 0, ccSucursales: [] });
+      if(rb.error){ bsi.disabled = false; bsi.textContent = "Sí, borrarla"; toast("No se borró: " + rb.error); return; }
+      const gb = rb.cliente || {};
+      for(const x of CLIENTES) if(x && x.id === cli.id){ x.cc = false; x.lim = 0; x.ccSuc = []; }
+      try{ repintarClientes(); }catch(e2){}
+      try{ pintarCliente(); }catch(e2){}
+      if(alTerminar) alTerminar(gb);
+      cerrar();
+      toast("Cuenta corriente borrada: " + (cli.n || "el cliente") + " quedó como si nunca se le hubiera habilitado.");
+      return;
+    }
     if(e.target.closest("#hcACuenta")){ cerrar(); abrirPagoACuenta({ id:cli.id, n:cli.n, cuit:cli.cuit, doc:cli.doc }, 0); return; }
     const rec = e.target.closest("[data-hc-rec]");
     if(rec){ if(!rec.disabled) cbPdf(rec.dataset.hcRec, rec.dataset.imp === "1", rec); return; }
