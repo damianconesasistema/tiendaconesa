@@ -2987,7 +2987,7 @@ footer{
   <div class="envio" id="clsForm" hidden>
     <div class="envio-caja" style="width:min(760px,100%)">
       <div class="envio-h">
-        <h3 id="csTit">Ficha del cliente</h3>
+        <h3 id="csTit">Editar cliente</h3>
         <button class="x" id="csX" type="button" aria-label="cerrar">×</button>
       </div>
       <p class="envio-n" id="csAyuda"></p>
@@ -14584,7 +14584,7 @@ function filaCls(c, ed){
       '<td style="font-size:12.5px;white-space:nowrap">' + txt(listaCorta(c.lista) || "—") + '</td>' +
       '<td class="r num">' + (+c.limite > 0 ? fmt2(+c.limite) : "—") + '</td>' +
       '<td class="r num">' + (c.gbpId == null ? '<span class="pill p-n" title="Lo cargaron en Punto: no viene de GBP.">cargado acá</span>' : txt(c.gbpId)) + '</td>' +
-      '<td>' + (ed ? '<button class="b3" type="button" data-cls-ed="' + atrib(c.id) + '" style="padding:4px 10px">Ficha</button>' : '') + '</td></tr>';
+      '<td>' + (ed ? '<button class="b3" type="button" data-cls-ed="' + atrib(c.id) + '" style="padding:4px 10px">Editar</button>' : '') + '</td></tr>';
 }
 /** « Primera · ‹ Anterior · Página 3 de 38 · Siguiente › · Última » */
 function pintarPagCls(total){
@@ -14644,7 +14644,7 @@ function abrirFormCls(c){
   clsG("csBaja").checked = v.inactivo;
   // Uno nuevo no se da de baja. Ojo: .campo es flex y le gana al hidden.
   clsG("csBajaCampo").style.display = c ? "" : "none";
-  clsG("csTit").textContent = c ? "Ficha del cliente" : "Cliente nuevo";
+  clsG("csTit").textContent = c ? "Editar cliente" : "Cliente nuevo";
   clsG("csGuardar").textContent = c ? "Guardar los cambios" : "Guardar el cliente";
   clsG("csAyuda").textContent = !c
     ? "Poné el CUIT o el DNI y tocá Traer de ARCA: el nombre, la condición de IVA y el domicilio vienen solos."
@@ -20976,7 +20976,7 @@ function abrirDeshabilitarCC(cli, saldo, alTerminar){
     '<p class="envio-n"><b style="color:var(--ink)">' + txt(cli.n || "") + '</b></p>' +
     '<div class="hc-aviso"><b>Ya no va a poder comprar en cuenta corriente ni dejar plata a cuenta.</b>' +
       '<small>Vale para las tres razones sociales y el límite vuelve a $ 0. Si después se arregla, se habilita de nuevo.</small></div>' +
-    (debe > 0.004 ? '<p class="hc-pregunta"><b>Debe ' + fmt2(debe) + ' en ' + txt(sucDe(saldo.suc).n) + '.</b><small>Se le sigue pudiendo cobrar con Cobrar, en la ficha o en Caja.</small></p>' : '') +
+    (debe > 0.004 ? '<p class="hc-pregunta"><b>Debe ' + fmt2(debe) + ' en ' + txt(sucDe(saldo.suc).n) + '.</b><small>Se le sigue pudiendo cobrar con Cobrar, en Clientes → Editar o en Caja.</small></p>' : '') +
     (aFav.length ? '<p class="hc-pregunta"><b>Tiene a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '.</b>' +
       '<small>Esa plata es del cliente: Gerencia se la devuelve con Devolver saldo.</small></p>' : '') +
     '<div class="envio-acc"><button class="b2" type="button" data-hd-no>Cancelar</button>' +
@@ -21062,7 +21062,7 @@ function abrirHabilitarCC(cli, alTerminar){
     if(deja < 0){ toast("Lo que deja tiene que ser un monto."); return; }
     if(deja > 0 && !cta){ toast("Elegí a qué caja entra la plata que deja."); return; }
     if(deja > 0 && (trabadas ? antes : elegidas).indexOf(aca) < 0){
-      toast("La plata se anota en " + sucDe(aca).n + ": tildá " + sucDe(aca).n + ", o anotala después desde la ficha.");
+      toast("La plata se anota en " + sucDe(aca).n + ": tildá " + sucDe(aca).n + ", o anotala después desde Clientes → Editar.");
       return;
     }
     ok.disabled = true;
@@ -21097,7 +21097,7 @@ function abrirHabilitarCC(cli, alTerminar){
         '<div class="hc-listo"><span class="ic">✓</span><span><b>Dejó ' + fmt2(pago.monto) + ' a cuenta · Recibo Nº ' + nroReciboCC(pago.numero) + '</b>' +
           '<small>' + txt(CB_FORMAS[pago.forma] || pago.forma) + (pago.cuentaNombre ? ' · ' + txt(pago.cuentaNombre) : '') +
           ' · ' + txt(sucDe(pago.sucursal || aca).n) + (afavor ? ' · le queda a favor ' + fmt2(afavor) : '') + '</small></span></div>' +
-        '<p class="hc-pregunta"><b>El recibo, para imprimir y que lo firme.</b><small>También queda en la ficha del cliente, en «Lo que dejó a cuenta».</small></p>' +
+        '<p class="hc-pregunta"><b>El recibo, para imprimir y que lo firme.</b><small>También queda en Clientes → Editar, en «Lo que dejó a cuenta».</small></p>' +
         '<div class="envio-acc">' + bt(false, "Bajar el recibo", "b2") + bt(true, "Imprimir el recibo", "b1") + '</div>';
       // Sale solo para imprimir; los botones quedan por si hace falta otra copia.
       const bi = fondo.querySelector('[data-hc-rec][data-imp="1"]');
@@ -21150,7 +21150,7 @@ async function armarPlataHC(fondo, PL, suc, habilitada){
   const d = await pedirJson("GET", CB_URL + "?" + new URLSearchParams({ suc }).toString());
   const box = fondo.querySelector("#hcPlata"); if(!box || !document.body.contains(fondo)) return;
   if(d.error || !d.puedeCobrar){
-    box.innerHTML = '<label>¿Deja plata ahora?</label><p class="hc-ayuda">' + txt(d.error || "Tu usuario no anota pagos.") + ' Se anota después desde la ficha, con «Pago a cuenta».</p>';
+    box.innerHTML = '<label>¿Deja plata ahora?</label><p class="hc-ayuda">' + txt(d.error || "Tu usuario no anota pagos.") + ' Se anota después desde Clientes → Editar, con «Pago a cuenta».</p>';
     return;
   }
   PL.hoy = d.hoy || "";
@@ -21158,7 +21158,7 @@ async function armarPlataHC(fondo, PL, suc, habilitada){
   const formas = Object.keys(CB_FORMAS).filter(k => PL.cuentas.some(c => (CB_CUENTAS[k] || []).indexOf(c.tipo) >= 0))
     .sort((a, b) => (a === "efectivo" ? -1 : b === "efectivo" ? 1 : 0));
   if(!formas.length){
-    box.innerHTML = '<label>¿Deja plata ahora?</label><p class="hc-ayuda">No hay ninguna caja de ' + txt(sucDe(suc).n) + ' que tu usuario pueda usar: el pago se anota después desde la ficha.</p>';
+    box.innerHTML = '<label>¿Deja plata ahora?</label><p class="hc-ayuda">No hay ninguna caja de ' + txt(sucDe(suc).n) + ' que tu usuario pueda usar: el pago se anota después desde Clientes → Editar.</p>';
     return;
   }
   if(formas.indexOf(PL.forma) < 0) PL.forma = formas[0];

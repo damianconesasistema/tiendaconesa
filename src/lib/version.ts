@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.20";
+export const APP_VERSION = "V.0.12.21";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.21",
+    date: "2026-12-02",
+    changes: [
+      "Punto: en Clientes, el botón \"Ficha\" pasa a llamarse \"Editar\" y la ventana \"Editar cliente\" (Damián: \"cambiame la palabra ficha por editar en clientes\"). Los avisos de cuenta corriente dicen \"Clientes → Editar\".",
+    ],
+  },
   {
     version: "V.0.12.20",
     date: "2026-12-02",
