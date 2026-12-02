@@ -2140,7 +2140,7 @@ footer{
         <div class="tk-tot" id="pedTot"></div>
         <div class="entrega-datos" style="border-top:1px solid var(--line)">
           <label for="senia">Seña que deja ahora</label>
-          <input id="senia" type="number" value="0" min="0" step="1000">
+          <input id="senia" type="text" inputmode="decimal" autocomplete="off" value="0">
         </div>
         <div class="tk-acc">
           <button class="b1" id="btnGuardarPed">Guardar el pedido</button>
@@ -3236,7 +3236,7 @@ footer{
           <option selected>Consumidor Final</option>
         </select></div>
       <div class="campo"><label for="cnLim">Límite de cuenta corriente</label>
-        <input id="cnLim" type="number" min="0" step="100000" value="0">
+        <input id="cnLim" type="text" inputmode="decimal" autocomplete="off" value="0">
         <span class="por">en cero no se le fía</span></div>
       <div class="campo ancho"><label for="cnDir">Domicilio</label>
         <input id="cnDir" type="text" placeholder="Calle y número" autocomplete="off"></div>
@@ -5059,7 +5059,7 @@ document.getElementById("cnGuardar").addEventListener("click",()=>{
   CLIENTES.push({
     nuevo:true, id, n:nom, t, doc: d ? conGuiones(d) : "—",
     cuit: d.length === 11 ? d : CN_CUIT,
-    saldo:0, lim: Math.max(0, +document.getElementById("cnLim").value||0),
+    saldo:0, lim: Math.max(0, aNum(document.getElementById("cnLim").value) || 0),
     dir: document.getElementById("cnDir").value.trim(),
     loc: document.getElementById("cnLoc").value.trim(),
     prov: document.getElementById("cnProv").value,
@@ -7086,6 +7086,67 @@ document.addEventListener("focusout", e => {
   const era = i.dataset.cero; delete i.dataset.cero;
   if(i.value.trim() === ""){ i.value = era; }
 });
+/* V.0.12.11. Damián: "mientras vas escribiendo en todos los números vas
+   poniendo los puntos y comas de decimales" / "hacelo en todo el sistema
+   Punto". En las casillas de montos (inputmode decimal) los miles llevan
+   punto mientras se escribe (200000 -> 200.000) y la coma es el decimal; el
+   punto del teclado numérico pone la coma. Todo lo que lee esas casillas usa
+   aNum, que entiende "200.000" igual que "200000". No se toca la grilla del
+   Excel de Adjuntar (adj-cel: ahí hay códigos) ni lo que tenga data-sin-miles. */
+const casillaMiles = i => i instanceof HTMLInputElement && (i.type === "text" || i.type === "") &&
+  i.getAttribute("inputmode") === "decimal" && !i.classList.contains("adj-cel") && i.dataset.sinMiles == null;
+function conMiles(v){
+  const neg = /^\\s*-/.test(v);
+  const t = String(v).replace(/[^0-9,]/g, "");
+  const coma = t.indexOf(",");
+  let ent = coma >= 0 ? t.slice(0, coma) : t;
+  const dec = coma >= 0 ? t.slice(coma + 1).replace(/,/g, "") : null;
+  ent = ent.replace(/^0+(?=\\d)/, "");
+  return (neg ? "-" : "") + ent.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ".") + (dec !== null ? "," + dec : "");
+}
+document.addEventListener("keydown", e => {
+  const i = e.target; if(!casillaMiles(i) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if(e.key !== "." && e.key !== "Decimal") return;
+  // El punto es la coma de los decimales (los puntos de los miles los pone Punto).
+  e.preventDefault();
+  if(i.value.indexOf(",") >= 0) return;
+  try{ i.setRangeText(",", i.selectionStart, i.selectionEnd, "end"); }catch(x){ i.value += ","; }
+  i.dispatchEvent(new Event("input", { bubbles:true }));
+}, true);
+document.addEventListener("input", e => {
+  const i = e.target; if(!casillaMiles(i)) return;
+  let v = i.value;
+  if(!/^\\s*-?[0-9.,\\s]*$/.test(v)) return;           // con letras, $ o % no se toca
+  // Un punto escrito (teclado del celular, dictado: sin pasar por keydown)
+  // es la coma de los decimales; si ya hay coma, no va. Sin esto 12.5
+  // quedaba 125.
+  let car = i.selectionStart == null ? v.length : i.selectionStart;
+  const ini = e.inputType === "insertText" && e.data && e.data.indexOf(".") >= 0 ? car - e.data.length : -1;
+  if(ini >= 0 && v.slice(ini, car) === e.data){
+    // Lo escrito de una vez (dictado, teclado del celular) se lee como aNum:
+    // con coma, o con varios puntos, o "60.000", los puntos son los miles; si
+    // no ("12.5", o el punto solo), el punto es la coma.
+    const tr = e.data;
+    const miles = tr !== "." && (tr.indexOf(",") >= 0 || (tr.match(/[.]/g) || []).length > 1 || /^[0-9]+[.][0-9]{3}$/.test(tr));
+    let nuevoTr = miles ? tr.replace(/[.]/g, "") : tr.replace(/[.]/g, ",");
+    if(!miles && v.slice(0, ini).indexOf(",") >= 0) nuevoTr = nuevoTr.replace(/,/g, "");   // ya había coma
+    v = v.slice(0, ini) + nuevoTr + v.slice(car);
+    car = ini + nuevoTr.length;
+    i.value = v;
+    try{ i.setSelectionRange(car, car); }catch(x){}
+  }
+  // Lo pegado se lee como lo lee aNum (60000.50 es 60.000,50).
+  let nuevo;
+  if(e.inputType === "insertFromPaste"){ const n = aNum(v); nuevo = isFinite(n) ? conMiles(String(n).replace(".", ",")) : conMiles(v); }
+  else nuevo = conMiles(v);
+  if(nuevo === v) return;
+  // El cursor queda detrás del mismo dígito.
+  const antes = v.slice(0, i.selectionStart == null ? v.length : i.selectionStart).replace(/[^0-9,]/g, "").length;
+  i.value = nuevo;
+  let k = 0, pos = 0;
+  while(pos < nuevo.length && k < antes){ if(/[0-9,]/.test(nuevo[pos])) k++; pos++; }
+  try{ i.setSelectionRange(pos, pos); }catch(x){}
+}, true);
 /* MAYUSCULA_ALTA. V.0.11.202 (Damián: "ahí escribe siempre en mayúscula"):
    el título, la marca y el proveedor nuevos y el código del fabricante, en
    mayúscula mientras se escriben, sin mover el cursor. */
@@ -10846,7 +10907,7 @@ document.getElementById("formaEntrega").addEventListener("click",e=>{
   document.getElementById("dirEnvio").hidden = PED.entrega !== "envio";
 });
 document.getElementById("senia").addEventListener("input",e=>{
-  PED.senia = Math.max(0, +e.target.value || 0); pintarPedido();
+  PED.senia = Math.max(0, aNum(e.target.value) || 0); pintarPedido();
 });
 // V.0.99.82: el pedido se guarda en el servidor y el número lo da él (la
 // misma serie que los comprobantes): dos puestos nunca sacan el mismo, y lo

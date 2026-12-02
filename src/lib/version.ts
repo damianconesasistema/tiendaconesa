@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.11";
+export const APP_VERSION = "V.0.12.12";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.12",
+    date: "2026-12-02",
+    changes: [
+      "Punto, en todo el sistema: en las casillas de montos, mientras se escribe se ponen solos los puntos de los miles (200000 se ve 200.000) y la coma es el decimal; el punto del teclado numérico pone la coma (Damián: \"mientras vas escribiendo en todos los números vas poniendo los puntos y comas de decimales\" / \"hacelo en todo el sistema Punto\"). Lo escrito o dictado de una vez se entiende igual: 12.5 queda 12,5 y 60.000 queda 60.000. La seña del pedido y el límite del cliente nuevo pasan a escribirse igual.",
+    ],
+  },
   {
     version: "V.0.12.11",
     date: "2026-12-02",
