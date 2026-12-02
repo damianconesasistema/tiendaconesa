@@ -26,6 +26,7 @@ export const VERSION_HISTORY: VersionEntry[] = [
     date: "2026-12-02",
     changes: [
       "Punto, en todo el sistema: en las casillas de montos, mientras se escribe se ponen solos los puntos de los miles (200000 se ve 200.000) y la coma es el decimal; el punto del teclado numérico pone la coma (Damián: \"mientras vas escribiendo en todos los números vas poniendo los puntos y comas de decimales\" / \"hacelo en todo el sistema Punto\"). Lo escrito o dictado de una vez se entiende igual: 12.5 queda 12,5 y 60.000 queda 60.000. La seña del pedido y el límite del cliente nuevo pasan a escribirse igual.",
+      "Punto, cuenta corriente por sucursal (Damián: \"no debés mostrar lo de otra sucursal sino toda información por sucursal\"): en Caja, \"Cobrar cuenta corriente\" muestra solo lo de la caja que estás mirando (con «Todas», las tres); desde Comprobantes, lo de la sucursal de esa venta; en Inicio, Venta, Pedidos, la ficha del cliente y el pago a cuenta, lo de la sucursal en la que estás: lo que debe, lo cobrado, lo que tiene a favor y las cuentas.",
     ],
   },
   {

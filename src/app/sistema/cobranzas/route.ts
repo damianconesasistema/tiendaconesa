@@ -170,10 +170,19 @@ export async function GET(req: Request): Promise<Response> {
       return json({ saldos: saldosPorCliente(pend, cc.saldos), docs, hoy });
     }
     if (!puedeVer(yo)) return json({ error: NO_VE });
+    // V.0.12.12: todo por sucursal. Damian: "no debes mostrar lo de otra
+    // sucursal sino toda informacion por sucursal". Con ?suc= solo va lo de
+    // esa razon social (lo que debe, lo cobrado, lo que tiene a favor y las
+    // cuentas). Sin ?suc=, como antes.
+    const sucQ = u.searchParams.get("suc") ?? "";
+    if (sucQ && !esSucursalPunto(sucQ)) return json({ error: "Esa sucursal no existe." });
+    if (sucQ && yo.sucursales && fueraDeSucursal(yo.sucursales, sucQ))
+      return json({ error: `Tu usuario no trabaja en ${nombreSucursalPunto(sucQ)}.` });
+    const deLaSuc = (s: string) => !sucQ || s === sucQ;
 
     if (u.searchParams.get("aFavor")) {
       const conSaldo = (await leerCuentaCC()).saldos.filter(
-        (x) => x.aFavor > 0 && x.clienteId && (!yo.sucursales || yo.sucursales.includes(x.sucursal)),
+        (x) => x.aFavor > 0 && x.clienteId && deLaSuc(x.sucursal) && (!yo.sucursales || yo.sucursales.includes(x.sucursal)),
       );
       const nombres = new Map(
         (
@@ -229,13 +238,15 @@ export async function GET(req: Request): Promise<Response> {
     }
 
     const [cc, cuentas] = await Promise.all([leerCuentaCC(), listarCuentas()]);
-    const pend = visible(yo, true)(cc.pendientes);
+    const pend = visible(yo, true)(cc.pendientes).filter((p) => deLaSuc(p.sucursal));
     const base = {
       hoy,
       puedeTodo: puedeTodo(yo),
       puedeCobrar: puedeCobrar(yo),
       // Solo lo que hace falta para elegir (sin saldos).
-      cuentas: cuentasPara(yo, cuentas).map(({ id, sucursal, tipo, nombre, banco }) => ({ id, sucursal, tipo, nombre, banco })),
+      cuentas: cuentasPara(yo, cuentas)
+        .filter((c) => deLaSuc(c.sucursal))
+        .map(({ id, sucursal, tipo, nombre, banco }) => ({ id, sucursal, tipo, nombre, banco })),
     };
     const clave = (u.searchParams.get("clave") ?? "").slice(0, 80);
     const id = (u.searchParams.get("id") ?? "").slice(0, 40);
@@ -255,9 +266,11 @@ export async function GET(req: Request): Promise<Response> {
     const vistas = new Set<string>();
     const cobranzas = historia
       .filter((c) => !vistas.has(c.id) && (vistas.add(c.id), true))
-      .filter((c) => !yo.sucursales || yo.sucursales.includes(c.sucursal))
+      .filter((c) => deLaSuc(c.sucursal) && (!yo.sucursales || yo.sucursales.includes(c.sucursal)))
       .sort((a, b) => (a.creadoEn < b.creadoEn ? 1 : -1));
-    const saldos = cc.saldos.filter((x) => ids.has(x.clienteId) && (!yo.sucursales || yo.sucursales.includes(x.sucursal)));
+    const saldos = cc.saldos.filter(
+      (x) => ids.has(x.clienteId) && deLaSuc(x.sucursal) && (!yo.sucursales || yo.sucursales.includes(x.sucursal)),
+    );
     return json({ ...base, pendientes: delCliente, cobranzas, saldos });
   } catch {
     return json({ error: "No pude leer la cuenta corriente: probá de nuevo en un momento." });

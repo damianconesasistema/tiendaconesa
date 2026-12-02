@@ -4688,9 +4688,9 @@ function pintarCamposVenta(){
       (cuitDe(c) && soloNum(c.doc).length !== 11 ? ' · CUIT '+txt(conGuiones(cuitDe(c))) : '')+
       (c.cc
         ? ' · cuenta corriente'+(sx.aFavor > 0 ? ': <b>a favor '+fmt(sx.aFavor)+'</b>' : '')+
-          (c.saldo > 0 ? ' · debe <b>'+fmt(c.saldo)+'</b>'+(c.lim > 0 ? ' de <b>'+fmt(c.lim)+'</b>' : '') : '')+
+          (sx.debe > 0 ? ' · debe <b>'+fmt(sx.debe)+'</b> en '+txt(sucAct().n) : '')+
           (al > 0 ? ' <span class="pill p-ok">puede comprar hasta '+fmt(al)+'</span>' : ' <span class="pill p-bad">no le alcanza</span>')
-        : (c.saldo > 0 ? ' · debe <b>'+fmt(c.saldo)+'</b> (sin cuenta corriente habilitada)' : ' · sin cuenta corriente'))+
+        : (sx.debe > 0 ? ' · debe <b>'+fmt(sx.debe)+'</b> en '+txt(sucAct().n)+' (sin cuenta corriente habilitada)' : ' · sin cuenta corriente'))+
       (c.id && c.srv && puede("habilitarcc")
         ? ' <button class="link-chico" type="button" data-habcc="'+atrib(c.id)+'">'+(c.cc ? 'Cambiar límite' : 'Habilitar cuenta corriente')+'</button>' : '')+
       (c.cc && c.srv && (puede("caja") || puede("cuentas"))
@@ -10702,10 +10702,10 @@ function pintarCliente(){
     '<div><span>'+(soloNum(c.doc).length === 11 || !soloNum(c.doc).length ? 'CUIT' : 'DNI')+'</span><b>'+txt(c.doc)+'</b></div>'+
     (c.cc
       ? '<div><span>Cuenta corriente</span><b style="color:'+(pasado?"var(--bad)":"var(--ink)")+'">'+
-        (sx.aFavor > 0 ? 'a favor '+fmt(sx.aFavor) : 'debe '+fmt(c.saldo)+' de '+fmt(c.lim))+'</b></div>'+
+        (sx.aFavor > 0 ? 'a favor '+fmt(sx.aFavor) : 'debe '+fmt(sx.debe))+'</b></div>'+
         (pasado?'<div><span>&nbsp;</span><span class="pill p-bad">pasó el límite</span></div>':'')
-      : c.saldo > 0
-        ? '<div><span>Cuenta corriente</span><b style="color:var(--bad)">debe '+fmt(c.saldo)+'</b></div>'
+      : sx.debe > 0
+        ? '<div><span>Cuenta corriente</span><b style="color:var(--bad)">debe '+fmt(sx.debe)+'</b></div>'
         : '<div><span>Cuenta corriente</span><b style="font-size:12.5px;font-family:var(--font-b)">no tiene</b></div>');
 
   const siempre = c.siempre.map(prod).filter(Boolean);
@@ -11363,7 +11363,7 @@ function pintarEscritorio(){
 }
 document.getElementById("escritorio").addEventListener("click",function(e){
   const b = e.target.closest("button[data-ir]"); if(!b) return;
-  if(b.dataset.ir === "cobranzas"){ abrirCobranza(null); return; }
+  if(b.dataset.ir === "cobranzas"){ abrirCobranza(null, null, sucDeCaja()); return; }
   irA(b.dataset.ir);
 });
 
@@ -12524,7 +12524,7 @@ function clicCp(e){
     if(a === "facturar") facturarPedido(d);
     if(a === "cobrarcc" || a === "vercc"){
       const cli = (d.datos || {}).cliente || {};
-      const abrir = () => abrirCobranza({ id: cli.id || "", doc: cli.doc || "", n: cli.n || d.cliente }, a === "cobrarcc" ? d.id : null);
+      const abrir = () => abrirCobranza({ id: cli.id || "", doc: cli.doc || "", n: cli.n || d.cliente }, a === "cobrarcc" ? d.id : null, d.sucursal);
       // V.0.11.302 (Damián: "que pregunte cuando cambian los precios si se los actualizamos o no").
       if(a === "cobrarcc") preguntarPreciosCC(d, abrir); else abrir();
     }
@@ -20180,7 +20180,9 @@ function cbBotonCp(d, bt){
 
 /** La ventana: sin cliente, los que deben; con cliente, sus ventas y el cobro.
     docId: la venta desde la que se abrió (queda tildada). */
-async function abrirCobranza(cli, docId){
+/** suc: la razón social que se mira (V.0.12.12: "toda información por
+    sucursal"); vacío = todas (Caja con «Todas»). */
+async function abrirCobranza(cli, docId, suc){
   if(!puedeVerCC()){ toast("Tu usuario no ve la cuenta corriente de los clientes: hace falta Caja, Cuentas y gastos o Clientes."); return; }
   const viejo = document.getElementById("cbModal"); if(viejo) viejo.remove();
   const fondo = document.createElement("div");
@@ -20189,7 +20191,8 @@ async function abrirCobranza(cli, docId){
     '<div class="envio-h"><h3 id="cbTit">Cuenta corriente de clientes</h3><button class="x" type="button" data-cb-no aria-label="cerrar">×</button></div>' +
     '<div class="cx-cuerpo" id="cbCuerpo"></div><div class="cx-pie" id="cbPie"></div></div>';
   document.body.appendChild(fondo);
-  Object.assign(CB, { fondo, cli:null, d:null, lista:null, marc:{}, hecho:null, listo:0, enviando:false, forma:"transferencia", cuenta:null, adj:null, adjError:"", subiendo:false });
+  Object.assign(CB, { fondo, cli:null, d:null, lista:null, marc:{}, hecho:null, listo:0, enviando:false, forma:"transferencia", cuenta:null, adj:null, adjError:"", subiendo:false,
+    suc: suc || "" });
   fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cbCerrar(); } });
   fondo.addEventListener("click", cbClic);
   fondo.addEventListener("input", cbInput);
@@ -20200,10 +20203,10 @@ function cbCerrar(){ if(CB.fondo) CB.fondo.remove(); CB.fondo = null; }
 
 async function cbDeudores(){
   CB.cli = null; CB.hecho = null; CB.d = null;
-  cbG("cbTit").textContent = "Cuenta corriente de clientes";
+  cbG("cbTit").textContent = "Cuenta corriente de clientes" + (CB.suc ? " · " + sucDe(CB.suc).n : "");
   cbG("cbCuerpo").innerHTML = '<p class="cx-nota" style="margin-top:12px">Trayendo quién debe…</p>';
   cbG("cbPie").innerHTML = '<button class="b3" type="button" data-cb-no>Cerrar</button>';
-  const d = await pedirJson("GET", CB_URL);
+  const d = await pedirJson("GET", CB_URL + (CB.suc ? "?suc=" + encodeURIComponent(CB.suc) : ""));
   if(!CB.fondo) return;
   if(d.error){ cbG("cbCuerpo").innerHTML = '<p class="cx-res mal">' + txt(d.error) + '</p>'; return; }
   CB.lista = d.deudores || [];
@@ -20221,7 +20224,7 @@ async function cbDeudores(){
   cbPintarDeudores();
   const b = cbG("cbBusca"); if(b) b.focus();
   // V.0.12.10: los que dejaron plata a cuenta y todavía la tienen.
-  const af = await pedirJson("GET", CB_URL + "?aFavor=1");
+  const af = await pedirJson("GET", CB_URL + "?aFavor=1" + (CB.suc ? "&suc=" + encodeURIComponent(CB.suc) : ""));
   if(!CB.fondo || CB.cli || !af || af.error || !(af.aFavor || []).length) return;
   CB.aFavor = af.aFavor;
   cbG("cbCuerpo").insertAdjacentHTML("beforeend", '<h4 class="as-sec">Con saldo a favor</h4>' +
@@ -20253,6 +20256,7 @@ async function cbCliente(cli, docId){
   if(cli.clave) q.set("clave", cli.clave);
   if(cli.id) q.set("id", cli.id);
   const doc = soloNum(cli.doc || ""); if(doc.length >= 7) q.set("doc", doc);
+  if(CB.suc) q.set("suc", CB.suc);
   const d = await pedirJson("GET", CB_URL + "?" + q.toString());
   if(!CB.fondo) return;
   if(d.error){ cbG("cbCuerpo").innerHTML = '<p class="cx-res mal">' + txt(d.error) + '</p>'; return; }
@@ -20280,7 +20284,7 @@ function cbPintarCliente(){
   if(CB.modo === "a-cuenta")
     h += '<button class="link-chico" type="button" data-cb-ventas>← Volver a sus ventas</button>' +
       '<div class="cx-resumen"><div class="t">Pago a cuenta</div><div>La plata queda a favor de ' + txt(cli.n || "el cliente") +
-      ' en ' + txt(sucDe(sucDeCaja()).n) + ' y se descuenta sola de sus compras en cuenta corriente (si debe algo, primero paga eso).</div></div>' +
+      ' en ' + txt(sucDe(cbSucACuenta()).n) + ' y se descuenta sola de sus compras en cuenta corriente (si debe algo, primero paga eso).</div></div>' +
       '<div id="cbForm"></div>';
   else if(CB.modo === "devolver")
     h += '<button class="link-chico" type="button" data-cb-ventas>← Volver a sus ventas</button>' +
@@ -20321,7 +20325,7 @@ const cbSucsMarcadas = () => [...new Set(cbMarcadas().map(p => p.sucursal))];
 function cbPintarForm(){
   const f = cbG("cbForm"); if(!f){ cbPintarPie(); return; }
   if(CB.modo === "devolver"){ cbPintarFormDev(f); return; }
-  const d = CB.d, aC = CB.modo === "a-cuenta", sucs = aC ? [sucDeCaja()] : cbSucsMarcadas(), suc = sucs.length === 1 ? sucs[0] : "";
+  const d = CB.d, aC = CB.modo === "a-cuenta", sucs = aC ? [cbSucACuenta()] : cbSucsMarcadas(), suc = sucs.length === 1 ? sucs[0] : "";
   const tipos = CB_CUENTAS[CB.forma] || [];
   const cuentas = (d.cuentas || []).filter(c => tipos.indexOf(c.tipo) >= 0 && (!suc || c.sucursal === suc))
     .sort((a, b) => (a.tipo === "banco" ? 0 : 1) - (b.tipo === "banco" ? 0 : 1) || COLL_ES.compare(a.nombre, b.nombre));
@@ -20370,7 +20374,7 @@ function cbPintarTotal(){
     return;
   }
   if(CB.modo === "a-cuenta"){
-    const m = aNum(CB.monto) || 0, suc = sucDeCaja();
+    const m = aNum(CB.monto) || 0, suc = cbSucACuenta();
     const sv = ((CB.d && CB.d.saldos) || []).find(x => x.sucursal === suc) || { debe:0, aFavor:0 };
     const despues = (cbCent(sv.debe) - cbCent(sv.aFavor) - cbCent(m)) / 100;
     if(t) t.innerHTML = !(m > 0) ? 'Poné cuánto deja a cuenta.' :
@@ -20512,7 +20516,7 @@ async function cbConfirmar(){
   const r = await pedirJson("POST", CB_URL, dev
     ? { accion:"devolver", yo: soyYo(), idLocal: CB.idLocal, clienteId: CB.cli.id, sucursal: CB.devSuc, cuentaId, dia, nota: CB.nota, monto: CB.listo }
     : aC
-    ? Object.assign({ accion:"a-cuenta", clienteId: CB.cli.id, sucursal: sucDeCaja(), monto: CB.listo }, base)
+    ? Object.assign({ accion:"a-cuenta", clienteId: CB.cli.id, sucursal: cbSucACuenta(), monto: CB.listo }, base)
     : Object.assign({ accion:"cobrar", imputaciones }, base));
   CB.enviando = false;
   if(!CB.fondo) return;
@@ -20631,6 +20635,8 @@ function cbSaldoAFavorHtml(){
   return '<div class="cx-resumen"><div class="t">A favor: ' + ss.map(x => fmt2(x.aFavor) + ' <span style="font-weight:500;font-size:13px">en ' + txt(sucDe(x.sucursal).n) + '</span>').join(" · ") +
     '</div><div>Lo que dejó a cuenta y todavía no usó.</div></div>';
 }
+/** La razón social del pago a cuenta: la de la ventana; si mira todas, la de la caja en la que estás. */
+function cbSucACuenta(){ return CB.suc || sucDeCaja(); }
 /** Lo que tiene a favor el cliente abierto, por razón social (con algo). */
 function cbAFavorDe(){ return ((CB.d && CB.d.saldos) || []).filter(x => x.aFavor > 0.004); }
 /** Pasa la ventana a "devolver saldo" (Gerencia). */
@@ -20684,7 +20690,7 @@ function cbEstadoHtml(){
 /** El pago a cuenta de ese cliente, con el monto ya puesto (desde la venta). */
 async function abrirPagoACuenta(c, monto){
   if(!(puede("caja") || puede("cuentas"))){ toast("Anotar un pago a cuenta lo hace el que tiene Caja o Cuentas y gastos."); return; }
-  await abrirCobranza({ id:c.id, n:c.n, doc: soloNum(c.cuit || c.doc || "") }, null);
+  await abrirCobranza({ id:c.id, n:c.n, doc: soloNum(c.cuit || c.doc || "") }, null, sucDeCaja());
   if(!CB.fondo || !CB.d) return;
   CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.monto = monto > 0 ? plata2(monto) : ""; CB.marc = {};
   cbPintarCliente();
@@ -20693,7 +20699,7 @@ async function abrirPagoACuenta(c, monto){
 /** Devolver el saldo a favor desde la ficha del cliente (Gerencia). */
 async function abrirDevolucion(cli){
   if(!puede("cuentas")){ toast("Devolver el saldo a favor lo hace Gerencia (Cuentas y gastos)."); return; }
-  await abrirCobranza({ id:cli.id, n:cli.n, doc: soloNum(cli.doc || "") }, null);
+  await abrirCobranza({ id:cli.id, n:cli.n, doc: soloNum(cli.doc || "") }, null, sucDeCaja());
   if(!CB.fondo || !CB.d) return;
   if(!cbAFavorDe().length){ toast("No tiene saldo a favor."); return; }
   cbModoDevolver();
@@ -20765,7 +20771,7 @@ async function pintarCCCls(c){
   sub.textContent = "Buscando…"; b.hidden = true; hb.hidden = ac.hidden = dv.hidden = true;
   const conDni = !!c.dni && (!c.cuit || c.condicionIva !== "Responsable Inscripto");
   const doc = soloNum(conDni ? c.dni : c.cuit);
-  const q = new URLSearchParams({ id:c.id }); if(doc.length >= 7) q.set("doc", doc);
+  const q = new URLSearchParams({ id:c.id, suc: sucDeCaja() }); if(doc.length >= 7) q.set("doc", doc);
   const d = await pedirJson("GET", CB_URL + "?" + q.toString());
   if(este !== CS_CC || clsG("clsForm").hidden) return;
   if(d.error){ sub.textContent = d.error; return; }
@@ -20773,7 +20779,8 @@ async function pintarCCCls(c){
   const tot = deben.reduce((a, p) => a + cbCent(p.debe), 0) / 100;
   // V.0.12.10: habilitada, con su límite, y lo que tiene a favor.
   const aFav = (d.saldos || []).filter(x => x.aFavor > 0.004);
-  sub.innerHTML = (c.ccHabilitada ? 'habilitada · puede deber hasta <b>' + fmt2(+c.limite || 0) + '</b> · ' : 'sin cuenta corriente habilitada · ') + (deben.length
+  sub.innerHTML = '<b>' + txt(sucDe(sucDeCaja()).n) + '</b> · ' +
+    (c.ccHabilitada ? 'habilitada · puede deber hasta <b>' + fmt2(+c.limite || 0) + '</b> · ' : 'sin cuenta corriente habilitada · ') + (deben.length
     ? 'debe <b style="color:var(--bad)">' + fmt2(tot) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' · la más vieja del ' + fechaAR(deben[0].fecha)
     : (d.pendientes || []).length ? 'no debe nada: lo vendido en cuenta corriente está pagado' : 'no tiene ventas en cuenta corriente') +
     (aFav.length ? ' · <b style="color:var(--ok)">a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '</b>' : '');
@@ -20790,11 +20797,11 @@ async function pintarCCCls(c){
   // V.0.11.294: aunque no deba, si tiene cobranzas se pueden ver (y anular).
   b.hidden = !deben.length && !(d.cobranzas || []).length;
   b.textContent = deben.length ? (d.puedeCobrar ? "Cobrar" : "Ver") : "Ver cobranzas";
-  b.onclick = () => abrirCobranza({ id:c.id, doc, n:c.nombre });
+  b.onclick = () => abrirCobranza({ id:c.id, doc, n:c.nombre }, null, sucDeCaja());
 }
 // En Caja: el botón, para el que puede cobrar.
 document.getElementById("btnCobrarCC").hidden = !puedeCobrarCC();
-document.getElementById("btnCobrarCC").addEventListener("click", () => abrirCobranza(null));
+document.getElementById("btnCobrarCC").addEventListener("click", () => abrirCobranza(null, null, S.cajaSuc));
 
 /* ======================================================= el dólar
    V.0.11.291: cuántos artículos hay en dólares y qué dólar toma cada uno
