@@ -26,6 +26,7 @@ import {
   nroRecibo,
   pesosTxt,
   revisarCuenta,
+  ccEnSucursal,
 } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, hoyAR, listarCuentas } from "@/lib/punto-cuentas";
 import { type Cuenta, type PedidoMovimiento, diaAR, puedeMover } from "@/lib/punto-cuentas-reglas";
@@ -355,12 +356,17 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof p === "string") return json({ error: p });
       const cli = await prisma.puntoCliente.findUnique({
         where: { id: p.clienteId },
-        select: { id: true, nombre: true, cuit: true, dni: true, ccHabilitada: true, inactivo: true },
+        select: { id: true, nombre: true, cuit: true, dni: true, ccHabilitada: true, inactivo: true, ccSucursales: true },
       });
       if (!cli) return json({ error: "Ese cliente ya no está." });
       // Devolver lo que tiene a favor se puede aunque ya no esté habilitado.
       if (!devolver && (!cli.ccHabilitada || cli.inactivo))
         return json({ error: `${cli.nombre} no tiene la cuenta corriente habilitada. La habilita el que tiene el permiso "Habilitar cuenta corriente".` });
+      // V.0.12.19: el pago a cuenta, solo en una sucursal donde la tiene.
+      if (!devolver && !ccEnSucursal({ ccHabilitada: cli.ccHabilitada, ccSucursales: cli.ccSucursales ?? [] }, sucursal))
+        return json({
+          error: `${cli.nombre} tiene la cuenta corriente habilitada en ${(cli.ccSucursales ?? []).map(nombreSucursalPunto).join(", ")}, no en ${nombreSucursalPunto(sucursal)}.`,
+        });
       const cliente = { id: cli.id, nombre: cli.nombre, doc: cli.cuit || cli.dni };
       let cuenta: Cuenta | null = null;
       if (p.cuentaId) {

@@ -116,10 +116,15 @@ export async function controlarVentaCC(
   await bloquearCliente(tx, v.clienteId);
   const c = await tx.puntoCliente.findUnique({
     where: { id: v.clienteId },
-    select: { id: true, nombre: true, ccHabilitada: true, limite: true, inactivo: true },
+    select: { id: true, nombre: true, ccHabilitada: true, limite: true, inactivo: true, ccSucursales: true },
   });
   if (!c) return revisarVentaCC(null, v.sucursal, v.total, []);
   const { saldos } = await leerCuentaCC(tx, { sinDoc: v.sinDoc });
   // Un cliente dado de baja no compra en cuenta corriente.
-  return revisarVentaCC({ id: c.id, nombre: c.nombre, ccHabilitada: c.ccHabilitada && !c.inactivo, limite: c.limite }, v.sucursal, v.total, saldos);
+  return revisarVentaCC(
+    { id: c.id, nombre: c.nombre, ccHabilitada: c.ccHabilitada && !c.inactivo, limite: c.limite, ccSucursales: c.ccSucursales ?? [] },
+    v.sucursal,
+    v.total,
+    saldos,
+  );
 }

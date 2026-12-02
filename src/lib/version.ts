@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.18";
+export const APP_VERSION = "V.0.12.19";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.19",
+    date: "2026-12-02",
+    changes: [
+      "Punto: la cuenta corriente se habilita por sucursal (CONESA SRL, SANITARIOS CNC y/o TRASLASIERRA). La primera vez las elige el que la habilita, entre las suyas; ya puestas, las cambia solo Gerencia (Damián: \"eso debería setearse y no cambiarse, salvo Gerencia\"). Se vende en cuenta corriente y se anota el pago a cuenta solo en esas sucursales. Los que ya estaban habilitados quedan en las tres (migración 66).",
+      "Punto: en la ficha del cliente, \"Lo que dejó a cuenta\": cada pago a cuenta (y cada devolución) con su recibo para Imprimir o Bajar, a la vista. Al cerrar la ventana de cobranzas, la ficha se pone al día.",
+      "Punto: nada se esconde según el tamaño de la pantalla (Damián: \"que todo se muestre siempre en todas las resoluciones\" y \"tratemos de no hacer renglones, que se adapte\"). La barra de arriba (con la compra y la venta del dólar, los rótulos y la versión) y las solapas van en un renglón: se achican y, si no entran, se escalan enteras. En Artículos, Lista 1 y Estado se ven siempre. En el teléfono bajan a otro renglón, sin esconder nada.",
+    ],
+  },
   {
     version: "V.0.12.18",
     date: "2026-12-02",

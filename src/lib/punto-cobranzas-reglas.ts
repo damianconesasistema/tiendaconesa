@@ -516,7 +516,65 @@ export function detalleCobranza(
 
 // ------------------------------------------ V.0.12.10: SALDO A FAVOR
 /** El cliente como lo mira el control de la venta en cuenta corriente. */
-export type ClienteCC = { id: string; nombre: string; ccHabilitada: boolean; limite: number };
+export type ClienteCC = {
+  id: string;
+  nombre: string;
+  ccHabilitada: boolean;
+  limite: number;
+  /** V.0.12.19: las sucursales donde tiene cuenta corriente ("srl", "cnc", "tsl"). */
+  ccSucursales: readonly string[];
+};
+
+/** V.0.12.19: las sucursales, en orden. Son las de SUCURSALES_PUNTO
+ *  (src/lib/punto-permisos.ts; una prueba mira que sean las mismas): aca van
+ *  copiadas para que este archivo no importe nada y se pruebe con node solo. */
+export const SUCURSALES_CC: readonly { id: string; nombre: string }[] = [
+  { id: "srl", nombre: "CONESA SRL" },
+  { id: "cnc", nombre: "SANITARIOS CNC" },
+  { id: "tsl", nombre: "TRASLASIERRA" },
+];
+const nombreSucCC = (id: string) => SUCURSALES_CC.find((x) => x.id === id)?.nombre ?? id;
+const listaSucCC = (ids: readonly string[]) => {
+  const n = ids.map(nombreSucCC);
+  return n.length > 1 ? n.slice(0, -1).join(", ") + " y " + n[n.length - 1] : n[0] ?? "";
+};
+
+/** V.0.12.19: ¿tiene cuenta corriente en esa sucursal? */
+export function ccEnSucursal(c: { ccHabilitada: boolean; ccSucursales: readonly string[] }, sucursal: string): boolean {
+  return !!c.ccHabilitada && c.ccSucursales.includes(sucursal);
+}
+
+/**
+ * V.0.12.19. Damián: "tiene que haber un botón que se pueda habilitar por
+ * sucursal [...] eso debería setearse y no cambiarse, salvo Gerencia". Las
+ * sucursales con que queda la cuenta corriente de un cliente:
+ * - pedidas undefined = no se tocan (cambiar el límite, deshabilitar);
+ * - la primera vez las elige el que la habilita, entre las suyas;
+ * - ya puestas, solo Gerencia las cambia;
+ * - deshabilitar no las borra: al volver a habilitarla siguen las mismas.
+ */
+export function sucursalesCC(
+  pedidas: unknown,
+  antes: readonly string[],
+  yo: { gerencia: boolean; sucursales: readonly string[] | null },
+  habilitada: boolean,
+): { sucursales: string[] } | { error: string } {
+  let quedan: string[];
+  if (pedidas === undefined) quedan = SUCURSALES_CC.map((x) => x.id).filter((id) => antes.includes(id));
+  else {
+    if (!Array.isArray(pedidas)) return { error: "No entendí en qué sucursales." };
+    if (pedidas.some((x) => typeof x !== "string" || !SUCURSALES_CC.some((s) => s.id === x))) return { error: "Esa sucursal no existe." };
+    quedan = SUCURSALES_CC.map((x) => x.id).filter((id) => pedidas.includes(id));
+    const mismas = quedan.length === antes.length && quedan.every((id) => antes.includes(id));
+    if (!yo.gerencia && !mismas) {
+      if (antes.length) return { error: "Las sucursales de la cuenta corriente ya están puestas: las cambia Gerencia." };
+      const fuera = yo.sucursales ? quedan.filter((id) => !yo.sucursales!.includes(id)) : [];
+      if (fuera.length) return { error: "Solo la podés habilitar en tus sucursales: " + listaSucCC(yo.sucursales!) + "." };
+    }
+  }
+  if (habilitada && !quedan.length) return { error: "Elegí en qué sucursal tiene cuenta corriente." };
+  return { sucursales: quedan };
+}
 
 /** null si se le puede vender en cuenta corriente; si no, por que no. El
  *  limite es uno solo: suma lo que debe en las otras razones sociales y, en
@@ -526,6 +584,8 @@ export function revisarVentaCC(c: ClienteCC | null, sucursal: string, total: num
   if (!c || !ID.test(c.id)) return "Para vender en cuenta corriente elegí un cliente guardado.";
   if (!c.ccHabilitada)
     return `${c.nombre} no tiene la cuenta corriente habilitada. La habilita el que tiene el permiso "Habilitar cuenta corriente".`;
+  if (!ccEnSucursal(c, sucursal))
+    return `${c.nombre} tiene la cuenta corriente habilitada en ${listaSucCC(c.ccSucursales)}, no en ${nombreSucCC(sucursal)}.`;
   const lim = Math.max(0, cent(c.limite));
   let otras = 0;
   for (const x of saldos) if (x.clienteId === c.id && x.sucursal !== sucursal) otras += cent(x.debe);

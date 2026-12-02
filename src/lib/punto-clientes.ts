@@ -1,5 +1,6 @@
 import { Prisma, type PuntoCliente } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { SUCURSALES_CC, sucursalesCC } from "@/lib/punto-cobranzas-reglas";
 
 // Los clientes de Punto, en el servidor (migracion 55, V.0.99.82).
 //
@@ -43,13 +44,15 @@ export type ClienteGuardado = {
   /** V.0.12.10: la cuenta corriente habilitada. Solo la cambia el que tiene
    *  "Habilitar cuenta corriente" (habilitarCC, abajo). */
   ccHabilitada: boolean;
+  /** V.0.12.19: en qué sucursales tiene cuenta corriente. */
+  ccSucursales: string[];
   inactivo: boolean;
   creadoPor: string;
   creadoEn: string;
   actualizadoEn: string;
 };
 
-export type ClienteNuevo = Omit<ClienteGuardado, "id" | "creadoPor" | "creadoEn" | "actualizadoEn" | "ccHabilitada">;
+export type ClienteNuevo = Omit<ClienteGuardado, "id" | "creadoPor" | "creadoEn" | "actualizadoEn" | "ccHabilitada" | "ccSucursales">;
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{8,40}$/;
 /** El mayor que entra en una columna INTEGER de Postgres. */
@@ -93,6 +96,7 @@ export function aGuardado(c: PuntoCliente): ClienteGuardado {
     lista: c.lista,
     limite: c.limite,
     ccHabilitada: c.ccHabilitada,
+    ccSucursales: Array.isArray(c.ccSucursales) ? c.ccSucursales : [],
     inactivo: c.inactivo,
     creadoPor: c.creadoPor,
     creadoEn: c.creadoEn.toISOString(),
@@ -158,7 +162,9 @@ export async function crearCliente(
         const ya = await tx.puntoCliente.findUnique({ where: { gbpId: c.gbpId } });
         if (ya) return { cliente: aGuardado(ya), yaEstaba: true };
       }
-      const nuevo = await tx.puntoCliente.create({ data: { ...c, ccHabilitada, creadoPor: por } });
+      const nuevo = await tx.puntoCliente.create({
+        data: { ...c, ccHabilitada, ccSucursales: ccHabilitada ? SUCURSALES_CC.map((s) => s.id) : [], creadoPor: por },
+      });
       return { cliente: aGuardado(nuevo), yaEstaba: false };
     },
     { maxWait: 10_000, timeout: 15_000 },
@@ -283,6 +289,9 @@ export async function habilitarCC(
   id: string,
   ccHabilitada: unknown,
   limite: unknown,
+  // V.0.12.19: las sucursales pedidas (undefined = no se tocan) y quién lo hace.
+  sucursales: unknown,
+  yo: { gerencia: boolean; sucursales: readonly string[] | null },
 ): Promise<{ cliente: ClienteGuardado; antes: ClienteGuardado } | { error: string }> {
   if (!ID_VALIDO.test(id)) return { error: "No sé qué cliente es." };
   if (typeof ccHabilitada !== "boolean") return { error: "No entendí si queda habilitada." };
@@ -290,9 +299,11 @@ export async function habilitarCC(
   if (!Number.isFinite(l) || l < 0 || l >= 1e11) return { error: "El límite tiene que ser un monto (0 o más)." };
   const actual = await prisma.puntoCliente.findUnique({ where: { id } });
   if (!actual) return { error: "Ese cliente ya no está." };
+  const s = sucursalesCC(sucursales, actual.ccSucursales ?? [], yo, ccHabilitada);
+  if ("error" in s) return s;
   const nuevo = await prisma.puntoCliente.update({
     where: { id },
-    data: { ccHabilitada, limite: Math.round(l * 100) / 100 },
+    data: { ccHabilitada, limite: Math.round(l * 100) / 100, ccSucursales: s.sucursales },
   });
   return { cliente: aGuardado(nuevo), antes: aGuardado(actual) };
 }

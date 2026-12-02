@@ -10,7 +10,7 @@ import {
   SIN_PERMISO_LIMITE,
 } from "@/lib/punto-clientes";
 import { camposCCDelImport, pesosTxt } from "@/lib/punto-cobranzas-reglas";
-import { puedePunto } from "@/lib/punto-permisos";
+import { nombreSucursalPunto, puedePunto } from "@/lib/punto-permisos";
 import { yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
 
@@ -228,7 +228,7 @@ export async function PUT(req: Request): Promise<Response> {
  *  encargado lo hace desde la venta. */
 export async function PATCH(req: Request): Promise<Response> {
   if ((await quienEntra()) !== "ok") return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
-  let cuerpo: { id?: unknown; ccHabilitada?: unknown; limite?: unknown; yo?: unknown };
+  let cuerpo: { id?: unknown; ccHabilitada?: unknown; limite?: unknown; ccSucursales?: unknown; yo?: unknown };
   try {
     cuerpo = (await req.json()) as typeof cuerpo;
   } catch {
@@ -249,9 +249,18 @@ export async function PATCH(req: Request): Promise<Response> {
     return json({ error: 'La cuenta corriente la habilita el que tiene "Habilitar cuenta corriente".' }, 403);
   const id = typeof cuerpo.id === "string" ? cuerpo.id.trim() : "";
   try {
-    const r = await habilitarCC(id, cuerpo.ccHabilitada, cuerpo.limite);
+    // V.0.12.19: las sucursales ya puestas las cambia solo Gerencia.
+    const gerencia = puedePunto(yo.permisos, "gerencia") || puedePunto(yo.permisos, "cuentas");
+    const r = await habilitarCC(id, cuerpo.ccHabilitada, cuerpo.limite, cuerpo.ccSucursales, { gerencia, sucursales: yo.sucursales });
     if ("error" in r) return json({ error: r.error });
     const { cliente, antes } = r;
+    const sucTxt = (ids: string[]) => ids.map(nombreSucursalPunto).join(", ") || "ninguna";
+    if (antes.ccSucursales.join() !== cliente.ccSucursales.join())
+      await registrar(
+        `Punto: cambió las sucursales de la cuenta corriente de ${cliente.nombre}`,
+        `${sucTxt(cliente.ccSucursales)} (antes ${sucTxt(antes.ccSucursales)})`,
+        quien,
+      );
     if (antes.ccHabilitada !== cliente.ccHabilitada || antes.limite !== cliente.limite)
       await registrar(
         cliente.ccHabilitada

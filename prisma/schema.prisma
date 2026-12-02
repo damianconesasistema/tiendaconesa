@@ -669,6 +669,10 @@ model PuntoCliente {
   /// V.0.12.10: la cuenta corriente habilitada (permiso "habilitarcc"). Sin
   /// esto no se le vende en cuenta corriente (src/lib/punto-cc.ts).
   ccHabilitada  Boolean  @default(false)
+  /// V.0.12.19: en que sucursales tiene cuenta corriente ("srl", "cnc",
+  /// "tsl"). La primera vez las elige el que la habilita; ya puestas, solo
+  /// Gerencia las cambia (sucursalesCC en src/lib/punto-cobranzas-reglas.ts).
+  ccSucursales  String[] @default([])
   /// No se borra: se marca.
   inactivo      Boolean  @default(false)
   creadoPor     String

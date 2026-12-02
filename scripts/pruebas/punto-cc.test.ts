@@ -10,12 +10,16 @@ import {
   type SaldoCC,
   avisoAnularACuenta,
   camposCCDelImport,
+  ccEnSucursal,
+  sucursalesCC,
+  SUCURSALES_CC,
   cuentaCorriente,
   limpiarPedidoACuenta,
   revisarDevolucion,
   revisarVentaCC,
   saldoCCDe,
 } from "../../src/lib/punto-cobranzas-reglas.ts";
+import { SUCURSALES_PUNTO } from "../../src/lib/punto-permisos.ts";
 
 const CC = "08-Cuenta corriente 30 días";
 const ID = "clienteAAAA1";
@@ -31,7 +35,7 @@ const devolucion = (monto: number, sucursal = "srl"): CobranzaCC => ({
 });
 const pick = (s: SaldoCC) => ({ debe: s.debe, aFavor: s.aFavor });
 const saldo = (sucursal: string, debe: number, aFavor: number): SaldoCC => ({ clave: ID, clienteId: ID, sucursal, debe, aFavor });
-const habilitado = { id: ID, nombre: "CLIENTE DE PRUEBA", ccHabilitada: true, limite: 0 };
+const habilitado = { id: ID, nombre: "CLIENTE DE PRUEBA", ccHabilitada: true, limite: 0, ccSucursales: ["srl", "cnc", "tsl"] };
 
 test("el pago a cuenta salda primero la venta más vieja", () => {
   const r = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 300), venta("v2aaaaaa", "2026-12-02", 500)], [], [aCuenta(600)]);
@@ -188,4 +192,44 @@ test("camposCCDelImport", () => {
   assert.deepEqual(camposCCDelImport({ limite: 500_000, ccHabilitada: true }, 0, false), { limite: 500_000, ccHabilitada: true });
   assert.deepEqual(camposCCDelImport(null, 50_000, true), { limite: 50_000, ccHabilitada: true });
   assert.deepEqual(camposCCDelImport(null, 50_000, false), { limite: 0, ccHabilitada: false });
+});
+
+// V.0.12.19. Damián: "tiene que haber un botón que se pueda habilitar por
+// sucursal: puedo hacerlo para CONESA SRL o SANITARIOS CNC o TRASLASIERRA;
+// eso debería setearse y no cambiarse, salvo Gerencia".
+test("revisarVentaCC: solo en las sucursales donde está habilitada", () => {
+  const soloSrl = { ...habilitado, limite: 500_000, ccSucursales: ["srl"] };
+  assert.equal(revisarVentaCC(soloSrl, "srl", 100, []), null);
+  assert.equal(
+    revisarVentaCC(soloSrl, "cnc", 100, []),
+    "CLIENTE DE PRUEBA tiene la cuenta corriente habilitada en CONESA SRL, no en SANITARIOS CNC.",
+  );
+});
+
+test("ccEnSucursal", () => {
+  assert.equal(ccEnSucursal({ ccHabilitada: true, ccSucursales: ["srl", "cnc"] }, "cnc"), true);
+  assert.equal(ccEnSucursal({ ccHabilitada: true, ccSucursales: ["srl"] }, "tsl"), false);
+  assert.equal(ccEnSucursal({ ccHabilitada: false, ccSucursales: ["srl"] }, "srl"), false);
+});
+
+test("sucursalesCC: se eligen la primera vez y después solo Gerencia", () => {
+  const encargado = { gerencia: false, sucursales: ["srl", "cnc"] };
+  const gerencia = { gerencia: true, sucursales: null };
+  // La primera vez, el encargado elige entre las suyas (ordenadas, sin repetir).
+  assert.deepEqual(sucursalesCC(["cnc", "srl", "cnc"], [], encargado, true), { sucursales: ["srl", "cnc"] });
+  assert.deepEqual(sucursalesCC(["tsl"], [], encargado, true), { error: "Solo la podés habilitar en tus sucursales: CONESA SRL y SANITARIOS CNC." });
+  assert.deepEqual(sucursalesCC([], [], encargado, true), { error: "Elegí en qué sucursal tiene cuenta corriente." });
+  assert.deepEqual(sucursalesCC(["xx"], [], encargado, true), { error: "Esa sucursal no existe." });
+  // Ya puestas: el encargado no las cambia (sí el límite: lo que no manda, queda).
+  assert.deepEqual(sucursalesCC(["srl", "cnc"], ["srl"], encargado, true), { error: "Las sucursales de la cuenta corriente ya están puestas: las cambia Gerencia." });
+  assert.deepEqual(sucursalesCC(["srl"], ["srl"], encargado, true), { sucursales: ["srl"] });
+  assert.deepEqual(sucursalesCC(undefined, ["srl"], encargado, true), { sucursales: ["srl"] });
+  // Deshabilitar no las borra: si la vuelve a habilitar, siguen las mismas.
+  assert.deepEqual(sucursalesCC(undefined, ["srl"], encargado, false), { sucursales: ["srl"] });
+  // Gerencia cambia lo que quiera.
+  assert.deepEqual(sucursalesCC(["tsl", "srl"], ["srl"], gerencia, true), { sucursales: ["srl", "tsl"] });
+});
+
+test("SUCURSALES_CC son las de SUCURSALES_PUNTO", () => {
+  assert.deepEqual(SUCURSALES_CC, SUCURSALES_PUNTO);
 });

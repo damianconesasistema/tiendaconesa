@@ -142,25 +142,42 @@ header{
   font-family:var(--font-d); font-size:12px; font-weight:700; text-transform:uppercase;
   letter-spacing:.05em; cursor:pointer;
 }
-/* En pantalla angosta se va el dólar, que es para mirar de reojo. La fecha
-   se queda -es de las cosas que mas se miran- y la barra se parte en dos
-   renglones, que para eso tiene flex-wrap. El usuario y la sucursal tambien
-   se quedan: sin eso no se sabe con qué razón social se está vendiendo. */
-@media (max-width:980px){ .relo.dolar{display:none} }
-/* V.0.11.200 (Damián: "que se vea así en todas las resoluciones, el menú de
-   arriba lo pone en 2 renglones"): la barra en un renglón. Se achica de a
-   poco lo que menos se mira. */
+/* V.0.12.19. Damián: "fijate que todo se muestre siempre en todas las
+   resoluciones, porque dependiendo el tamaño de pantalla muestra o no; no
+   quiero eso, adaptate" (y del dólar: "el de compra no lo muestra"). Antes
+   (V.0.11.200) se iban escondiendo cosas para que la barra entrara en un
+   renglón; ahora no se esconde nada: se achican de a poco la letra y los
+   espacios, y si igual no entra, la barra pasa a dos renglones (flex-wrap).
+   La fecha larga pasa a corta (con el día de la semana y el año). */
 .relo .f-corta{display:none}
 .bar .user, .bar .relo, .bar a.ir{white-space:nowrap}
 @media (max-width:1700px){ .relo .f-larga{display:none} .relo .f-corta{display:inline} }
 @media (max-width:1560px){
-  .relo.dolar .dcomp{display:none}
-  .bar a.ir .et{display:none}
-  .bar a.ir{padding:6px 8px}
+  .bar{gap:5px; padding:10px 10px}
+  .bar a.ir{padding:5px 8px; font-size:10.5px}
+  .relo{font-size:13.5px}
+  .relo.dolar{font-size:11.5px; margin-left:8px; padding-left:8px}
+  .relo.dolar .sep{margin:0 5px}
+  .user, .user select{font-size:12.5px}
+  .salir{padding:6px 12px; font-size:12px}
+  .app{letter-spacing:.25em}
+  .marca{height:34px}
 }
-@media (max-width:1440px){ .bar .user .et{display:none} }
-@media (max-width:1220px){ .relo.dolar{display:none} }
-@media (max-width:1000px){ .bar .ver{display:none} }
+@media (max-width:1366px){
+  .bar{gap:4px; padding:9px 8px}
+  .bar a.ir{padding:4px 7px; font-size:10px; letter-spacing:.03em; gap:4px}
+  .bar a.ir svg{width:12px; height:12px; flex-basis:12px}
+  .relo{font-size:12.5px}
+  .relo.dolar{font-size:11px; margin-left:6px; padding-left:6px}
+  .relo.dolar .cv{font-size:9.5px}
+  .user, .user select{font-size:12px}
+  .user .et{font-size:11px}
+  .app{letter-spacing:.15em; font-size:11px}
+  .ver{padding:1px 6px; font-size:9.5px}
+  .salir{padding:5px 10px; font-size:11.5px}
+  .marca{height:30px}
+  .bar-sep{display:none}
+}
 @media (max-width:820px){
   .bar{gap:8px 10px; padding:9px 14px}
   .bar-sep{display:none}
@@ -209,8 +226,24 @@ header{
 .tk-cli-info b{color:var(--ink); font-variant-numeric:tabular-nums}
 nav{
   max-width:none; margin:0; padding:0 24px;
-  display:flex; gap:2px; overflow-x:auto; scrollbar-width:thin;
+  display:flex; flex-wrap:wrap; gap:2px; overflow-x:auto; scrollbar-width:thin;
   border-top:1px solid var(--line);
+}
+/* V.0.12.19. Damián: "que todo se muestre siempre en todas las resoluciones"
+   y "tratemos de no hacer renglones, que se adapte". En computadora la barra y
+   las solapas van en un renglón: primero se achican la letra y los espacios
+   (abajo) y, si igual no entran, ajustarAlAncho() las escala enteras (zoom)
+   hasta que entren. En el teléfono no se puede sin que la letra quede
+   ilegible: ahí bajan a otro renglón, sin esconder nada. */
+@media (min-width:641px){
+  header .bar, header nav{flex-wrap:nowrap}
+}
+@media (max-width:1366px){
+  nav{padding:0 12px}
+  nav [data-v]{padding:11px 11px !important; gap:6px !important; font-size:11.5px !important; letter-spacing:.04em !important}
+}
+@media (max-width:1100px){
+  nav [data-v]{padding:10px 9px !important; font-size:11px !important}
 }
 /* Son <a> y no <button> a proposito: asi el boton derecho ofrece "abrir
    en una pestana nueva" y se puede tener la venta en una ventana y los
@@ -349,11 +382,9 @@ section[hidden]{display:none}
   #tbProd td.nom{min-width:190px !important}
   #tbProd td:nth-child(4) small{max-width:150px}
 }
-@media (max-width:1440px){
-  #v-productos table th:nth-child(10), #tbProd > tr > td:nth-child(10){display:none}
-}
+/* V.0.12.19: Estado y Lista 1 se ven siempre (antes se iban en pantallas
+   más chicas); si no entra, la tabla se corre de costado en su marco. */
 @media (max-width:1180px){
-  #v-productos table th:nth-child(7), #tbProd > tr > td:nth-child(7){display:none}
   #tbProd input.ed, #tbProd select.ed{width:74px}
   #tbProd td.nom{min-width:160px !important}
   #tbProd td:nth-child(5) small{font-size:11px}
@@ -1006,6 +1037,17 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .hc-ayuda{margin:7px 0 0; font-size:12px; line-height:1.45; color:var(--ink-2)}
 .hc-off .hc-monto, .hc-off .hc-ayuda, .hc-off label{opacity:.45}
 .hc-caja .envio-acc .b1, .hc-caja .envio-acc .b2{flex:1 1 0}
+/* V.0.12.19: en qué sucursales tiene cuenta corriente. */
+.hc-sucs{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px}
+.envio-link .hc-suc{display:flex; align-items:center; gap:8px; margin:0; padding:9px 10px; border:1px solid var(--line-2); border-radius:10px;
+  background:var(--surface-2); cursor:pointer; font-family:var(--font-b); font-size:12.5px; font-weight:600; line-height:1.2;
+  text-transform:none; letter-spacing:0; color:var(--ink)}
+.hc-suc span{min-width:0}
+.hc-suc:hover{border-color:var(--accent)}
+.envio-link .hc-suc input{flex:0 0 auto; width:16px; height:16px; margin:0; padding:0; border:0; accent-color:var(--accent); cursor:pointer}
+.hc-suc:has(input:checked){border-color:var(--accent); background:var(--surface)}
+.hc-suc.trabada, .hc-suc.trabada input{cursor:not-allowed}
+.hc-off .hc-sucs{opacity:.45}
 /* V.0.12.16: habilitada -> "¿deja plata a cuenta ahora?" */
 .hc-listo{display:flex; align-items:flex-start; gap:11px; margin:14px 16px 0; padding:12px 14px;
   border:1px solid var(--ok); border-radius:10px; background:var(--surface-2)}
@@ -1044,6 +1086,13 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 #csCompras{margin:16px 16px 0;padding-top:12px;border-top:1px solid var(--line)}
 .cs-compras-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 8px}
 .cs-compras-h h4{margin:0;font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+.cs-rec{margin:6px 0 0}
+.cs-rec h5{margin:12px 0 6px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-2)}
+.cs-rec td{vertical-align:middle}
+.cs-rec td small{display:block; margin-top:1px; font-size:11.5px; color:var(--ink-3)}
+.cs-rec .acc{white-space:nowrap; text-align:right}
+.cs-rec .acc button{padding:4px 12px; font-size:12.5px}
+.cs-rec .acc button + button{margin-left:6px}
 /* V.0.11.290: la cuenta corriente del cliente y la ventana de cobro. */
 #csCC{margin:16px 16px 0;padding-top:12px;border-top:1px solid var(--line)}
 /* V.0.11.291: el dólar de los artículos en dólares (Blue o BNA, compra). */
@@ -1566,16 +1615,16 @@ footer{
   .bar{gap:6px 8px; padding:8px 10px}
   .marca{height:28px}
   .app{font-size:11px; letter-spacing:.18em}
-  .relo{display:none}
+  /* V.0.12.19: la fecha, el dólar y los rótulos también se ven en el
+     teléfono (en otro renglón de la barra). */
+  .relo{font-size:12.5px}
+  .relo.dolar{font-size:11px; margin-left:0; padding-left:0; border-left:0}
   .bar a.ir{padding:5px 8px; font-size:10.5px}
-  /* Asistente y Usuarios, solo el dibujito: así Salir entra en el renglón. */
-  .bar a.ir{font-size:0; gap:0; padding:6px 9px}
   .salir{padding:5px 12px; font-size:12px}
-  .user{font-size:0; display:inline-flex; align-items:center}
+  .user{display:inline-flex; align-items:center; gap:4px}
   .user select{max-width:150px; font-size:16px}
   /* Las solapas, en una fila que se corre con el dedo. */
-  nav{padding:0 4px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
-  nav::-webkit-scrollbar{display:none}
+  nav{padding:0 4px; flex-wrap:wrap}
   nav [data-v]{padding:11px 11px; gap:6px; font-size:11.5px}
   .solapas{overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none}
   .solapas button{flex:0 0 auto}
@@ -2976,6 +3025,8 @@ footer{
           <button class="b3" type="button" id="csHabCC" style="padding:5px 14px" hidden>Habilitar cuenta corriente</button>
           <!-- V.0.12.18: "por si se cae la opción de darle cuenta corriente". -->
           <button class="b3" type="button" id="csDesCC" style="padding:5px 14px;color:var(--bad)" hidden>Deshabilitar</button></div>
+        <!-- V.0.12.19: lo que dejó a cuenta, con su recibo a mano. -->
+        <div class="cs-rec" id="csCCRec" hidden></div>
       </div>
       <!-- V.0.11.242: lo que compró, con el PDF de cada uno. -->
       <div id="csCompras" hidden>
@@ -3511,7 +3562,16 @@ function formaEsCC(f){ return /^\\s*08\\s*[-.]/.test(String(f || "")) || /cuenta
 /** V.0.12.10: las formas que se le ofrecen a ese cliente: la cuenta corriente
     solo si la tiene habilitada (Damián: "no todos los clientes pueden tener
     cuenta corriente, deberían autorizarse"). */
-function formasPara(c, extra){ return Object.keys(MULT).concat(extra || []).filter(f => !formaEsCC(f) || !!(c && c.cc)); }
+function formasPara(c, extra){ return Object.keys(MULT).concat(extra || []).filter(f => !formaEsCC(f) || ccAca(c)); }
+/** V.0.12.19. Damián: "tiene que haber un botón que se pueda habilitar por
+    sucursal [...] eso debería setearse y no cambiarse, salvo Gerencia". La
+    cuenta corriente vale en las sucursales que se eligieron al habilitarla. */
+function ccEn(c, suc){ return !!(c && c.cc && (c.ccSuc || []).indexOf(suc) >= 0); }
+function ccAca(c){ return ccEn(c, sucAct().id); }
+function nombresCC(ids){
+  const n = (ids || []).map(id => sucDe(id).n);
+  return n.length > 1 ? n.slice(0, -1).join(", ") + " y " + n[n.length - 1] : (n[0] || "");
+}
 /** V.0.12.10: lo que debe y lo que tiene a favor en esa razón social. */
 function saldoSucCC(c, suc){
   const x = c && c.id && typeof SALDOS_CC === "object" && SALDOS_CC && SALDOS_CC.porSuc ? SALDOS_CC.porSuc[c.id] : null;
@@ -3523,7 +3583,7 @@ function saldoSucCC(c, suc){
     le queda de su límite (uno solo para las tres) después de lo que debe en
     total. Lo mismo que controla el servidor (revisarVentaCC). */
 function alcanzaCC(c, suc){
-  if(!c || !c.cc) return 0;
+  if(!ccEn(c, suc)) return 0;
   const queda = Math.max(0, (+c.lim || 0) - (+c.saldo || 0));
   return Math.max(0, Math.round((saldoSucCC(c, suc).aFavor + queda) * 100) / 100);
 }
@@ -4505,6 +4565,29 @@ document.getElementById("selUsuario").addEventListener("change",e=>{
 /* La fecha, entera. En el mostrador se firman remitos y se prometen
    entregas "para el jueves": el dia de la semana tiene que estar a la
    vista, no hay que ir a buscarlo a otro lado. */
+/* V.0.12.19: la barra de arriba y las solapas, siempre en un renglón y
+   enteras (ver el CSS de nav). Si lo que tienen no entra en el ancho, se
+   escalan con zoom lo justo. Se mira al cambiar el tamaño de la ventana y
+   cuando cambia lo de adentro (la hora, el dólar, la sucursal). */
+function ajustarAlAncho(){
+  for(const el of [document.querySelector("header .bar"), document.getElementById("nav")]){
+    if(!el) continue;
+    el.style.zoom = "";
+    if(window.innerWidth <= 640) continue;
+    // scrollWidth no cuenta el margen de la derecha cuando el renglón se pasa.
+    const libre = el.clientWidth, usa = el.scrollWidth + (parseFloat(getComputedStyle(el).paddingRight) || 0);
+    if(usa > libre + 1) el.style.zoom = String(Math.max(0.55, Math.floor(libre / usa * 0.99 * 1000) / 1000));
+  }
+}
+(function(){
+  let pedido = false;
+  const pedir = () => { if(pedido) return; pedido = true; requestAnimationFrame(() => { pedido = false; ajustarAlAncho(); }); };
+  window.addEventListener("resize", pedir);
+  const h = document.querySelector("header");
+  if(h && window.MutationObserver) new MutationObserver(pedir).observe(h, { childList:true, subtree:true, characterData:true, attributes:true, attributeFilter:["hidden"] });
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(pedir);
+  pedir();
+})();
 (function reloj(){
   const el = document.getElementById("relo");
   const tic = () => {
@@ -4514,7 +4597,7 @@ document.getElementById("selUsuario").addEventListener("change",e=>{
     // V.0.11.200: también corta ("Lun 23/11"), para que la barra entre en
     // un renglón en pantallas más chicas.
     const dia = ["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"][h.getDay()];
-    const corta = dia + " " + h.getDate() + "/" + (h.getMonth() + 1);
+    const corta = dia + " " + h.getDate() + "/" + (h.getMonth() + 1) + "/" + h.getFullYear();
     el.innerHTML = '<span class="f-larga">' + f.charAt(0).toUpperCase() + f.slice(1) + '</span>' +
       '<span class="f-corta">' + corta + '</span>' +
       " · " + h.toLocaleTimeString("es-AR",
@@ -4616,6 +4699,7 @@ const esPresu = comp => comp.indexOf("Presupuesto") >= 0;
 function compAct(){ return S.comp || compDe(clienteVta())[0]; }
 function condVtaDe(c){
   // V.0.12.10: con la cuenta corriente habilitada y algo para gastar.
+  if(c && c.cc && !ccAca(c)) return ["01-Efectivo","su cuenta corriente es de "+nombresCC(c.ccSuc)];
   if(c && c.cc){
     const al = alcanzaCC(c, sucAct().id);
     return al > 0 ? ["08-Cuenta corriente 30 días","tiene cuenta corriente: puede comprar hasta "+fmt(al)]
@@ -4689,7 +4773,7 @@ function pintarCamposVenta(){
   pintarNroArriba();
   const c = clienteVta();
   // V.0.12.10: si cambió a un cliente sin cuenta corriente, la forma vuelve a la sugerida.
-  if(S.cond && formaEsCC(S.cond) && !(c && c.cc)) S.cond = null;
+  if(S.cond && formaEsCC(S.cond) && !ccAca(c)) S.cond = null;
   const sComp = compDe(c), sCond = condVtaDe(c);
   const comp = S.comp || sComp[0];
   const cond = S.cond || sCond[0];
@@ -4709,14 +4793,15 @@ function pintarCamposVenta(){
     const sx = saldoSucCC(c, sucAct().id), al = alcanzaCC(c, sucAct().id);
     info = txt(c.t)+' · '+(soloNum(c.doc).length === 11 ? 'CUIT ' : soloNum(c.doc).length ? 'DNI ' : 'documento ')+txt(c.doc)+
       (cuitDe(c) && soloNum(c.doc).length !== 11 ? ' · CUIT '+txt(conGuiones(cuitDe(c))) : '')+
-      (c.cc
+      (ccAca(c)
         ? ' · cuenta corriente'+(sx.aFavor > 0 ? ': <b>a favor '+fmt(sx.aFavor)+'</b>' : '')+
           (sx.debe > 0 ? ' · debe <b>'+fmt(sx.debe)+'</b> en '+txt(sucAct().n) : '')+
           (al > 0 ? ' <span class="pill p-ok">puede comprar hasta '+fmt(al)+'</span>' : ' <span class="pill p-bad">no le alcanza</span>')
+        : c.cc ? ' · cuenta corriente solo en '+txt(nombresCC(c.ccSuc))+(sx.debe > 0 ? ' · debe <b>'+fmt(sx.debe)+'</b> en '+txt(sucAct().n) : '')
         : (sx.debe > 0 ? ' · debe <b>'+fmt(sx.debe)+'</b> en '+txt(sucAct().n)+' (sin cuenta corriente habilitada)' : ' · sin cuenta corriente'))+
       (c.id && c.srv && puede("habilitarcc")
-        ? ' <button class="link-chico" type="button" data-habcc="'+atrib(c.id)+'">'+(c.cc ? 'Cambiar límite' : 'Habilitar cuenta corriente')+'</button>' : '')+
-      (c.cc && c.srv && (puede("caja") || puede("cuentas"))
+        ? ' <button class="link-chico" type="button" data-habcc="'+atrib(c.id)+'">'+(c.cc ? 'Editar cuenta corriente' : 'Habilitar cuenta corriente')+'</button>' : '')+
+      (ccAca(c) && c.srv && (puede("caja") || puede("cuentas"))
         ? ' <button class="link-chico" type="button" data-acuenta="'+atrib(c.id)+'">Pago a cuenta</button>' : '');
   }
 
@@ -10830,11 +10915,11 @@ function pintarCliente(){
   const c = clienteDe(PED.cliente);
   // V.0.11.290: lo que debe de verdad (las ventas en cuenta corriente sin cobrar).
   if(c && c.id) traerSaldosCC();
-  const sx = saldoSucCC(c, sucAct().id), pasado = !!c.cc && c.saldo > c.lim;
+  const sx = saldoSucCC(c, sucAct().id), pasado = ccAca(c) && c.saldo > c.lim;
   document.getElementById("cliDatos").innerHTML =
     '<div><span>Condición</span><b style="font-size:12.5px;font-family:var(--font-b)">'+txt(c.t)+'</b></div>'+
     '<div><span>'+(soloNum(c.doc).length === 11 || !soloNum(c.doc).length ? 'CUIT' : 'DNI')+'</span><b>'+txt(c.doc)+'</b></div>'+
-    (c.cc
+    (ccAca(c)
       ? '<div><span>Cuenta corriente</span><b style="color:'+(pasado?"var(--bad)":"var(--ink)")+'">'+
         (sx.aFavor > 0 ? 'a favor '+fmt(sx.aFavor) : 'debe '+fmt(sx.debe))+'</b></div>'+
         (pasado?'<div><span>&nbsp;</span><span class="pill p-bad">pasó el límite</span></div>':'')
@@ -11371,6 +11456,7 @@ function docDe(c){
 /** Si puede comprar en cuenta corriente o tiene que pagar ahora. */
 function condDe(c){
   if(!c || !c.cc) return ["02-Transferencia","no tiene cuenta corriente habilitada"];
+  if(!ccAca(c)) return ["02-Transferencia","su cuenta corriente es de "+nombresCC(c.ccSuc)];
   const al = alcanzaCC(c, sucAct().id);
   if(al <= 0) return ["02-Transferencia","su cuenta corriente no le alcanza"];
   return ["08-Cuenta corriente 30 días","tiene cuenta corriente: puede comprar hasta "+fmt(al)];
@@ -11397,7 +11483,7 @@ function campo(id, et, opciones, valor, porque, auto){
 
 function pintarCamposPedido(){
   const c = clienteDe(PED.cliente);
-  if(PEDCFG.cond && formaEsCC(PEDCFG.cond) && !(c && c.cc)) PEDCFG.cond = null;
+  if(PEDCFG.cond && formaEsCC(PEDCFG.cond) && !ccAca(c)) PEDCFG.cond = null;
   const sDoc = docDe(c), sCond = condDe(c), sLis = listaDe(c), sEnt = entregaPorDe(c);
   // Lo que eligieron a mano manda; si no, va la sugerencia.
   const vDoc  = PEDCFG.doc     || sDoc[0];
@@ -17208,7 +17294,7 @@ function clienteDeServidor(c){
   const conDni = !!c.dni && (!c.cuit || c.condicionIva !== "Responsable Inscripto");
   return { id:c.id, n:c.nombre, t:c.condicionIva || "Consumidor Final",
     doc: conDni ? c.dni : (c.cuit ? conGuiones(c.cuit) : "—"), cuit: cuit.length === 11 ? cuit : "",
-    saldo:saldoCC({ id:c.id, cuit:c.cuit, dni:c.dni }), lim:+c.limite || 0, cc:!!c.ccHabilitada, dir:c.domicilio || "", loc:c.localidad || "", prov:c.provincia || "",
+    saldo:saldoCC({ id:c.id, cuit:c.cuit, dni:c.dni }), lim:+c.limite || 0, cc:!!c.ccHabilitada, ccSuc: Array.isArray(c.ccSucursales) ? c.ccSucursales : [], dir:c.domicilio || "", loc:c.localidad || "", prov:c.provincia || "",
     tel:c.telefono || "", mail:c.email || "", lista:c.lista || "", siempre:[], srv:true };
 }
 function repintarClientes(){
@@ -20360,7 +20446,11 @@ async function abrirCobranza(cli, docId, suc){
   fondo.addEventListener("change", cbCambio);
   if(cli) await cbCliente(cli, docId); else await cbDeudores();
 }
-function cbCerrar(){ if(CB.fondo) CB.fondo.remove(); CB.fondo = null; }
+function cbCerrar(){
+  if(CB.fondo) CB.fondo.remove(); CB.fondo = null;
+  // V.0.12.19: si la ficha del cliente está abierta, que muestre lo nuevo.
+  try{ if(CS_CC_CLI && !clsG("clsForm").hidden) pintarCCCls(CS_CC_CLI); }catch(e){}
+}
 
 async function cbDeudores(){
   CB.cli = null; CB.hecho = null; CB.d = null;
@@ -20912,6 +21002,14 @@ function abrirHabilitarCC(cli, alTerminar){
   if(!puede("habilitarcc")){ toast('La cuenta corriente la habilita el que tiene "Habilitar cuenta corriente".'); return; }
   if(!cli || !/^[A-Za-z0-9_-]{8,40}$/.test(cli.id || "")){ toast("Primero guardá el cliente."); return; }
   const viejo = document.getElementById("hcModal"); if(viejo) viejo.remove();
+  const ger = puede("gerencia") || puede("cuentas");
+  const antes = Array.isArray(cli.sucs) ? cli.sucs : [];
+  const trabadas = !ger && antes.length > 0;
+  const aca = sucDeCaja();
+  const sucsOpc = SUCURSALES.filter(x => ger || trabadas || puedeSuc(x.id)).map(x => ({
+    id: x.id, n: x.n, trabada: trabadas,
+    marcada: antes.length ? antes.indexOf(x.id) >= 0 : x.id === aca,
+  }));
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "hcModal";
   fondo.innerHTML = '<div class="envio-caja hc-caja" role="dialog" aria-label="Cuenta corriente de ' + atrib(cli.n || "") + '">' +
@@ -20919,9 +21017,15 @@ function abrirHabilitarCC(cli, alTerminar){
     '<p class="envio-n"><b style="color:var(--ink)">' + txt(cli.n || "") + '</b></p>' +
     '<label class="hc-tilde"><input type="checkbox" id="hcSi"' + (cli.cc ? ' checked' : '') + '>' +
       '<span><b>Cuenta corriente habilitada</b><small>Puede comprar con la forma de pago «Cuenta corriente» y dejar plata a cuenta.</small></span></label>' +
+    // V.0.12.19: en qué sucursales. La primera vez las elige el que la
+    // habilita (entre las suyas); ya puestas, solo Gerencia las cambia.
+    '<div class="envio-link" id="hcSucs"><label>En qué sucursales</label><div class="hc-sucs">' +
+      sucsOpc.map(x => '<label class="hc-suc' + (x.trabada ? ' trabada' : '') + '"><input type="checkbox" value="' + atrib(x.id) + '"' +
+        (x.marcada ? ' checked' : '') + (x.trabada ? ' disabled' : '') + '><span>' + txt(x.n) + '</span></label>').join("") + '</div>' +
+      '<p class="hc-ayuda">' + (trabadas ? 'Ya están puestas: las cambia solo Gerencia.' : ger ? 'Gerencia las puede cambiar cuando quiera.' : 'Una vez puestas, las cambia solo Gerencia.') + '</p></div>' +
     '<div class="envio-link" id="hcLimite"><label for="hcLim">Hasta cuánto puede deber</label>' +
       '<div class="hc-monto"><span>$</span><input id="hcLim" type="text" inputmode="decimal" autocomplete="off" value="' + atrib(plata2(+cli.lim || 0)) + '"></div>' +
-      '<p class="hc-ayuda">Con 0 solo gasta lo que deja a cuenta. Es uno solo para las tres razones sociales.</p></div>' +
+      '<p class="hc-ayuda">Con 0 solo gasta lo que deja a cuenta. Es uno solo para todas sus sucursales.</p></div>' +
     '<div class="envio-acc"><button class="b2" type="button" data-hc-no>Cancelar</button>' +
       '<button class="b1" type="button" id="hcOk">Guardar</button></div></div>';
   document.body.appendChild(fondo);
@@ -20933,12 +21037,16 @@ function abrirHabilitarCC(cli, alTerminar){
     const ok = e.target.closest("#hcOk"); if(!ok) return;
     const limite = aNum(fondo.querySelector("#hcLim").value) || 0;
     if(!(limite >= 0)){ toast("El límite tiene que ser un monto (0 o más)."); return; }
+    const habilita = fondo.querySelector("#hcSi").checked;
+    const elegidas = Array.from(fondo.querySelectorAll("#hcSucs input:checked")).map(x => x.value);
+    if(habilita && !trabadas && !elegidas.length){ toast("Elegí en qué sucursal tiene cuenta corriente."); return; }
     ok.disabled = true;
-    const r = await pedirJson("PATCH", "/sistema/clientes", { yo: soyYo(), id: cli.id, ccHabilitada: fondo.querySelector("#hcSi").checked, limite });
+    const r = await pedirJson("PATCH", "/sistema/clientes", Object.assign({ yo: soyYo(), id: cli.id, ccHabilitada: habilita, limite },
+      trabadas ? {} : { ccSucursales: elegidas }));
     ok.disabled = false;
     if(r.error){ toast("No se guardó: " + r.error); return; }
     const g = r.cliente || {};
-    for(const x of CLIENTES) if(x && x.id === cli.id){ x.cc = !!g.ccHabilitada; x.lim = +g.limite || 0; }
+    for(const x of CLIENTES) if(x && x.id === cli.id){ x.cc = !!g.ccHabilitada; x.lim = +g.limite || 0; x.ccSuc = Array.isArray(g.ccSucursales) ? g.ccSucursales : []; }
     try{ repintarClientes(); }catch(e2){}
     try{ pintarCliente(); }catch(e2){}
     if(alTerminar) alTerminar(g);
@@ -20952,7 +21060,7 @@ function abrirHabilitarCC(cli, alTerminar){
       fondo.querySelector(".hc-caja").innerHTML =
         '<div class="envio-h"><h3>Cuenta corriente</h3><button class="x" type="button" data-hc-no aria-label="cerrar">×</button></div>' +
         '<p class="envio-n"><b style="color:var(--ink)">' + txt(cli.n || "") + '</b></p>' +
-        '<div class="hc-listo"><span class="ic">✓</span><span><b>Cuenta corriente habilitada</b>' +
+        '<div class="hc-listo"><span class="ic">✓</span><span><b>Cuenta corriente habilitada en ' + txt(nombresCC(g.ccSucursales || [])) + '</b>' +
           '<small>' + (lim > 0 ? 'Puede deber hasta ' + fmt2(lim) + ', además de lo que deje a cuenta.' : 'Solo gasta lo que deje a cuenta.') + '</small></span></div>' +
         (cobra
           ? '<p class="hc-pregunta"><b>¿Deja plata a cuenta ahora?</b><small>Se anota el pago a cuenta en la caja y sale el recibo en PDF para imprimir y que lo firme.</small></p>' +
@@ -20965,11 +21073,15 @@ function abrirHabilitarCC(cli, alTerminar){
       return;
     }
     cerrar();
-    toast(g.ccHabilitada ? "Cuenta corriente habilitada: puede deber hasta " + fmt2(+g.limite || 0) + "." : "Cuenta corriente deshabilitada.");
+    toast(g.ccHabilitada ? "Cuenta corriente habilitada en " + nombresCC(g.ccSucursales || []) + ": puede deber hasta " + fmt2(+g.limite || 0) + "." : "Cuenta corriente deshabilitada.");
   });
-  // Sin habilitar, el límite no cuenta: se ve apagado.
-  const si = fondo.querySelector("#hcSi"), box = fondo.querySelector("#hcLimite");
-  const pintarOff = () => { box.classList.toggle("hc-off", !si.checked); fondo.querySelector("#hcLim").disabled = !si.checked; };
+  // Sin habilitar, el límite y las sucursales no cuentan: se ven apagados.
+  const si = fondo.querySelector("#hcSi"), box = fondo.querySelector("#hcLimite"), sbox = fondo.querySelector("#hcSucs");
+  const pintarOff = () => {
+    box.classList.toggle("hc-off", !si.checked); fondo.querySelector("#hcLim").disabled = !si.checked;
+    sbox.classList.toggle("hc-off", !si.checked);
+    for(const x of sbox.querySelectorAll("input")) x.disabled = trabadas || !si.checked;
+  };
   si.addEventListener("change", pintarOff);
   pintarOff();
   // El foco en el tilde: en el monto, Punto borra el 0 al entrar y se veía vacío.
@@ -20980,13 +21092,16 @@ document.addEventListener("click", e => {
   const a = t.closest("[data-acuenta]");
   if(a){ const c = CLIENTES.find(x => x && x.id === a.dataset.acuenta); if(c) abrirPagoACuenta(c, +a.dataset.monto || 0); return; }
   const h = t.closest("[data-habcc]");
-  if(h){ const c = CLIENTES.find(x => x && x.id === h.dataset.habcc); if(c) abrirHabilitarCC({ id:c.id, n:c.n, cc:c.cc, lim:c.lim, cuit:c.cuit, doc:c.doc }); }
+  if(h){ const c = CLIENTES.find(x => x && x.id === h.dataset.habcc); if(c) abrirHabilitarCC({ id:c.id, n:c.n, cc:c.cc, lim:c.lim, sucs:c.ccSuc, cuit:c.cuit, doc:c.doc }); }
 });
 
 /* En la ficha del cliente (Clientes): lo que debe y el botón para cobrar. */
 let CS_CC = 0;
+let CS_CC_CLI = null;   // V.0.12.19: el de la ficha abierta, para repintar al cerrar la cobranza
 async function pintarCCCls(c){
   const box = clsG("csCC"); if(!box) return;
+  CS_CC_CLI = c || null;
+  const rec = clsG("csCCRec"); if(rec){ rec.hidden = true; rec.innerHTML = ""; }
   const este = ++CS_CC;
   if(!c || !puedeVerCC()){ box.hidden = true; return; }
   box.hidden = false;
@@ -21004,13 +21119,18 @@ async function pintarCCCls(c){
   // V.0.12.10: habilitada, con su límite, y lo que tiene a favor.
   const aFav = (d.saldos || []).filter(x => x.aFavor > 0.004);
   sub.innerHTML = '<b>' + txt(sucDe(sucDeCaja()).n) + '</b> · ' +
-    (c.ccHabilitada ? 'habilitada · puede deber hasta <b>' + fmt2(+c.limite || 0) + '</b> · ' : 'sin cuenta corriente habilitada · ') + (deben.length
+    (c.ccHabilitada
+      ? 'habilitada en <b>' + txt(nombresCC(c.ccSucursales || [])) + '</b>' +
+        ((c.ccSucursales || []).indexOf(sucDeCaja()) < 0 ? ' (no en esta sucursal)' : '') +
+        ' · puede deber hasta <b>' + fmt2(+c.limite || 0) + '</b> · '
+      : 'sin cuenta corriente habilitada · ') + (deben.length
     ? 'debe <b style="color:var(--bad)">' + fmt2(tot) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' · la más vieja del ' + fechaAR(deben[0].fecha)
     : (d.pendientes || []).length ? 'no debe nada: lo vendido en cuenta corriente está pagado' : 'no tiene ventas en cuenta corriente') +
     (aFav.length ? ' · <b style="color:var(--ok)">a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '</b>' : '');
   if(puede("habilitarcc")){
     const alGuardar = g => {
       c.ccHabilitada = !!g.ccHabilitada; c.limite = +g.limite || 0;
+      c.ccSucursales = Array.isArray(g.ccSucursales) ? g.ccSucursales : [];
       clsG("csLim").value = fmt2(+c.limite || 0);
       pintarCCCls(c);
     };
@@ -21018,19 +21138,47 @@ async function pintarCCCls(c){
     // eliminarse o deshabilitar, por si se cae la opción de darle cuenta
     // corriente".
     hb.hidden = false; hb.textContent = c.ccHabilitada ? "Editar cuenta corriente" : "Habilitar cuenta corriente";
-    hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0, cuit:c.cuit, doc }, alGuardar);
+    hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0, sucs:c.ccSucursales || [], cuit:c.cuit, doc }, alGuardar);
     if(c.ccHabilitada){
       ds.hidden = false;
       ds.onclick = () => abrirDeshabilitarCC({ id:c.id, n:c.nombre }, { debe: tot, aFav, suc: sucDeCaja() }, alGuardar);
     }
   }
-  if(d.puedeCobrar && c.ccHabilitada && !c.inactivo){ ac.hidden = false; ac.onclick = () => abrirPagoACuenta({ id:c.id, n:c.nombre, cuit:c.cuit, doc }, 0); }
+  if(d.puedeCobrar && c.ccHabilitada && (c.ccSucursales || []).indexOf(sucDeCaja()) >= 0 && !c.inactivo){ ac.hidden = false; ac.onclick = () => abrirPagoACuenta({ id:c.id, n:c.nombre, cuit:c.cuit, doc }, 0); }
   if(d.puedeTodo && aFav.length){ dv.hidden = false; dv.onclick = () => abrirDevolucion({ id:c.id, n:c.nombre, doc }); }
   // V.0.11.294: aunque no deba, si tiene cobranzas se pueden ver (y anular).
   b.hidden = !deben.length && !(d.cobranzas || []).length;
   b.textContent = deben.length ? (d.puedeCobrar ? "Cobrar" : "Ver") : "Ver cobranzas";
   b.onclick = () => abrirCobranza({ id:c.id, doc, n:c.nombre }, null, sucDeCaja());
+  pintarRecibosCls(d.cobranzas || []);
 }
+/** V.0.12.19. Damián: "si habilito una cuenta corriente y pongo plata, no
+    tengo para imprimir lo que me dejó en cuenta corriente". Lo que dejó a
+    cuenta (y lo que se le devolvió), cada uno con su recibo para imprimir o
+    bajar, a la vista en la ficha. Los anulados no. */
+function pintarRecibosCls(cobranzas){
+  const rec = clsG("csCCRec"); if(!rec) return;
+  const dejo = cobranzas.filter(x => x && !x.anulado && (x.tipo === "a-cuenta" || x.tipo === "devolucion"));
+  if(!dejo.length){ rec.hidden = true; rec.innerHTML = ""; return; }
+  const MAX = 8;
+  const boton = (x, imp, t) => '<button class="b3" type="button" data-cs-rec="' + atrib(x.id) + '" data-cb-num="' + x.numero +
+    '" data-cb-tipo="' + atrib(x.tipo) + '"' + (imp ? ' data-imp="1"' : '') + '>' + t + '</button>';
+  rec.innerHTML = '<h5>Lo que dejó a cuenta</h5><div class="tabla-wrap"><table class="densa"><tbody>' +
+    dejo.slice(0, MAX).map(x => {
+      const dev = x.tipo === "devolucion";
+      return '<tr><td style="white-space:nowrap">' + cbDia(x.dia) + '<small>' + txt(x.usuario) + '</small></td>' +
+        '<td>' + (dev ? 'Devolución · constancia ' : 'Recibo ') + nroReciboCC(x.numero) + '<small>' + txt(sucDe(x.sucursal).n) + '</small></td>' +
+        '<td>' + (CB_FORMAS[x.forma] || txt(x.forma)) + (x.cuentaNombre ? '<small>' + txt(x.cuentaNombre) + '</small>' : '') + '</td>' +
+        '<td class="r" style="white-space:nowrap"><b style="color:' + (dev ? 'var(--bad)' : 'var(--ok)') + '">' + (dev ? '− ' : '+ ') + fmt2(x.monto) + '</b></td>' +
+        '<td class="acc">' + boton(x, true, "Imprimir") + boton(x, false, "Bajar") + '</td></tr>';
+    }).join("") + '</tbody></table></div>' +
+    (dejo.length > MAX ? '<p class="cx-nota" style="margin:6px 0 0">Y ' + (dejo.length - MAX) + ' más en Ver cobranzas.</p>' : '');
+  rec.hidden = false;
+}
+document.getElementById("csCCRec").addEventListener("click", e => {
+  const bt = e.target.closest("[data-cs-rec]"); if(!bt || bt.disabled) return;
+  cbPdf(bt.dataset.csRec, bt.dataset.imp === "1", bt);
+});
 // En Caja: el botón, para el que puede cobrar.
 document.getElementById("btnCobrarCC").hidden = !puedeCobrarCC();
 document.getElementById("btnCobrarCC").addEventListener("click", () => abrirCobranza(null, null, S.cajaSuc));
