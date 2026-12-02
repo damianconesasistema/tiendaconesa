@@ -4464,8 +4464,7 @@ function pintarSucs(){
 }
 document.getElementById("selSuc").addEventListener("change",e=>{
   if(window.VSRV && VSRV.caja){
-    e.target.value = S.suc;
-    toast("Estás cobrando un ticket de la caja de "+sucAct().n+": se cobra con esa sucursal. Para pasarlo a otra, usá Mandar a caja.");
+    cobrarComoSucursal(e.target.value);
     return;
   }
   S.suc = e.target.value;
@@ -4722,7 +4721,7 @@ function pintarCamposVenta(){
   document.getElementById("vtaSucArriba").innerHTML =
     '<label for="vtaSuc">Sucursal</label>'+
     '<select id="vtaSuc"'+(sucursalFija() ? ' disabled title="Tu usuario es de esta sucursal"'
-      : (window.VSRV && VSRV.caja ? ' disabled title="Estás cobrando un ticket de esta caja: se cobra con esta sucursal"' : ''))+'>'+
+      : (window.VSRV && VSRV.caja ? ' title="Con qué sucursal (CUIT y punto de venta) se cobra este ticket"' : ''))+'>'+
       SUCURSALES.filter(x => puedeSuc(x.id)).map(x=>'<option value="'+x.id+'"'+(x.id===S.suc?" selected":"")+'>'+x.n+'</option>').join("")+
     '</select>'+
     '<span class="por">punto de venta '+su.pv+' · depósito <b>'+DEPOSITOS[depAct()]+'</b></span>';
@@ -4811,8 +4810,8 @@ document.getElementById("btnCambiarVta").addEventListener("click",()=>{
 document.getElementById("camposVta").closest(".card").addEventListener("change",e=>{
   const id = e.target.id;
   if(id==="vtaSuc" && window.VSRV && VSRV.caja){
-    e.target.value = S.suc;
-    toast("Estás cobrando un ticket de la caja de "+sucAct().n+": se cobra con esa sucursal. Para pasarlo a otra, usá Mandar a caja.");
+    cobrarComoSucursal(e.target.value);
+    document.getElementById("selSuc").value = S.suc;
     return;
   }
   if(id==="vtaSuc"){
@@ -12095,7 +12094,7 @@ async function emitirEnServidor(doc){
       return null;
     }
     if(doc.letra !== "X" && VSRV.caja && VSRV.caja.suc && doc.sucursal !== VSRV.caja.suc){
-      toast("Ese ticket es de la caja de " + sucDe(VSRV.caja.suc).n + ": se cobra con esa sucursal. Para pasarlo a otra, usá Mandar a caja.");
+      toast("La sucursal del comprobante no coincide con la del ticket (" + sucDe(VSRV.caja.suc).n + "): elegila de nuevo arriba. No se emitió nada.");
       return null;
     }
     if(PANTALLA_SRV && !VSRV.id){ toast("Esperá un segundo: estoy buscando en el servidor la venta de la pantalla."); return null; }
@@ -16375,13 +16374,31 @@ function aplicarVentaDelServidor(v){
   if(cuenta.n) toast(cuenta.n + (cuenta.n > 1 ? " artículos de esa venta ya no están" : " artículo de esa venta ya no está") + " en el catálogo.");
 }
 
-/** El aviso del ticket de caja que se está cobrando. Mientras se cobra, la
-    sucursal no se cambia: el ticket se cobra con el CUIT de su caja. */
+/** V.0.12.17. Damián: "en comprobante no permite cambiar de sucursal o punto
+    de venta donde se va a cobrar una vez confirmado el pedido; necesito que
+    se permita". El cajero que cobra el ticket elige con qué sucursal (CUIT y
+    punto de venta) lo cobra, entre las suyas. La mercadería no se mueve por
+    cambiar la razón social: sigue saliendo del mismo depósito. */
+function cobrarComoSucursal(nueva){
+  if(!SUCURSALES.some(x => x.id === nueva) || !puedeSuc(nueva) || nueva === S.suc){
+    for(const id of ["selSuc", "vtaSuc"]){ const el = document.getElementById(id); if(el) el.value = S.suc; }
+    return;
+  }
+  const dep = depAct();
+  S.suc = nueva;
+  S.comp = null;                 // la numeración y la letra son de la otra
+  S.dep = dep;                   // la mercadería sigue en el mismo depósito
+  VSRV.caja.suc = nueva;
+  pintarCamposVenta(); pintarCajaTicket(); pintarTicket(); buscar();
+  toast("Se cobra como " + sucAct().n + " (su CUIT y su punto de venta). La mercadería sigue saliendo del depósito de " + DEPOSITOS[depAct()] + ".");
+}
+/** El aviso del ticket de caja que se está cobrando. V.0.12.17: la sucursal
+    se puede cambiar mientras se cobra (cobrarComoSucursal). */
 function pintarCajaTicket(){
   const ss = document.getElementById("selSuc");
-  if(ss) ss.disabled = !!VSRV.caja || !!sucursalFija();
+  if(ss) ss.disabled = !!sucursalFija();
   const vs = document.getElementById("vtaSuc");
-  if(vs) vs.disabled = !!VSRV.caja || !!sucursalFija();
+  if(vs) vs.disabled = !!sucursalFija();
   const e = document.getElementById("tkCaja"); if(!e) return;
   aplicarCobrar();
   // V.0.11.229: sin aviso ("el cartel sacalo"): la factura ya viene elegida.
@@ -16395,7 +16412,9 @@ function pintarCajaTicket(){
   if(!VSRV.caja){ e.innerHTML = ""; return; }
   const v = txt(VSRV.caja.vendedor || "el vendedor");
   e.innerHTML = '<div class="aviso" style="margin:0 14px 10px"><span>$</span><div>' +
-    '<b>Cobrando la venta de ' + v + '</b> · caja de ' + txt(sucDe(VSRV.caja.suc || S.suc).n) + '. Emití la factura o el recibo, o cerralo como pedido interno; después pasa a preparación. ' +
+    '<b>Cobrando la venta de ' + v + '</b> · se cobra como <b>' + txt(sucDe(VSRV.caja.suc || S.suc).n) + '</b>' +
+      (sucursalFija() ? '' : ' (si va con otra razón social, cambiá la sucursal arriba)') +
+      '. Emití la factura o el recibo, o cerralo como pedido interno; después pasa a preparación. ' +
     'el comprobante sale a nombre de ' + v + '.' +
     '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
     '<button class="b3" id="btnSoltar" type="button" style="padding:5px 12px;font-size:12.5px">Devolver a la caja sin cobrar</button>' +

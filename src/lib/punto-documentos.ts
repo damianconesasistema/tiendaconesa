@@ -3,7 +3,6 @@ import { prisma } from "@/lib/db";
 import { linkDocumento } from "@/lib/punto-link";
 import { moverStockEnTx, type StockArticulo } from "@/lib/punto-articulos";
 import { arcaDe, caeParaPunto, olvidarIntento, vaPorArca, type ArcaPunto } from "@/lib/punto-arca";
-import { nombreSucursalPunto } from "@/lib/punto-permisos";
 import { esCuentaCorriente, revisarFacturaDePedido, TIPOS_DEUDA } from "@/lib/punto-cobranzas-reglas";
 import { controlarVentaCC } from "@/lib/punto-cc";
 
@@ -444,10 +443,12 @@ async function ventaParaEmitir(
     case "cobrando":
       if (v.tomadoPor !== usuario) return { error: `La está cobrando ${v.tomadoPor || "otro cajero"}.` };
       if (presupuesto) return { error: "Un ticket de caja se cobra con factura, remito o venta sin comprobante." };
-      // El ticket se cobra en la caja a la que lo mandaron: con el CUIT y la
-      // serie de esa sucursal. Para cobrarlo en otra, se manda a esa caja.
-      if (v.sucursal !== sucursal)
-        return { error: "Ese ticket es de la caja de " + nombreSucursalPunto(v.sucursal) + ": se cobra con esa sucursal. No se emitió nada." };
+      // V.0.12.17. Damián: "en comprobante no permite cambiar de sucursal o
+      // punto de venta donde se va a cobrar una vez confirmado el pedido; que
+      // se permita". El cajero que lo tiene lo cobra con cualquiera de SUS
+      // sucursales: que esa sucursal sea suya ya lo controla /sistema/documentos
+      // antes de llegar aca. El CUIT y la serie salen de la sucursal elegida,
+      // igual que en una venta comun.
       return { vendedor: v.vendedor, cerrar: true };
     case "cobrada": {
       const doc = v.documentoId ? await tx.puntoDocumento.findUnique({ where: { id: v.documentoId } }) : null;
@@ -469,10 +470,17 @@ async function ventaParaEmitir(
 
 /** La venta queda cobrada con ese comprobante y suelta la pestaña: ahi se
  *  puede empezar otra. */
-async function cerrarVenta(tx: Prisma.TransactionClient, ventaId: string, documentoId: string): Promise<void> {
+async function cerrarVenta(
+  tx: Prisma.TransactionClient,
+  ventaId: string,
+  documentoId: string,
+  // V.0.12.17: la venta queda con la sucursal con la que se cobro (el cajero
+  // la pudo cambiar al cobrarla).
+  sucursal: string,
+): Promise<void> {
   await tx.puntoVenta.update({
     where: { id: ventaId },
-    data: { estado: "cobrada", documentoId, lugar: null, version: { increment: 1 } },
+    data: { estado: "cobrada", documentoId, sucursal, lugar: null, version: { increment: 1 } },
   });
 }
 
@@ -645,7 +653,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
         },
       });
       if (arca) await olvidarIntento(tx, d.idLocal);
-      if (d.ventaId && cerrar) await cerrarVenta(tx, d.ventaId, creado.id);
+      if (d.ventaId && cerrar) await cerrarVenta(tx, d.ventaId, creado.id, d.sucursal);
       return { doc: aGuardado(creado), repetido: false };
     }, { maxWait: 15_000, timeout: 120_000 });
   } catch (e) {
@@ -832,7 +840,7 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       where: { id: ed.id },
       data: { cliente: d.cliente.n, total: d.total, datos: datos as Prisma.InputJsonValue },
     });
-    if (d.ventaId && cerrar) await cerrarVenta(tx, d.ventaId, nuevo.id);
+    if (d.ventaId && cerrar) await cerrarVenta(tx, d.ventaId, nuevo.id, d.sucursal);
     return { doc: aGuardado(nuevo), repetido: false, stock };
   }, { maxWait: 15_000, timeout: 60_000 });
 }

@@ -435,9 +435,17 @@ export async function guardarVenta(
         where: { id: fila.id },
         data:
           fila.estado === "cobrando"
-            ? // El ticket conserva su caja y su vendedor. Guardar renueva el
-              // "la esta cobrando": el cajero sigue ahi.
-              { ...comunes, tomadoEn: new Date(), version: { increment: 1 } }
+            ? // El ticket conserva su vendedor. Guardar renueva el "la esta
+              // cobrando": el cajero sigue ahi. V.0.12.17: la sucursal la puede
+              // cambiar el cajero que lo cobra, a una de las suyas.
+              {
+                ...comunes,
+                ...(v.sucursal !== fila.sucursal && yo.puedeCobrar && !fueraDeSucursal(yo.sucursales, v.sucursal)
+                  ? { sucursal: v.sucursal }
+                  : {}),
+                tomadoEn: new Date(),
+                version: { increment: 1 },
+              }
             : {
                 ...comunes,
                 sucursal: v.sucursal,
