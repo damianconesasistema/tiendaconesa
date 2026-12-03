@@ -10,6 +10,7 @@ import { limpiarPagoDolares, type PagoDolares } from "@/lib/punto-dolares";
 import { cantidadDe } from "@/lib/punto-cantidad";
 import { limpiarRedondeo } from "@/lib/punto-redondeo";
 import { limpiarNotaPie } from "@/lib/punto-nota-pie";
+import { depositoDeVenta } from "@/lib/punto-depositos";
 
 /** V.0.12.25: el BNA venta que guardó /sistema/dolar (null si no hay). */
 async function bnaVenta(): Promise<number | null> {
@@ -269,8 +270,8 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
       forma: texto(o.forma, 60),
       recargo: Number.isFinite(recargo) && recargo > 0 && recargo < 10 ? recargo : 1,
       desc: entero(o.desc, 0, 100),
-      deposito: texto(o.deposito, 4),
-      traida: o.traida === true,
+      // V.0.12.45: CONESA SRL y SANITARIOS CNC, siempre del de Buenos Aires.
+      ...depositoDeVenta(sucursal, texto(o.deposito, 4), o.traida === true),
       renglones,
       bruto: Number.isFinite(bruto) ? bruto : 0,
       descuento: Number.isFinite(descuento) ? descuento : 0,

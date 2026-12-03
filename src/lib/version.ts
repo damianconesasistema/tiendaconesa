@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.44";
+export const APP_VERSION = "V.0.12.45";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.45",
+    date: "2026-12-03",
+    changes: [
+      "Punto: en CONESA SRL y SANITARIOS CNC el stock es siempre el del depósito de Buenos Aires (Damián: \"el stock siempre esas sucursales que muestre el de depósito Buenos Aires\"). En la venta ya no aparece abajo \"N en Córdoba\" (tampoco para Gerencia en esas sucursales), y si falta no dice \"vienen del otro depósito\": hay que pedirlos. En Traslasierra sigue igual: abajo lo de Buenos Aires, que le llevan.",
+      "Punto: los usuarios de CONESA SRL y SANITARIOS CNC no ven nada de Córdoba (Damián: \"solo ven depósito Buenos Aires y venden depósito Buenos Aires\"): ni el stock ni el mínimo de Traslasierra en la ficha del artículo, ni esa columna en el Excel y el PDF de Artículos, ni en el combo, el scrap y la revisión de stock.",
+      "Punto, servidor: un comprobante de CONESA SRL o SANITARIOS CNC sale siempre del depósito de Buenos Aires, aunque llegue otro de una pestaña vieja (src/lib/punto-depositos.ts).",
+    ],
+  },
   {
     version: "V.0.12.44",
     date: "2026-12-03",

@@ -1195,6 +1195,8 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .stk-poco{background:var(--warn-soft); color:var(--warn)}
 .stk-no{background:var(--bad-soft); color:var(--bad)}
 .stk-otro{display:block; font-size:10.5px; font-weight:500; color:var(--ink-2); margin-top:2px}
+/* V.0.12.45: lo de Córdoba no se le muestra al que no lo ve (veDep). */
+body.sin-ts .solo-ts{display:none !important}
 
 /* La barrita de los cuadros de rentabilidad. */
 .mini{display:block; height:7px; border-radius:999px; background:var(--surface-3); overflow:hidden}
@@ -2587,7 +2589,7 @@ footer{
           <div class="sub-campo dos-chicos">
             <div><label for="aStockBA">Stock en Buenos Aires</label>
               <input id="aStockBA" type="number" min="0" step="1" value="0"></div>
-            <div><label for="aStockTS">Stock en Traslasierra</label>
+            <div class="solo-ts"><label for="aStockTS">Stock en Traslasierra</label>
               <input id="aStockTS" type="number" min="0" step="1" value="0"></div>
           </div>
           <!-- V.0.12.39: el scrap (lo roto o fallado, para devolver al proveedor). -->
@@ -2598,7 +2600,7 @@ footer{
           <div class="sub-campo dos-chicos">
             <div><label for="aMinBA">Stock mínimo en Buenos Aires</label>
               <input id="aMinBA" type="number" min="0" step="1" value="0"></div>
-            <div><label for="aMinTS">Stock mínimo en Traslasierra</label>
+            <div class="solo-ts"><label for="aMinTS">Stock mínimo en Traslasierra</label>
               <input id="aMinTS" type="number" min="0" step="1" value="0"></div>
           </div>
           <span class="por">Cuando el stock de esa sucursal baja de ahí, hay que pedir. En 0: sin mínimo.</span>
@@ -3714,14 +3716,36 @@ const SUCURSALES = [
 ];
 const sucAct  = () => SUCURSALES.find(x=>x.id===S.suc) || SUCURSALES[0];
 const sucDe   = id => SUCURSALES.find(x=>x.id===id) || SUCURSALES[0];
-// El deposito sale de la sucursal, pero se puede pisar.
-const depAct  = () => S.dep || sucAct().dep;
+// El deposito sale de la sucursal, pero se puede pisar: solo con uno del que
+// esa sucursal vende (V.0.12.45: CONESA SRL y SANITARIOS CNC, siempre Buenos
+// Aires, aunque haya quedado otro de un comprobante de antes).
+const depAct  = () => (S.dep && depositosDe(sucAct()).indexOf(S.dep) >= 0) ? S.dep : sucAct().dep;
 /** De que depositos puede vender cada sucursal.
     Traslasierra vende mercaderia de Buenos Aires: se la traen en el
     proximo viaje y se la entregan alla. Al reves no pasa nunca, asi que
     desde Buenos Aires no se ofrece el otro deposito. */
 const depositosDe = su => su.dep === "TS" ? ["TS","BA"] : [su.dep];
 const otroDep = () => depAct()==="BA" ? "TS" : "BA";
+/** V.0.12.45: si la sucursal elegida vende del otro depósito (Traslasierra
+    vende lo de Buenos Aires; al revés no). Damián: "el stock siempre esas
+    sucursales que muestre el de depósito Buenos Aires". */
+const vendeDeOtro = () => depositosDe(sucAct()).indexOf(otroDep()) >= 0;
+/** V.0.12.45: los depósitos que ve el usuario. Damián: "los que tienen de
+    sucursales CONESA SRL y SANITARIOS CNC, solo ven depósito Buenos Aires y
+    venden depósito Buenos Aires". El de Traslasierra ve los dos (vende lo de
+    Buenos Aires); el que tiene todas, los dos. */
+function depsQueVe(){
+  const l = misSucursales();
+  if(!l) return ["BA","TS"];
+  const r = [];
+  for(const id of l){
+    const su = SUCURSALES.find(x => x.id === id);
+    if(su) for(const d of depositosDe(su)) if(r.indexOf(d) < 0) r.push(d);
+  }
+  return r.length ? r : depositosDe(sucAct());
+}
+const veDep = d => depsQueVe().indexOf(d) >= 0;
+document.body.classList.toggle("sin-ts", !veDep("TS"));
 
 /* ------------------------------------------- el costo, paso por paso ---
    Cada proveedor da su cadena de descuentos sobre la lista. Hasta seis:
@@ -6807,7 +6831,7 @@ function pintarCombo(){
   V("aStockBA", dep("BA")); V("aStockTS", dep("TS"));
   pintarMoneda(); pintarAltaSeis(); altaCuenta();
   document.getElementById("aComboAviso").innerHTML = piezas.length
-    ? "Los productos suman <b>"+fmt2(cent(suma / facIva(iva)))+"</b> sin IVA ("+fmt(suma)+" con IVA). Alcanza para armar "+dep("BA")+" en Buenos Aires y "+dep("TS")+" en Traslasierra. Al venderlo se descuenta cada pieza."
+    ? "Los productos suman <b>"+fmt2(cent(suma / facIva(iva)))+"</b> sin IVA ("+fmt(suma)+" con IVA). Alcanza para armar "+dep("BA")+" en Buenos Aires" + (veDep("TS") ? " y "+dep("TS")+" en Traslasierra" : "") + ". Al venderlo se descuenta cada pieza."
     : "El costo es la suma de las piezas; la Lista 1 es tu % sobre ese costo. Al venderlo se descuenta cada pieza.";
 }
 function sumarPiezaCombo(){
@@ -7097,7 +7121,7 @@ function pintarScrapFicha(p){
   const caja = document.getElementById("aScrapCaja"); if(!caja) return;
   const ok = !!(p && p.gbp && !esComboArt(p));
   caja.hidden = !ok; if(!ok) return;
-  const t = ["BA","TS"].filter(d => scrapDe(p, d) > 0)
+  const t = ["BA","TS"].filter(d => veDep(d) && scrapDe(p, d) > 0)
     .map(d => cantTxt(scrapDe(p, d)) + " en scrap en " + DEPOSITOS[d] + " (" + cantTxt(paraVenderDe(p, d)) + " para vender)");
   document.getElementById("aScrapInfo").innerHTML = t.length
     ? "<b>" + txt(t.join(" · ")) + ".</b> El stock de arriba es el total: lo que está en scrap sigue contando hasta que se le devuelve al proveedor."
@@ -9894,10 +9918,12 @@ function calcularRevisar(){
         if(faltan.length) pon("combo", "Pieza que ya no está: " + faltan.join(", "));
       }
     }
-    const scrMal = ["BA","TS"].filter(d => scrapDe(p, d) > (+p.dep[d] || 0) + 1e-9);
-    if(!p.stockNeg && scrMal.length) pon("stock", "Más en scrap que lo que dice el stock: " +
+    // V.0.12.45: solo de los depósitos que ve (veDep).
+    const scrMal = ["BA","TS"].filter(d => veDep(d) && scrapDe(p, d) > (+p.dep[d] || 0) + 1e-9);
+    const neg = p.stockNeg ? ["BA","TS"].filter(d => veDep(d) && p.stockNeg[d]).map(d => DEPOSITOS[d] + " (" + p.stockNeg[d] + ")") : [];
+    if(!neg.length && scrMal.length) pon("stock", "Más en scrap que lo que dice el stock: " +
       scrMal.map(d => DEPOSITOS[d] + " (stock " + cantTxt(+p.dep[d] || 0) + ", en scrap " + cantTxt(scrapDe(p, d)) + ")").join(" y "));
-    if(p.stockNeg) pon("stock", "Stock negativo en " + [p.stockNeg.BA ? "Buenos Aires (" + p.stockNeg.BA + ")" : "", p.stockNeg.TS ? "Córdoba (" + p.stockNeg.TS + ")" : ""].filter(Boolean).join(" y "));
+    if(neg.length) pon("stock", "Stock negativo en " + neg.join(" y "));
   }
   return res;
 }
@@ -11410,7 +11436,7 @@ function stockPill(p){
   const porque = (aca > 10 ? "hay de sobra" : (aca > 0 ? "quedan pocos" : "no hay en este depósito")) +
     (enScrap > 0 ? " · " + cantTxt(enScrap) + " en scrap, no se venden" : "");
   return '<span class="stk '+cls+'" title="'+porque+'">'+aca+'</span>'+
-    '<span class="stk-otro">'+alla+' en '+DEPOSITOS[otroDep()]+'</span>';
+    (vendeDeOtro() ? '<span class="stk-otro">'+alla+' en '+DEPOSITOS[otroDep()]+'</span>' : '');
 }
 
 // Los pedidos tomados (antes había cuatro inventados).
@@ -11435,7 +11461,8 @@ function clienteDe(id){ return CLIENTES.find(c=>c.id===id) || CONSUMIDOR_FINAL; 
 function entregaDe(p, cant){
   if(cant <= p.stock) return {cls:"p-ok", txt:"hay", falta:0};
   const falta = cant - p.stock;
-  const otro = stockOtro(p);
+  // V.0.12.45: del otro depósito solo si esta sucursal vende de ahí.
+  const otro = vendeDeOtro() ? stockOtro(p) : 0;
   if(otro >= falta)
     return {cls:"p-warn", txt:"faltan "+falta+", vienen del otro depósito", falta:0};
   return {cls:"p-bad", txt:"faltan "+falta+", hay que pedirlos", falta:falta - otro};
@@ -12562,6 +12589,9 @@ function xlsxArtSeparado(lista){
     return f.slice(0, iD).concat(Array.from({ length:nD }, (_, i) => d[i] != null ? d[i] : ""))
       .concat(Array.from({ length:nR }, (_, i) => r[i] != null ? r[i] : "")).concat(f.slice(iR + 1));
   });
+  // V.0.12.45: sin la columna de Córdoba para el que no la ve. Al subirlo,
+  // sin esa columna no se toca el stock de allá.
+  if(!veDep("TS")){ const k = cols.findIndex(c => c.k === "sts"); if(k >= 0){ cols.splice(k, 1); filas.forEach(f => f.splice(k, 1)); } }
   return { cols, filas };
 }
 document.getElementById("fXlsx").addEventListener("click", () => {
@@ -12572,7 +12602,7 @@ document.getElementById("fPdf").addEventListener("click", () => {
   const f = filasArtExport(); if(!f.length){ toast("No hay artículos con esos filtros."); return; }
   if(f.length > 1500 && !confirm("Son " + f.length.toLocaleString("es-AR") + " artículos: el PDF va a tener unas " +
       Math.ceil(f.length / 38) + " hojas. ¿Lo armo igual?\\n\\nPara achicarlo, elegí una marca o un proveedor antes.")) return;
-  const cols = ["cod", "tit", "marca", "desc", "ccon", "l1", "l2", "cont", "marg", "sba", "sts"].map(ixArt);
+  const cols = ["cod", "tit", "marca", "desc", "ccon", "l1", "l2", "cont", "marg", "sba", "sts"].filter(k => k !== "sts" || veDep("TS")).map(ixArt);
   const fp = document.getElementById("fProv").value, fc = document.getElementById("fCat").value;
   imprimirLista("Artículos" + (fp ? " · " + fp : "") + (fc ? " · " + fc : ""),
     "Sanitarios Conesa · " + f.length + " artículos · " + new Date().toLocaleDateString("es-AR"),
