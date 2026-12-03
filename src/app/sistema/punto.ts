@@ -743,6 +743,14 @@ table.as-t .pill{white-space:nowrap}
 @media (max-width:700px){ .pf-fnueva{grid-template-columns:1fr 1fr} .pf-fnueva label.d2{grid-column:span 2} }
 .nc-grupo{display:grid; grid-template-columns:1fr auto; gap:6px 14px; padding:10px 0; border-bottom:1px solid var(--line)}
 .nc-grupo:last-child{border-bottom:0}
+/* V.0.12.39: el scrap, en Proveedores. */
+.sc-grupo{border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:10px 0}
+.sc-gh{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px}
+.sc-gh .sc-gn{font-size:12.5px; color:var(--ink-2)}
+#scForm .campo input, #scRem .campo input, #scNcF .campo input, #scRem .campo textarea, #scNcF .campo textarea{text-align:left}
+#scForm #scCant, #scNcF #scNcImp{text-align:right}
+#scNcF .campo input[type="radio"]{width:auto; flex:0 0 auto; margin:0; padding:0}
+.campo[hidden]{display:none}
 .nc-tx{font-size:14.5px; font-weight:600}
 .nc-tx small{display:block; font-weight:500; font-size:12.5px; color:var(--ink-2); margin-top:2px}
 .nc-veces{display:inline-block; min-width:26px; padding:1px 7px; margin-right:6px; border-radius:999px; background:var(--accent); color:#fff; font-size:12px; font-weight:700; text-align:center}
@@ -2914,6 +2922,25 @@ footer{
     <p class="cx-nota" style="padding:8px 16px 0;margin:0">Lo anotan los vendedores con el botón <b>Notas</b> de la venta, escrito o dictado. Lo que piden igual va junto: lo más pedido arriba.</p>
     <div id="ncLista" style="padding:6px 16px 14px"></div>
   </div>
+  <!-- Scrap (V.0.12.39). Damián: "agregame el depósito tanto en Buenos Aires
+       y Córdoba que tenga scrap y se pueda pasar una unidad o stock a ese
+       depósito para devolución o nota de crédito con el proveedor", "y se
+       descuente del stock de venta pero siga contando". -->
+  <div class="card" id="scCard" style="margin-bottom:16px" hidden>
+    <div class="card-h">
+      <h3>Scrap</h3>
+      <span class="sub" id="scCount"></span>
+      <select id="scVer" aria-label="qué ver del scrap" style="margin-left:auto">
+        <option value="pend">Lo que está en scrap</option>
+        <option value="esperando">Remitos esperando nota de crédito</option>
+        <option value="remitos">Todos los remitos (180 días)</option>
+      </select>
+      <button class="b1" id="scAgregar" type="button" style="padding:6px 14px" hidden>Pasar a scrap</button>
+    </div>
+    <p class="cx-nota" style="padding:8px 16px 0;margin:0">Lo roto o fallado para devolverle al proveedor. <b>Sigue contando en el stock, pero no está para vender.</b> Tildá lo de un proveedor y armá el remito de devolución: recién ahí sale del stock. Cuando llega la nota de crédito, se la anotás al remito.</p>
+    <div class="tiles" id="scTiles" style="padding:12px 16px 4px;margin:0"></div>
+    <div id="scLista" style="padding:4px 16px 14px"></div>
+  </div>
   <!-- Pedidos a proveedores (órdenes de compra, OC-0001). Damián, 22/11/2026:
        "el pedido que voy a pedirle al proveedor me lo pongas con los costos y
        los valores ... cuánto es el valor de la mercadería que le estoy
@@ -4345,7 +4372,7 @@ function avisarVista(v){
     const f = document.getElementById("webFrame");
     if(f && !f.getAttribute("src")) f.setAttribute("src", "/admin");
   }
-  if(v==="proveedores"){ pintarProveedores(); if(ocPuede()) pintarCompras(); pintarPagos(); pintarCxCard(); pintarNotasCli(); }
+  if(v==="proveedores"){ pintarProveedores(); if(ocPuede()) pintarCompras(); pintarPagos(); pintarCxCard(); pintarNotasCli(); pintarScrap(); }
   if(v==="clientes") pintarClientesV();
   if(v==="usuarios") pintarUsuariosPunto();
   if(v==="simulador"){
@@ -4630,7 +4657,9 @@ const PRV_ACC = [
   ["prvAsociar", "Asociar artículos con proveedores", "link"],
   ["prvImportar", "Importar de GBP", "upload"],
   ["pgNuevo", "Agendar un pago", "banknote"],
-  ["ncAct", "Lo que piden los clientes", "message"]
+  ["ncAct", "Lo que piden los clientes", "message"],
+  // V.0.12.39: lo roto o fallado, para devolver al proveedor.
+  ["scAgregar", "Pasar a scrap", "packageCheck"]
 ];
 document.getElementById("accPrv").innerHTML = PRV_ACC.map(([id, t, k]) =>
   '<button type="button" data-prv="' + id + '"><span class="ic">' + icoSvg(k) + '</span>' + t + '</button>').join("");
@@ -19137,6 +19166,408 @@ document.getElementById("ncAviso").addEventListener("click", e => {
 });
 setTimeout(() => { traerAvisoNotas().catch(() => {}); }, 3000);
 setInterval(() => { traerAvisoNotas().catch(() => {}); }, 10 * 60e3);
+
+/* ============================== SCRAP (V.0.12.39)
+   Lo roto o fallado, apartado para devolverlo al proveedor. Diseño:
+   docs/superpowers/specs/2026-12-03-scrap-devolucion-proveedor-design.md.
+   - Pasar a scrap (desde la ficha del artículo o desde esta tarjeta): deja
+     de estar para vender y sigue contando en el stock.
+   - Remito de devolución (RD-): lo tildado de un proveedor y un depósito, a
+     nombre de la razón social que se elige. Ahí sale del stock.
+   - Después, la nota de crédito del proveedor (o que se resolvió sin ella).
+   Servidor: /sistema/scrap. Pasar y sacar: Artículos; remitos y notas de
+   crédito: Proveedores. */
+const SC = { d:null, error:"", ver:"pend", tild:{} };
+const scVe = () => vistaPermitida("proveedores") && (puede("productos") || puede("proveedores"));
+const scNroRD = n => "RD-" + String(Math.max(0, Math.round(+n || 0))).padStart(8, "0");
+const SC_ESTADO = { esperando:["Esperando nota de crédito","p-warn"], "con-nc":["Con nota de crédito","p-ok"],
+  "sin-nc":["Resuelto sin nota de crédito","p-ok"], anulado:["Anulado","p-n"] };
+const SC_MOTIVOS = ["Vino roto", "Falla de fábrica", "Se rompió en el local", "Le falta una pieza"];
+function scEstado(d){ return d.anuladoEn ? "anulado" : d.resolucion === "nc" ? "con-nc" : d.resolucion === "sin-nc" ? "sin-nc" : "esperando"; }
+function scIdLocal(pre){ return pre + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+/** Los depósitos que mueve este usuario: los de sus sucursales. */
+function scDeps(){
+  const l = misSucursales();
+  if(!l) return ["BA","TS"];
+  return ["BA","TS"].filter(d => l.some(id => SUCURSALES.some(x => x.id === id && x.dep === d)));
+}
+/** Los renglones van juntos por proveedor (el de la lista, o el nombre) y depósito. */
+function scClaveGrupo(r){ return (r.proveedorId || "n:" + plano(r.proveedor || "")) + "|" + r.dep; }
+async function pintarScrap(){
+  const card = document.getElementById("scCard"); if(!card) return;
+  card.hidden = !scVe();
+  document.getElementById("scAgregar").hidden = card.hidden || !puede("productos");
+  try{ pintarAccPrv(); }catch(e){}
+  if(card.hidden) return;
+  if(!SC.d) document.getElementById("scLista").innerHTML = '<p class="cx-nota">Cargando…</p>';
+  const d = await pedirJson("GET", SCRAP_URL);
+  if(d.error){ SC.error = d.error; } else { SC.d = d; SC.error = ""; }
+  pintarListaSc();
+}
+function pintarListaSc(){
+  const box = document.getElementById("scLista"), cnt = document.getElementById("scCount"), tiles = document.getElementById("scTiles");
+  if(!box) return;
+  if(SC.error && !SC.d){ box.innerHTML = '<p class="cx-av mal">' + txt(SC.error) + '</p>'; cnt.textContent = ""; tiles.innerHTML = ""; return; }
+  if(!SC.d) return;
+  const pend = SC.d.pendientes || [], devs = SC.d.devoluciones || [];
+  const esperan = devs.filter(d => scEstado(d) === "esperando");
+  const uni = dep => pend.filter(r => r.dep === dep).reduce((a, r) => a + (+r.cant || 0), 0);
+  tiles.innerHTML = (SC.d.deps || []).map(dep => '<div class="tile"><div class="k">En scrap · ' + txt(DEPOSITOS[dep]) + '</div>' +
+      '<div class="v">' + cantTxt(uni(dep)) + '</div><div class="d">' + (uni(dep) === 1 ? "unidad" : "unidades") + ' que no están para vender</div></div>').join("") +
+    '<div class="tile' + (esperan.length ? ' alerta' : '') + '"><div class="k">Esperando nota de crédito</div><div class="v">' + esperan.length + '</div>' +
+      '<div class="d">' + (esperan.length === 1 ? "remito devuelto" : "remitos devueltos") + '</div></div>';
+  cnt.textContent = pend.length ? pend.length + (pend.length === 1 ? " renglón en scrap" : " renglones en scrap") : "nada en scrap";
+  box.innerHTML = SC.ver === "pend" ? scHtmlPend(pend) : scHtmlRemitos(SC.ver === "esperando" ? esperan : devs);
+}
+function scHtmlPend(pend){
+  if(!pend.length) return '<p class="cx-nota">No hay nada en scrap. Cuando una unidad venga rota o con falla, pasala con <b>Pasar a scrap</b> (acá o desde la ficha del artículo).</p>';
+  const g = {};
+  for(const r of pend){
+    const k = scClaveGrupo(r);
+    (g[k] || (g[k] = { k, proveedor: r.proveedor || "", proveedorId: r.proveedorId, dep: r.dep, rs: [] })).rs.push(r);
+  }
+  const grupos = Object.keys(g).map(k => g[k]).sort((a, b) =>
+    (a.proveedor ? 0 : 1) - (b.proveedor ? 0 : 1) || a.proveedor.localeCompare(b.proveedor, "es") || a.dep.localeCompare(b.dep));
+  const puedeRem = !!SC.d.puedeProveedores, puedeArt = !!SC.d.puedeArticulos;
+  return grupos.map(gr => {
+    const sinPrv = !gr.proveedor && !gr.proveedorId, tilda = puedeRem && !sinPrv;
+    const tild = gr.rs.filter(r => SC.tild[r.id]).length;
+    const uni = gr.rs.reduce((a, r) => a + (+r.cant || 0), 0);
+    return '<div class="sc-grupo">' +
+      '<div class="sc-gh"><b>' + (sinPrv ? 'Proveedor a definir' : txt(gr.proveedor)) + '</b><span class="pill p-n">' + txt(DEPOSITOS[gr.dep]) + '</span>' +
+        '<span class="sc-gn">' + cantTxt(uni) + (uni === 1 ? ' unidad' : ' unidades') + '</span>' +
+        (tilda ? '<button class="b1" type="button" data-sc-remito="' + atrib(gr.k) + '"' + (tild ? '' : ' disabled title="Tildá lo que va en el remito"') +
+          ' style="margin-left:auto;padding:5px 12px">Armar remito' + (tild ? ' (' + tild + ')' : '') + '</button>' : '') +
+        (sinPrv ? '<span class="por" style="margin-left:auto">Elegí el proveedor de cada renglón (Cambiar) para poder devolverlo.</span>' : '') + '</div>' +
+      '<div class="tabla-wrap"><table class="densa"><thead><tr>' +
+        (tilda ? '<th style="width:28px"><input type="checkbox" data-sc-todos="' + atrib(gr.k) + '"' + (tild === gr.rs.length ? ' checked' : '') + ' aria-label="tildar todos"></th>' : '') +
+        '<th class="r">Cant.</th><th>Artículo</th><th>Motivo</th><th>Quién y cuándo</th><th></th></tr></thead><tbody>' +
+      gr.rs.map(r => '<tr>' +
+        (tilda ? '<td><input type="checkbox" data-sc-tild="' + atrib(r.id) + '"' + (SC.tild[r.id] ? ' checked' : '') + ' aria-label="va en el remito"></td>' : '') +
+        '<td class="r" style="font-weight:700">' + cantTxt(r.cant) + '</td>' +
+        '<td class="nom">' + txt(r.tit || r.cod) + '<small style="display:block;color:var(--ink-3)">' + txt(r.cod) + (r.fab ? ' · fab. ' + txt(r.fab) : '') + '</small></td>' +
+        '<td>' + txt(r.motivo) + '</td>' +
+        '<td style="font-size:12px;color:var(--ink-2)">' + txt(r.usuario) + '<br>' + fechaHoraAR(r.creadoEn) + '</td>' +
+        '<td class="r" style="white-space:nowrap">' +
+          (puedeArt || puedeRem ? '<button class="b3" type="button" data-sc-cambiar="' + atrib(r.id) + '" style="padding:3px 10px">Cambiar</button> ' : '') +
+          (puedeArt ? '<button class="b3" type="button" data-sc-sacar="' + atrib(r.id) + '" style="padding:3px 10px">Sacar de scrap</button>' : '') +
+        '</td></tr>').join("") +
+      '</tbody></table></div></div>';
+  }).join("");
+}
+function scHtmlRemitos(devs){
+  if(!devs.length) return '<p class="cx-nota">' + (SC.ver === "esperando" ? "No hay remitos esperando nota de crédito." : "No hay remitos de devolución en los últimos 180 días.") + '</p>';
+  const puedeRem = !!SC.d.puedeProveedores;
+  return '<div class="tabla-wrap" style="max-height:52vh;overflow-y:auto"><table class="densa"><thead><tr>' +
+    '<th>Remito</th><th>Fecha</th><th>Proveedor</th><th>Depósito</th><th class="r">Unidades</th><th>Situación</th><th></th></tr></thead><tbody>' +
+    devs.map(d => {
+      const e = scEstado(d), est = SC_ESTADO[e], rs = d.renglones || [];
+      const nc = e === "con-nc"
+          ? 'NC ' + txt(d.ncNumero) + (d.ncFecha ? ' del ' + txt(d.ncFecha.split("-").reverse().join("/")) : '') +
+            (d.ncImporte != null ? ' · ' + fmt2(d.ncImporte) : '') + (d.ncNota ? ' · ' + txt(d.ncNota) : '')
+        : e === "sin-nc" ? txt(d.ncNota)
+        : e === "anulado" ? 'Lo anuló ' + txt(d.anuladoPor || "") + (d.motivoAnula ? ': ' + txt(d.motivoAnula) : '') : '';
+      return '<tr><td class="num" style="font-weight:700;white-space:nowrap">' + scNroRD(d.numero) +
+          '<small style="display:block;color:var(--ink-3);font-weight:500">' + txt(sucDe(d.sucursal).n) + '</small></td>' +
+        '<td style="font-size:12.5px;white-space:nowrap">' + fechaHoraAR(d.creadoEn) + '<small style="display:block;color:var(--ink-3)">' + txt(d.usuario) + '</small></td>' +
+        '<td class="nom">' + txt(d.proveedor) + '<small style="display:block;color:var(--ink-3)">' +
+          rs.slice(0, 3).map(r => txt(cantTxt(r.cant) + " × " + String(r.tit || r.cod).slice(0, 40))).join(" · ") +
+          (rs.length > 3 ? ' · y ' + (rs.length - 3) + ' más' : '') + '</small></td>' +
+        '<td>' + txt(DEPOSITOS[d.dep] || d.dep) + '</td>' +
+        '<td class="r">' + cantTxt(d.unidades) + '</td>' +
+        '<td><span class="pill ' + est[1] + '">' + est[0] + '</span>' + (nc ? '<small style="display:block;color:var(--ink-2);margin-top:3px">' + nc + '</small>' : '') + '</td>' +
+        '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-sc-pdf="' + atrib(d.id) + '" data-sc-num="' + (+d.numero || 0) + '" style="padding:3px 10px">PDF</button>' +
+          (puedeRem && e !== "anulado"
+            ? ' <button class="b3" type="button" data-sc-nc="' + atrib(d.id) + '" style="padding:3px 10px">' + (e === "esperando" ? 'Nota de crédito' : 'Corregir') + '</button>' +
+              ' <button class="b3" type="button" data-sc-anular="' + atrib(d.id) + '" style="padding:3px 10px">Anular</button>' : '') +
+        '</td></tr>';
+    }).join("") + '</tbody></table></div>';
+}
+/** Después de cambiar algo: el stock que mandó el servidor, lo que está en
+    scrap, la tarjeta y la ficha abierta. */
+async function scDespues(stock){
+  if(stock && stock.length) ponerStockServidor(stock);
+  await traerScrap().catch(() => {});
+  if(scVe() && !document.getElementById("scCard").hidden) await pintarScrap();
+  if(ALTA.editando){ const p = prod(ALTA.editando); if(p) pintarScrapFicha(p); }
+}
+/** Pasar a scrap (p: el artículo, si viene de la ficha) o, con ren, cambiar
+    el proveedor y el motivo de un renglón que ya está. */
+async function abrirPaseScrap(p, ren){
+  const viejo = document.getElementById("scForm"); if(viejo) viejo.remove();
+  const cambiar = !!ren, deps = scDeps();
+  if(!cambiar && !deps.length){ toast("Tu usuario no es de una sucursal con depósito: no puede pasar a scrap."); return; }
+  await cargarPrvSiFalta().catch(() => {});
+  const idLocal = scIdLocal("sc");
+  let art = p || null;
+  const prvs = (PRV.lista || []).filter(x => x && x.id && !x.eliminadoEn && !x.inactivo)
+    .slice().sort((a, b) => String(a.razonSocial).localeCompare(String(b.razonSocial), "es"));
+  const depIni = deps.indexOf(depAct()) >= 0 ? depAct() : deps[0];
+  const titulo = cambiar ? "Cambiar el renglón de scrap" : "Pasar a scrap";
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "scForm";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(600px,100%)" role="dialog" aria-label="' + titulo + '">' +
+    '<div class="envio-h"><h3>' + titulo + '</h3><button class="x" type="button" data-sc-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n">' + (cambiar
+      ? txt(cantTxt(ren.cant) + " × " + (ren.tit || ren.cod) + " · " + DEPOSITOS[ren.dep])
+      : 'Lo roto o fallado para devolverle al proveedor. <b>Sigue contando en el stock, pero deja de estar para vender.</b> Sale del stock cuando se arma el remito de devolución.') + '</p>' +
+    '<div class="campos">' +
+      (cambiar ? '' :
+        '<div class="campo ancho"><label for="scArt">Artículo *</label>' +
+          (p ? '<div style="font-weight:600;font-size:14px">' + txt(p.cod + " · " + p.tit) + '</div>'
+             : '<div style="position:relative"><input id="scArt" type="text" placeholder="Buscá: nombre, código o código de fabricante" autocomplete="off" spellcheck="false" style="width:100%">' +
+               '<div class="combo-res" id="scArtRes" hidden></div></div>') + '</div>' +
+        '<div class="campo"><label for="scDep">Depósito *</label><select id="scDep">' +
+          deps.map(d => '<option value="' + d + '"' + (d === depIni ? ' selected' : '') + '>' + txt(DEPOSITOS[d]) + '</option>').join("") + '</select></div>' +
+        '<div class="campo"><label for="scCant">Cantidad *</label><input id="scCant" type="text" inputmode="decimal" value="1" autocomplete="off">' +
+          '<span class="por" id="scHay"></span></div>') +
+      '<div class="campo ancho"><label for="scPrv">Proveedor</label><select id="scPrv"><option value="">A definir</option>' +
+        prvs.map(x => '<option value="' + atrib(x.id) + '">' + txt(x.razonSocial) + '</option>').join("") + '</select>' +
+        '<span class="por">El que se lo vendió (arranca en el del artículo). Si no sabés, dejalo a definir y lo elegís antes de armar el remito.</span></div>' +
+      '<div class="campo ancho"><label for="scMot">Motivo *</label><input id="scMot" type="text" maxlength="160" list="scMotivos" autocomplete="off" placeholder="Vino roto, falla de fábrica…"' +
+        (cambiar ? ' value="' + atrib(ren.motivo) + '"' : '') + '>' +
+        '<datalist id="scMotivos">' + SC_MOTIVOS.map(m => '<option value="' + atrib(m) + '">').join("") + '</datalist></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-sc-no>Cancelar</button><button class="b1" type="button" id="scOk">' + (cambiar ? 'Guardar' : 'Pasar a scrap') + '</button></div></div>';
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id);
+  const fin = () => fondo.remove();
+  // El proveedor con el que arranca: el del renglón, o el del artículo.
+  const ponerPrv = a => {
+    const sel = $("scPrv");
+    const id = cambiar ? (ren.proveedorId || "") : a ? (proveedorDeArt(a).proveedorId || "") : "";
+    sel.value = id && prvs.some(x => x.id === id) ? id : "";
+    const nom = cambiar && !sel.value ? String(ren.proveedor || "") : "";
+    if(nom){
+      const o = document.createElement("option");
+      o.value = "n:" + nom; o.textContent = nom + " (sin ficha)";
+      sel.appendChild(o); sel.value = o.value;
+    }
+  };
+  const pintarHay = () => {
+    const h = $("scHay"); if(!h) return;
+    if(!art){ h.textContent = ""; return; }
+    const d = $("scDep").value;
+    h.textContent = "Para vender en " + DEPOSITOS[d] + ": " + cantTxt(paraVenderDe(art, d)) +
+      (scrapDe(art, d) > 0 ? " (ya hay " + cantTxt(scrapDe(art, d)) + " en scrap)" : "");
+  };
+  ponerPrv(art); pintarHay();
+  if(!cambiar){
+    $("scDep").addEventListener("change", pintarHay);
+    const q = $("scArt");
+    if(q){
+      const res = $("scArtRes");
+      let hits = [];
+      q.addEventListener("input", () => {
+        art = null; pintarHay();
+        const t = plano(q.value.trim());
+        if(t.length < 2){ res.hidden = true; return; }
+        hits = PRODUCTOS.filter(x => x && !x.combo && !x.aMano && !esComboArt(x) &&
+          (plano(x.cod).indexOf(t) >= 0 || String(x.blob || "").indexOf(t) >= 0 || plano(x.codProv || "").indexOf(t) >= 0)).slice(0, 12);
+        res.innerHTML = hits.length
+          ? hits.map((x, i) => '<button type="button" data-sc-hit="' + i + '">' + txt(x.cod + " · " + x.tit) +
+              '<small style="display:block">' + txt(x.prov || "") + ' · para vender ' + cantTxt(paraVenderDe(x, $("scDep").value)) + '</small></button>').join("")
+          : '<div class="vacio">No encontré ese artículo.</div>';
+        res.hidden = false;
+      });
+      res.addEventListener("click", ev => {
+        const b = ev.target.closest("[data-sc-hit]"); if(!b) return;
+        art = hits[+b.dataset.scHit] || null; if(!art) return;
+        q.value = art.cod + " · " + art.tit; res.hidden = true;
+        ponerPrv(art); pintarHay(); $("scCant").focus();
+      });
+    }
+  }
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  fondo.addEventListener("click", async ev => {
+    if(ev.target.closest("[data-sc-no]")){ fin(); return; }
+    if(!ev.target.closest("#scOk")) return;
+    const pv = $("scPrv").value;
+    const prv = pv.indexOf("n:") === 0 ? { proveedorId:null, proveedor: pv.slice(2) }
+      : pv ? { proveedorId: pv, proveedor: String((prvs.find(x => x.id === pv) || {}).razonSocial || "") }
+      : { proveedorId:null, proveedor:"" };
+    const motivo = $("scMot").value.trim();
+    if(!motivo){ toast("Decí el motivo (vino roto, falla de fábrica…)."); $("scMot").focus(); return; }
+    let cuerpo;
+    if(cambiar) cuerpo = Object.assign({ accion:"cambiar", yo: soyYo(), id: ren.id, motivo }, prv);
+    else {
+      if(!art){ toast("Elegí el artículo."); const q = $("scArt"); if(q) q.focus(); return; }
+      const cant = cantDe($("scCant").value);
+      if(!cant){ toast("Poné cuántas unidades pasan a scrap."); $("scCant").focus(); return; }
+      cuerpo = Object.assign({ accion:"pasar", yo: soyYo(), idLocal, cod: art.cod, dep: $("scDep").value, cant, motivo }, prv);
+    }
+    const ok = $("scOk"); ok.disabled = true; ok.textContent = "Guardando…";
+    const r = await pedirJson("POST", SCRAP_URL, cuerpo);
+    if(r.error){ ok.disabled = false; ok.textContent = cambiar ? "Guardar" : "Pasar a scrap"; toast("No se guardó: " + r.error); return; }
+    fin();
+    toast(cambiar ? "Renglón cambiado." : "Pasado a scrap: ya no está para vender en " + DEPOSITOS[cuerpo.dep] + ".");
+    scDespues(null);
+  });
+  setTimeout(() => { const f = $("scArt") || $("scCant") || $("scMot"); if(f){ f.focus(); try{ f.select(); }catch(e){} } }, 30);
+}
+async function sacarSc(r, b){
+  if(!confirm("¿Sacar de scrap " + cantTxt(r.cant) + " × " + String(r.tit || r.cod).slice(0, 50) + "? Vuelve a estar para vender en " +
+    DEPOSITOS[r.dep] + ". Es para cuando se pasó por error.")) return;
+  b.disabled = true;
+  const x = await pedirJson("POST", SCRAP_URL, { accion:"sacar", yo: soyYo(), id: r.id });
+  b.disabled = false;
+  if(x.error){ toast("No se sacó: " + x.error); return; }
+  delete SC.tild[r.id];
+  toast("Listo: vuelve a estar para vender.");
+  scDespues(null);
+}
+/** El remito de devolución con lo tildado de un grupo (un proveedor, un depósito). */
+function abrirRemitoSc(rs){
+  const viejo = document.getElementById("scRem"); if(viejo) viejo.remove();
+  const dep = rs[0].dep;
+  const sucs = SUCURSALES.filter(x => x.dep === dep && puedeSuc(x.id));
+  if(!sucs.length){ toast("Tu usuario no trabaja en una razón social de ese depósito."); return; }
+  const ini = sucs.some(x => x.id === S.suc) ? S.suc : sucs[0].id;
+  const idLocal = scIdLocal("rd");
+  const uni = rs.reduce((a, r) => a + (+r.cant || 0), 0);
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "scRem";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(640px,100%)" role="dialog" aria-label="Remito de devolución">' +
+    '<div class="envio-h"><h3>Remito de devolución</h3><button class="x" type="button" data-sc-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n">A <b>' + txt(rs[0].proveedor) + '</b>, del depósito de ' + txt(DEPOSITOS[dep]) + ': ' + cantTxt(uni) + (uni === 1 ? ' unidad' : ' unidades') +
+      '. Al confirmar sale el remito y <b>esas unidades salen del stock</b>.</p>' +
+    '<div class="tabla-wrap" style="max-height:34vh;overflow-y:auto;margin:0 0 12px"><table class="densa"><tbody>' +
+      rs.map(r => '<tr><td class="r" style="font-weight:700;width:52px">' + cantTxt(r.cant) + '</td><td class="nom">' + txt(r.tit || r.cod) +
+        '<small style="display:block;color:var(--ink-3)">' + txt(r.cod) + ' · ' + txt(r.motivo) + '</small></td></tr>').join("") +
+    '</tbody></table></div>' +
+    '<div class="campos">' +
+      '<div class="campo ancho"><label for="scRemSuc">Sale a nombre de</label><select id="scRemSuc">' +
+        sucs.map(x => '<option value="' + x.id + '"' + (x.id === ini ? ' selected' : '') + '>' + txt(x.n) + '</option>').join("") + '</select>' +
+        '<span class="por">La razón social que le compró: la nota de crédito tiene que venir a ese CUIT.</span></div>' +
+      '<div class="campo ancho"><label for="scRemNota">Nota (opcional)</label><input id="scRemNota" type="text" maxlength="300" autocomplete="off" placeholder="Ej.: lo retira el viajante el jueves"></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-sc-no>Cancelar</button><button class="b1" type="button" id="scRemOk">Armar el remito</button></div></div>';
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id);
+  const fin = () => fondo.remove();
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  fondo.addEventListener("click", async ev => {
+    if(ev.target.closest("[data-sc-no]")){ fin(); return; }
+    if(!ev.target.closest("#scRemOk")) return;
+    const ok = $("scRemOk"); ok.disabled = true; ok.textContent = "Armando…";
+    const r = await pedirJson("POST", SCRAP_URL, { accion:"remito", yo: soyYo(), idLocal, ids: rs.map(x => x.id),
+      sucursal: $("scRemSuc").value, nota: $("scRemNota").value.trim() });
+    if(r.error){ ok.disabled = false; ok.textContent = "Armar el remito"; toast("No se armó: " + r.error); return; }
+    fin();
+    for(const x of rs) delete SC.tild[x.id];
+    const d = r.devolucion;
+    toast("Remito " + scNroRD(d.numero) + " listo: " + cantTxt(d.unidades) + (d.unidades === 1 ? " unidad salió" : " unidades salieron") + " del stock.");
+    await scDespues(r.stock || []);
+    scPdf(d.id, d.numero, null);
+  });
+  setTimeout(() => { const b = $("scRemOk"); if(b) b.focus(); }, 30);
+}
+/** La nota de crédito del proveedor, o que se resolvió sin ella. */
+function abrirNcSc(d){
+  const viejo = document.getElementById("scNcF"); if(viejo) viejo.remove();
+  const sin = d.resolucion === "sin-nc";
+  const radio = (v, t, on) => '<label style="display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:600">' +
+    '<input type="radio" name="scNcRes" value="' + v + '"' + (on ? ' checked' : '') + '> ' + t + '</label>';
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "scNcF";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(560px,100%)" role="dialog" aria-label="Nota de crédito del proveedor">' +
+    '<div class="envio-h"><h3>Nota de crédito · ' + scNroRD(d.numero) + '</h3><button class="x" type="button" data-sc-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n">' + txt(d.proveedor) + ' · ' + cantTxt(d.unidades) + (d.unidades === 1 ? ' unidad devuelta' : ' unidades devueltas') + ' el ' + fechaHoraAR(d.creadoEn) + '</p>' +
+    '<div class="campos">' +
+      '<div class="campo ancho"><label>¿Qué pasó?</label><div style="display:flex;gap:18px;flex-wrap:wrap">' +
+        radio("nc", "Mandó la nota de crédito", !sin) + radio("sin-nc", "Se resolvió sin nota de crédito", sin) + '</div></div>' +
+      '<div class="campo" data-sc-solo-nc><label for="scNcNum">Número *</label><input id="scNcNum" type="text" maxlength="60" autocomplete="off" placeholder="A 0003-00012345" value="' + atrib(d.ncNumero || "") + '"></div>' +
+      '<div class="campo" data-sc-solo-nc><label for="scNcFecha">Fecha</label><input id="scNcFecha" type="date" value="' + atrib(d.ncFecha || "") + '"></div>' +
+      '<div class="campo" data-sc-solo-nc><label for="scNcImp">Importe (opcional)</label><input id="scNcImp" type="text" inputmode="decimal" autocomplete="off" value="' +
+        (d.ncImporte != null ? atrib(plata2(d.ncImporte)) : '') + '"></div>' +
+      '<div class="campo ancho"><label for="scNcNota" id="scNcNotaL">Nota</label><input id="scNcNota" type="text" maxlength="300" autocomplete="off" value="' + atrib(d.ncNota || "") +
+        '" placeholder="Ej.: repuso la unidad; la descontó de la factura tal"></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-sc-no>Cancelar</button><button class="b1" type="button" id="scNcOk">Guardar</button></div></div>';
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id);
+  const fin = () => fondo.remove();
+  const modo = () => { const r = fondo.querySelector('input[name="scNcRes"]:checked'); return r ? r.value : "nc"; };
+  const pintarModo = () => {
+    const nc = modo() === "nc";
+    for(const x of fondo.querySelectorAll("[data-sc-solo-nc]")) x.hidden = !nc;
+    $("scNcNotaL").textContent = nc ? "Nota (opcional)" : "¿Cómo se resolvió? *";
+  };
+  pintarModo();
+  fondo.addEventListener("change", e => { if(e.target && e.target.name === "scNcRes") pintarModo(); });
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  fondo.addEventListener("click", async ev => {
+    if(ev.target.closest("[data-sc-no]")){ fin(); return; }
+    if(!ev.target.closest("#scNcOk")) return;
+    const res = modo();
+    const cuerpo = { accion:"nc", yo: soyYo(), id: d.id, resolucion: res, numero: $("scNcNum").value.trim(), fecha: $("scNcFecha").value,
+      importe: $("scNcImp").value.trim(), nota: $("scNcNota").value.trim() };
+    if(res === "nc" && !cuerpo.numero){ toast("Poné el número de la nota de crédito."); $("scNcNum").focus(); return; }
+    if(res === "sin-nc" && !cuerpo.nota){ toast("Contá cómo se resolvió (por ejemplo: repuso la unidad)."); $("scNcNota").focus(); return; }
+    const ok = $("scNcOk"); ok.disabled = true; ok.textContent = "Guardando…";
+    const r = await pedirJson("POST", SCRAP_URL, cuerpo);
+    if(r.error){ ok.disabled = false; ok.textContent = "Guardar"; toast("No se guardó: " + r.error); return; }
+    fin();
+    toast(res === "nc" ? "Nota de crédito anotada en " + scNroRD(d.numero) + "." : scNroRD(d.numero) + " quedó resuelto sin nota de crédito.");
+    scDespues(null);
+  });
+  setTimeout(() => { const f = modo() === "nc" ? $("scNcNum") : $("scNcNota"); if(f) f.focus(); }, 30);
+}
+async function anularSc(d, b){
+  const motivo = (prompt("¿Por qué se anula el remito " + scNroRD(d.numero) + "? Las " + cantTxt(d.unidades) +
+    " unidades vuelven a scrap y al stock del depósito de " + DEPOSITOS[d.dep] + ".") || "").trim();
+  if(!motivo) return;
+  b.disabled = true;
+  const r = await pedirJson("POST", SCRAP_URL, { accion:"anular", yo: soyYo(), id: d.id, motivo });
+  b.disabled = false;
+  if(r.error){ toast("No se anuló: " + r.error); return; }
+  toast("Remito " + scNroRD(d.numero) + " anulado: las unidades volvieron a scrap y al stock.");
+  scDespues(r.stock || []);
+}
+async function scPdf(id, num, boton){
+  if(boton) boton.disabled = true;
+  try{
+    const r = await fetch(SCRAP_URL + "?pdf=" + encodeURIComponent(id), { cache:"no-store", credentials:"same-origin" });
+    if(r.status === 401){ toast("Se cerró tu sesión: entrá de nuevo con tu usuario."); return; }
+    const tipo = r.headers.get("Content-Type") || "";
+    if(!r.ok || tipo.indexOf("application/pdf") < 0){ const j = await r.json().catch(() => null); toast((j && j.error) || "No pude armar el remito. Probá de nuevo."); return; }
+    const url = URL.createObjectURL(await r.blob());
+    const nom = "Remito-de-devolucion-" + scNroRD(num) + ".pdf";
+    const a = document.createElement("a");
+    a.href = url; a.download = nom;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast("Bajando " + nom + ".");
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }catch(e){
+    toast("No pude traer el remito: revisá la conexión y probá de nuevo.");
+  }finally{
+    if(boton) boton.disabled = false;
+  }
+}
+document.getElementById("scLista").addEventListener("change", e => {
+  const t = e.target; if(!t || !t.dataset || !SC.d) return;
+  if(t.dataset.scTild){ SC.tild[t.dataset.scTild] = t.checked; pintarListaSc(); return; }
+  if(t.dataset.scTodos){
+    for(const r of (SC.d.pendientes || [])) if(scClaveGrupo(r) === t.dataset.scTodos) SC.tild[r.id] = t.checked;
+    pintarListaSc();
+  }
+});
+document.getElementById("scLista").addEventListener("click", e => {
+  const b = e.target.closest("button"); if(!b || !SC.d) return;
+  const pend = SC.d.pendientes || [], devs = SC.d.devoluciones || [];
+  if(b.dataset.scRemito){
+    const rs = pend.filter(r => scClaveGrupo(r) === b.dataset.scRemito && SC.tild[r.id]);
+    if(rs.length) abrirRemitoSc(rs);
+    return;
+  }
+  if(b.dataset.scCambiar){ const r = pend.find(x => x.id === b.dataset.scCambiar); if(r) abrirPaseScrap(null, r); return; }
+  if(b.dataset.scSacar){ const r = pend.find(x => x.id === b.dataset.scSacar); if(r) sacarSc(r, b); return; }
+  if(b.dataset.scPdf){ scPdf(b.dataset.scPdf, b.dataset.scNum, b); return; }
+  if(b.dataset.scNc){ const d = devs.find(x => x.id === b.dataset.scNc); if(d) abrirNcSc(d); return; }
+  if(b.dataset.scAnular){ const d = devs.find(x => x.id === b.dataset.scAnular); if(d) anularSc(d, b); }
+});
+document.getElementById("scVer").addEventListener("change", e => { SC.ver = e.target.value; pintarListaSc(); });
+document.getElementById("scAgregar").addEventListener("click", () => abrirPaseScrap(null));
 
 /* ============================== CIERRE POR INACTIVIDAD (V.0.11.259)
    Damián, 24/11/2026: "si pasa más de 2 horas sin actividad un usuario, se
