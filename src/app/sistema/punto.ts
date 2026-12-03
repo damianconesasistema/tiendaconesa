@@ -2930,6 +2930,9 @@ footer{
        y Córdoba que tenga scrap y se pueda pasar una unidad o stock a ese
        depósito para devolución o nota de crédito con el proveedor", "y se
        descuente del stock de venta pero siga contando". -->
+  <!-- V.0.12.41: el lugar de la tarjeta en Proveedores. Al cajero se le pone
+       en Comprobantes, debajo de los recuadros (scUbicar). -->
+  <span id="scCasaPrv" hidden></span>
   <div class="card" id="scCard" style="margin-bottom:16px" hidden>
     <div class="card-h">
       <h3>Scrap</h3>
@@ -4639,7 +4642,10 @@ function pintarAccCp(){
   if(!caja || !sel) return;
   for(const b of caja.querySelectorAll("[data-cp]")){
     if(b.dataset.cp === "nuevo"){ try{ b.hidden = !puede("venta"); }catch(e){} continue; }
-    if(b.dataset.cp === "scrap"){ let v = false; try{ v = scVe(); }catch(e){} b.hidden = !v; b.setAttribute("aria-pressed", "false"); continue; }
+    if(b.dataset.cp === "scrap"){
+      let l = "", ab = false; try{ l = scLugar(); ab = l === "comprobantes" && SC.cp; }catch(e){}
+      b.hidden = !l; b.setAttribute("aria-pressed", String(ab)); continue;
+    }
     if(b.dataset.cp === "sin-comprobante"){ b.hidden = !veRecibosX(); }
     b.setAttribute("aria-pressed", String(b.dataset.cp === sel.value));
   }
@@ -4648,8 +4654,9 @@ document.getElementById("accCp").addEventListener("click", e => {
   const b = e.target.closest("[data-cp]"); if(!b) return;
   if(b.dataset.cp === "nuevo"){ document.getElementById("cpNuevo").click(); return; }
   if(b.dataset.cp === "scrap"){ irAScrap(); return; }
+  let cerro = false; try{ if(SC.cp){ SC.cp = false; const c = document.getElementById("scCard"); if(c && scLugar() === "comprobantes") c.hidden = true; cerro = true; } }catch(e){}
   const sel = document.getElementById("cpTipo");
-  if(sel.value === b.dataset.cp) return;
+  if(sel.value === b.dataset.cp){ if(cerro) pintarAccCp(); return; }
   sel.value = b.dataset.cp;
   sel.dispatchEvent(new Event("change"));
 });
@@ -19184,10 +19191,27 @@ setInterval(() => { traerAvisoNotas().catch(() => {}); }, 10 * 60e3);
    - Remito de devolución (RD-): lo tildado de un proveedor y un depósito, a
      nombre de la razón social que se elige. Ahí sale del stock.
    - Después, la nota de crédito del proveedor (o que se resolvió sin ella).
-   Servidor: /sistema/scrap. Pasar y sacar: Artículos; remitos y notas de
+   Servidor: /sistema/scrap. Pasar: Artículos o Caja (V.0.12.41); sacar: Artículos; remitos y notas de
    crédito: Proveedores. */
-const SC = { d:null, error:"", ver:"pend", tild:{} };
-const scVe = () => vistaPermitida("proveedores") && (puede("productos") || puede("proveedores"));
+const SC = { d:null, error:"", ver:"pend", tild:{}, cp:false };
+/** V.0.12.41: dónde está la tarjeta del scrap. El que tiene Proveedores (y
+    Artículos o Proveedores), en Proveedores. El cajero (Caja, sin eso), en
+    Comprobantes: la abre y la cierra el recuadro Scrap (SC.cp). Damián: "¿se
+    muestra en los perfiles de cajero? lo del scrap debería". */
+function scLugar(){
+  if(vistaPermitida("proveedores") && (puede("productos") || puede("proveedores"))) return "proveedores";
+  if(vistaPermitida("comprobantes") && puede("caja")) return "comprobantes";
+  return "";
+}
+const scVe = () => !!scLugar();
+/** Pone la tarjeta en la solapa que le toca; devuelve cuál. */
+function scUbicar(){
+  const card = document.getElementById("scCard"); if(!card) return "";
+  const lugar = scLugar();
+  const ancla = document.getElementById(lugar === "comprobantes" ? "accCp" : "scCasaPrv");
+  if(ancla && ancla.nextElementSibling !== card) ancla.after(card);
+  return lugar;
+}
 const scNroRD = n => "RD-" + String(Math.max(0, Math.round(+n || 0))).padStart(8, "0");
 const SC_ESTADO = { esperando:["Esperando nota de crédito","p-warn"], "con-nc":["Con nota de crédito","p-ok"],
   "sin-nc":["Resuelto sin nota de crédito","p-ok"], anulado:["Anulado","p-n"] };
@@ -19207,8 +19231,10 @@ function scDeps(){
 function scClaveGrupo(r){ return (r.proveedorId || "n:" + plano(r.proveedor || "")) + "|" + r.dep; }
 async function pintarScrap(){
   const card = document.getElementById("scCard"); if(!card) return;
-  card.hidden = !scVe();
-  document.getElementById("scAgregar").hidden = card.hidden || !puede("productos");
+  const lugar = scUbicar();
+  card.hidden = !lugar || (lugar === "comprobantes" && !SC.cp);
+  // Pasar a scrap: Artículos o Caja (el cajero, V.0.12.41).
+  document.getElementById("scAgregar").hidden = card.hidden || !(puede("productos") || puede("caja"));
   try{ pintarAccPrv(); }catch(e){}
   if(card.hidden) return;
   if(!SC.d) document.getElementById("scLista").innerHTML = '<p class="cx-nota">Cargando…</p>';
@@ -19223,11 +19249,16 @@ function pintarListaSc(){
   if(!SC.d) return;
   const pend = SC.d.pendientes || [], devs = SC.d.devoluciones || [];
   const esperan = devs.filter(d => scEstado(d) === "esperando");
+  // V.0.12.41: el cajero ve lo que está en scrap, no los remitos.
+  const veRem = SC.d.veRemitos !== false, sel = document.getElementById("scVer");
+  if(!veRem){ SC.ver = "pend"; if(sel) sel.value = "pend"; }
+  if(sel) sel.hidden = !veRem;
+  const agr = document.getElementById("scAgregar"); if(agr) agr.style.marginLeft = veRem ? "" : "auto";
   const uni = dep => pend.filter(r => r.dep === dep).reduce((a, r) => a + (+r.cant || 0), 0);
   tiles.innerHTML = (SC.d.deps || []).map(dep => '<div class="tile"><div class="k">En scrap · ' + txt(DEPOSITOS[dep]) + '</div>' +
       '<div class="v">' + cantTxt(uni(dep)) + '</div><div class="d">' + (uni(dep) === 1 ? "unidad" : "unidades") + ' que no están para vender</div></div>').join("") +
-    '<div class="tile' + (esperan.length ? ' alerta' : '') + '"><div class="k">Esperando nota de crédito</div><div class="v">' + esperan.length + '</div>' +
-      '<div class="d">' + (esperan.length === 1 ? "remito devuelto" : "remitos devueltos") + '</div></div>';
+    (veRem ? '<div class="tile' + (esperan.length ? ' alerta' : '') + '"><div class="k">Esperando nota de crédito</div><div class="v">' + esperan.length + '</div>' +
+      '<div class="d">' + (esperan.length === 1 ? "remito devuelto" : "remitos devueltos") + '</div></div>' : '');
   cnt.textContent = pend.length ? pend.length + (pend.length === 1 ? " renglón en scrap" : " renglones en scrap") : "nada en scrap";
   box.innerHTML = SC.ver === "pend" ? scHtmlPend(pend) : scHtmlRemitos(SC.ver === "esperando" ? esperan : devs);
 }
@@ -19250,7 +19281,7 @@ function scHtmlPend(pend){
         '<span class="sc-gn">' + cantTxt(uni) + (uni === 1 ? ' unidad' : ' unidades') + '</span>' +
         (tilda ? '<button class="b1" type="button" data-sc-remito="' + atrib(gr.k) + '"' + (tild ? '' : ' disabled title="Tildá lo que va en el remito"') +
           ' style="margin-left:auto;padding:5px 12px">Armar remito' + (tild ? ' (' + tild + ')' : '') + '</button>' : '') +
-        (sinPrv ? '<span class="por" style="margin-left:auto">Elegí el proveedor de cada renglón (Cambiar) para poder devolverlo.</span>' : '') + '</div>' +
+        (sinPrv && (puedeArt || puedeRem) ? '<span class="por" style="margin-left:auto">Elegí el proveedor de cada renglón (Cambiar) para poder devolverlo.</span>' : '') + '</div>' +
       '<div class="tabla-wrap"><table class="densa"><thead><tr>' +
         (tilda ? '<th style="width:28px"><input type="checkbox" data-sc-todos="' + atrib(gr.k) + '"' + (tild === gr.rs.length ? ' checked' : '') + ' aria-label="tildar todos"></th>' : '') +
         '<th class="r">Cant.</th><th>Artículo</th><th>Motivo</th><th>Quién y cuándo</th><th></th></tr></thead><tbody>' +
@@ -19590,6 +19621,15 @@ document.getElementById("scAgregar").addEventListener("click", () => abrirPaseSc
 /** V.0.12.40: al listado del scrap, que vive en Proveedores (desde el recuadro
     de Comprobantes y desde el aviso de arriba). */
 function irAScrap(){
+  // V.0.12.41: el cajero lo abre y lo cierra ahí mismo, en Comprobantes.
+  if(scUbicar() === "comprobantes"){
+    SC.cp = !SC.cp;
+    if(document.getElementById("v-comprobantes").hidden) abrirVista("comprobantes");
+    pintarAccCp();
+    pintarScrap().catch(() => {});
+    if(SC.cp) setTimeout(() => { const c = document.getElementById("scCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
+    return;
+  }
   abrirVista("proveedores");
   setTimeout(() => { const c = document.getElementById("scCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
 }

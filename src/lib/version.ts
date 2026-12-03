@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.40";
+export const APP_VERSION = "V.0.12.41";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.41",
+    date: "2026-12-03",
+    changes: [
+      "Punto, scrap para el cajero (Damián: \"¿se muestra en los perfiles de cajero? lo del scrap debería\"). El que tiene Caja ve el recuadro «Scrap» en Comprobantes: lo abre ahí mismo con lo que está en scrap de su depósito y puede «Pasar a scrap» lo roto o fallado. Sacar de scrap sigue siendo de Artículos; los remitos de devolución y las notas de crédito, de Proveedores (el cajero no los ve).",
+    ],
+  },
   {
     version: "V.0.12.40",
     date: "2026-12-03",

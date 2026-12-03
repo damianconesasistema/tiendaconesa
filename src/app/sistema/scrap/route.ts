@@ -15,7 +15,16 @@ import {
   sacarDeScrap,
 } from "@/lib/punto-scrap";
 import { generarDevolucionPdf, nombreArchivoDevolucion } from "@/lib/punto-scrap-pdf";
-import { type Dep, NOMBRE_DEP, depDeSucursal, depsDelUsuario, limpiarNC, limpiarPedidoScrap, nroDevolucion } from "@/lib/punto-scrap-reglas";
+import {
+  type Dep,
+  NOMBRE_DEP,
+  depDeSucursal,
+  depsDelUsuario,
+  limpiarNC,
+  limpiarPedidoScrap,
+  nroDevolucion,
+  permisosScrap,
+} from "@/lib/punto-scrap-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
 
@@ -27,12 +36,14 @@ import { quienEntra } from "../clave";
 // GET ?enScrap=1 -> {enScrap: {cod: {BA, TS}}}: lo que esta en scrap de cada
 //   articulo, para que la pagina muestre lo que hay para vender. Cualquiera
 //   de Punto.
-// GET -> {pendientes, devoluciones, deps, puedeArticulos, puedeProveedores}:
-//   con Articulos o Proveedores; solo los depositos de sus sucursales.
-// GET ?pdf=ID -> el PDF del remito de devolucion.
+// GET -> {pendientes, devoluciones, deps, puedeArticulos, puedeProveedores,
+//   puedePasar, veRemitos}: con Articulos, Proveedores o Caja; solo los
+//   depositos de sus sucursales. Con Caja sola (V.0.12.41, el cajero) va sin
+//   los remitos ni las notas de credito.
+// GET ?pdf=ID -> el PDF del remito de devolucion. Articulos o Proveedores.
 // POST {yo, accion}:
 //   - "pasar" {idLocal, cod, dep, cant, proveedorId, proveedor, motivo}:
-//     Articulos. No mas de lo que hay para vender en ese deposito.
+//     Articulos o Caja. No mas de lo que hay para vender en ese deposito.
 //   - "sacar" {id}: fue un error, vuelve a estar para vender. Articulos.
 //   - "cambiar" {id, proveedorId, proveedor, motivo}: Articulos o Proveedores.
 //   - "remito" {idLocal, ids, sucursal, nota}: el remito de devolucion; las
@@ -68,8 +79,8 @@ async function quienSoy(): Promise<YoPunto | Response> {
   return yo;
 }
 
-const puedeArticulos = (yo: YoPunto) => puedePunto(yo.permisos, "productos");
-const puedeProveedores = (yo: YoPunto) => puedePunto(yo.permisos, "proveedores");
+/** Que hace con el scrap (src/lib/punto-scrap-reglas.ts, permisosScrap). */
+const permisosDe = (yo: YoPunto) => permisosScrap((id) => puedePunto(yo.permisos, id));
 const texto = (x: unknown, max: number) =>
   typeof x === "string" ? x.replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 const idDe = (x: unknown) => (typeof x === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.trim()) ? x.trim() : "");
@@ -111,11 +122,12 @@ export async function GET(req: Request): Promise<Response> {
   const u = new URL(req.url);
   try {
     if (u.searchParams.get("enScrap")) return json({ enScrap: await enScrap() });
-    if (!puedeArticulos(yo) && !puedeProveedores(yo))
-      return json({ error: "Tu usuario no ve el scrap: hace falta Artículos o Proveedores." });
+    const perm = permisosDe(yo);
+    if (!perm.ve) return json({ error: "Tu usuario no ve el scrap: hace falta Artículos, Proveedores o Caja." });
     const deps = depsDelUsuario(yo.sucursales);
     const pdf = idDe(u.searchParams.get("pdf"));
     if (pdf) {
+      if (!perm.remitos) return json({ error: "Los remitos de devolución los ve el que tiene Artículos o Proveedores." });
       const d = await devolucionPorId(pdf);
       if (!d) return json({ error: "No encontré ese remito." });
       if (!deps.includes(d.dep)) return json({ error: `Ese remito es del depósito de ${NOMBRE_DEP[d.dep]}.` });
@@ -131,7 +143,15 @@ export async function GET(req: Request): Promise<Response> {
       });
     }
     const l = await listarScrap(deps);
-    return json({ ...l, deps, puedeArticulos: puedeArticulos(yo), puedeProveedores: puedeProveedores(yo) });
+    return json({
+      ...l,
+      devoluciones: perm.remitos ? l.devoluciones : [],
+      deps,
+      puedeArticulos: perm.saca,
+      puedeProveedores: perm.devuelve,
+      puedePasar: perm.pasa,
+      veRemitos: perm.remitos,
+    });
   } catch {
     return json({ error: "No pude leer el scrap: probá de nuevo en un momento." });
   }
@@ -151,10 +171,11 @@ export async function POST(req: Request): Promise<Response> {
   if (typeof cuerpo.yo === "string" && cuerpo.yo && cuerpo.yo !== quien)
     return json({ error: `En esta compu ahora entró ${quien}: recargá la página para seguir con tu usuario. No se guardó nada.` });
   const deps = depsDelUsuario(yo.sucursales);
+  const perm = permisosDe(yo);
   const noEsSuyo = (d: Dep) => (deps.includes(d) ? "" : `Tu usuario no es de una sucursal del depósito de ${NOMBRE_DEP[d]}.`);
   try {
     if (cuerpo.accion === "pasar") {
-      if (!puedeArticulos(yo)) return json({ error: "Pasar a scrap lo hace el que tiene Artículos." });
+      if (!perm.pasa) return json({ error: "Pasar a scrap lo hace el que tiene Artículos o Caja." });
       const prv = await proveedorElegido(cuerpo);
       if (typeof prv === "string") return json({ error: prv });
       const p = limpiarPedidoScrap({ ...cuerpo, ...prv });
@@ -174,7 +195,7 @@ export async function POST(req: Request): Promise<Response> {
 
     if (cuerpo.accion === "sacar" || cuerpo.accion === "cambiar") {
       const sacar = cuerpo.accion === "sacar";
-      if (sacar ? !puedeArticulos(yo) : !puedeArticulos(yo) && !puedeProveedores(yo))
+      if (sacar ? !perm.saca : !perm.cambia)
         return json({ error: sacar ? "Sacar de scrap lo hace el que tiene Artículos." : "Cambiar el renglón lo hace el que tiene Artículos o Proveedores." });
       const id = idDe(cuerpo.id);
       const antes = id ? await renglonPorId(id) : null;
@@ -207,7 +228,7 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     if (cuerpo.accion === "remito") {
-      if (!puedeProveedores(yo)) return json({ error: "El remito de devolución lo arma el que tiene Proveedores." });
+      if (!perm.devuelve) return json({ error: "El remito de devolución lo arma el que tiene Proveedores." });
       const idLocal = typeof cuerpo.idLocal === "string" && /^[A-Za-z0-9_-]{8,60}$/.test(cuerpo.idLocal) ? cuerpo.idLocal : "";
       if (!idLocal) return json({ error: "Falta la marca del pedido: recargá la página." });
       const sucursal = typeof cuerpo.sucursal === "string" ? cuerpo.sucursal : "";
@@ -230,7 +251,7 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     if (cuerpo.accion === "nc" || cuerpo.accion === "anular") {
-      if (!puedeProveedores(yo))
+      if (!perm.devuelve)
         return json({ error: cuerpo.accion === "nc" ? "La nota de crédito la anota el que tiene Proveedores." : "Anular el remito lo hace el que tiene Proveedores." });
       const id = idDe(cuerpo.id);
       const d = id ? await devolucionPorId(id) : null;

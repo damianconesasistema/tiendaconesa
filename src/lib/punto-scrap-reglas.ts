@@ -36,6 +36,36 @@ export function depsDelUsuario(sucursales: readonly string[] | null): Dep[] {
   return DEPS.filter((d) => sucursales.some((s) => DEP_DE[s] === d));
 }
 
+/** Que hace cada usuario con el scrap. puede: el permiso de Punto (puedePunto
+ *  con su lista). V.0.12.41, Damian: "¿se muestra en los perfiles de cajero?
+ *  lo del scrap deberia": el que tiene Caja ve lo que esta en scrap y pasa a
+ *  scrap (lo roto que aparece en el mostrador); sacar es de Articulos y los
+ *  remitos y las notas de credito, de Proveedores. */
+export type PermisosScrap = {
+  /** Ve lo que esta en scrap. */
+  ve: boolean;
+  pasa: boolean;
+  /** Lo saca de scrap (fue un error). */
+  saca: boolean;
+  /** Cambia el proveedor o el motivo de un renglon. */
+  cambia: boolean;
+  /** Ve los remitos de devolucion, sus PDF y las notas de credito. */
+  remitos: boolean;
+  /** Arma, anula y anota la nota de credito de los remitos. */
+  devuelve: boolean;
+};
+export function permisosScrap(puede: (id: string) => boolean): PermisosScrap {
+  const art = puede("productos"), prv = puede("proveedores"), caja = puede("caja");
+  return {
+    ve: art || prv || caja,
+    pasa: art || caja,
+    saca: art,
+    cambia: art || prv,
+    remitos: art || prv,
+    devuelve: prv,
+  };
+}
+
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Lo que hay para vender: el total del deposito menos lo que esta en scrap.

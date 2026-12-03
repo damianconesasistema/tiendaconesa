@@ -15,8 +15,24 @@ import {
   limpiarPedidoScrap,
   nroDevolucion,
   paraVender,
+  permisosScrap,
   revisarPase,
 } from "../../src/lib/punto-scrap-reglas.ts";
+
+// V.0.12.41. Damián: "¿se muestra en los perfiles de cajero? lo del scrap
+// debería". Los perfiles de src/app/sistema/punto.ts (PERFILES_US).
+test("el cajero ve lo que está en scrap y pasa a scrap; los remitos siguen en Proveedores", () => {
+  const de = (l: string[] | null) => permisosScrap((id) => l === null || l.includes(id));
+  const nada = { ve: false, pasa: false, saca: false, cambia: false, remitos: false, devuelve: false };
+  assert.deepEqual(de(["venta", "comprobantes", "clientes", "caja", "cobrar"]), { ...nada, ve: true, pasa: true });
+  assert.deepEqual(de(["venta", "comprobantes", "clientes"]), nada, "el vendedor no");
+  assert.deepEqual(de(["comprobantes", "despachar"]), nada, "depósito no");
+  const todo = { ve: true, pasa: true, saca: true, cambia: true, remitos: true, devuelve: true };
+  assert.deepEqual(de(null), todo, "gerencia: todo");
+  assert.deepEqual(de(["venta", "comprobantes", "clientes", "caja", "cobrar", "despachar", "productos", "proveedores"]), todo, "encargado: todo");
+  assert.deepEqual(de(["productos"]), { ...todo, devuelve: false }, "Artículos: pasa, saca y ve los remitos, no los arma");
+  assert.deepEqual(de(["proveedores"]), { ...todo, pasa: false, saca: false }, "Proveedores: arma los remitos, no pasa ni saca");
+});
 
 test("para vender: el total menos lo que está en scrap, nunca negativo", () => {
   assert.equal(paraVender(10, 2), 8);
