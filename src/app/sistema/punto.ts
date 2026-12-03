@@ -304,7 +304,10 @@ section[hidden]{display:none}
   #v-mostrador .card.ticket{position:sticky; top:auto; bottom:34px; z-index:40;
     display:flex; align-items:center; flex-wrap:wrap; gap:10px 22px; padding:10px 16px;
     border-color:var(--line-2); box-shadow:0 -8px 24px rgba(0,0,0,.08)}
-  #v-mostrador:has(#res:not(:empty)) .card.ticket{position:relative; bottom:auto}
+  /* V.0.12.46 (Damián: "que no se pise eso"): el !important le gana al
+     bottom que ajustarGrilla le pone al Total (el alto de la franja de
+     atajos); sin él, la barra suelta subía 37px y tapaba la lista. */
+  #v-mostrador:has(#res:not(:empty)) .card.ticket{position:relative; bottom:auto !important}
   #v-mostrador .ticket > .card-h{display:none}
   #v-mostrador #tkCaja{flex:1 1 100%}
   /* V.0.11.223: con la venta a lo ancho, el nombre usa el lugar que sobra
@@ -19650,8 +19653,11 @@ function pintarAvisoScrap(d){
   if(!ve || (!pend.length && !esperan)){ b.hidden = true; return; }
   const ult = pend.slice().sort((x, y) => String(y.creadoEn || "").localeCompare(String(x.creadoEn || "")))[0];
   // Lo nuevo es el último renglón que pasó; sin renglones, los remitos.
-  const clave = ult ? "r:" + ult.id : "e:" + esperan;
-  let cerrado = ""; try{ cerrado = sessionStorage.getItem(SC_AVISO_KEY) || ""; }catch(e){}
+  // V.0.12.46. Damián: "el aviso ponelo todos los días hasta que realmente se
+  // ocupe". La X lo oculta solo por hoy (con la fecha en la clave): al otro
+  // día vuelve mientras quede algo en scrap o un remito sin nota de crédito.
+  const clave = hoyLocal() + "|" + (ult ? "r:" + ult.id : "e:" + esperan);
+  let cerrado = ""; try{ cerrado = localStorage.getItem(SC_AVISO_KEY) || ""; }catch(e){}
   if(cerrado === clave){ b.hidden = true; return; }
   b.dataset.clave = clave;
   const uni = pend.reduce((a, r) => a + (+r.cant || 0), 0);
@@ -19661,7 +19667,7 @@ function pintarAvisoScrap(d){
       ' · ' + txt(ult.usuario || '') + ', ' + fechaHoraAR(ult.creadoEn) + ')' : '') +
     (esperan ? (pend.length ? ' y ' : '') + esperan + (esperan === 1 ? ' remito que espera' : ' remitos que esperan') + ' nota de crédito' : '') + '.</span>' +
     '<button class="b1 pg-ir" type="button" data-sc-ir>Ver</button>' +
-    '<button class="pg-x" type="button" data-sc-cerrar aria-label="Ocultar el aviso" title="Ocultar hasta que pase algo nuevo a scrap">×</button>';
+    '<button class="pg-x" type="button" data-sc-cerrar aria-label="Ocultar el aviso" title="Ocultar por hoy: vuelve mañana mientras haya algo en scrap">×</button>';
   b.hidden = false;
 }
 async function traerAvisoScrap(){
@@ -19672,7 +19678,7 @@ async function traerAvisoScrap(){
 }
 document.getElementById("scAviso").addEventListener("click", e => {
   const b = document.getElementById("scAviso");
-  if(e.target.closest("[data-sc-cerrar]")){ try{ sessionStorage.setItem(SC_AVISO_KEY, b.dataset.clave || ""); }catch(e2){} b.hidden = true; return; }
+  if(e.target.closest("[data-sc-cerrar]")){ try{ localStorage.setItem(SC_AVISO_KEY, b.dataset.clave || ""); }catch(e2){} b.hidden = true; return; }
   if(!e.target.closest("[data-sc-ir]")) return;
   SC.ver = "pend"; const v = document.getElementById("scVer"); if(v) v.value = "pend";
   irAScrap();

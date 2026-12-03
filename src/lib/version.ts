@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.45";
+export const APP_VERSION = "V.0.12.46";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.46",
+    date: "2026-12-03",
+    changes: [
+      "Punto: el aviso del scrap de Gerencia vuelve todos los días mientras quede algo en scrap o un remito esperando la nota de crédito (Damián: \"ponelo todos los días hasta que realmente se ocupe\"). La × lo oculta solo por hoy y vale para todas las pestañas de esa compu; si pasa algo nuevo a scrap, vuelve en el momento.",
+      "Punto, venta: con la lista de resultados abierta, la barra del Total ya no tapa los últimos artículos (Damián: \"que no se pise eso\"). Se corría 37 px hacia arriba por el lugar que le deja a la franja de atajos.",
+    ],
+  },
   {
     version: "V.0.12.45",
     date: "2026-12-03",
