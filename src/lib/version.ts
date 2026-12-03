@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.27";
+export const APP_VERSION = "V.0.12.28";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.28",
+    date: "2026-12-03",
+    changes: [
+      "Punto: si la pantalla decía \"Abrir caja\" pero otro ya la abrió, avisa quién y a qué hora en vez de seguir; y para cerrar una caja que otro abrió hace menos de una hora pregunta si de verdad se quiere cerrar (Damián: \"abrimos caja y permitió a 2 personas\": se había cerrado la de Horacio y abierto otra).",
+      "Punto: en la lista de Caja, Gerencia puede eliminar la última apertura o cierre de esa caja, como ya se podía en Gerencia (Damián: \"esa que abrí yo que está duplicada necesito borrarla, solo gerencia\").",
+    ],
+  },
   {
     version: "V.0.12.27",
     date: "2026-12-03",

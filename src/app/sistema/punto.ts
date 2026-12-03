@@ -10262,7 +10262,9 @@ function dibujarEfectivo(){
   const cierres = d.cierres || [];
   const hist = cierres.length
     ? '<div class="tabla-wrap" style="max-height:32vh;overflow-y:auto"><table class="densa"><thead>' + cabezaCierres(!EFE.suc) + '</thead><tbody>' +
-        cierres.map(c => filaCierre(c, !EFE.suc, false)).join("") + '</tbody></table></div>'
+        // V.0.12.28. Damián: "esa que abrí yo hoy que está duplicada necesito
+        // borrarla, solo gerencia que pueda": la última de cada caja, acá también.
+        cierres.map(c => filaCierre(c, !EFE.suc, puedeElimCierre() && ultimosCierres(cierres.filter(x => !x.baja)).has(c.id))).join("") + '</tbody></table></div>'
     : '';
   if(!EFE.suc){
     sub.textContent = "elegí una sucursal arriba para abrirla o cerrarla";
@@ -10412,10 +10414,27 @@ function abrirConteo(acc){
   setTimeout(() => { const p = fondo.querySelector("input[data-den]"); if(p) p.focus(); }, 0);
 }
 document.getElementById("efeAccion").addEventListener("click", async e => {
-  const acc = e.currentTarget.dataset.acc || "cerrar";
+  const boton = e.currentTarget;
+  const acc = boton.dataset.acc || "cerrar";
   // Lo que tendría que haber, de recién: pudo entrar una venta mientras tanto.
   await pintarEfectivo(true);
-  if(EFE.d && !EFE.error) abrirConteo(acc);
+  if(!(EFE.d && !EFE.error)) return;
+  // V.0.12.28. Damián: "abrimos caja y permitió a 2 personas". La pantalla
+  // decía "Abrir caja" pero otro ya la había abierto: no se sigue con lo de
+  // antes, se avisa quién y cuándo.
+  const u = EFE.d.estado && EFE.d.estado.ultimo;
+  const ahora = boton.dataset.acc || "cerrar";
+  const quienCuando = u ? u.usuario + " a las " + horaAR(u.hasta) : "otro";
+  if(acc !== ahora){
+    toast(acc === "abrir"
+      ? "La caja de " + sucDe(EFE.suc).n + " ya la abrió " + quienCuando + ": no hace falta abrirla de nuevo, ya se puede cobrar."
+      : "La caja de " + sucDe(EFE.suc).n + " ya la cerró " + quienCuando + ".");
+    return;
+  }
+  // Cerrar una caja que otro abrió hace un rato: puede ser que se quisiera abrir.
+  if(acc === "cerrar" && u && u.tipo === "apertura" && u.usuario !== soyYo() && Date.now() - Date.parse(u.hasta) < 60 * 60e3 &&
+     !confirm("La caja la abrió " + quienCuando + ". ¿Seguro que la querés CERRAR?\\n\\nSi lo que querías era abrirla, ya está abierta: no hace falta.")) return;
+  abrirConteo(acc);
 });
 
 /* ---- Reset de la caja (V.0.11.256, Damián: "poneme un reset también pero
