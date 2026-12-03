@@ -14124,7 +14124,8 @@ const PERFILES_US = [
   { k:"cajero", t:"Cajero", p:["venta","comprobantes","web","clientes","caja","numeros","cobrar","despachar","habilitarcc"] },
   // V.0.11.248 / V.0.12.09: los Recibos ya los ven todos (no es más un permiso).
   { k:"deposito", t:"Depósito", p:["comprobantes","despachar"] },
-  { k:"encargado", t:"Encargado", p:["venta","comprobantes","clientes","caja","cobrar","despachar",
+  // V.0.12.43: todo lo del Cajero (Damián: "si") y lo de encargado.
+  { k:"encargado", t:"Encargado", p:["venta","comprobantes","web","clientes","caja","numeros","cobrar","despachar","habilitarcc",
     "productos","proveedores","listas","simulador","importar","eliminar"] },
   { k:"gerencia", t:"Gerencia", p:null }
 ];
