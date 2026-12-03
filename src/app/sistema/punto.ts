@@ -2578,6 +2578,11 @@ footer{
             <div><label for="aStockTS">Stock en Traslasierra</label>
               <input id="aStockTS" type="number" min="0" step="1" value="0"></div>
           </div>
+          <!-- V.0.12.39: el scrap (lo roto o fallado, para devolver al proveedor). -->
+          <div class="sub-campo" id="aScrapCaja" hidden>
+            <span class="por" id="aScrapInfo"></span>
+            <button class="b2" id="aScrapBtn" type="button" style="align-self:flex-start;padding:5px 14px">Pasar a scrap</button>
+          </div>
           <div class="sub-campo dos-chicos">
             <div><label for="aMinBA">Stock mínimo en Buenos Aires</label>
               <input id="aMinBA" type="number" min="0" step="1" value="0"></div>
@@ -3957,12 +3962,29 @@ const CAMPOS_ED = ["tit","desc","rub","prov","codProv","lista","seis","recs","l1
                    "may","mayPct","mayDesde","mayPrecio",
                    "costo","contado","unPago","markup"];
 
-/** El stock contesta por el depósito de la sucursal en la que se está. */
+/* V.0.12.39: el scrap. Damián: "se descuente del stock de venta pero siga
+   contando, ¿entendés?". Lo roto o fallado, apartado para devolverlo al
+   proveedor, sigue en el stock (p.dep es el total, lo que se guarda), pero
+   no está para vender (p.stock). SCRAP.por[cod] = {BA, TS}: lo que está en
+   scrap de cada artículo, de /sistema/scrap?enScrap=1. */
+const SCRAP_URL = "/sistema/scrap";
+const SCRAP = { por:{}, listo:false };
+function scrapDe(p, dep){ const x = p && SCRAP.por[p.cod]; return x ? (+x[dep] || 0) : 0; }
+/** Lo que hay para vender en ese depósito: el total menos lo que está en scrap. */
+function paraVenderDe(p, dep){
+  if(!p || !p.dep) return 0;
+  const t = +p.dep[dep] || 0, s = scrapDe(p, dep);
+  if(!(s > 0)) return t;
+  const v = Math.round((t - s) * 1000) / 1000;
+  return v > 0 ? v : 0;
+}
+/** El stock contesta por el depósito de la sucursal en la que se está.
+    V.0.12.39: lo que hay para vender (sin lo que está en scrap). */
 // Uno solo para todos los artículos: uno nuevo por cada artículo dejaba a los
 // 7.000 en el modo lento del navegador (V.0.99.85).
 const STOCK_DESC = {
-  get(){ return this.dep[depAct()]; },
-  set(v){ this.dep[depAct()] = Math.max(0, Math.round(v)); },
+  get(){ return paraVenderDe(this, depAct()); },
+  set(v){ const d = depAct(); this.dep[d] = Math.max(0, Math.round(v)) + scrapDe(this, d); },
   enumerable:true, configurable:true
 };
 function ponerStock(p){
@@ -5549,6 +5571,18 @@ document.getElementById("res").addEventListener("keydown",e=>{
   sumar(i.dataset.q, cantDe(i.value) || 1);
 });
 
+/** V.0.12.39. Damián eligió "avisa y deja": si la venta lleva más de lo que
+    hay para vender y ese artículo tiene unidades en scrap en el depósito de
+    la venta, se avisa; no se frena. "" si no hay nada que avisar. */
+function avisoScrapVta(p, cant){
+  if(!p || p.combo || p.aMano) return "";
+  const d = depAct(), s = scrapDe(p, d);
+  if(!(s > 0)) return "";
+  const hay = paraVenderDe(p, d);
+  if(!(+cant > hay + 1e-9)) return "";
+  return "Ojo: de " + p.tit.slice(0, 40) + " quedan " + cantTxt(hay) + " para vender en " + DEPOSITOS[d] + "; " +
+    cantTxt(s) + (s === 1 ? " está" : " están") + " en scrap (roto o fallado).";
+}
 function sumar(cod, cuantos){
   // Mientras viaja el comprobante la venta queda quieta: lo que se sumara
   // ahora no estaría en lo que se guarda y se perdería al limpiar.
@@ -5574,9 +5608,10 @@ function sumar(cod, cuantos){
   if(!esEntera(cant)){ const lf = S.linea.find(x=>x.cod===cod); if(lf) lf.paso = Math.min(+lf.paso > 0 ? +lf.paso : 1, pasoDe(cant)); }
   pintarTicket();
   marcarNuevo(cod);
+  const lScr = S.linea.find(x=>x.cod===cod);
   toast(faltaCombo
     ? "Ojo: hoy no alcanza para armar este combo (" + faltaCombo + "). Se puede presupuestar; para venderlo tiene que haber stock."
-    : cantTxt(cant)+" × "+prod(cod).tit.slice(0,46)+" a la venta.");
+    : avisoScrapVta(pc, lScr ? lScr.cant : cant) || cantTxt(cant)+" × "+prod(cod).tit.slice(0,46)+" a la venta.");
   // Damián, 21/11/2026: "cuando agregás un artículo debería borrarse del
   // buscador ... para volver a buscar otro artículo y seguir agregando".
   // Igual que en Pedidos (agregarPed). El foco vuelve al buscador: si se
@@ -6011,6 +6046,7 @@ function aplicarCantRenglon(i, alTerminar){
   l.cant = n;
   if(!esEntera(n)) l.paso = pasoDe(n); else delete l.paso;
   pintarTicket();
+  { const av = avisoScrapVta(pe, n); if(av) toast(av); }
   if(alTerminar) alTerminar();
 }
 document.getElementById("tkLineas").addEventListener("keydown", e => {
@@ -6062,6 +6098,7 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
   }
   if(b.dataset.m==="x") S.linea = S.linea.filter(x=>x.cod!==b.dataset.cod);
   pintarTicket();
+  if(b.dataset.m==="+" || b.dataset.m==="e"){ const av = avisoScrapVta(pcm, l.cant); if(av) toast(av); }
 });
 
 /* Emitir: factura, remito, pedido interno o venta sin comprobante.
@@ -6634,7 +6671,7 @@ function faltaParaCombo(c, n){
   for(const x of c.combo.piezas){
     const p = prod(x.cod);
     if(!p) return "la pieza " + x.cod + " ya no está en Artículos";
-    const hace = n * (Math.max(1, +x.cant || 1)), hay = +((p.dep || {})[dep]) || 0;
+    const hace = n * (Math.max(1, +x.cant || 1)), hay = paraVenderDe(p, dep);
     if(hay < hace) return "falta stock de " + p.cod + " " + p.tit.slice(0, 34) + " (hay " + hay + ", hacen falta " + hace + ")";
   }
   return "";
@@ -6669,8 +6706,8 @@ function combosDePunto(){
     Object.assign(c, { costo, costoBase: costo, costoProducto: costo, flete: 0, fleteFijo: 0, fletePct: 0, otroCosto: 0,
       lista: cent(costo / facIva(+c.iva || 21)), seis: CADENA_BASE.slice(), recs: [], l1, l2,
       contado: pr.contado, unPago: pr.lista2, markup: costo > 0 ? Math.round((pr.contado / costo - 1) * 1000) / 10 : 0, real: true });
-    c.dep = { BA: Math.min(...piezas.map(x => Math.floor((+x.p.dep.BA || 0) / x.cant))),
-              TS: Math.min(...piezas.map(x => Math.floor((+x.p.dep.TS || 0) / x.cant))) };
+    c.dep = { BA: Math.min(...piezas.map(x => Math.floor(paraVenderDe(x.p, "BA") / x.cant))),
+              TS: Math.min(...piezas.map(x => Math.floor(paraVenderDe(x.p, "TS") / x.cant))) };
     n++;
   }
   return n;
@@ -6725,7 +6762,7 @@ function pintarCombo(){
   V("aMoneda", "ARS"); V("aLista", plata2(cent(suma / facIva(iva))));
   V("aCont", 0); V("aFlete", "0,00"); V("aOtro", "0,00");
   ALTA.seis = CADENA_BASE.slice(); ALTA.recs = []; ALTA.fletePct = 0;
-  const dep = k => piezas.length ? Math.min(...piezas.map(x => { const p = prod(x.cod); return p ? Math.floor((+p.dep[k] || 0) / x.cant) : 0; })) : 0;
+  const dep = k => piezas.length ? Math.min(...piezas.map(x => { const p = prod(x.cod); return p ? Math.floor(paraVenderDe(p, k) / x.cant) : 0; })) : 0;
   V("aStockBA", dep("BA")); V("aStockTS", dep("TS"));
   pintarMoneda(); pintarAltaSeis(); altaCuenta();
   document.getElementById("aComboAviso").innerHTML = piezas.length
@@ -7013,6 +7050,23 @@ for(const id of ["aContDias", "xContDias"]){
   const inp = document.getElementById(id);
   if(inp){ inp.addEventListener("input", () => marcarDias(id)); marcarDias(id); }
 }
+/** V.0.12.39: en la ficha, lo que está en scrap de cada depósito. Solo un
+    artículo ya guardado y que no es combo (el combo pasa sus piezas). */
+function pintarScrapFicha(p){
+  const caja = document.getElementById("aScrapCaja"); if(!caja) return;
+  const ok = !!(p && p.gbp && !esComboArt(p));
+  caja.hidden = !ok; if(!ok) return;
+  const t = ["BA","TS"].filter(d => scrapDe(p, d) > 0)
+    .map(d => cantTxt(scrapDe(p, d)) + " en scrap en " + DEPOSITOS[d] + " (" + cantTxt(paraVenderDe(p, d)) + " para vender)");
+  document.getElementById("aScrapInfo").innerHTML = t.length
+    ? "<b>" + txt(t.join(" · ")) + ".</b> El stock de arriba es el total: lo que está en scrap sigue contando hasta que se le devuelve al proveedor."
+    : "Si una unidad vino rota o con falla, pasala a scrap: deja de estar para vender y queda para devolvérsela al proveedor.";
+  document.getElementById("aScrapBtn").hidden = !puede("productos");
+}
+document.getElementById("aScrapBtn").addEventListener("click", () => {
+  const p = ALTA.editando ? prod(ALTA.editando) : null;
+  if(p) abrirPaseScrap(p);
+});
 function abrirAlta(p){
   document.getElementById("altaCuerpo").hidden = false;
   document.getElementById("aGuardarArriba").hidden = false;
@@ -7035,6 +7089,7 @@ function abrirAlta(p){
   document.getElementById("aGuardar").textContent = p ? "Guardar los cambios" : "Guardar el artículo";
   // V.0.11.300: eliminar (solo uno guardado en el servidor).
   document.getElementById("aEliminar").hidden = !(p && p.gbp && puedeElimArt());
+  pintarScrapFicha(p);
 
   if(p){
     // Los descuentos guardados del artículo; si no tiene, los del proveedor.
@@ -9745,7 +9800,7 @@ const REV_TIPOS = [
   { k:"raro", t:"Precio raro", f:"Más de 30 veces arriba o abajo de lo común en su marca y rubro." },
   { k:"nocierra", t:"No cierra con GBP", f:"Con los descuentos de GBP el costo da más que la Lista 1, o falta el dólar." },
   { k:"combo", t:"Combos", f:"Combo sin piezas cargadas, o con una pieza que ya no está." },
-  { k:"stock", t:"Stock negativo", f:"Se vendió más de lo que había cargado: la lista lo muestra en 0." }
+  { k:"stock", t:"Stock negativo", f:"Se vendió más de lo que había cargado (la lista lo muestra en 0), o hay más en scrap que lo que dice el stock." }
 ];
 /** Menos que esto sobre el costo es "margen bajo". */
 const MARGEN_MIN_REV = 10;
@@ -9798,6 +9853,9 @@ function calcularRevisar(){
         if(faltan.length) pon("combo", "Pieza que ya no está: " + faltan.join(", "));
       }
     }
+    const scrMal = ["BA","TS"].filter(d => scrapDe(p, d) > (+p.dep[d] || 0) + 1e-9);
+    if(!p.stockNeg && scrMal.length) pon("stock", "Más en scrap que lo que dice el stock: " +
+      scrMal.map(d => DEPOSITOS[d] + " (stock " + cantTxt(+p.dep[d] || 0) + ", en scrap " + cantTxt(scrapDe(p, d)) + ")").join(" y "));
     if(p.stockNeg) pon("stock", "Stock negativo en " + [p.stockNeg.BA ? "Buenos Aires (" + p.stockNeg.BA + ")" : "", p.stockNeg.TS ? "Córdoba (" + p.stockNeg.TS + ")" : ""].filter(Boolean).join(" y "));
   }
   return res;
@@ -9912,7 +9970,7 @@ function pintarProd(){
       '<td class="r" style="white-space:nowrap;color:var(--ink-2)">'+fmt2(lista1De(p))+'</td>'+
       '<td class="r" style="font-weight:700;white-space:nowrap">'+fmt2(p.unPago)+'</td>'+
       '<td class="r" style="font-weight:600;color:'+(m<0?"var(--bad)":(m<S.objetivo?"var(--warn)":"var(--ok)"))+'">'+pct(m)+'</td>'+
-      '<td>'+estadoPill(m)+'</td><td class="r">'+p.stock+
+      '<td>'+estadoPill(m)+'</td><td class="r">'+stockCeldaArt(p)+
         ((+p["min"+depAct()] || 0) > 0 ? '<small style="display:block;font-weight:600;color:'+(p.stock < +p["min"+depAct()] ? 'var(--bad)' : 'var(--ink-3)')+'" title="stock mínimo en esta sucursal">mín '+(+p["min"+depAct()])+'</small>' : '')+'</td>'+
       '<td class="r"><button class="lapiz" data-ed="'+p.cod+'" title="Editar este artículo" aria-label="editar '+p.cod+'">'+
         '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">'+
@@ -11290,15 +11348,26 @@ function pintarGerencia(){
 const CLIENTES = [];
 
 /** Lo que hay en el otro deposito. Inventado, pero fijo para cada articulo. */
-function stockOtro(p){ return p.dep[otroDep()]; }
+/** V.0.12.39: la columna Stock de Artículos: el total y, si hay algo en
+    scrap, cuánto y lo que queda para vender. */
+function stockCeldaArt(p){
+  const d = depAct(), s = scrapDe(p, d);
+  if(!(s > 0)) return String(p.stock);
+  return cantTxt(+p.dep[d] || 0) + '<small style="display:block;color:var(--warn);font-weight:600;white-space:nowrap" ' +
+    'title="Roto o fallado, apartado para devolver al proveedor: sigue contando pero no está para vender">' +
+    cantTxt(s) + ' en scrap · ' + cantTxt(p.stock) + ' para vender</small>';
+}
+function stockOtro(p){ return paraVenderDe(p, otroDep()); }
 
 /** El stock pintado: verde si sobra, amarillo si se está por acabar,
     rojo si no hay. Abajo, lo que queda en el otro depósito. */
 function stockPill(p){
   if(p.aMano) return '<span class="stk" title="cargado a mano: no mueve stock">a mano</span>';
-  const aca = p.stock, alla = p.dep[otroDep()];
+  const aca = p.stock, alla = paraVenderDe(p, otroDep());
   const cls = aca > 10 ? "stk-ok" : (aca > 0 ? "stk-poco" : "stk-no");
-  const porque = aca > 10 ? "hay de sobra" : (aca > 0 ? "quedan pocos" : "no hay en este depósito");
+  const enScrap = scrapDe(p, depAct());
+  const porque = (aca > 10 ? "hay de sobra" : (aca > 0 ? "quedan pocos" : "no hay en este depósito")) +
+    (enScrap > 0 ? " · " + cantTxt(enScrap) + " en scrap, no se venden" : "");
   return '<span class="stk '+cls+'" title="'+porque+'">'+aca+'</span>'+
     '<span class="stk-otro">'+alla+' en '+DEPOSITOS[otroDep()]+'</span>';
 }
@@ -20142,12 +20211,28 @@ document.getElementById("tbPg").addEventListener("click", e => {
 setTimeout(() => { traerAvisoPagos().catch(() => {}); }, 2500);
 setInterval(() => { traerAvisoPagos().catch(() => {}); }, 15 * 60e3);
 
+/** V.0.12.39: lo que está en scrap de cada artículo. Repinta lo que usa el
+    stock para vender. */
+async function traerScrap(){
+  const d = await pedirJson("GET", SCRAP_URL + "?enScrap=1");
+  if(!d || d.error || !d.enScrap || typeof d.enScrap !== "object") return false;
+  SCRAP.por = d.enScrap; SCRAP.listo = true;
+  try{
+    combosDePunto();
+    if(vistaActual() === "productos"){ pintarProd(); try{ pintarRevisar(); }catch(e){} }
+    buscar(); pintarTicket();
+  }catch(e){ /* que no frene la venta */ }
+  return true;
+}
+setInterval(() => { traerScrap().catch(() => {}); }, 10 * 60e3);
+
 async function arrancar(){
   const pGbp = traerDeGbp();
   await Promise.race([pGbp, esperar(8000)]);
   GBP.listo = true;
   const aTiempo = !!GBP.ok;
   restaurarLocalDespues();
+  traerScrap().catch(() => {});
   await verificarPendiente();
   await traerDocumentosDeHoy();
   await sincronizarServidor();
