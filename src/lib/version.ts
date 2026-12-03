@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.38";
+export const APP_VERSION = "V.0.12.39";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.39",
+    date: "2026-12-03",
+    changes: [
+      "Punto: scrap por depósito (Damián: \"que se descuente del stock de venta pero siga contando\"). Lo roto o fallado se pasa a scrap desde la ficha del artículo o desde Proveedores → Scrap, con depósito (Buenos Aires o Córdoba), cantidad, proveedor y motivo. Sigue contando en el stock, pero deja de estar para vender: la venta muestra lo que queda para vender y, si se pide más, avisa y deja.",
+      "Punto: remito de devolución al proveedor (RD-00000001, letra X, sin precios, con «Recibí conforme»). Se tilda lo de un proveedor y un depósito, se elige la razón social y recién ahí sale del stock. Se puede anular (vuelve a scrap y al stock) y bajar el PDF.",
+      "Punto: cuando llega la nota de crédito del proveedor se le anota al remito (número, fecha, importe); o se marca «se resolvió sin nota de crédito». Pasar y sacar de scrap lo hace quien tiene Artículos; remitos y notas de crédito, quien tiene Proveedores.",
+    ],
+  },
   {
     version: "V.0.12.38",
     date: "2026-12-03",

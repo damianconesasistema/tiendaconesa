@@ -466,6 +466,19 @@ const TIEMPO = { maxWait: 15_000, timeout: 60_000 };
 
 /** Un articulo leido adentro de una transaccion (V.0.12.39, el scrap): el
  *  stock de ese momento. null si no esta o esta eliminado. */
+/** Cuáles de esos códigos están en Artículos (aunque estén eliminados), como
+    los busca moverStockEnTx para los códigos con «+». */
+export async function codigosEnTx(tx: Prisma.TransactionClient, cods: string[]): Promise<Set<string>> {
+  const hay = new Set<string>();
+  const c = await leerCrudo(tx);
+  if (!c || !Array.isArray(c.d.articulos)) return hay;
+  const buscados = new Set(cods);
+  for (const a of c.d.articulos as ArticuloPunto[]) {
+    if (a && typeof a.cod === "string" && buscados.has(a.cod)) hay.add(a.cod);
+  }
+  return hay;
+}
+
 export async function articuloEnTx(tx: Prisma.TransactionClient, cod: string): Promise<ArticuloPunto | null> {
   const c = await leerCrudo(tx);
   if (!c || !Array.isArray(c.d.articulos)) return null;

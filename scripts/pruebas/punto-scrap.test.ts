@@ -9,6 +9,7 @@ import {
   armarRemito,
   depsDelUsuario,
   enScrapPorArticulo,
+  esComboPorCodigo,
   estadoDevolucion,
   limpiarNC,
   limpiarPedidoScrap,
@@ -159,4 +160,21 @@ test("el estado del remito y su número", () => {
   assert.equal(estadoDevolucion({ anuladoEn: "2026-12-03T12:00:00.000Z", resolucion: "nc" }), "anulado");
   assert.equal(nroDevolucion(12), "RD-00000012");
   assert.equal(nroDevolucion(1), "RD-00000001");
+});
+
+// Revisión final: un código de GBP con «+» cuyas piezas están en Artículos se
+// mueve como combo (moverStockEnTx le descuenta a las piezas). No pasa a scrap.
+test("un código con + cuyas piezas existen es un combo y no pasa a scrap", () => {
+  const hay = new Set(["3480", "3641"]);
+  const existe = (c: string) => hay.has(c);
+  assert.equal(esComboPorCodigo("3480+3641", existe), true);
+  assert.equal(esComboPorCodigo(" 3480 + 3641 ", existe), true);
+  assert.equal(esComboPorCodigo("3480+9999", existe), false, "si falta una pieza, es un artículo común");
+  assert.equal(esComboPorCodigo("3480", existe), false);
+  assert.equal(esComboPorCodigo("3480+", existe), false, "una sola pieza no es combo");
+  const p = limpiarPedidoScrap({ idLocal: "sc-abc12345", cod: "3480+3641", dep: "BA", cant: 1, motivo: "Vino roto" });
+  assert.ok(typeof p === "object");
+  if (typeof p !== "object") return;
+  assert.match(revisarPase(p, { stockBA: 5, stockTS: 0 }, 0, true), /combo/);
+  assert.equal(revisarPase(p, { stockBA: 5, stockTS: 0 }, 0, false), "");
 });

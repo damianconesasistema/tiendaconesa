@@ -19287,7 +19287,7 @@ function scHtmlRemitos(devs){
     scrap, la tarjeta y la ficha abierta. */
 async function scDespues(stock){
   if(stock && stock.length) ponerStockServidor(stock);
-  await traerScrap().catch(() => {});
+  await traerScrap(true).catch(() => {});
   if(scVe() && !document.getElementById("scCard").hidden) await pintarScrap();
   if(ALTA.editando){ const p = prod(ALTA.editando); if(p) pintarScrapFicha(p); }
 }
@@ -20644,12 +20644,24 @@ setInterval(() => { traerAvisoPagos().catch(() => {}); }, 15 * 60e3);
 
 /** V.0.12.39: lo que está en scrap de cada artículo. Repinta lo que usa el
     stock para vender. */
-async function traerScrap(){
+/* Repintar la venta le saca al vendedor la fila que eligió con las flechas y lo
+   que está escribiendo (el Enter cargaría otro artículo). Por eso el refresco
+   solo repinta si cambió algo y nadie está en medio de algo; si no, queda para
+   la próxima vuelta (la próxima búsqueda ya usa el dato nuevo). forzar: después
+   de algo que hizo el mismo usuario en el scrap. */
+async function traerScrap(forzar){
   const d = await pedirJson("GET", SCRAP_URL + "?enScrap=1");
   if(!d || d.error || !d.enScrap || typeof d.enScrap !== "object") return false;
-  SCRAP.por = d.enScrap; SCRAP.listo = true;
+  const firma = JSON.stringify(d.enScrap);
+  const cambio = !SCRAP.listo || firma !== SCRAP.firma;
+  SCRAP.por = d.enScrap; SCRAP.listo = true; SCRAP.firma = firma;
+  if(cambio){ SCRAP.sinPintar = true; try{ combosDePunto(); }catch(e){} }
+  if(!SCRAP.sinPintar) return true;
+  const foco = document.activeElement;
+  const ocupado = EMITIENDO || ventanitaAbierta() || !!(foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName || ""));
+  if(ocupado && !forzar) return true;
+  SCRAP.sinPintar = false;
   try{
-    combosDePunto();
     if(vistaActual() === "productos"){ pintarProd(); try{ pintarRevisar(); }catch(e){} }
     buscar(); pintarTicket();
   }catch(e){ /* que no frene la venta */ }

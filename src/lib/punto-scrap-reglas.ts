@@ -96,13 +96,22 @@ export function limpiarPedidoScrap(x: unknown): PedidoScrap | string {
 
 /** "" si se puede pasar a scrap; si no, por que. `enScrapDep` = lo que ya
  *  esta pendiente en scrap de ese articulo en ese deposito. */
+/** Como moverStockEnTx: un código con «+» cuyas piezas están todas en
+    Artículos se mueve como combo (le descuenta a cada pieza), aunque el
+    título no diga COMBO. */
+export function esComboPorCodigo(cod: string, existe: (c: string) => boolean): boolean {
+  const piezas = cod.includes("+") ? cod.split("+").map((x) => x.trim()).filter(Boolean) : [];
+  return piezas.length > 1 && piezas.every(existe);
+}
+
 export function revisarPase(
   p: PedidoScrap,
   art: { stockBA: number; stockTS: number; combo?: unknown; fracciona?: boolean | null } | null,
   enScrapDep: number,
+  comboPorCodigo = false,
 ): string {
   if (!art) return "Ese artículo ya no está en Artículos.";
-  if (art.combo) return "Un combo no pasa a scrap: pasá la pieza que está rota.";
+  if (art.combo || comboPorCodigo) return "Un combo no pasa a scrap: pasá la pieza que está rota.";
   if (!Number.isInteger(p.cant) && art.fracciona !== true)
     return "Ese artículo no se vende fraccionado: poné una cantidad entera (o tildá «Se puede fraccionar» en su ficha).";
   const total = Number(p.dep === "TS" ? art.stockTS : art.stockBA) || 0;

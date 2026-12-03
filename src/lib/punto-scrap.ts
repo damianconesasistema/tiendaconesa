@@ -1,6 +1,6 @@
 import { Prisma, type PuntoDevolucion, type PuntoScrap } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { type StockArticulo, articuloEnTx, moverStockEnTx } from "@/lib/punto-articulos";
+import { type StockArticulo, articuloEnTx, codigosEnTx, moverStockEnTx } from "@/lib/punto-articulos";
 import { siguienteDevolucion } from "@/lib/punto-documentos";
 import {
   type Dep,
@@ -11,6 +11,7 @@ import {
   enScrapPorArticulo,
   esDep,
   revisarPase,
+  esComboPorCodigo,
 } from "@/lib/punto-scrap-reglas";
 
 // Scrap y remito de devolucion al proveedor, en la base (migracion 70,
@@ -142,10 +143,12 @@ export async function pasarAScrap(p: PedidoScrap, quien: string): Promise<{ reng
     const fila = await prisma.$transaction(async (tx) => {
       await candado(tx);
       const art = await articuloEnTx(tx, p.cod);
+      const piezas = p.cod.includes("+") ? await codigosEnTx(tx, p.cod.split("+").map((x) => x.trim())) : new Set<string>();
       const no = revisarPase(
         p,
         art ? { stockBA: Number(art.stockBA) || 0, stockTS: Number(art.stockTS) || 0, combo: art.combo, fracciona: art.fracciona } : null,
         await pendientesDe(tx, p.cod, p.dep),
+        esComboPorCodigo(p.cod, (c) => piezas.has(c)),
       );
       if (no) throw new NoSePudo(no);
       return tx.puntoScrap.create({
