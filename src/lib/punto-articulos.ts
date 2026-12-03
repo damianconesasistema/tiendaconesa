@@ -138,6 +138,11 @@ export type ArticuloPunto = {
    *  me deja de los 2 modos"). Sin esto: de las dos formas. De Punto: el
    *  import no lo toca; null vuelve a las dos formas. */
   vende?: { suelto: boolean; combo: boolean } | null;
+  /** V.0.12.37: se puede vender fraccionado (0,5). Damián: "la fracción que
+   *  no esté disponible para todos los artículos, sino que esté en el
+   *  detalle del artículo y se tilde si se puede fraccionar o no". Sin esto,
+   *  solo enteros. De Punto: el import no lo toca; null lo saca. */
+  fracciona?: true | null;
   // V.0.99.85: lo que GBP exporta en OTROS dos Excel, que no son el de
   // listas. Damian, 23/11/2026: "estos son los descuentos que tienen los
   // articulos, uno por uno ... entrando en cada articulo deberia ver los
@@ -316,6 +321,7 @@ export function limpiarArticulo(x: unknown): ArticuloPunto | null {
   const contado = limpiarContado(o.contado);
   const minimo = limpiarMinimo(o.minimo);
   const vende = limpiarVende(o.vende);
+  const fracciona: true | null | undefined = o.fracciona === undefined ? undefined : o.fracciona === true ? true : null;
   return {
     cod,
     tit,
@@ -345,6 +351,7 @@ export function limpiarArticulo(x: unknown): ArticuloPunto | null {
     ...(contado !== undefined ? { contado } : {}),
     ...(minimo !== undefined ? { minimo } : {}),
     ...(vende !== undefined ? { vende } : {}),
+    ...(fracciona !== undefined ? { fracciona } : {}),
     ...deOtroExcel(o),
   };
 }
@@ -523,6 +530,9 @@ export async function guardarArticulos(
       // Cómo se vende (V.0.11.217), igual: de Punto.
       if (a.vende === undefined && ya?.vende) nuevo.vende = ya.vende;
       if (nuevo.vende === null) delete nuevo.vende;
+      // Se puede fraccionar (V.0.12.37), igual: de Punto.
+      if (a.fracciona === undefined && ya?.fracciona) nuevo.fracciona = ya.fracciona;
+      if (nuevo.fracciona === null) delete nuevo.fracciona;
       // El proveedor propio (V.0.11.299), igual: de Punto.
       if (a.proveedor === undefined && ya?.proveedor) nuevo.proveedor = ya.proveedor;
       if (nuevo.proveedor === null) delete nuevo.proveedor;

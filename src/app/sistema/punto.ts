@@ -1997,7 +1997,7 @@ footer{
         <div class="busca-pie">
           <div class="busca-fila">
             <label class="cant-fija" for="qCant"><span class="cant-et">Cant.</span>
-              <input id="qCant" type="text" inputmode="decimal" data-sin-miles value="1" autocomplete="off" aria-label="cantidad a sumar (acepta 0,5)" title="Acepta fracciones: 0,5"></label>
+              <input id="qCant" type="text" inputmode="decimal" data-sin-miles value="1" autocomplete="off" aria-label="cantidad a sumar" title="Acepta fracciones (0,5) en los artículos que se pueden fraccionar"></label>
             <div class="buscar">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.3-4.3"/></svg>
               <input id="q" type="text" placeholder="Agregar artículo: marca, rubro, nombre o código · 3*inodoro suma 3" autocomplete="off" spellcheck="false">
@@ -2543,6 +2543,14 @@ footer{
                 <input type="checkbox" id="aVendeCombo" checked> En combo</label>
             </div>
             <span class="por">Solo en combo: en la venta no se puede sumar suelto. Sin "En combo": no se puede usar como pieza de un combo.</span>
+          </div>
+          <!-- V.0.12.37. Damián: "la fracción que no esté disponible para todos
+               los artículos, sino que esté en el detalle del artículo y se
+               tilde si se puede fraccionar o no". -->
+          <div class="sub-campo" id="aFraccionaCaja">
+            <label style="display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:600">
+              <input type="checkbox" id="aFracciona"> Se puede fraccionar</label>
+            <span class="por">En la venta acepta cantidades como 0,5 o 0,25 (medio caño, un cuarto). Sin tildar, solo enteros.</span>
           </div>
           <div class="sub-campo" id="aComboCaja">
             <label style="display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600">
@@ -3830,6 +3838,17 @@ const cantTxt = n => (Math.round((+n || 0) * 1000) / 1000).toLocaleString("es-AR
    cercano (la misma cuenta que redondearAlPeso, src/lib/punto-redondeo.ts). */
 /** V.0.12.30: ¿es un número entero (1, 2) y no una fracción (0,5)? */
 const esEntera = n => Math.abs((+n || 0) - Math.round(+n || 0)) < 0.0005;
+/** V.0.12.37. Damián: "la fracción que no esté disponible para todos los
+    artículos, sino que esté en el detalle del artículo y se tilde si se
+    puede fraccionar o no". Solo el que tiene tildado «Se puede fraccionar»
+    en su ficha; el combo nunca; el cargado a mano (no tiene ficha), sí. */
+function fraccionable(p){
+  if(!p || p.combo) return false;
+  return p.aMano === true || p.fracciona === true;
+}
+function avisoNoFracc(p){
+  return String((p && p.tit) || "Ese artículo").slice(0, 46) + " no se vende fraccionado. Si se puede, tildá «Se puede fraccionar» en su ficha (Artículos).";
+}
 /** V.0.12.32. Damián: "las fracciones necesito que se fraccionen en todas las
     unidades posibles, 0.10, 0.20, 0.30 [...] la fracción libre". De a cuánto
     van − y + en un renglón cargado con fracción: la que se cargó, si entra
@@ -3930,7 +3949,7 @@ const S = {
    la demo no se lleva puesto lo que cargaste. */
 const GUARDA = "punto.catalogo.v1";
 const CAMPOS_ED = ["tit","desc","rub","prov","codProv","lista","seis","recs","l1","l2","iva",
-                   "dctoCont","contDias","contCheques","subrubro","minBA","minTS","creado","cat","vendeSuelto","vendeCombo","promo","mon","listaMon","dolar","flete","fleteFijo","costoProducto","otroCosto","otroNombre","bulto",
+                   "dctoCont","contDias","contCheques","subrubro","minBA","minTS","creado","cat","vendeSuelto","vendeCombo","fracciona","promo","mon","listaMon","dolar","flete","fleteFijo","costoProducto","otroCosto","otroNombre","bulto",
                    "may","mayPct","mayDesde","mayPrecio",
                    "costo","contado","unPago","markup"];
 
@@ -4024,6 +4043,9 @@ function articuloServidorDe(p){
   const vsu = p.vendeSuelto !== false, vco = p.vendeCombo !== false;
   if(!(vsu && vco)) o.vende = { suelto: vsu, combo: vco };
   else if(crudo && crudo.vende) o.vende = null;
+  // V.0.12.37: se puede fraccionar (0,5); sin tildar, solo enteros.
+  if(p.fracciona === true && !p.combo) o.fracciona = true;
+  else if(crudo && crudo.fracciona) o.fracciona = null;
   // El pago contado (V.0.11.209): el % y a cuántos días; sin %, se saca.
   if(limD(p.dctoCont) > 0){
     o.contado = { pct: limD(p.dctoCont), dias: Math.max(0, Math.min(365, Math.floor(+p.contDias || 60))) };
@@ -5532,6 +5554,8 @@ function sumar(cod, cuantos){
   // V.0.12.26: con decimales (0,5 caño); el combo, entero.
   let cant = cantDe(cuantos) || 1;
   if(pc && pc.combo) cant = Math.max(1, Math.round(cant));
+  // V.0.12.37: con fracción, solo el que se puede fraccionar.
+  if(pc && !esEntera(cant) && !fraccionable(pc)){ toast(avisoNoFracc(pc)); return; }
   const l = S.linea.find(x=>x.cod===cod);
   // V.0.11.217: el que se vende solo en combo no va suelto.
   if(pc && !pc.combo && pc.vendeSuelto === false){
@@ -5762,7 +5786,7 @@ function pintarTicket(){
             // V.0.12.26: tocando el número se cambia (acepta 0,5).
             // V.0.12.33. Damián: "que permita editar el número y ponerlo a mano
             // también, porque ir subiendo es más complicado": se escribe acá.
-            '<input class="cant-inp" type="text" inputmode="decimal" data-sin-miles autocomplete="off" data-cant-cod="'+l.cod+'" value="'+cantTxt(l.cant)+'" aria-label="cantidad" title="Escribí la cantidad (acepta fracciones: 0,5) y Enter">'+
+            '<input class="cant-inp" type="text" inputmode="decimal" data-sin-miles autocomplete="off" data-cant-cod="'+l.cod+'" value="'+cantTxt(l.cant)+'" aria-label="cantidad" title="'+(fraccionable(p) ? 'Escribí la cantidad (acepta fracciones: 0,5) y Enter' : 'Escribí la cantidad y Enter')+'">'+
             '<button data-m="+" data-cod="'+l.cod+'" aria-label="uno más">+</button></span></td>'+
           '<td class="r" style="color:var(--ink-2)">'+fmt(pl.contado)+'</td>'+
           '<td class="r con-dto"'+(+S.desc > 0 ? ' style="color:var(--ok);font-weight:600"' : ' style="color:var(--ink-2)"')+'>'+fmt(u)+'</td>'+
@@ -5977,6 +6001,7 @@ function aplicarCantRenglon(i, alTerminar){
   if(!n){ i.value = cantTxt(l.cant); toast("Esa cantidad no sirve: poné un número mayor que cero (0,5 o 2, por ejemplo)."); return; }
   const pe = prod(l.cod);
   if(pe && pe.combo) n = Math.max(1, Math.round(n));
+  if(!esEntera(n) && !fraccionable(pe)){ i.value = cantTxt(l.cant); toast(avisoNoFracc(pe || { tit: l.cod })); return; }
   if(n === l.cant){ i.value = cantTxt(l.cant); if(alTerminar) alTerminar(); return; }
   l.cant = n;
   if(!esEntera(n)) l.paso = pasoDe(n); else delete l.paso;
@@ -6011,7 +6036,7 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
   // (0,5 → 1 → 1,5; 0,1 → 0,2 → 0,3) y no baja de ella; el que se cargó
   // entero, de a uno y no baja de 1, como siempre. El combo, siempre entero.
   const pcm = prod(l.cod);
-  let paso = pcm && pcm.combo ? 1 : (+l.paso > 0 && +l.paso < 1 ? +l.paso : pasoDe(l.cant));
+  let paso = pcm && (pcm.combo || !fraccionable(pcm)) ? 1 : (+l.paso > 0 && +l.paso < 1 ? +l.paso : pasoDe(l.cant));
   if(paso < 1) l.paso = paso; else delete l.paso;
   const r3 = n => Math.round(n * 1000) / 1000;
   if(b.dataset.m==="+") l.cant = paso < 1 ? r3((Math.floor(l.cant / paso + 0.0001) + 1) * paso) : Math.round(l.cant) + 1;
@@ -6021,11 +6046,12 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
   }
   if(b.dataset.m==="e"){
     const pe = prod(l.cod);
-    const v = prompt("Cantidad de " + (pe ? pe.tit.slice(0, 50) : l.cod) + " (podés poner fracciones: 0,5):", cantTxt(l.cant));
+    const v = prompt("Cantidad de " + (pe ? pe.tit.slice(0, 50) : l.cod) + (fraccionable(pe) ? " (podés poner fracciones: 0,5):" : ":"), cantTxt(l.cant));
     if(v === null) return;
     let n = cantDe(v);
     if(!n){ toast("Esa cantidad no sirve: poné un número mayor que cero (0,5 o 2, por ejemplo)."); return; }
     if(pe && pe.combo) n = Math.max(1, Math.round(n));
+    if(!esEntera(n) && !fraccionable(pe)){ toast(avisoNoFracc(pe || { tit: l.cod })); return; }
     l.cant = n;
     if(!esEntera(n)) l.paso = pasoDe(n); else delete l.paso;
   }
@@ -6618,6 +6644,9 @@ function faltaParaVender(){
       const f = faltaParaCombo(p, l.cant);
       if(f) return "no alcanza para armar " + p.tit.slice(0, 40) + ": " + f;
     } else if(p.vendeSuelto === false) return p.tit.slice(0, 40) + " se vende solo en combo";
+    // V.0.12.37: lo cargado con fracción antes de destildarlo.
+    if(!esEntera(l.cant) && !fraccionable(p))
+      return p.tit.slice(0, 40) + " no se vende fraccionado (hay " + cantTxt(l.cant) + "): poné una cantidad entera o tildá «Se puede fraccionar» en su ficha";
   }
   return "";
 }
@@ -6650,6 +6679,8 @@ function pintarCombo(){
     if(nc) nc.hidden = !on; }
   // El combo se vende como combo: lo de suelto o en combo es de las piezas (V.0.11.217).
   { const vc = document.getElementById("aVendeCaja"); if(vc) vc.hidden = on; }
+  // V.0.12.37: el combo va siempre entero.
+  { const fc = document.getElementById("aFraccionaCaja"); if(fc) fc.hidden = on; }
   document.getElementById("aComboPiezas").hidden = !on;
   for(const id of ["aLista","aMoneda","aDolar","aCont","aFlete","aOtro","aStockBA","aStockTS","aMinBA","aMinTS"]){
     const e = document.getElementById(id); if(e) e.disabled = on;
@@ -7024,6 +7055,7 @@ function abrirAlta(p){
     V("aMinBA", +p.minBA || 0); V("aMinTS", +p.minTS || 0);
     document.getElementById("aVendeSuelto").checked = p.vendeSuelto !== false;
     document.getElementById("aVendeCombo").checked = p.vendeCombo !== false;
+    document.getElementById("aFracciona").checked = p.fracciona === true;
     // Si nunca se le pusieron las dos listas, se deducen del precio que tiene
     // hoy: así abre mostrando lo que de verdad vale, no un precio inventado.
     const l1 = p.l1 != null ? p.l1 : 25;
@@ -7034,7 +7066,7 @@ function abrirAlta(p){
     // Un artículo nuevo arranca sin descuentos: los pone el que carga.
     ALTA.seis = CADENA_BASE.slice(); ALTA.recs = [];
     V("aMarca",""); V("aTit",""); V("aDesc","");
-    V("aStockBA",0); V("aStockTS",0); V("aMinBA",0); V("aMinTS",0); document.getElementById("aVendeSuelto").checked = true; document.getElementById("aVendeCombo").checked = true; V("aL1",25); V("aL2",25); V("aIva",21); V("aCont",0); V("aContDias",60); V("aFlete","0,00"); V("aOtro","0,00"); V("aOtroNom",""); V("aBulto","1");
+    V("aStockBA",0); V("aStockTS",0); V("aMinBA",0); V("aMinTS",0); document.getElementById("aVendeSuelto").checked = true; document.getElementById("aVendeCombo").checked = true; document.getElementById("aFracciona").checked = false; V("aL1",25); V("aL2",25); V("aIva",21); V("aCont",0); V("aContDias",60); V("aFlete","0,00"); V("aOtro","0,00"); V("aOtroNom",""); V("aBulto","1");
     V("aLista","0,00"); V("aMoneda","ARS");
     V("aDolar", DOLAR ? plata2(DOLAR) : "");
     document.getElementById("aDolarPropio").checked = false;
@@ -7780,6 +7812,7 @@ document.getElementById("aGuardar").addEventListener("click",()=>{
     minTS: Math.max(0, Math.floor(+document.getElementById("aMinTS").value || 0)),
     vendeSuelto: esCombo || document.getElementById("aVendeSuelto").checked,
     vendeCombo: esCombo || document.getElementById("aVendeCombo").checked,
+    fracciona: !esCombo && document.getElementById("aFracciona").checked,
     promo: document.getElementById("aPromo").checked,
     may: document.getElementById("aMay").checked,
     mayPct: +document.getElementById("aMayPct").value || 0,
@@ -15337,6 +15370,7 @@ function soloLoDePunto(p, d){
     igual(d.lista, p.lista) && JSON.stringify(ds) === JSON.stringify(ps) &&
     igual(d.l1, p.l1) && igual(d.l2, p.l2) && igual(d.iva, ivaDe(p)) && igual(d.dctoCont, p.dctoCont) && igual(d.contDias || 60, p.contDias || 60) && plazoTxt(d) === plazoTxt(p) && igual(d.minBA, p.minBA) && igual(d.minTS, p.minTS) &&
     (d.vendeSuelto !== false) === (p.vendeSuelto !== false) && (d.vendeCombo !== false) === (p.vendeCombo !== false) &&
+    !!d.fracciona === !!p.fracciona &&
     d.mon === (p.mon === "USD" ? "USD" : "ARS") && !!d.promo === !!p.promo && !!d.may === !!p.may &&
     (!d.may || (igual(d.mayPct, p.mayPct) && igual(d.mayDesde, p.mayDesde))) &&
     igual(d.dep.BA, p.dep.BA) && igual(d.dep.TS, p.dep.TS);
@@ -20278,6 +20312,7 @@ function productoDeGbp(a){
     contCheques: a.contado && Array.isArray(a.contado.cheques) && a.contado.cheques.length > 1 ? a.contado.cheques.map(n => Math.floor(+n)) : null,
     minBA: a.minimo ? Math.max(0, Math.floor(+a.minimo.BA || 0)) : 0, minTS: a.minimo ? Math.max(0, Math.floor(+a.minimo.TS || 0)) : 0,
     vendeSuelto: !(a.vende && a.vende.suelto === false), vendeCombo: !(a.vende && a.vende.combo === false),
+    fracciona: a.fracciona === true,
     codProv, lista: listaArs, seis, seisOrig: seis.slice(), recs: gd ? gd.recs : cadenaGbp ? cadenaGbp.recs : [], dtoGbp: !!gd, l1, l2, iva,
     dtoInfo, cadenaGbp: dtoInfo ? cadenaGbp : null,
     ...(usd ? { mon:"USD", listaMon: +a.lista || 0, dolar: dolArt > 0 ? dolArt : null, dolarPropio: +a.dolar > 0,

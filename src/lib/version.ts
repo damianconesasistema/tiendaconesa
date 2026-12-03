@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.36";
+export const APP_VERSION = "V.0.12.37";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.37",
+    date: "2026-12-03",
+    changes: [
+      "Punto: la fracción (0,5) ya no vale para todos los artículos (Damián: \"la fracción que no esté disponible para todos los artículos, sino que esté en el detalle del artículo y se tilde si se puede fraccionar o no\"). En la ficha del artículo, abajo de «Se vende», hay un tilde «Se puede fraccionar». Solo los tildados aceptan 0,5, 0,25… en la venta (casillero Cant., «0,5*caño», el número del renglón, el lápiz y el − / +); los demás van de a uno y, si se escribe una fracción, avisa y no la carga. Los artículos arrancan sin tildar. El combo, siempre entero; el artículo cargado a mano, sí acepta fracción. Si quedó una venta con fracción de un artículo sin tildar, al facturar avisa y no deja (el presupuesto sale igual). El import de GBP no toca el tilde.",
+    ],
+  },
   {
     version: "V.0.12.36",
     date: "2026-12-03",
