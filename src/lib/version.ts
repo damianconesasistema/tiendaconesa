@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.31";
+export const APP_VERSION = "V.0.12.32";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.32",
+    date: "2026-12-03",
+    changes: [
+      "Punto: fracción libre (Damián: \"0.10, 0.20, 0.30 [...] podés hacer la fracción libre\"). Se escribe cualquier cantidad con hasta 3 decimales, y − / + van de a la fracción con que se cargó el renglón: con 0,10 van 0,10 → 0,20 → 0,30…, con 0,5 de a medio, con 0,25 de a 0,25; no bajan de esa fracción. Los enteros siguen de a uno.",
+      "Punto: el redondeo a mano no se le muestra al cliente (Damián: \"eso del redondeo que no lo vea el cliente\"): en la pantalla solo dice \"Redondeado ✓\", sin montos; los precios ya salen ajustados.",
+    ],
+  },
   {
     version: "V.0.12.31",
     date: "2026-12-03",

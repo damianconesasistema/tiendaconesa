@@ -3798,6 +3798,17 @@ const cantTxt = n => (Math.round((+n || 0) * 1000) / 1000).toLocaleString("es-AR
    cercano (la misma cuenta que redondearAlPeso, src/lib/punto-redondeo.ts). */
 /** V.0.12.30: ¿es un número entero (1, 2) y no una fracción (0,5)? */
 const esEntera = n => Math.abs((+n || 0) - Math.round(+n || 0)) < 0.0005;
+/** V.0.12.32. Damián: "las fracciones necesito que se fraccionen en todas las
+    unidades posibles, 0.10, 0.20, 0.30 [...] la fracción libre". De a cuánto
+    van − y + en un renglón cargado con fracción: la que se cargó, si entra
+    justo en el entero (0,1 · 0,2 · 0,25 · 0,5), o la más chica que la arma
+    (0,3 → de a 0,1; 0,75 → de a 0,25). Entero = de a uno. */
+function pasoDe(n){
+  const fr = Math.round(((+n || 0) - Math.floor(+n || 0)) * 1000);
+  if(!fr || fr >= 1000) return 1;
+  for(const q of [500, 250, 200, 100, 50, 10, 5]) if(fr % q === 0) return q / 1000;
+  return 0.001;
+}
 function redondearPeso(n){
   const c = Math.round((+n || 0) * 100);
   return c >= 0 ? Math.floor((c + 50) / 100) : -Math.floor((-c + 50) / 100);
@@ -5482,7 +5493,7 @@ function sumar(cod, cuantos){
   const faltaCombo = pc && pc.combo ? faltaParaCombo(pc, (l ? l.cant : 0) + cant) : "";
   if(l) l.cant = Math.round((l.cant + cant) * 1000) / 1000; else S.linea.push({cod, cant});
   // V.0.12.30: cargado con fracción, el renglón va de a medio con − y +.
-  if(!esEntera(cant)){ const lf = S.linea.find(x=>x.cod===cod); if(lf) lf.paso = 0.5; }
+  if(!esEntera(cant)){ const lf = S.linea.find(x=>x.cod===cod); if(lf) lf.paso = Math.min(+lf.paso > 0 ? +lf.paso : 1, pasoDe(cant)); }
   pintarTicket();
   marcarNuevo(cod);
   toast(faltaCombo
@@ -5752,7 +5763,9 @@ function pintarTicket(){
     '<div class="tr big"><span>Total</span><b>'+fmt(total)+'</b></div>'+
     // V.0.12.31: el botón para redondear el total a mano (solo para arriba).
     (S.linea.length ? '<div class="tk-ajuste">' + (fAj !== 1
-      ? '<span>Redondeado a mano: <b>+'+fmt(cent(S.ajuste.total - totalSinAjuste()))+'</b> repartido en los artículos</span> <button class="link-chico" type="button" data-ajuste="sacar">Sacar</button>'
+      // V.0.12.31. Damián: "eso del redondeo que no lo vea el cliente": del
+      // otro lado del mostrador se ve la pantalla. Sin montos ni "repartido".
+      ? '<span title="El total está redondeado a mano">Redondeado ✓</span> <button class="link-chico" type="button" data-ajuste="sacar">Sacar</button>'
       : '<button class="b3" type="button" data-ajuste="poner" title="Poné el total que querés cobrar: la diferencia se reparte en todos los artículos">Redondear total</button>') + '</div>' : '');
 
   const vacio = S.linea.length===0;
@@ -5828,7 +5841,7 @@ document.getElementById("borradores").addEventListener("click",e=>{
 // V.0.12.31: Redondear total (y sacarlo).
 document.getElementById("tkTot").addEventListener("click", e => {
   const b = e.target.closest("[data-ajuste]"); if(!b || EMITIENDO) return;
-  if(b.dataset.ajuste === "sacar"){ S.ajuste = null; pintarTicket(); toast("Se sacó el redondeo: el total vuelve a ser el de los artículos."); return; }
+  if(b.dataset.ajuste === "sacar"){ S.ajuste = null; pintarTicket(); toast("Listo: el total vuelve a ser el de antes."); return; }
   if(!S.linea.length) return;
   const base = totalSinAjuste(), ahora = redondearPeso(base);
   const sugerido = Math.ceil((ahora + 1) / 100) * 100;
@@ -5840,22 +5853,22 @@ document.getElementById("tkTot").addEventListener("click", e => {
   if(n > base * 1.1 && !confirm("Es un " + Math.round((n / base - 1) * 100) + " % más que el total (" + fmt(ahora) + "). ¿Seguro que cobrás " + fmt(n) + "?")) return;
   S.ajuste = { total: n, firma: firmaAjuste() };
   pintarTicket();
-  toast("Total redondeado a " + fmt(n) + ": se repartieron " + fmt(cent(n - base)) + " en los artículos.");
+  toast("Total redondeado a " + fmt(n) + ".");
 });
 document.getElementById("tkLineas").addEventListener("click",e=>{
   const b = e.target.closest("button[data-m]"); if(!b) return;
   if(EMITIENDO) return;
   const l = S.linea.find(x=>x.cod===b.dataset.cod); if(!l) return;
-  // V.0.12.30. Damián: "pongo 0.5, me va a 1 y de ahí no suma 1.5 sino que
-  // va a 2 directo". El renglón que se cargó con fracción va de a medio
-  // (0,5 → 1 → 1,5 → 2) y no baja de 0,5; el que se cargó entero, de a uno y
-  // no baja de 1, como siempre. El combo, siempre entero.
+  // V.0.12.30/32. El renglón cargado con fracción va de a esa fracción
+  // (0,5 → 1 → 1,5; 0,1 → 0,2 → 0,3) y no baja de ella; el que se cargó
+  // entero, de a uno y no baja de 1, como siempre. El combo, siempre entero.
   const pcm = prod(l.cod);
-  const medio = !(pcm && pcm.combo) && (l.paso === 0.5 || !esEntera(l.cant));
-  if(medio) l.paso = 0.5;
-  if(b.dataset.m==="+") l.cant = medio ? (Math.floor(l.cant * 2 + 0.0001) + 1) / 2 : Math.round(l.cant) + 1;
+  let paso = pcm && pcm.combo ? 1 : (+l.paso > 0 && +l.paso < 1 ? +l.paso : pasoDe(l.cant));
+  if(paso < 1) l.paso = paso; else delete l.paso;
+  const r3 = n => Math.round(n * 1000) / 1000;
+  if(b.dataset.m==="+") l.cant = paso < 1 ? r3((Math.floor(l.cant / paso + 0.0001) + 1) * paso) : Math.round(l.cant) + 1;
   if(b.dataset.m==="-"){
-    if(medio) l.cant = Math.max(0.5, (Math.ceil(l.cant * 2 - 0.0001) - 1) / 2);
+    if(paso < 1) l.cant = Math.max(paso, r3((Math.ceil(l.cant / paso - 0.0001) - 1) * paso));
     else if(l.cant > 1) l.cant = Math.round(l.cant) - 1;
   }
   if(b.dataset.m==="e"){
@@ -5866,7 +5879,7 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
     if(!n){ toast("Esa cantidad no sirve: poné un número mayor que cero (0,5 o 2, por ejemplo)."); return; }
     if(pe && pe.combo) n = Math.max(1, Math.round(n));
     l.cant = n;
-    if(!esEntera(n)) l.paso = 0.5;
+    if(!esEntera(n)) l.paso = pasoDe(n); else delete l.paso;
   }
   if(b.dataset.m==="x") S.linea = S.linea.filter(x=>x.cod!==b.dataset.cod);
   pintarTicket();
@@ -16260,7 +16273,7 @@ function renglonesUsables(ls, cuenta){
     const ok = l && prod(l.cod) && +l.cant > 0;
     if(!ok && cuenta) cuenta.n++;
     return ok;
-  }).map(l => Object.assign({ cod:l.cod, cant: cantDe(l.cant) || 1 }, l.paso === 0.5 ? { paso:0.5 } : {},
+  }).map(l => Object.assign({ cod:l.cod, cant: cantDe(l.cant) || 1 }, +l.paso > 0 && +l.paso < 1 ? { paso: +l.paso } : {},
     // V.0.99.82: en un pedido, si los faltantes ya se le pidieron al proveedor.
     l.alProveedor && typeof l.alProveedor === "object" ? { alProveedor: l.alProveedor } : {}));
 }
@@ -16584,7 +16597,7 @@ function datosDeVenta(){
   const c = clienteVta();
   return {
     // V.0.12.30: el renglón que va de a medio lo sigue haciendo al volver.
-    linea: S.linea.map(l => Object.assign({ cod:l.cod, cant:l.cant }, l.paso === 0.5 ? { paso:0.5 } : {})),
+    linea: S.linea.map(l => Object.assign({ cod:l.cod, cant:l.cant }, +l.paso > 0 && +l.paso < 1 ? { paso: +l.paso } : {})),
     manuales: manualesDe(new Set(S.linea.map(l => l.cod))),
     cliente: S.cliente || "",
     // El cliente viaja con la venta: el cajero de otra compu lo ve aunque
