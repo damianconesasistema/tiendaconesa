@@ -37,9 +37,9 @@ import { quienEntra } from "../clave";
 //   articulo, para que la pagina muestre lo que hay para vender. Cualquiera
 //   de Punto.
 // GET -> {pendientes, devoluciones, deps, puedeArticulos, puedeProveedores,
-//   puedePasar, veRemitos}: con Articulos, Proveedores o Caja; solo los
-//   depositos de sus sucursales. Con Caja sola (V.0.12.41, el cajero) va sin
-//   los remitos ni las notas de credito.
+//   puedePasar, veRemitos}: con Articulos o Proveedores; solo los depositos
+//   de sus sucursales. El cajero (Caja sola) pasa a scrap pero no ve el
+//   listado (V.0.12.44).
 // GET ?pdf=ID -> el PDF del remito de devolucion. Articulos o Proveedores.
 // POST {yo, accion}:
 //   - "pasar" {idLocal, cod, dep, cant, proveedorId, proveedor, motivo}:
@@ -123,7 +123,7 @@ export async function GET(req: Request): Promise<Response> {
   try {
     if (u.searchParams.get("enScrap")) return json({ enScrap: await enScrap() });
     const perm = permisosDe(yo);
-    if (!perm.ve) return json({ error: "Tu usuario no ve el scrap: hace falta Artículos, Proveedores o Caja." });
+    if (!perm.ve) return json({ error: "Tu usuario no ve el scrap: hace falta Artículos o Proveedores." });
     const deps = depsDelUsuario(yo.sucursales);
     const pdf = idDe(u.searchParams.get("pdf"));
     if (pdf) {

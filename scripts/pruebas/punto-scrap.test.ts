@@ -20,11 +20,15 @@ import {
 } from "../../src/lib/punto-scrap-reglas.ts";
 
 // V.0.12.41. Damián: "¿se muestra en los perfiles de cajero? lo del scrap
-// debería". Los perfiles de src/app/sistema/punto.ts (PERFILES_US).
-test("el cajero ve lo que está en scrap y pasa a scrap; los remitos siguen en Proveedores", () => {
+// debería". V.0.12.44: "pongas la flotante dentro de comprobantes sin que
+// entren a proveedores y luego si gerencia o el que pueda ver proveedores ve
+// todo lo que se cargó en scrap". Los perfiles de src/app/sistema/punto.ts
+// (PERFILES_US).
+test("el cajero pasa a scrap pero no ve el listado; lo ve el de Artículos o Proveedores", () => {
   const de = (l: string[] | null) => permisosScrap((id) => l === null || l.includes(id));
   const nada = { ve: false, pasa: false, saca: false, cambia: false, remitos: false, devuelve: false };
-  assert.deepEqual(de(["venta", "comprobantes", "clientes", "caja", "cobrar"]), { ...nada, ve: true, pasa: true });
+  assert.deepEqual(de(["venta", "comprobantes", "web", "clientes", "caja", "numeros", "cobrar", "despachar", "habilitarcc"]),
+    { ...nada, pasa: true }, "el cajero solo pasa");
   assert.deepEqual(de(["venta", "comprobantes", "clientes"]), nada, "el vendedor no");
   assert.deepEqual(de(["comprobantes", "despachar"]), nada, "depósito no");
   const todo = { ve: true, pasa: true, saca: true, cambia: true, remitos: true, devuelve: true };

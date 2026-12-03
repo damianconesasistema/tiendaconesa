@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.43";
+export const APP_VERSION = "V.0.12.44";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.44",
+    date: "2026-12-03",
+    changes: [
+      "Punto, Comprobantes: el recuadro «Scrap» abre la ventana flotante de Pasar a scrap ahí mismo, sin ir a Proveedores (Damián: \"pongas la flotante dentro de comprobantes sin que entren a proveedores y luego si gerencia o el que pueda ver proveedores ve todo lo que se cargó en scrap\"). Lo ve el que puede pasar a scrap: Caja (el cajero) o Artículos.",
+      "Punto, scrap: el listado de todo lo que se cargó queda solo en Proveedores, para Gerencia y el que tiene Artículos o Proveedores. Al cajero ya no se le muestra en Comprobantes (era de V.0.12.41).",
+    ],
+  },
   {
     version: "V.0.12.43",
     date: "2026-12-03",

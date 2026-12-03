@@ -37,10 +37,13 @@ export function depsDelUsuario(sucursales: readonly string[] | null): Dep[] {
 }
 
 /** Que hace cada usuario con el scrap. puede: el permiso de Punto (puedePunto
- *  con su lista). V.0.12.41, Damian: "¿se muestra en los perfiles de cajero?
- *  lo del scrap deberia": el que tiene Caja ve lo que esta en scrap y pasa a
- *  scrap (lo roto que aparece en el mostrador); sacar es de Articulos y los
- *  remitos y las notas de credito, de Proveedores. */
+ *  con su lista). V.0.12.41/44, Damian: "¿se muestra en los perfiles de
+ *  cajero? lo del scrap deberia", "pongas la flotante dentro de comprobantes
+ *  sin que entren a proveedores y luego si gerencia o el que pueda ver
+ *  proveedores ve todo lo que se cargo en scrap": el que tiene Caja pasa a
+ *  scrap (lo roto que aparece en el mostrador) pero no ve el listado; el
+ *  listado es de Articulos o Proveedores; sacar, de Articulos; los remitos y
+ *  las notas de credito, de Proveedores. */
 export type PermisosScrap = {
   /** Ve lo que esta en scrap. */
   ve: boolean;
@@ -57,7 +60,7 @@ export type PermisosScrap = {
 export function permisosScrap(puede: (id: string) => boolean): PermisosScrap {
   const art = puede("productos"), prv = puede("proveedores"), caja = puede("caja");
   return {
-    ve: art || prv || caja,
+    ve: art || prv,
     pasa: art || caja,
     saca: art,
     cambia: art || prv,
