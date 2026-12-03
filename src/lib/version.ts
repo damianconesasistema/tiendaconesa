@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.30";
+export const APP_VERSION = "V.0.12.31";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.31",
+    date: "2026-12-03",
+    changes: [
+      "Punto: botón \"Redondear total\" en la venta (Damián: \"para digitar un número que yo quiera del total [...] por ejemplo 15800 y que pueda redondear a 16000, y prorratee en todos los artículos equitativamente\"). Se escribe el total que se quiere cobrar (solo para arriba, lo puede usar el que vende) y la diferencia se reparte en los artículos en proporción a lo que vale cada uno: los precios de los renglones quedan ajustados y el total da justo. Viaja con el pedido al cajero y sale así en el comprobante; si se cambia la venta (artículos, cantidades, descuento, forma de pago, lista o cliente) el redondeo se saca solo y avisa.",
+    ],
+  },
   {
     version: "V.0.12.30",
     date: "2026-12-03",

@@ -784,6 +784,9 @@ td.pg-acc button{padding:4px 10px}
 .cant-num{border:0; background:none; padding:0 6px; font:inherit; font-weight:700; color:var(--ink); cursor:pointer;
   text-decoration:underline dotted; text-underline-offset:3px; min-width:24px}
 .cant-num:hover{color:var(--accent)}
+/* V.0.12.31: el redondeo a mano del total. */
+.tk-ajuste{display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0 0; font-size:12.5px; color:var(--ink-2)}
+.tk-ajuste .b3{padding:5px 12px; font-size:12.5px}
 .efe-fila{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 14px;font-size:15px}
 .efe-fila b{font-family:Montserrat,sans-serif;font-size:24px}
 .efe-et{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin:0 0 6px}
@@ -5652,6 +5655,7 @@ function pintarTicket(){
   // esté cambiando uno: ahí se pueden sacar todos y poner otros.
   if(!S.linea.length && !S.editando) S.origen = null;
   pintarEdicion();
+  const fAj = factorAjuste();
   const cont = document.getElementById("tkLineas");
   // Aunque no haya nada, se ve la grilla con sus encabezados: la pantalla
   // tiene que parecer una venta recien empezada, no una hoja en blanco.
@@ -5676,7 +5680,9 @@ function pintarTicket(){
       '</tr></thead><tbody>'+
       S.linea.map((l,i)=>{
         const p = prod(l.cod);
-        const pl = precioLinea(p, l.cant);
+        const pl0 = precioLinea(p, l.cant);
+        // V.0.12.31: con el redondeo a mano, el precio ya repartido.
+        const pl = fAj !== 1 ? Object.assign({}, pl0, { contado: cent(pl0.contado * fAj), unPago: cent(pl0.unPago * fAj) }) : pl0;
         // Con el descuento de arriba (y el recargo de la tarjeta, si hay).
         const u = pl.contado * (1 - (+S.desc || 0) / 100) * (MULT[S.forma] || 1);
         // El stock del renglon, con el mismo color que en el buscador. Si
@@ -5716,11 +5722,11 @@ function pintarTicket(){
   document.getElementById("vtaCuenta").textContent =
     S.linea.length ? cantTxt(unid)+(unid === 1 ? " unidad en " : " unidades en ")+S.linea.length+(S.linea.length === 1 ? " renglón" : " renglones") : "";
 
-  const bruto = S.linea.reduce((a,l)=>a+precioLinea(prod(l.cod), l.cant).contado*l.cant,0);
+  const bruto = S.linea.reduce((a,l)=>a+cent(precioLinea(prod(l.cod), l.cant).contado*fAj)*l.cant,0);
   const dto = cent(bruto * S.desc / 100);
   const base = bruto - dto;
   const exacto = cent(base * MULT[S.forma]);
-  const total = redondearPeso(exacto);
+  const total = fAj !== 1 ? S.ajuste.total : redondearPeso(exacto);
   const red = cent(total - exacto);
   // El IVA incluido se arma renglón por renglón: si hay algo al 10,5%,
   // el total no lleva 21% y el libro tiene que decir la verdad.
@@ -5743,7 +5749,11 @@ function pintarTicket(){
       // hay un cliente mirando, y lo que deja la venta es de gerencia.
       '<div class="tr"><span style="color:var(--ink-3)">'+etIva+'</span><b style="color:var(--ink-3)">'+fmt(iva)+'</b></div>'
       : '')+
-    '<div class="tr big"><span>Total</span><b>'+fmt(total)+'</b></div>';
+    '<div class="tr big"><span>Total</span><b>'+fmt(total)+'</b></div>'+
+    // V.0.12.31: el botón para redondear el total a mano (solo para arriba).
+    (S.linea.length ? '<div class="tk-ajuste">' + (fAj !== 1
+      ? '<span>Redondeado a mano: <b>+'+fmt(cent(S.ajuste.total - totalSinAjuste()))+'</b> repartido en los artículos</span> <button class="link-chico" type="button" data-ajuste="sacar">Sacar</button>'
+      : '<button class="b3" type="button" data-ajuste="poner" title="Poné el total que querés cobrar: la diferencia se reparte en todos los artículos">Redondear total</button>') + '</div>' : '');
 
   const vacio = S.linea.length===0;
   for(const b of ["btnFactura","btnPresu","btnBorrador","btnSinFactura","btnWhatsVta","btnCaja","btnOtraSuc"])
@@ -5815,6 +5825,23 @@ document.getElementById("borradores").addEventListener("click",e=>{
   toast("Borrador retomado. Seguí donde habías quedado.");
 });
 
+// V.0.12.31: Redondear total (y sacarlo).
+document.getElementById("tkTot").addEventListener("click", e => {
+  const b = e.target.closest("[data-ajuste]"); if(!b || EMITIENDO) return;
+  if(b.dataset.ajuste === "sacar"){ S.ajuste = null; pintarTicket(); toast("Se sacó el redondeo: el total vuelve a ser el de los artículos."); return; }
+  if(!S.linea.length) return;
+  const base = totalSinAjuste(), ahora = redondearPeso(base);
+  const sugerido = Math.ceil((ahora + 1) / 100) * 100;
+  const v = prompt("¿A cuánto redondeás el total? Solo para arriba: ahora es " + fmt(ahora) + ".\\nLa diferencia se reparte en todos los artículos.", plata2(sugerido));
+  if(v === null) return;
+  const n = cent(aNum(v));
+  if(!(n > 0)){ toast("Escribí el total que querés cobrar."); return; }
+  if(n < base - 0.004){ toast("Solo se puede redondear para arriba: el total es " + fmt(ahora) + ". Para bajarlo, usá el descuento."); return; }
+  if(n > base * 1.1 && !confirm("Es un " + Math.round((n / base - 1) * 100) + " % más que el total (" + fmt(ahora) + "). ¿Seguro que cobrás " + fmt(n) + "?")) return;
+  S.ajuste = { total: n, firma: firmaAjuste() };
+  pintarTicket();
+  toast("Total redondeado a " + fmt(n) + ": se repartieron " + fmt(cent(n - base)) + " en los artículos.");
+});
 document.getElementById("tkLineas").addEventListener("click",e=>{
   const b = e.target.closest("button[data-m]"); if(!b) return;
   if(EMITIENDO) return;
@@ -6156,7 +6183,7 @@ document.getElementById("btnBorrador").addEventListener("click",()=>{
   // El deposito pisado se va adentro del borrador y la venta siguiente
   // arranca limpia. Si no, el cliente que entraba despues le descontaba de
   // Buenos Aires sin que nadie lo hubiera pedido.
-  S.linea = []; S.desc = 0; S.lista = 2; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
   pintarCamposVenta(); pintarDtos(); pintarTicket();
   toast("Guardado como borrador. No gastó número ni movió stock: lo retomás cuando el cliente vuelva.");
 });
@@ -6166,13 +6193,14 @@ document.getElementById("btnSinFactura").addEventListener("click",()=>{
 });
 document.getElementById("btnWhatsVta").addEventListener("click",()=>{
   const c = clienteVta(), comp = compAct();
-  const bruto = S.linea.reduce((a,l)=>a+precioLinea(prod(l.cod), l.cant).contado*l.cant,0);
-  const total = (bruto - cent(bruto*S.desc/100)) * MULT[S.forma];
+  const fAj = factorAjuste();
+  const bruto = S.linea.reduce((a,l)=>a+cent(precioLinea(prod(l.cod), l.cant).contado*fAj)*l.cant,0);
+  const total = fAj !== 1 ? S.ajuste.total : redondearPeso((bruto - cent(bruto*S.desc/100)) * MULT[S.forma]);
   abrirEnvio({
     quien: c ? c.n : "el cliente",
     tit: comp.replace(/^\\d+\\./,""), nro: nroDe(comp),
     // El precio del renglón como se cobra (con la lista elegida y por mayor).
-    lineas: S.linea.map(l=>({p:{ tit:prod(l.cod).tit, contado:precioLinea(prod(l.cod), l.cant).contado }, cant:l.cant})),
+    lineas: S.linea.map(l=>({p:{ tit:prod(l.cod).tit, contado:cent(precioLinea(prod(l.cod), l.cant).contado*fAj) }, cant:l.cant})),
     total, senia:0, desc:S.desc, descuento:cent(bruto*S.desc/100), recargo:MULT[S.forma], forma:S.forma
   });
 });
@@ -12320,16 +12348,18 @@ const fechaAR = iso => new Date(iso).toLocaleDateString("es-AR",
     lo emitido hoy no cambia. */
 function armarDocumento(comp, letra){
   const su = sucAct(), c = clienteVta(), dep = depAct();
+  const fAj = factorAjuste();
   const renglones = S.linea.map(l => {
     const p = prod(l.cod), pl = precioLinea(p, l.cant);
-    return { cod:p.cod, tit:p.tit, cant:l.cant, contado:pl.contado, unPago:pl.unPago,
+    // V.0.12.31: con el redondeo a mano, el precio ya repartido.
+    return { cod:p.cod, tit:p.tit, cant:l.cant, contado: fAj !== 1 ? cent(pl.contado * fAj) : pl.contado, unPago: fAj !== 1 ? cent(pl.unPago * fAj) : pl.unPago,
              costo:p.costo, iva:ivaDe(p) };
   });
   const bruto = renglones.reduce((a, r) => a + r.contado * r.cant, 0);
   const descuento = cent(bruto * S.desc / 100);
   // V.0.12.29: el total, al peso; lo que se redondeó viaja aparte.
   const exacto = cent((bruto - descuento) * MULT[S.forma]);
-  const total = redondearPeso(exacto);
+  const total = fAj !== 1 ? S.ajuste.total : redondearPeso(exacto);
   const redondeo = cent(total - exacto);
   return {
     v:2, comp, letra, sucursal:su.id, pv:su.pv,
@@ -12692,7 +12722,7 @@ function mostrarEmitido(g){
 
 function limpiarVentaEmitida(){
   S.cobrarPresu = null; S.origenPresu = null; S.facturaPedido = null;
-  S.linea = []; S.desc = 0; S.lista = 2; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = null; S.emision = null; terminarEdicion();
   // El ticket de caja ya se cobró (o se mandó, o se devolvió).
   VSRV.caja = null; pintarCajaTicket();
@@ -13317,7 +13347,7 @@ document.addEventListener("click", e => {
   if(!e.target.closest || !e.target.closest("#btnNoEditar")) return;
   if(EMITIENDO || trabadaPorDuda()) return;
   if(!confirm("¿Lo dejás? La venta de la pantalla se vacía y " + (S.editando && S.editando.tipo && S.editando.tipo !== "presupuesto" ? "el comprobante" : "el presupuesto") + " queda como estaba.")) return;
-  S.linea = []; S.desc = 0; S.lista = 2; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = null; S.emision = null; terminarEdicion();
   pintarCamposVenta(); pintarDtos(); pintarTicket(); guardarLocal();
 });
@@ -16250,6 +16280,7 @@ function aplicarEntrada(e, cuenta, principal){
     PANTALLA_SRV = srvGuardado(v.srv);
     if(PANTALLA_SRV) PANTALLA_SRV.cods = lin.map(l => l.cod);
     S.linea = lin; S.cliente = cliente; S.desc = +v.desc || 0; S.lista = listaGuardada(v.lista);
+    S.ajuste = +v.ajuste > 0 ? { total: +v.ajuste, firma: null } : null;
     if(forma){ S.forma = forma; S.cond = MULT[v.cond] ? v.cond : null; }
     S.comp = v.comp && LETRA[v.comp] ? v.comp : null;
     S.dep = v.dep === "BA" || v.dep === "TS" ? v.dep : null;
@@ -16271,6 +16302,7 @@ function aplicarEntrada(e, cuenta, principal){
     PANTALLA_SRV = srvGuardado(v.srv);
     if(PANTALLA_SRV) PANTALLA_SRV.cods = lin.map(l => l.cod);
     S.linea = lin; S.cliente = cliente; S.desc = +v.desc || 0; S.lista = listaGuardada(v.lista);
+    S.ajuste = +v.ajuste > 0 ? { total: +v.ajuste, firma: null } : null;
     if(forma){ S.forma = forma; S.cond = MULT[v.cond] ? v.cond : null; }
     S.comp = v.comp && LETRA[v.comp] ? v.comp : null;
     S.dep = v.dep === "BA" || v.dep === "TS" ? v.dep : null;
@@ -16559,10 +16591,42 @@ function datosDeVenta(){
     // todavía no lo tenga en su lista.
     clienteDatos: clienteDatosDe(c),
     desc:S.desc, lista:S.lista, forma:S.forma, cond:S.cond, comp:S.comp, dep:S.dep,
+    // V.0.12.31: el total redondeado a mano, para el cajero.
+    ajuste: S.ajuste ? S.ajuste.total : null,
     origen:S.origen || null, editando:S.editando || null, actualiza:S.actualiza || null
   };
 }
+/* V.0.12.31. Damián: "un botón de redondeo de dinero [...] para digitar un
+   número que yo quiera del total, o sea debería prorratear todos los
+   artículos que tenga y que dé un número redondo, por ejemplo 15800 y que
+   pueda redondear a 16000, y prorratee en todos los artículos
+   equitativamente [...] antes de cobrar, así va el número correcto a
+   cobranza". Solo para arriba (lo eligió él) y lo puede usar el que vende.
+   S.ajuste = { total, firma }: si la venta cambia (artículos, cantidades,
+   descuento, forma de pago, lista o cliente) se saca solo y avisa. */
+function firmaAjuste(){
+  return JSON.stringify([S.linea.map(l => l.cod + "x" + l.cant), +S.desc || 0, S.forma || "", S.lista, S.cliente || ""]);
+}
+/** El total de la venta sin el redondeo a mano (con centavos). */
+function totalSinAjuste(){
+  const bruto = S.linea.reduce((a, l) => { const p = prod(l.cod); return a + (p ? precioLinea(p, l.cant).contado * l.cant : 0); }, 0);
+  return cent((bruto - cent(bruto * S.desc / 100)) * (MULT[S.forma] || 1));
+}
+/** Por cuánto se multiplican los precios para llegar al total redondeado (1 = sin redondeo). */
+function factorAjuste(){
+  if(!S.ajuste) return 1;
+  if(!S.linea.length){ S.ajuste = null; return 1; }
+  if(S.ajuste.firma == null) S.ajuste.firma = firmaAjuste();
+  if(S.ajuste.firma !== firmaAjuste()){
+    S.ajuste = null;
+    toast("Cambiaste la venta: se sacó el redondeo del total. Si va, volvé a tocar «Redondear total».");
+    return 1;
+  }
+  const base = totalSinAjuste();
+  return base > 0 && S.ajuste.total > base ? S.ajuste.total / base : 1;
+}
 function totalDeVenta(){
+  if(factorAjuste() !== 1) return S.ajuste.total;
   const bruto = S.linea.reduce((a, l) => { const p = prod(l.cod); return a + (p ? precioLinea(p, l.cant).contado * l.cant : 0); }, 0);
   return Math.max(0, redondearPeso(cent((bruto - cent(bruto * S.desc / 100)) * (MULT[S.forma] || 1))));
 }
@@ -16593,7 +16657,7 @@ function soltarPantalla(aviso, aBorradores){
       editando:S.editando || null, actualiza:S.actualiza || null, linea:S.linea.map(l => ({ ...l })) });
   } else aBorradores = false;
   VSRV.id = null; VSRV.version = null; VSRV.caja = null;
-  S.linea = []; S.desc = 0; S.lista = 2; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = null; S.emision = null; terminarEdicion();
   pintarCajaTicket(); pintarCamposVenta(); pintarDtos(); pintarTicket(); pintarBorradores();
   VSRV.ultimo = JSON.stringify(datosDeVenta()) + "|" + S.suc;
@@ -16756,6 +16820,7 @@ function aplicarVentaDelServidor(v){
   S.origen = typeof d.origen === "string" ? d.origen : null;
   S.editando = editandoDe(d.editando);
   S.actualiza = actualizaDe(d.actualiza);
+  S.ajuste = +d.ajuste > 0 ? { total: +d.ajuste, firma: null } : null;
   S.emision = null; S.nroLibre = false;
   if(SUCURSALES.some(x => x.id === v.sucursal)) S.suc = v.sucursal;
   VSRV.id = v.id; VSRV.version = v.version;
