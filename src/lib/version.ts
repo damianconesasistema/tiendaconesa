@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.37";
+export const APP_VERSION = "V.0.12.38";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.38",
+    date: "2026-12-03",
+    changes: [
+      "Punto: el campo Anotaciones del Comprobante, más a la vista (Damián: \"destacalo un poco más\"). Va en un recuadro rosado con el borde rojo a la izquierda, el título en rojo con un ícono de lápiz y la letra un poco más grande; cuando tiene algo escrito, el borde del campo queda en rojo.",
+    ],
+  },
   {
     version: "V.0.12.37",
     date: "2026-12-03",

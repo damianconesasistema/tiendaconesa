@@ -1546,15 +1546,19 @@ th[data-ord].ord.asc::after{content:" ↑"}
 }
 .campo select:focus,.campo input:focus,.campo textarea:focus{border-color:var(--accent); outline:none}
 .campo textarea{resize:vertical; min-height:58px; line-height:1.45}
-/* V.0.12.36: las anotaciones del pie del PDF, en el cuadro Comprobante. */
-.nota-pie{display:flex; flex-direction:column; gap:5px; padding:0 14px 12px}
-.tira-vta + .campos[hidden] + .nota-pie{padding-top:10px}
-.nota-pie > label{font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-3); font-weight:600}
-.nota-pie > label span{text-transform:none; letter-spacing:0; font-weight:400}
-.nota-pie textarea{background:var(--surface); border:1px solid var(--line-2); border-radius:10px; box-sizing:border-box;
-  padding:8px 10px; font-size:13.5px; font-weight:500; color:var(--ink); width:100%; font-family:var(--font-b);
-  line-height:1.45; resize:none; min-height:38px; max-height:130px; overflow-y:auto}
-.nota-pie textarea:focus{border-color:var(--accent); outline:none}
+/* V.0.12.36: las anotaciones del pie del PDF, en el cuadro Comprobante.
+   V.0.12.38 (Damián: "destacalo un poco más"): en su recuadro de color,
+   con el título en rojo y su ícono; escrito, el borde queda marcado. */
+.nota-pie{display:flex; flex-direction:column; gap:7px; margin:0 14px 12px; padding:10px 12px 12px;
+  background:var(--accent-soft); border:1px solid #f5c6be; border-left:4px solid var(--accent); border-radius:12px}
+.tira-vta + .campos[hidden] + .nota-pie{margin-top:10px}
+.nota-pie > label{font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--accent); font-weight:800}
+.nota-pie > label span{text-transform:none; letter-spacing:0; font-weight:500; color:var(--ink-2)}
+.nota-pie textarea{background:var(--surface); border:1px solid #efb3a9; border-radius:10px; box-sizing:border-box;
+  padding:9px 11px; font-size:14.5px; font-weight:500; color:var(--ink); width:100%; font-family:var(--font-b);
+  line-height:1.45; resize:none; min-height:42px; max-height:140px; overflow-y:auto}
+.nota-pie textarea:not(:placeholder-shown){border-color:var(--accent); font-weight:600}
+.nota-pie textarea:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(230,48,32,.16); outline:none}
 /* El campo que el sistema eligio solo. Es la diferencia con GBP, donde cada
    uno de estos lo tenes que bajar a mano en cada pedido. */
 .campo.auto select{border-color:var(--accent); background:var(--accent-soft)}
@@ -4502,6 +4506,7 @@ const ICO_EN = [
   ["filePlus", '#btnCrearVta'],
   ["eraser", '#btnBorrarDatosVta'],
   ["x", '#btnCerrarSG'],
+  ["penLine", '.nota-pie > label'],
   ["pencil", '#btnCambiarVta, [data-acc="editar"]'],
   ["penLine", '#btnAMano'],
   ["save", '#btnGuardarEd, #btnBorrador'],
@@ -6412,7 +6417,7 @@ function pintarNotaPie(){
   // vuelve al alto de siempre.
   t.style.height = "auto";
   const h = t.scrollHeight;
-  t.style.height = h > 0 ? Math.min(h + 2, 130) + "px" : "";
+  t.style.height = h > 0 ? Math.min(h + 2, 140) + "px" : "";
 }
 document.getElementById("notaPie").addEventListener("input", e => {
   const t = e.target, v = notaPieDe(t.value);
