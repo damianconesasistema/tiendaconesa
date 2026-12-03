@@ -464,6 +464,15 @@ async function bloquearArticulos(tx: Prisma.TransactionClient): Promise<void> {
  *  Prisma le da a una transaccion. */
 const TIEMPO = { maxWait: 15_000, timeout: 60_000 };
 
+/** Un articulo leido adentro de una transaccion (V.0.12.39, el scrap): el
+ *  stock de ese momento. null si no esta o esta eliminado. */
+export async function articuloEnTx(tx: Prisma.TransactionClient, cod: string): Promise<ArticuloPunto | null> {
+  const c = await leerCrudo(tx);
+  if (!c || !Array.isArray(c.d.articulos)) return null;
+  const a = (c.d.articulos as ArticuloPunto[]).find((x) => x && x.cod === cod);
+  return a && !a.eliminado ? a : null;
+}
+
 export async function leerArticulos(): Promise<Guardados> {
   const c = await leerCrudo(prisma);
   if (!c) return { articulos: [], fecha: null, por: null };

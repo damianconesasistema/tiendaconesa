@@ -419,6 +419,13 @@ export function siguienteCompra(tx: Prisma.TransactionClient): Promise<number> {
  *  src/lib/punto-cobranzas.ts): una serie por razon social ("srl:recibo"),
  *  que arranca en 1. El lock de la fila tambien pone en fila a dos cobros de
  *  la misma razon social a la vez: el segundo ve lo que ya cobro el primero. */
+/** El numero del remito de devolucion al proveedor, RD-00000001 (V.0.12.39,
+ *  src/lib/punto-scrap.ts): una serie unica, "n2:devolucion", que arranca en
+ *  1. Adentro de la transaccion que lo crea: si no se guarda, no se gasta. */
+export function siguienteDevolucion(tx: Prisma.TransactionClient): Promise<number> {
+  return siguiente(tx, `${NUMERADOR}devolucion`, 1);
+}
+
 export function siguienteRecibo(tx: Prisma.TransactionClient, sucursal: string): Promise<number> {
   if (!SUCURSALES.includes(sucursal)) throw new Error("Esa razón social no existe.");
   return siguiente(tx, `${NUMERADOR}${sucursal}:recibo`, 1);

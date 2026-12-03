@@ -932,3 +932,78 @@ model PuntoCobranza {
   @@index([clienteId])
   @@index([creadoEn])
 }
+
+/// Scrap: lo roto o fallado, apartado para devolverlo al proveedor (migracion
+/// 70, V.0.12.39). Damian, 3/12/2026: "se descuente del stock de venta pero
+/// siga contando". Un renglon por cada pase a scrap. El stock del articulo
+/// (stockBA/stockTS) sigue siendo el total: lo que esta "pendiente" aca no
+/// esta para vender. Al armar el remito de devolucion pasa a "devuelto" y
+/// recien ahi sale del stock. No se borra: "sacado" si fue un error. Ver
+/// src/lib/punto-scrap.ts.
+model PuntoScrap {
+  id           String    @id @default(cuid())
+  /// La genera la pagina: el mismo pase repetido no se anota dos veces.
+  idLocal      String    @unique
+  cod          String
+  /// La descripcion y el codigo de fabricante de ese momento.
+  tit          String
+  fab          String    @default("")
+  /// BA | TS
+  dep          String
+  cant         Float
+  /// El de PuntoProveedor, o null (a definir, o sin ficha).
+  proveedorId  String?
+  /// El nombre que se ve; vacio = a definir.
+  proveedor    String    @default("")
+  motivo       String
+  /// pendiente | devuelto | sacado
+  estado       String    @default("pendiente")
+  usuario      String
+  creadoEn     DateTime  @default(now())
+  /// El remito de devolucion en el que salio.
+  devolucionId String?
+  resueltoEn   DateTime?
+  resueltoPor  String?
+
+  @@index([estado, dep])
+  @@index([devolucionId])
+}
+
+/// El remito de devolucion al proveedor (migracion 70, V.0.12.39): lo que
+/// estaba en scrap y se le devuelve. Serie unica RD-00000001 (numerador
+/// "n2:devolucion"). Sale a nombre de la razon social que se elige al
+/// armarlo. Despues se le anota la nota de credito del proveedor. No se
+/// borra: se anula (los renglones vuelven a scrap y al stock).
+model PuntoDevolucion {
+  id                 String    @id @default(cuid())
+  idLocal            String    @unique
+  numero             Int       @unique
+  /// srl | cnc | tsl: a nombre de quien sale.
+  sucursal           String
+  /// BA | TS
+  dep                String
+  proveedorId        String?
+  proveedor          String
+  proveedorCuit      String    @default("")
+  proveedorDomicilio String    @default("")
+  /// [{scrapId, cod, fab, tit, cant, motivo}] como salieron.
+  renglones          Json
+  unidades           Float
+  nota               String    @default("")
+  usuario            String
+  creadoEn           DateTime  @default(now())
+  /// "" (esperando la nota de credito) | "nc" | "sin-nc"
+  resolucion         String    @default("")
+  ncNumero           String    @default("")
+  /// AAAA-MM-DD o vacio.
+  ncFecha            String    @default("")
+  ncImporte          Float?
+  ncNota             String    @default("")
+  ncPor              String?
+  ncEn               DateTime?
+  anuladoEn          DateTime?
+  anuladoPor         String?
+  motivoAnula        String?
+
+  @@index([creadoEn])
+}
