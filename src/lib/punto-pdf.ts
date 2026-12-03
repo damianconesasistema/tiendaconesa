@@ -97,6 +97,8 @@ type Datos = {
   motivo?: string;
   /** V.0.11.302: la factura que salio de un pedido interno. */
   dePedido?: { id: string; nro: string } | null;
+  /** V.0.12.36: las anotaciones del pie (src/lib/punto-nota-pie.ts). */
+  notaPie?: string;
 };
 
 /** V.0.11.302: lo vendido en cuenta corriente (la misma regla que
@@ -659,6 +661,24 @@ export async function generarPdfPunto(
     lineaFirma(M + 12 + (ancho + 10) * 2, "DNI");
     lineaFirma(M + 12 + (ancho + 10) * 3, "Fecha");
     y += 104;
+  }
+
+  // ------------------------------------------- ANOTACIONES, AL PIE DEL PAPEL
+  // V.0.12.36. Damian, 3/12/2026: "en los recibos y facturas [...] la
+  // posibilidad de hacer unas anotaciones para que salgan en el pie del PDF".
+  // Las escribe el que vende o el que cobra y las ve el cliente: abajo de
+  // todo, en la ultima hoja. El remito no las lleva (es para el que recibe la
+  // mercaderia). Solo en el papel: a ARCA no va nada de esto.
+  const notaPie = remito ? "" : String(dt.notaPie ?? "").replace(/[<>]/g, "").trim().slice(0, 400);
+  if (notaPie) {
+    doc.font("Helvetica").fontSize(8.5);
+    const alto = Math.ceil(doc.heightOfString(notaPie, { width: anchoUtil - 24, lineGap: 1 })) + 30;
+    if (y + 14 + alto > PIE) otraHoja();
+    const yn = Math.max(y + 14, PIE - alto);
+    doc.rect(M, yn, anchoUtil, alto).strokeColor(BORDE).lineWidth(1).stroke();
+    doc.fillColor(GRIS).font("Helvetica-Bold").fontSize(7).text("OBSERVACIONES", M + 12, yn + 9);
+    doc.fillColor(NEGRO).font("Helvetica").fontSize(8.5).text(notaPie, M + 12, yn + 21, { width: anchoUtil - 24, lineGap: 1 });
+    y = yn + alto;
   }
 
   // ------------------------------------------------------------------- PIE

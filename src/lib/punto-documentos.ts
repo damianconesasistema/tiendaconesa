@@ -9,6 +9,7 @@ import { cajaParaCobro, type Cuenta } from "@/lib/punto-cuentas-reglas";
 import { limpiarPagoDolares, type PagoDolares } from "@/lib/punto-dolares";
 import { cantidadDe } from "@/lib/punto-cantidad";
 import { limpiarRedondeo } from "@/lib/punto-redondeo";
+import { limpiarNotaPie } from "@/lib/punto-nota-pie";
 
 /** V.0.12.25: el BNA venta que guardó /sistema/dolar (null si no hay). */
 async function bnaVenta(): Promise<number | null> {
@@ -121,6 +122,8 @@ export type DocumentoNuevo = {
   dolares: unknown;
   /** V.0.12.29: lo que se redondeó el total al peso (entre −0,50 y 0,50). */
   redondeo: number;
+  /** V.0.12.36: las anotaciones que salen al pie del PDF ("" = ninguna). */
+  notaPie: string;
 };
 
 export type DocumentoGuardado = {
@@ -278,6 +281,7 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
       cuentaId,
       dolares,
       redondeo: limpiarRedondeo(o.redondeo),
+      notaPie: limpiarNotaPie(o.notaPie),
     },
   };
 }
@@ -571,6 +575,8 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
     ...(caja ? { caja } : {}),
     ...(dolares ? { dolares } : {}),
     ...(d.redondeo ? { redondeo: d.redondeo } : {}),
+    // V.0.12.36: las anotaciones del pie del PDF (solo en el papel).
+    ...(d.notaPie ? { notaPie: d.notaPie } : {}),
     // El presupuesto viejo que este pone a precios de hoy. No es origenId:
     // ese quiere decir "se vendio de", y el viejo no se vendio.
     ...(d.actualizaDe ? { actualizaDe: d.actualizaDe } : {}),
@@ -862,6 +868,8 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       ...(prev.despacho !== undefined ? { despacho: prev.despacho } : {}),
       // V.0.12.29: el redondeo del total, el de ahora.
       ...(d.redondeo ? { redondeo: d.redondeo } : {}),
+      // V.0.12.36: las anotaciones del pie, las de ahora (vienen de la pantalla).
+      ...(d.notaPie ? { notaPie: d.notaPie } : {}),
       // V.0.12.18: la caja donde entro la plata no cambia al editarlo.
       ...(prev.caja !== undefined ? { caja: prev.caja } : {}),
       ed: veces + 1,

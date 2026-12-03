@@ -1546,6 +1546,15 @@ th[data-ord].ord.asc::after{content:" ↑"}
 }
 .campo select:focus,.campo input:focus,.campo textarea:focus{border-color:var(--accent); outline:none}
 .campo textarea{resize:vertical; min-height:58px; line-height:1.45}
+/* V.0.12.36: las anotaciones del pie del PDF, en el cuadro Comprobante. */
+.nota-pie{display:flex; flex-direction:column; gap:5px; padding:0 14px 12px}
+.tira-vta + .campos[hidden] + .nota-pie{padding-top:10px}
+.nota-pie > label{font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-3); font-weight:600}
+.nota-pie > label span{text-transform:none; letter-spacing:0; font-weight:400}
+.nota-pie textarea{background:var(--surface); border:1px solid var(--line-2); border-radius:10px; box-sizing:border-box;
+  padding:8px 10px; font-size:13.5px; font-weight:500; color:var(--ink); width:100%; font-family:var(--font-b);
+  line-height:1.45; resize:none; min-height:38px; max-height:130px; overflow-y:auto}
+.nota-pie textarea:focus{border-color:var(--accent); outline:none}
 /* El campo que el sistema eligio solo. Es la diferencia con GBP, donde cada
    uno de estos lo tenes que bajar a mano en cada pedido. */
 .campo.auto select{border-color:var(--accent); background:var(--accent-soft)}
@@ -1938,6 +1947,14 @@ footer{
           <div class="resumen-vta" id="resumenVta"></div>
         </div>
         <div class="campos" id="camposVta" hidden></div>
+        <!-- V.0.12.36. Damián: "en los recibos y facturas agregame en el panel
+             cuando es vendedor y cuando se va a cobrar la posibilidad de hacer
+             unas anotaciones para que salgan en el pie del PDF". Afuera de
+             #camposVta: ese se repinta entero y le sacaría el foco. -->
+        <div class="nota-pie">
+          <label for="notaPie">Anotaciones <span>· salen al pie del PDF de la factura o el recibo (las ve el cliente)</span></label>
+          <textarea id="notaPie" rows="1" maxlength="300" placeholder="Ej.: Garantía de 6 meses. Retira el lunes por la mañana."></textarea>
+        </div>
       </div>
 
       <div class="borradores" id="borradores"></div>
@@ -4861,6 +4878,7 @@ function pintarCamposVenta(){
   // El número, arriba al lado de "Comprobante" (V.0.11.191): se pinta abajo,
   // cuando ya se sabe qué documento es.
   pintarNroArriba();
+  pintarNotaPie();     // V.0.12.36
   const c = clienteVta();
   // V.0.12.10: si cambió a un cliente sin cuenta corriente, la forma vuelve a la sugerida.
   if(S.cond && formaEsCC(S.cond) && !ccAca(c)) S.cond = null;
@@ -5117,7 +5135,7 @@ function facturaDe(){
 /** Lo que hace que un presupuesto sea el mismo: artículos y cantidades,
     descuento y cliente (V.0.11.228). */
 function firmaPresu(){
-  return JSON.stringify([S.linea.map(l => l.cod + "x" + l.cant).sort(), +S.desc || 0, S.cliente || ""]);
+  return JSON.stringify([S.linea.map(l => l.cod + "x" + l.cant).sort(), +S.desc || 0, S.cliente || "", (S.notaPie || "").trim()]);
 }
 /** La venta es el presupuesto del que salió, sin cambios. */
 function mismoPresuOrigen(){
@@ -5850,6 +5868,7 @@ document.getElementById("borradores").addEventListener("click",e=>{
   if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el borrador?")) return;
   S.linea = b.linea.map(l=>({...l}));
   S.cliente = b.cliente; S.desc = b.desc; S.forma = b.forma; S.cond = b.forma; S.comp = null; S.suc = b.suc;
+  S.notaPie = notaPieDe(b.notaPie);
   if(!puedeSuc(S.suc)){
     S.suc = sucPermitida();
     toast("Ese borrador era de " + sucDe(b.suc).n + ": queda en " + sucDe(S.suc).n + ", que es la tuya.");
@@ -6313,7 +6332,7 @@ document.getElementById("btnBorrador").addEventListener("click",()=>{
     hora: String(h.getHours()).padStart(2,"0")+":"+String(h.getMinutes()).padStart(2,"0"),
     suc: S.suc, cliente: S.cliente, desc: S.desc, forma: S.forma,
     dep: S.dep, origen: S.origen || null, editando: S.editando || null,
-    actualiza: S.actualiza || null,
+    actualiza: S.actualiza || null, notaPie: S.notaPie || "",
     linea: S.linea.map(l=>({...l}))
   });
   // Al servidor: lo ve cualquier compu (hasta 50 por usuario).
@@ -6325,7 +6344,7 @@ document.getElementById("btnBorrador").addEventListener("click",()=>{
   // El deposito pisado se va adentro del borrador y la venta siguiente
   // arranca limpia. Si no, el cliente que entraba despues le descontaba de
   // Buenos Aires sin que nadie lo hubiera pedido.
-  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
   pintarCamposVenta(); pintarDtos(); pintarTicket();
   toast("Guardado como borrador. No gastó número ni movió stock: lo retomás cuando el cliente vuelva.");
 });
@@ -6352,6 +6371,30 @@ document.getElementById("btnMasAcc").addEventListener("click",e=>{
   e.target.setAttribute("aria-expanded", String(!caja.hidden));
   e.target.textContent = caja.hidden ? "Otras opciones" : "Menos opciones";
 });
+/* V.0.12.36: las anotaciones del pie del PDF. Las escribe el que vende o el
+   que cobra el ticket; viajan con la venta (a la caja, a otra compu) y van
+   en el comprobante (datos.notaPie, src/lib/punto-nota-pie.ts). Mientras
+   se escribe no se recortan los espacios: eso lo hace el servidor. */
+function notaPieDe(x){
+  return typeof x === "string" ? x.replace(/\\r\\n?/g, "\\n").replace(/[<>\\u0000]/g, "").slice(0, 300) : "";
+}
+function pintarNotaPie(){
+  const t = document.getElementById("notaPie"); if(!t) return;
+  const v = S.notaPie || "";
+  if(t.value !== v) t.value = v;
+  // Crece con lo escrito (hasta unos 5 renglones). Escondido mide 0: ahí
+  // vuelve al alto de siempre.
+  t.style.height = "auto";
+  const h = t.scrollHeight;
+  t.style.height = h > 0 ? Math.min(h + 2, 130) + "px" : "";
+}
+document.getElementById("notaPie").addEventListener("input", e => {
+  const t = e.target, v = notaPieDe(t.value);
+  if(v !== t.value) t.value = v;
+  S.notaPie = v;
+  pintarNotaPie();
+  guardarLocalPronto();
+});
 /* "Borrar datos" (V.0.99.90, Damián: "un botón que borre todos los datos en
    comprobante por si quiero cambiarlo"): el comprobante vuelve a lo de
    siempre (consumidor final, el documento que corresponde, sin descuento);
@@ -6363,9 +6406,9 @@ document.getElementById("btnBorrarDatosVta").addEventListener("click", () => {
   if(S.linea.length && !confirm("¿Borrar todo? Se van los datos del comprobante y los " + S.linea.length +
     (S.linea.length === 1 ? " artículo cargado." : " artículos cargados."))) return;
   S.cliente = ""; S.comp = null; S.cond = null; S.desc = 0; S.lista = 2; S.dep = null; S.nroLibre = false;
-  S.linea = [];
+  S.linea = []; S.notaPie = "";
   pintarCamposVenta(); pintarDtos(); pintarTicket();
-  toast("Venta en blanco: consumidor final, Lista 2, sin descuento y sin artículos.");
+  toast("Venta en blanco: consumidor final, Lista 2, sin descuento, sin anotaciones y sin artículos.");
 });
 /* "+ Crear" (antes "Vaciar", abajo en Otras opciones): un comprobante nuevo,
    en blanco: sin artículos, consumidor final, sin descuento y el documento de
@@ -12514,6 +12557,8 @@ function armarDocumento(comp, letra){
     forma:S.forma, recargo:MULT[S.forma], desc:S.desc,
     deposito:dep, traida: dep !== su.dep,
     renglones, bruto, descuento, total, redondeo,
+    // V.0.12.36: las anotaciones del pie del PDF (solo en el papel).
+    notaPie: notaPieDe(S.notaPie).trim(),
     // Solo una venta queda unida al presupuesto. Volver a presupuestarlo no
     // lo da por vendido.
     origenId: letra !== "X" ? (S.origen || null) : null
@@ -12864,7 +12909,7 @@ function mostrarEmitido(g){
 
 function limpiarVentaEmitida(){
   S.cobrarPresu = null; S.origenPresu = null; S.facturaPedido = null;
-  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = null; S.emision = null; terminarEdicion();
   // El ticket de caja ya se cobró (o se mandó, o se devolvió).
   VSRV.caja = null; pintarCajaTicket();
@@ -13489,7 +13534,7 @@ document.addEventListener("click", e => {
   if(!e.target.closest || !e.target.closest("#btnNoEditar")) return;
   if(EMITIENDO || trabadaPorDuda()) return;
   if(!confirm("¿Lo dejás? La venta de la pantalla se vacía y " + (S.editando && S.editando.tipo && S.editando.tipo !== "presupuesto" ? "el comprobante" : "el presupuesto") + " queda como estaba.")) return;
-  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = null; S.emision = null; terminarEdicion();
   pintarCamposVenta(); pintarDtos(); pintarTicket(); guardarLocal();
 });
@@ -13512,6 +13557,7 @@ function editarPresu(d){
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
   S.desc = +(d.datos && d.datos.desc) || 0;
+  S.notaPie = notaPieDe(d.datos && d.datos.notaPie);
   const fo = d.datos && d.datos.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
   // La sucursal del presupuesto: su número es de esa serie. Al terminar,
@@ -13562,6 +13608,7 @@ function editarVenta(d){
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
   S.desc = +dt.desc || 0; S.lista = 2;
+  S.notaPie = notaPieDe(dt.notaPie);
   const fo = dt.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
   terminarEdicion();
@@ -13682,6 +13729,7 @@ function facturarPedido(d){
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
   S.desc = +dt.desc || 0; S.lista = 2;
+  S.notaPie = notaPieDe(dt.notaPie);
   const fo = dt.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
   if(SUCURSALES.some(x => x.id === d.sucursal)){ S.suc = d.sucursal; document.getElementById("selSuc").value = S.suc; }
@@ -13722,6 +13770,7 @@ function actualizarPresu(d){
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
   S.desc = +(d.datos && d.datos.desc) || 0;
+  S.notaPie = notaPieDe(d.datos && d.datos.notaPie);
   const fo = d.datos && d.datos.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
   S.comp = null; S.dep = null; S.nroLibre = false;
@@ -13754,6 +13803,7 @@ function pasarAVenta(d){
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
   S.desc = +(d.datos && d.datos.desc) || 0;
+  S.notaPie = notaPieDe(d.datos && d.datos.notaPie);
   const fo = d.datos && d.datos.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
   S.comp = null; S.dep = null; S.nroLibre = false; S.cobrarPresu = null;
@@ -16306,6 +16356,7 @@ function guardarLocal(cerrando){
       suc:S.suc, usuario:S.usuario,
       venta:{ linea:S.linea, cliente:S.cliente, desc:S.desc, lista:S.lista, forma:S.forma, cond:S.cond,
               comp:S.comp, dep:S.dep, origen:S.origen || null, emision:S.emision || null,
+              notaPie:S.notaPie || "",
               editando:S.editando || null, actualiza:S.actualiza || null,
               // V.0.99.82: cuál es en el servidor. Al abrir Punto en otra
               // pestaña (o al otro día) se busca esa y no se sube otra igual.
@@ -16423,6 +16474,7 @@ function aplicarEntrada(e, cuenta, principal){
     if(PANTALLA_SRV) PANTALLA_SRV.cods = lin.map(l => l.cod);
     S.linea = lin; S.cliente = cliente; S.desc = +v.desc || 0; S.lista = listaGuardada(v.lista);
     S.ajuste = +v.ajuste > 0 ? { total: +v.ajuste, firma: null } : null;
+    S.notaPie = notaPieDe(v.notaPie);
     if(forma){ S.forma = forma; S.cond = MULT[v.cond] ? v.cond : null; }
     S.comp = v.comp && LETRA[v.comp] ? v.comp : null;
     S.dep = v.dep === "BA" || v.dep === "TS" ? v.dep : null;
@@ -16437,7 +16489,7 @@ function aplicarEntrada(e, cuenta, principal){
     const bp = { id:"b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       hora:String(h.getHours()).padStart(2,"0") + ":" + String(h.getMinutes()).padStart(2,"0"),
       suc:S.suc, cliente:S.cliente, desc:S.desc, forma:S.forma, dep:S.dep, origen:S.origen || null,
-      editando:S.editando || null, actualiza:S.actualiza || null, linea:S.linea.map(l => ({ ...l })) };
+      editando:S.editando || null, actualiza:S.actualiza || null, notaPie:S.notaPie || "", linea:S.linea.map(l => ({ ...l })) };
     // V.0.99.82: sigue atada a la suya del servidor; un ticket de caja no
     // pasa a ser borrador de nadie (queda en el servidor, en la caja).
     if(pantallaABorrador(bp)) S.borradores.unshift(bp);
@@ -16445,6 +16497,7 @@ function aplicarEntrada(e, cuenta, principal){
     if(PANTALLA_SRV) PANTALLA_SRV.cods = lin.map(l => l.cod);
     S.linea = lin; S.cliente = cliente; S.desc = +v.desc || 0; S.lista = listaGuardada(v.lista);
     S.ajuste = +v.ajuste > 0 ? { total: +v.ajuste, firma: null } : null;
+    S.notaPie = notaPieDe(v.notaPie);
     if(forma){ S.forma = forma; S.cond = MULT[v.cond] ? v.cond : null; }
     S.comp = v.comp && LETRA[v.comp] ? v.comp : null;
     S.dep = v.dep === "BA" || v.dep === "TS" ? v.dep : null;
@@ -16735,6 +16788,8 @@ function datosDeVenta(){
     desc:S.desc, lista:S.lista, forma:S.forma, cond:S.cond, comp:S.comp, dep:S.dep,
     // V.0.12.31: el total redondeado a mano, para el cajero.
     ajuste: S.ajuste ? S.ajuste.total : null,
+    // V.0.12.36: las anotaciones del pie del PDF (las ve el cajero).
+    notaPie: S.notaPie || "",
     origen:S.origen || null, editando:S.editando || null, actualiza:S.actualiza || null
   };
 }
@@ -16796,10 +16851,10 @@ function soltarPantalla(aviso, aBorradores){
     S.borradores.unshift({ id:"b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       hora:String(h.getHours()).padStart(2,"0") + ":" + String(h.getMinutes()).padStart(2,"0"),
       suc:S.suc, cliente:S.cliente, desc:S.desc, forma:S.forma, dep:S.dep, origen:S.origen || null,
-      editando:S.editando || null, actualiza:S.actualiza || null, linea:S.linea.map(l => ({ ...l })) });
+      editando:S.editando || null, actualiza:S.actualiza || null, notaPie:S.notaPie || "", linea:S.linea.map(l => ({ ...l })) });
   } else aBorradores = false;
   VSRV.id = null; VSRV.version = null; VSRV.caja = null;
-  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = null; S.emision = null; terminarEdicion();
   pintarCajaTicket(); pintarCamposVenta(); pintarDtos(); pintarTicket(); pintarBorradores();
   VSRV.ultimo = JSON.stringify(datosDeVenta()) + "|" + S.suc;
@@ -16963,6 +17018,7 @@ function aplicarVentaDelServidor(v){
   S.editando = editandoDe(d.editando);
   S.actualiza = actualizaDe(d.actualiza);
   S.ajuste = +d.ajuste > 0 ? { total: +d.ajuste, firma: null } : null;
+  S.notaPie = notaPieDe(d.notaPie);
   S.emision = null; S.nroLibre = false;
   if(SUCURSALES.some(x => x.id === v.sucursal)) S.suc = v.sucursal;
   VSRV.id = v.id; VSRV.version = v.version;
@@ -17033,7 +17089,7 @@ function pintarCajaTicket(){
 /* "No cobrar ahora": el presupuesto queda en la venta, como presupuesto. */
 document.getElementById("tkCaja").addEventListener("click", e => {
   if(e.target.closest("#btnNoFacturarPed")){
-    S.facturaPedido = null; S.origen = null; S.linea = []; S.desc = 0; S.comp = null;
+    S.facturaPedido = null; S.origen = null; S.linea = []; S.desc = 0; S.comp = null; S.notaPie = "";
     pintarCamposVenta(); pintarDtos(); pintarTicket(); pintarCajaTicket(); guardarLocal();
     toast("Listo: no se facturó. El pedido sigue como estaba.");
     return;
@@ -17083,7 +17139,8 @@ async function subirBorrador(b){
       datos:{ linea: b.linea.map(l => ({ cod:l.cod, cant:l.cant })), manuales: manualesDe(cods),
               cliente: b.cliente || "", clienteDatos: clienteDatosDe(c),
               desc:+b.desc || 0, forma:b.forma, cond:b.forma, comp:null, dep:b.dep || null,
-              origen:b.origen || null, editando:b.editando || null, actualiza:b.actualiza || null, bo:String(b.id) },
+              origen:b.origen || null, editando:b.editando || null, actualiza:b.actualiza || null, bo:String(b.id),
+              notaPie: notaPieDe(b.notaPie) },
       cliente: c ? c.n : "Consumidor final", total: cent((bruto - Math.round(bruto * (+b.desc || 0) / 100)) * (MULT[b.forma] || 1)),
       sucursal: SUCURSALES.some(x => x.id === b.suc) ? b.suc : S.suc, vendedor: VENDEDOR_LOGIN || S.usuario || "",
       origenId: b.origen && ID_SRV.test(b.origen) ? b.origen : null } })).d;

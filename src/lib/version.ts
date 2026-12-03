@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.35";
+export const APP_VERSION = "V.0.12.36";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.36",
+    date: "2026-12-03",
+    changes: [
+      "Punto: anotaciones que salen al pie del PDF (Damián: \"en los recibos y facturas agregame en el panel cuando es vendedor y cuando se va a cobrar la posibilidad de hacer unas anotaciones para que salgan en el pie del PDF\"). En el cuadro Comprobante hay un campo «Anotaciones», siempre a la vista: lo escribe el que vende y lo ve (y lo puede cambiar) el que cobra el ticket en la caja. Sale abajo de todo en la factura, el recibo, el presupuesto y el pedido interno, en un recuadro «Observaciones» (en la última hoja si son varias). El remito no lo lleva. Hasta 300 letras y 6 renglones. Es solo del papel: a ARCA no se manda nada. Viaja con la venta (a la caja, a otra compu, al borrador) y vuelve si se cambia el comprobante; Borrar datos, Crear y Cerrar lo dejan en blanco.",
+    ],
+  },
   {
     version: "V.0.12.35",
     date: "2026-12-03",
