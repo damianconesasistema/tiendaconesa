@@ -784,6 +784,10 @@ td.pg-acc button{padding:4px 10px}
 .cant-num{border:0; background:none; padding:0 6px; font:inherit; font-weight:700; color:var(--ink); cursor:pointer;
   text-decoration:underline dotted; text-underline-offset:3px; min-width:24px}
 .cant-num:hover{color:var(--accent)}
+/* V.0.12.33: la cantidad del renglón, para escribir. */
+.cant-inp{width:58px; padding:4px 6px; margin:0 4px; border:1px solid var(--line-2); border-radius:8px;
+  background:var(--surface); font:inherit; font-weight:700; text-align:center; color:var(--ink)}
+.cant-inp:focus{border-color:var(--accent); outline:none; box-shadow:0 0 0 3px rgba(230,48,32,.14)}
 /* V.0.12.31: el redondeo a mano del total. */
 .tk-ajuste{display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0 0; font-size:12.5px; color:var(--ink-2)}
 .tk-ajuste .b3{padding:5px 12px; font-size:12.5px}
@@ -5711,7 +5715,9 @@ function pintarTicket(){
           '<td class="r"><span class="c">'+
             '<button data-m="-" data-cod="'+l.cod+'" aria-label="uno menos">−</button>'+
             // V.0.12.26: tocando el número se cambia (acepta 0,5).
-            '<button type="button" class="cant-num" data-m="e" data-cod="'+l.cod+'" title="Cambiar la cantidad (acepta fracciones: 0,5)">'+cantTxt(l.cant)+'</button>'+
+            // V.0.12.33. Damián: "que permita editar el número y ponerlo a mano
+            // también, porque ir subiendo es más complicado": se escribe acá.
+            '<input class="cant-inp" type="text" inputmode="decimal" data-sin-miles autocomplete="off" data-cant-cod="'+l.cod+'" value="'+cantTxt(l.cant)+'" aria-label="cantidad" title="Escribí la cantidad (acepta fracciones: 0,5) y Enter">'+
             '<button data-m="+" data-cod="'+l.cod+'" aria-label="uno más">+</button></span></td>'+
           '<td class="r" style="color:var(--ink-2)">'+fmt(pl.contado)+'</td>'+
           '<td class="r con-dto"'+(+S.desc > 0 ? ' style="color:var(--ok);font-weight:600"' : ' style="color:var(--ink-2)"')+'>'+fmt(u)+'</td>'+
@@ -5854,6 +5860,42 @@ document.getElementById("tkTot").addEventListener("click", e => {
   S.ajuste = { total: n, firma: firmaAjuste() };
   pintarTicket();
   toast("Total redondeado a " + fmt(n) + ".");
+});
+/* V.0.12.33: la cantidad del renglón, escrita a mano. Se aplica con Enter
+   o al salir del casillero; Escape vuelve a la que estaba. El Enter no sigue
+   de largo: si llegara al documento sumaría el artículo marcado. */
+function aplicarCantRenglon(i, alTerminar){
+  const l = S.linea.find(x => x.cod === i.dataset.cantCod); if(!l) return;
+  if(EMITIENDO){ i.value = cantTxt(l.cant); return; }
+  let n = cantDe(i.value);
+  if(!n){ i.value = cantTxt(l.cant); toast("Esa cantidad no sirve: poné un número mayor que cero (0,5 o 2, por ejemplo)."); return; }
+  const pe = prod(l.cod);
+  if(pe && pe.combo) n = Math.max(1, Math.round(n));
+  if(n === l.cant){ i.value = cantTxt(l.cant); if(alTerminar) alTerminar(); return; }
+  l.cant = n;
+  if(!esEntera(n)) l.paso = pasoDe(n); else delete l.paso;
+  pintarTicket();
+  if(alTerminar) alTerminar();
+}
+document.getElementById("tkLineas").addEventListener("keydown", e => {
+  const i = e.target.closest && e.target.closest("input.cant-inp"); if(!i) return;
+  if(e.key === "Enter"){
+    e.preventDefault(); e.stopPropagation();
+    i.dataset.hecho = "1";
+    aplicarCantRenglon(i, () => { const q = document.getElementById("qCant"); if(q){ q.focus(); try{ q.select(); }catch(x){} } });
+  } else if(e.key === "Escape"){
+    e.preventDefault(); e.stopPropagation();
+    const l = S.linea.find(x => x.cod === i.dataset.cantCod); if(l) i.value = cantTxt(l.cant);
+    i.blur();
+  }
+});
+document.getElementById("tkLineas").addEventListener("change", e => {
+  const i = e.target.closest && e.target.closest("input.cant-inp"); if(!i) return;
+  if(i.dataset.hecho){ delete i.dataset.hecho; return; }
+  aplicarCantRenglon(i);
+});
+document.getElementById("tkLineas").addEventListener("focusin", e => {
+  const i = e.target.closest && e.target.closest("input.cant-inp"); if(i) try{ i.select(); }catch(x){}
 });
 document.getElementById("tkLineas").addEventListener("click",e=>{
   const b = e.target.closest("button[data-m]"); if(!b) return;
