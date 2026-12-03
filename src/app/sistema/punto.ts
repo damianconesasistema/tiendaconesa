@@ -1823,6 +1823,8 @@ footer{
 .card-h:has(#vtaSucArriba){flex-wrap:wrap; row-gap:8px}
 .suc-arriba{display:inline-flex; align-items:center; gap:8px; margin-left:22px; flex-wrap:wrap}
 .suc-arriba:empty{display:none}
+/* V.0.12.35: Crear, Borrar datos, Cambiar/Listo y Cerrar, siempre juntos. */
+.vta-btns{margin-left:auto; display:inline-flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap}
 .suc-arriba label{font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-3)}
 .suc-arriba #vtaSuc{width:210px; padding:6px 10px; font-size:15px; font-weight:700}
 /* V.0.11.224: redondeados como los demás campos ("que sea redondeado como el resto"). */
@@ -1919,9 +1921,15 @@ footer{
         <div class="card-h"><h3>Comprobante</h3>
           <span class="nro-arriba" id="vtaNroArriba"></span>
           <span class="suc-arriba" id="vtaSucArriba"></span>
-          <button class="b2" id="btnCrearVta" type="button" style="margin-left:auto;padding:5px 15px" title="Empezar un comprobante nuevo, en blanco">Crear</button>
-          <button class="b3" id="btnBorrarDatosVta" type="button" style="margin-left:6px;padding:5px 13px" title="Cliente, documento, condición, descuento y depósito vuelven a lo de siempre. Los artículos quedan.">Borrar datos</button>
-          <button class="b3" id="btnCambiarVta" style="margin-left:6px;padding:5px 15px">Cambiar</button>
+          <span class="vta-btns">
+          <button class="b2" id="btnCrearVta" type="button" style="padding:5px 15px" title="Empezar un comprobante nuevo, en blanco">Crear</button>
+          <button class="b3" id="btnBorrarDatosVta" type="button" style="padding:5px 13px" title="Cliente, documento, condición, descuento y depósito vuelven a lo de siempre. Los artículos quedan.">Borrar datos</button>
+          <button class="b3" id="btnCambiarVta" style="padding:5px 15px">Cambiar</button>
+          <!-- V.0.12.35. Damián: "ahí puede ir un botón de cerrar y que se
+               cierre eso, o cómo reseteo sin guardar". Antes estaba abajo,
+               al final de los botones, y solo con algo cargado. -->
+          <button class="b3" id="btnCerrarSG" type="button" style="padding:5px 13px" title="Cerrar sin guardar: la venta queda en blanco y no se guarda nada. Si estabas cambiando un presupuesto, queda como estaba.">Cerrar</button>
+          </span>
         </div>
         <!-- La tira de un renglón: lo mismo que los campos, para cuando
              estan cerrados. El descuento ya no vive aca: se fue adentro de
@@ -1953,7 +1961,6 @@ footer{
         <button class="b2" id="btnBorrador">Guardar como borrador</button>
         <button class="b2" id="btnWhatsVta">Mandárselo por WhatsApp</button>
         <button class="b2" id="btnNotaVta" type="button" title="Algo que pidió el cliente y no tenemos (escrito o dictado): lo ve Gerencia en Proveedores para pedirlo">Notas</button>
-        <button class="b3" id="btnCerrarSG" type="button" hidden title="Deja la venta en blanco sin guardar nada; el presupuesto original queda como estaba">Cerrar sin guardar</button>
         <button class="b3" id="btnMasAcc" aria-expanded="false" hidden>Otras opciones</button>
         <div id="masAcc" hidden>
           <button class="b2" id="btnSinFactura">Emitir Recibo</button>
@@ -4437,6 +4444,7 @@ const ICO = {
   minusCircle:'<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
   plusCircle:'<circle cx="12" cy="12" r="10"/><path d="M8 12h8M12 8v8"/>',
   xCircle:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
   banknote:'<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
   listChecks:'<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>',
   userPlus:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
@@ -4454,6 +4462,7 @@ const icoSvg = k => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const ICO_EN = [
   ["filePlus", '#btnCrearVta'],
   ["eraser", '#btnBorrarDatosVta'],
+  ["x", '#btnCerrarSG'],
   ["pencil", '#btnCambiarVta, [data-acc="editar"]'],
   ["penLine", '#btnAMano'],
   ["save", '#btnGuardarEd, #btnBorrador'],
@@ -5795,8 +5804,9 @@ function pintarTicket(){
   const vacio = S.linea.length===0;
   for(const b of ["btnFactura","btnPresu","btnBorrador","btnSinFactura","btnWhatsVta","btnCaja","btnOtraSuc"])
     document.getElementById(b).disabled = vacio || EMITIENDO;
-  // V.0.11.234: "Cerrar sin guardar", con algo cargado o cambiando un presupuesto.
-  { const cs = document.getElementById("btnCerrarSG"); if(cs) cs.hidden = (vacio && !S.editando) || !!VSRV.caja; }
+  // V.0.11.234 / V.0.12.35: "Cerrar" (sin guardar), arriba y siempre a la
+  // vista; el ticket de caja no: ese se cobra o se devuelve a la caja.
+  { const cs = document.getElementById("btnCerrarSG"); if(cs) cs.hidden = !!VSRV.caja; }
   if(vacio){ const ce = document.getElementById("cajaElige"); if(ce) ce.hidden = true; }
   if(S.origenPresu) pintarAcciones();
   pintarBorradores();
@@ -6365,9 +6375,9 @@ document.getElementById("btnCerrarSG").addEventListener("click", () => {
   if(VSRV.caja){ toast("Es un ticket de caja: si no se cobra, devolvelo a la caja."); return; }
   const ed = S.editando ? " El " + S.editando.nro + " queda como estaba." : "";
   if((S.linea.length || S.editando) && !confirm("¿Cerrás sin guardar? Lo cargado se pierde." + ed)) return;
-  S.cliente = ""; S.cond = null;
+  S.cliente = ""; S.cond = null; S.verComp = false;
   limpiarVentaEmitida();
-  toast("Cerrado sin guardar." + ed);
+  toast("Cerrado sin guardar: la venta quedó en blanco." + ed);
 });
 document.getElementById("btnCrearVta").addEventListener("click",()=>{
   if(EMITIENDO || trabadaPorDuda()) return;

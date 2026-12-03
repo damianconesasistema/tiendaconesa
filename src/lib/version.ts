@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.34";
+export const APP_VERSION = "V.0.12.35";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.35",
+    date: "2026-12-03",
+    changes: [
+      "Punto: botón Cerrar arriba, en el Comprobante, al lado de Crear, Borrar datos y Cambiar/Listo (Damián: \"ahí puede ir un botón de cerrar y que se cierre eso, o cómo reseteo sin guardar\"). Cierra sin guardar: la venta queda en blanco, se cierran los datos y, si se estaba cambiando un presupuesto, queda como estaba. Si había artículos, pregunta antes. Es el mismo Cerrar sin guardar que estaba abajo, al final de los botones, y solo aparecía con algo cargado: ahora está arriba y siempre a la vista (menos en un ticket de caja, que se cobra o se devuelve). Los cuatro botones van juntos: si no entran al lado del número y la sucursal, bajan juntos al renglón de abajo.",
+    ],
+  },
   {
     version: "V.0.12.34",
     date: "2026-12-03",
