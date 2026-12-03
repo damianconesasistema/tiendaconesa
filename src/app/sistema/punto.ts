@@ -791,6 +791,10 @@ td.pg-acc button{padding:4px 10px}
 /* V.0.12.31: el redondeo a mano del total. */
 .tk-ajuste{display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0 0; font-size:12.5px; color:var(--ink-2)}
 .tk-ajuste .b3{padding:5px 12px; font-size:12.5px}
+/* V.0.12.34: la ventana del redondeo. */
+#redTotal{width:100%;box-sizing:border-box;font-size:28px;font-weight:700;padding:10px 14px;text-align:right}
+.efe-vuelto.red-cuenta{font-family:inherit;font-size:15px;font-weight:600}
+.red-nota{margin:4px 0 12px;font-size:13px;color:var(--ink-3)}
 .efe-fila{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 14px;font-size:15px}
 .efe-fila b{font-family:Montserrat,sans-serif;font-size:24px}
 .efe-et{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin:0 0 6px}
@@ -4724,7 +4728,19 @@ function rearmarDolarCuandoSePueda(){
    comprobante sale de la condicion fiscal del cliente y el numero es el que
    sigue. Por defecto es consumidor final y contado, que es lo que pasa en
    el mostrador nueve de cada diez veces. */
-const DESCUENTOS = [0,5,10,12,20,25];
+// V.0.12.34. Damián: "cuando agrego un descuento con Otro agregámelo ahí,
+// necesito el 15%". El 15 % fijo, y los que se pongan con "Otro…" quedan en
+// la lista de esta compu (los últimos 6).
+const DESCUENTOS = [0,5,10,12,15,20,25];
+const CLAVE_DTOS = "punto.dtosExtra";
+function dtosGuardados(){
+  try{ const l = JSON.parse(localStorage.getItem(CLAVE_DTOS) || "[]"); return Array.isArray(l) ? l.filter(n => Number.isInteger(n) && n > 0 && n <= 60) : []; }
+  catch(e){ return []; }
+}
+function guardarDto(n){
+  if(!(Number.isInteger(n) && n > 0 && n <= 60) || DESCUENTOS.indexOf(n) >= 0) return;
+  try{ localStorage.setItem(CLAVE_DTOS, JSON.stringify([n].concat(dtosGuardados().filter(x => x !== n)).slice(0, 6))); }catch(e){}
+}
 
 function clienteVta(){ return CLIENTES.find(c=>c.id===S.cliente) || null; }
 
@@ -5022,6 +5038,7 @@ document.getElementById("camposVta").closest(".card").addEventListener("change",
     if(e.target.value==="otro"){
       const v = prompt("¿Qué descuento le hacés? (en por ciento)", String(S.desc));
       S.desc = v===null ? S.desc : Math.max(0, Math.min(60, Math.round(+v||0)));
+      guardarDto(S.desc);
     } else {
       S.desc = +e.target.value;
     }
@@ -5118,6 +5135,7 @@ function pintarDtos(){
   const sel = document.getElementById("selDto");
   if(!sel) return;
   const hechos = DESCUENTOS.slice();
+  for(const d of dtosGuardados()) if(hechos.indexOf(d)<0) hechos.push(d);
   if(hechos.indexOf(S.desc)<0) hechos.push(S.desc);
   hechos.sort((a,b)=>a-b);
   sel.innerHTML =
@@ -5844,22 +5862,81 @@ document.getElementById("borradores").addEventListener("click",e=>{
   toast("Borrador retomado. Seguí donde habías quedado.");
 });
 
+/* V.0.12.34. Damián: "eso del redondeo me lo podés agregar como una ventana
+   flotante con lo mismo y cerrar de X". Lo mismo que el cartel del navegador
+   (total de ahora, a cuánto, solo para arriba), en una ventana de Punto. */
+function revisarRedondeo(base, n){
+  const ahora = redondearPeso(base);
+  if(!(n > 0)) return { ok:false, txt:"Escribí el total que querés cobrar." };
+  if(n < base - 0.004) return { ok:false, mal:true, txt:"Solo se puede para arriba: el total es " + fmt(ahora) + ". Para bajarlo, usá el descuento." };
+  if(n > base * 1.1) return { ok:true, ojo:true, txt:"Ojo: es un " + Math.round((n / base - 1) * 100) + " % más que el total. Si está bien, apretá el botón." };
+  const sube = cent(n - base);
+  return { ok:true, txt: sube > 0.004 ? "Sube " + fmt(sube) + ", repartido en los artículos." : "Queda igual." };
+}
+function abrirRedondeo(){
+  const viejo = document.getElementById("redFondo"); if(viejo) viejo.remove();
+  const base = totalSinAjuste(), ahora = redondearPeso(base);
+  const sugerido = Math.ceil((ahora + 1) / 100) * 100;
+  const rap = [];
+  for(const m of [10, 100, 500, 1000]){ const v = Math.ceil((ahora + 1) / m) * m; if(rap.indexOf(v) < 0) rap.push(v); }
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "redFondo";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(440px,100%)" role="dialog" aria-label="Redondear total">' +
+    '<div class="envio-h"><h3>Redondear total</h3><button class="x" type="button" data-red-no aria-label="cerrar">×</button></div>' +
+    '<div class="efe-cuerpo">' +
+      '<div class="efe-fila"><span>Total ahora</span><b>' + fmt(ahora) + '</b></div>' +
+      '<label class="efe-et" for="redTotal">¿A cuánto lo redondeás?</label>' +
+      '<input id="redTotal" type="text" inputmode="decimal" autocomplete="off" value="' + plata2(sugerido) + '">' +
+      '<div class="efe-rapidos">' + rap.map(v => '<button class="b3" type="button" data-red="' + v + '">' + fmt(v) + '</button>').join("") + '</div>' +
+      '<div class="efe-vuelto" id="redCuenta" aria-live="polite"></div>' +
+      '<p class="red-nota">Solo para arriba. La diferencia se reparte en todos los artículos.</p>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-red-no>Cancelar</button>' +
+      '<button class="b1" type="button" id="redOk">Redondear</button></div>' +
+  '</div>';
+  document.body.appendChild(fondo);
+  const inp = fondo.querySelector("#redTotal"), ok = fondo.querySelector("#redOk"), cu = fondo.querySelector("#redCuenta");
+  let listo = false;
+  const cerrar = () => {
+    if(listo) return; listo = true; fondo.remove();
+    try{ const q = document.getElementById("q"); if(q && !document.getElementById("v-mostrador").hidden) q.focus(); }catch(e){}
+  };
+  const cuenta = () => {
+    const n = cent(aNum(inp.value)), r = revisarRedondeo(base, n);
+    cu.className = "efe-vuelto red-cuenta" + (r.mal || r.ojo ? " falta" : "");
+    cu.textContent = r.txt;
+    ok.disabled = !r.ok;
+    ok.textContent = r.ojo ? "Sí, cobrar " + fmt(n) : "Redondear";
+    return r.ok ? n : 0;
+  };
+  const aplicar = () => {
+    const n = cuenta(); if(!n) return;
+    S.ajuste = { total: n, firma: firmaAjuste() };
+    cerrar(); pintarTicket();
+    toast("Total redondeado a " + fmt(n) + ".");
+  };
+  fondo.addEventListener("input", cuenta);
+  fondo.addEventListener("keydown", e => {
+    if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); return; }
+    // El Enter no sigue de largo: en la pantalla sumaría el artículo marcado.
+    if(e.key === "Enter" && e.target === inp){ e.preventDefault(); e.stopPropagation(); aplicar(); }
+  });
+  fondo.addEventListener("click", e => {
+    if(e.target === fondo || e.target.closest("[data-red-no]")){ cerrar(); return; }
+    const b = e.target.closest("[data-red]");
+    if(b){ inp.value = plata2(+b.dataset.red); cuenta(); inp.focus(); return; }
+    if(e.target.closest("#redOk")) aplicar();
+  });
+  cuenta();
+  setTimeout(() => { inp.focus(); try{ inp.select(); }catch(e){} }, 0);
+}
+
 // V.0.12.31: Redondear total (y sacarlo).
 document.getElementById("tkTot").addEventListener("click", e => {
   const b = e.target.closest("[data-ajuste]"); if(!b || EMITIENDO) return;
   if(b.dataset.ajuste === "sacar"){ S.ajuste = null; pintarTicket(); toast("Listo: el total vuelve a ser el de antes."); return; }
   if(!S.linea.length) return;
-  const base = totalSinAjuste(), ahora = redondearPeso(base);
-  const sugerido = Math.ceil((ahora + 1) / 100) * 100;
-  const v = prompt("¿A cuánto redondeás el total? Solo para arriba: ahora es " + fmt(ahora) + ".\\nLa diferencia se reparte en todos los artículos.", plata2(sugerido));
-  if(v === null) return;
-  const n = cent(aNum(v));
-  if(!(n > 0)){ toast("Escribí el total que querés cobrar."); return; }
-  if(n < base - 0.004){ toast("Solo se puede redondear para arriba: el total es " + fmt(ahora) + ". Para bajarlo, usá el descuento."); return; }
-  if(n > base * 1.1 && !confirm("Es un " + Math.round((n / base - 1) * 100) + " % más que el total (" + fmt(ahora) + "). ¿Seguro que cobrás " + fmt(n) + "?")) return;
-  S.ajuste = { total: n, firma: firmaAjuste() };
-  pintarTicket();
-  toast("Total redondeado a " + fmt(n) + ".");
+  abrirRedondeo();
 });
 /* V.0.12.33: la cantidad del renglón, escrita a mano. Se aplica con Enter
    o al salir del casillero; Escape vuelve a la que estaba. El Enter no sigue

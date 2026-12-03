@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.33";
+export const APP_VERSION = "V.0.12.34";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.34",
+    date: "2026-12-03",
+    changes: [
+      "Punto: el 15 % está en la lista de descuentos, y el que se pone con \"Otro…\" queda en la lista para la próxima (Damián: \"cuando agrego un descuento con Otro agregámelo ahí, necesito el 15%\"). Quedan los últimos 6 que se usaron en esa compu.",
+      "Punto: Redondear total abre una ventana de Punto con la X para cerrar, en lugar del cartel del navegador (Damián: \"eso del redondeo me lo podés agregar como una ventana flotante con lo mismo y cerrar de X\"). Muestra el total de ahora, el casillero para escribir a cuánto, atajos para llevarlo a la decena, la centena, los 500 o los 1.000 de arriba y cuánto sube. Si no es para arriba no deja; si pasa del 10 % avisa y el botón pide confirmar.",
+    ],
+  },
   {
     version: "V.0.12.33",
     date: "2026-12-03",
