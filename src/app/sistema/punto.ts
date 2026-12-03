@@ -3793,6 +3793,8 @@ const cantTxt = n => (Math.round((+n || 0) * 1000) / 1000).toLocaleString("es-AR
 /* V.0.12.29. Damián: "que el total siempre redondee para abajo si es por
    debajo de 0,50 centavos, y si es más arriba que suba". Al peso más
    cercano (la misma cuenta que redondearAlPeso, src/lib/punto-redondeo.ts). */
+/** V.0.12.30: ¿es un número entero (1, 2) y no una fracción (0,5)? */
+const esEntera = n => Math.abs((+n || 0) - Math.round(+n || 0)) < 0.0005;
 function redondearPeso(n){
   const c = Math.round((+n || 0) * 100);
   return c >= 0 ? Math.floor((c + 50) / 100) : -Math.floor((-c + 50) / 100);
@@ -5476,6 +5478,8 @@ function sumar(cod, cuantos){
   // presupuestar); para venderlo se controla al emitir (faltaParaVender).
   const faltaCombo = pc && pc.combo ? faltaParaCombo(pc, (l ? l.cant : 0) + cant) : "";
   if(l) l.cant = Math.round((l.cant + cant) * 1000) / 1000; else S.linea.push({cod, cant});
+  // V.0.12.30: cargado con fracción, el renglón va de a medio con − y +.
+  if(!esEntera(cant)){ const lf = S.linea.find(x=>x.cod===cod); if(lf) lf.paso = 0.5; }
   pintarTicket();
   marcarNuevo(cod);
   toast(faltaCombo
@@ -5815,17 +5819,17 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
   const b = e.target.closest("button[data-m]"); if(!b) return;
   if(EMITIENDO) return;
   const l = S.linea.find(x=>x.cod===b.dataset.cod); if(!l) return;
-  // V.0.12.27. Damián: "que vaya de 0.5 a 1, 1,5 a 2". Con fracción, el +
-  // completa hasta el entero que sigue y el − baja al entero de abajo; con
-  // un entero van de a uno, y de 1 el − baja a medio (0,5).
-  const entera = Math.abs(l.cant - Math.round(l.cant)) < 0.0005;
-  if(b.dataset.m==="+") l.cant = entera ? Math.round(l.cant) + 1 : Math.ceil(l.cant);
+  // V.0.12.30. Damián: "pongo 0.5, me va a 1 y de ahí no suma 1.5 sino que
+  // va a 2 directo". El renglón que se cargó con fracción va de a medio
+  // (0,5 → 1 → 1,5 → 2) y no baja de 0,5; el que se cargó entero, de a uno y
+  // no baja de 1, como siempre. El combo, siempre entero.
+  const pcm = prod(l.cod);
+  const medio = !(pcm && pcm.combo) && (l.paso === 0.5 || !esEntera(l.cant));
+  if(medio) l.paso = 0.5;
+  if(b.dataset.m==="+") l.cant = medio ? (Math.floor(l.cant * 2 + 0.0001) + 1) / 2 : Math.round(l.cant) + 1;
   if(b.dataset.m==="-"){
-    if(!entera) l.cant = Math.max(0.5, Math.floor(l.cant));
+    if(medio) l.cant = Math.max(0.5, (Math.ceil(l.cant * 2 - 0.0001) - 1) / 2);
     else if(l.cant > 1) l.cant = Math.round(l.cant) - 1;
-    else if(l.cant === 1) l.cant = 0.5;
-    // El combo no va por la mitad.
-    const pcm = prod(l.cod); if(pcm && pcm.combo && l.cant < 1) l.cant = 1;
   }
   if(b.dataset.m==="e"){
     const pe = prod(l.cod);
@@ -5835,6 +5839,7 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
     if(!n){ toast("Esa cantidad no sirve: poné un número mayor que cero (0,5 o 2, por ejemplo)."); return; }
     if(pe && pe.combo) n = Math.max(1, Math.round(n));
     l.cant = n;
+    if(!esEntera(n)) l.paso = 0.5;
   }
   if(b.dataset.m==="x") S.linea = S.linea.filter(x=>x.cod!==b.dataset.cod);
   pintarTicket();
@@ -16225,7 +16230,7 @@ function renglonesUsables(ls, cuenta){
     const ok = l && prod(l.cod) && +l.cant > 0;
     if(!ok && cuenta) cuenta.n++;
     return ok;
-  }).map(l => Object.assign({ cod:l.cod, cant: cantDe(l.cant) || 1 },
+  }).map(l => Object.assign({ cod:l.cod, cant: cantDe(l.cant) || 1 }, l.paso === 0.5 ? { paso:0.5 } : {},
     // V.0.99.82: en un pedido, si los faltantes ya se le pidieron al proveedor.
     l.alProveedor && typeof l.alProveedor === "object" ? { alProveedor: l.alProveedor } : {}));
 }
@@ -16546,7 +16551,8 @@ function clienteDatosDe(c){ return c && c.id ? { id:c.id, n:c.n, t:c.t, doc:c.do
 function datosDeVenta(){
   const c = clienteVta();
   return {
-    linea: S.linea.map(l => ({ cod:l.cod, cant:l.cant })),
+    // V.0.12.30: el renglón que va de a medio lo sigue haciendo al volver.
+    linea: S.linea.map(l => Object.assign({ cod:l.cod, cant:l.cant }, l.paso === 0.5 ? { paso:0.5 } : {})),
     manuales: manualesDe(new Set(S.linea.map(l => l.cod))),
     cliente: S.cliente || "",
     // El cliente viaja con la venta: el cajero de otra compu lo ve aunque
