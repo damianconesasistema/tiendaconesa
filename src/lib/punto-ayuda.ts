@@ -63,7 +63,7 @@ export const AYUDA: TemaAyuda[] = [
       "En **Inicio** tenés un acceso a cada pantalla, con lo que se hace en ella.",
       "La sucursal en la que estás se ve arriba a la derecha.",
       "Para terminar, **Salir**, arriba a la derecha. Si dejás Punto quieto un rato, la sesión se cierra sola y avisa antes.",
-      "En el **Asistente** escribí o decí con el micrófono lo que querés hacer y te muestra cómo, paso a paso.",
+      "En el **Asistente** (arriba, al lado de la versión) escribí o decí con el micrófono lo que querés hacer y te muestra cómo, paso a paso.",
     ],
     ojo: ["Si una solapa o un botón no te aparece, es porque tu usuario no lo tiene. Lo habilita Gerencia, en Usuarios."],
     capturas: [cap("inicio.jpg", "Inicio: un acceso a cada pantalla.")],
@@ -526,7 +526,7 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["usuario", "usuarios", "permisos", "perfil", "contraseña", "empleado", "nuevo usuario", "acceso"],
     permisos: ["gerencia"],
     pasos: [
-      "Arriba, al lado de **Salir**, el ícono de Usuarios y permisos.",
+      "Arriba a la derecha, al lado de **Salir**, tocá **Usuarios**.",
       "En **Nuevo usuario**: nombre, usuario, una contraseña provisoria, las sucursales y el perfil. **Crear usuario**.",
       "La persona entra con esa contraseña y elige la suya.",
       "Para cambiar lo que ve alguien: en su tarjeta, cambiá el perfil o los tildes y **Guardar**.",
