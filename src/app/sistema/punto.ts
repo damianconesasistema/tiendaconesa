@@ -3790,6 +3790,13 @@ function cantDe(v){
   return r > 0 && r <= 1e6 ? r : 0;
 }
 const cantTxt = n => (Math.round((+n || 0) * 1000) / 1000).toLocaleString("es-AR", { maximumFractionDigits: 3 });
+/* V.0.12.29. Damián: "que el total siempre redondee para abajo si es por
+   debajo de 0,50 centavos, y si es más arriba que suba". Al peso más
+   cercano (la misma cuenta que redondearAlPeso, src/lib/punto-redondeo.ts). */
+function redondearPeso(n){
+  const c = Math.round((+n || 0) * 100);
+  return c >= 0 ? Math.floor((c + 50) / 100) : -Math.floor((-c + 50) / 100);
+}
 const aNum  = v => {
   let t = String(v).replace(/[^0-9.,-]/g, "");
   const coma = t.lastIndexOf(",");
@@ -5708,7 +5715,9 @@ function pintarTicket(){
   const bruto = S.linea.reduce((a,l)=>a+precioLinea(prod(l.cod), l.cant).contado*l.cant,0);
   const dto = cent(bruto * S.desc / 100);
   const base = bruto - dto;
-  const total = base * MULT[S.forma];
+  const exacto = cent(base * MULT[S.forma]);
+  const total = redondearPeso(exacto);
+  const red = cent(total - exacto);
   // El IVA incluido se arma renglón por renglón: si hay algo al 10,5%,
   // el total no lleva 21% y el libro tiene que decir la verdad.
   const ivaLin = S.linea.reduce((a,l)=>{
@@ -5722,9 +5731,10 @@ function pintarTicket(){
     : "IVA "+ivaTxt(alics[0])+", ya incluido";
 
   document.getElementById("tkTot").innerHTML =
-    (S.linea.length ? '<div class="tr"><span>'+unid+' artículos, a '+nombreListaVta()+'</span><b>'+fmt(bruto)+'</b></div>'+
+    (S.linea.length ? '<div class="tr"><span>'+cantTxt(unid)+' artículos, a '+nombreListaVta()+'</span><b>'+fmt(bruto)+'</b></div>'+
       (dto>0 ? '<div class="tr"><span>Descuento '+S.desc+'%</span><b>−'+fmt(dto)+'</b></div>' : '')+
-      (MULT[S.forma]!==1 ? '<div class="tr"><span>Recargo '+S.forma.toLowerCase()+'</span><b>'+fmt(total-base)+'</b></div>' : '')+
+      (MULT[S.forma]!==1 ? '<div class="tr"><span>Recargo '+S.forma.toLowerCase()+'</span><b>'+fmt(exacto-base)+'</b></div>' : '')+
+      (Math.abs(red) >= 0.01 ? '<div class="tr"><span>Redondeo</span><b>'+(red < 0 ? '−' : '+')+fmt(Math.abs(red))+'</b></div>' : '')+
       // Nada de margen en la pantalla de venta: del otro lado del mostrador
       // hay un cliente mirando, y lo que deja la venta es de gerencia.
       '<div class="tr"><span style="color:var(--ink-3)">'+etIva+'</span><b style="color:var(--ink-3)">'+fmt(iva)+'</b></div>'
@@ -12312,7 +12322,10 @@ function armarDocumento(comp, letra){
   });
   const bruto = renglones.reduce((a, r) => a + r.contado * r.cant, 0);
   const descuento = cent(bruto * S.desc / 100);
-  const total = (bruto - descuento) * MULT[S.forma];
+  // V.0.12.29: el total, al peso; lo que se redondeó viaja aparte.
+  const exacto = cent((bruto - descuento) * MULT[S.forma]);
+  const total = redondearPeso(exacto);
+  const redondeo = cent(total - exacto);
   return {
     v:2, comp, letra, sucursal:su.id, pv:su.pv,
     // El número que mostraba la pantalla: el servidor usa ese o el que
@@ -12323,7 +12336,7 @@ function armarDocumento(comp, letra){
                : { id:"", n:"Consumidor final", t:"Consumidor Final", doc:"" },
     forma:S.forma, recargo:MULT[S.forma], desc:S.desc,
     deposito:dep, traida: dep !== su.dep,
-    renglones, bruto, descuento, total,
+    renglones, bruto, descuento, total, redondeo,
     // Solo una venta queda unida al presupuesto. Volver a presupuestarlo no
     // lo da por vendido.
     origenId: letra !== "X" ? (S.origen || null) : null
@@ -16545,7 +16558,7 @@ function datosDeVenta(){
 }
 function totalDeVenta(){
   const bruto = S.linea.reduce((a, l) => { const p = prod(l.cod); return a + (p ? precioLinea(p, l.cant).contado * l.cant : 0); }, 0);
-  return Math.max(0, cent((bruto - cent(bruto * S.desc / 100)) * (MULT[S.forma] || 1)));
+  return Math.max(0, redondearPeso(cent((bruto - cent(bruto * S.desc / 100)) * (MULT[S.forma] || 1))));
 }
 function marcarNube(estado, msg){
   VSRV.nube = estado;

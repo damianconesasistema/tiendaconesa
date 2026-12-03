@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.28";
+export const APP_VERSION = "V.0.12.29";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.29",
+    date: "2026-12-03",
+    changes: [
+      "Punto: el total de la venta se redondea al peso (Damián: \"que el total siempre redondee para abajo si es por debajo de 0,50 centavos, y si es más arriba que suba\"): $ 475,05 queda en $ 475 y $ 475,50 en $ 476. Los renglones no cambian; en la venta y en el PDF aparece la línea \"Redondeo\". El comprobante guarda lo que se redondeó, y la caja, la cuenta corriente y el cobro en dólares usan el total redondeado. A ARCA va el total redondeado, con el IVA repartido como siempre.",
+    ],
+  },
   {
     version: "V.0.12.28",
     date: "2026-12-03",

@@ -89,6 +89,8 @@ type Datos = {
   renglones?: Renglon[];
   bruto?: number;
   descuento?: number;
+  /** V.0.12.29: lo que se redondeó el total al peso. */
+  redondeo?: number;
   editado?: { en: string; por: string; veces: number } | null;
   /** Notas de credito y de debito: la factura que modifican. */
   facturaNro?: string;
@@ -433,7 +435,9 @@ export async function generarPdfPunto(
   cabeceraTabla();
   const bruto = num(dt.bruto) || renglones.reduce((a, r) => a + num(r.contado) * num(r.cant), 0);
   const descuento = num(dt.descuento);
-  const recargo = Math.round((d.total - (bruto - descuento)) * 100) / 100;
+  // V.0.12.29: el total va redondeado al peso; ese redondeo no es recargo.
+  const redPeso = Math.abs(num(dt.redondeo)) <= 0.5 ? num(dt.redondeo) : 0;
+  const recargo = Math.round((d.total - redPeso - (bruto - descuento)) * 100) / 100;
   const unitDe = (r: Renglon) =>
     sinIva ? Math.round((num(r.contado) / (1 + (num(r.iva) || 21) / 100)) * 100) / 100 : num(r.contado);
   // Con descuento por renglon: lo que tienen que sumar los renglones es lo
@@ -543,9 +547,9 @@ export async function generarPdfPunto(
   if (!sinIva && descuento > 0.004 && !porItem) filas.push([`Descuento ${num(dt.desc) ? num(dt.desc) + "%" : ""}`.trim(), `- ${pesos(descuento)}`, false]);
   // Lo que no entro repartiendo de a un centavo por renglon.
   if (porItem && !sinIva) {
-    const redondeo = Math.round((bruto - descuento - netoRenglones) * 100) / 100;
+    const redondeo = Math.round((bruto - descuento - netoRenglones + redPeso) * 100) / 100;
     if (Math.abs(redondeo) >= 0.01) filas.push(["Redondeo", pesos(redondeo), false]);
-  }
+  } else if (!sinIva && Math.abs(redPeso) >= 0.01) filas.push(["Redondeo", pesos(redPeso), false]);
   if (!sinIva && Math.abs(recargo) >= 0.5)
     filas.push([`${recargo > 0 ? "Recargo" : "Ajuste"} ${dt.forma ? sinPrefijo(dt.forma) : "forma de pago"}`, pesos(recargo), false]);
   if (arca && letra === "A") {
