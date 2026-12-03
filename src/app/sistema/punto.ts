@@ -1653,7 +1653,7 @@ th[data-ord].ord.asc::after{content:" ↑"}
 .ay-ojo{border:1px solid var(--line-2); border-left:3px solid var(--warn); border-radius:10px; padding:10px 14px; margin:0 0 16px; background:var(--warn-soft); font-size:14px; line-height:1.5}
 .ay-ojo ul{margin:4px 0 0; padding-left:18px}
 .ay-cap{margin:0 0 18px}
-.ay-cap img{display:block; width:100%; height:auto; border:1px solid var(--line-2); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.06)}
+.ay-cap img{display:block; width:auto; max-width:100%; height:auto; border:1px solid var(--line-2); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.06)}
 .ay-cap figcaption{font-size:13px; color:var(--ink-2); margin-top:6px}
 @media (max-width:900px){
   .ay-grid{grid-template-columns:minmax(0,1fr)}
