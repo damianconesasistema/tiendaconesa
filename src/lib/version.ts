@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.26";
+export const APP_VERSION = "V.0.12.27";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.27",
+    date: "2026-12-03",
+    changes: [
+      "Punto: en la venta, con una fracción el + completa hasta el entero que sigue (Damián: \"que vaya de 0.5 a 1, 1,5 a 2\") y el − baja al entero de abajo; con enteros van de a uno, y de 1 el − baja a 0,5 (los combos no). Arriba dice \"1,5 unidades en 1 renglón\", con coma.",
+    ],
+  },
   {
     version: "V.0.12.26",
     date: "2026-12-03",

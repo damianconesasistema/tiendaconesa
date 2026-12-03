@@ -5703,7 +5703,7 @@ function pintarTicket(){
   const unid = S.linea.reduce((a,l)=>a+l.cant,0);
   document.getElementById("vtaDep").textContent = "Stock del depósito de " + DEPOSITOS[depAct()];
   document.getElementById("vtaCuenta").textContent =
-    S.linea.length ? unid+" unidades en "+S.linea.length+" renglones" : "";
+    S.linea.length ? cantTxt(unid)+(unid === 1 ? " unidad en " : " unidades en ")+S.linea.length+(S.linea.length === 1 ? " renglón" : " renglones") : "";
 
   const bruto = S.linea.reduce((a,l)=>a+precioLinea(prod(l.cod), l.cant).contado*l.cant,0);
   const dto = cent(bruto * S.desc / 100);
@@ -5805,9 +5805,18 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
   const b = e.target.closest("button[data-m]"); if(!b) return;
   if(EMITIENDO) return;
   const l = S.linea.find(x=>x.cod===b.dataset.cod); if(!l) return;
-  // V.0.12.26: de a uno, sin romper la fracción (1,5 − 1 = 0,5).
-  if(b.dataset.m==="+") l.cant = Math.round((l.cant + 1) * 1000) / 1000;
-  if(b.dataset.m==="-" && l.cant > 1) l.cant = Math.round((l.cant - 1) * 1000) / 1000;
+  // V.0.12.27. Damián: "que vaya de 0.5 a 1, 1,5 a 2". Con fracción, el +
+  // completa hasta el entero que sigue y el − baja al entero de abajo; con
+  // un entero van de a uno, y de 1 el − baja a medio (0,5).
+  const entera = Math.abs(l.cant - Math.round(l.cant)) < 0.0005;
+  if(b.dataset.m==="+") l.cant = entera ? Math.round(l.cant) + 1 : Math.ceil(l.cant);
+  if(b.dataset.m==="-"){
+    if(!entera) l.cant = Math.max(0.5, Math.floor(l.cant));
+    else if(l.cant > 1) l.cant = Math.round(l.cant) - 1;
+    else if(l.cant === 1) l.cant = 0.5;
+    // El combo no va por la mitad.
+    const pcm = prod(l.cod); if(pcm && pcm.combo && l.cant < 1) l.cant = 1;
+  }
   if(b.dataset.m==="e"){
     const pe = prod(l.cod);
     const v = prompt("Cantidad de " + (pe ? pe.tit.slice(0, 50) : l.cod) + " (podés poner fracciones: 0,5):", cantTxt(l.cant));
