@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.41";
+export const APP_VERSION = "V.0.12.42";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.42",
+    date: "2026-12-03",
+    changes: [
+      "Punto, Usuarios: los perfiles Cajero y Vendedor ahora son lo que tienen tildado el cajero y el vendedor que Damián dio de ejemplo. Cajero: Venta, Comprobantes, Web, Clientes y Caja, más Corregir la numeración, Cobrar y emitir, Despachar en el depósito y Habilitar cuenta corriente. Vendedor queda igual: Venta, Comprobantes y Clientes. También vale para «Ver el sistema como» Cajero. No se le cambió nada a ningún usuario.",
+    ],
+  },
   {
     version: "V.0.12.41",
     date: "2026-12-03",

@@ -14117,8 +14117,11 @@ const US_OCULTAS = ["pedidos"];
     cambiar cualquier tilde y pasa a "Personalizado". No se guardan aparte:
     el perfil se reconoce por lo tildado. p null = todo. */
 const PERFILES_US = [
+  // V.0.12.42: Vendedor y Cajero, como los tienen tildados el vendedor y el
+  // cajero que Damián dio de ejemplo ("el perfil de cajero tomalo como el
+  // perfil de [el cajero] y el perfil vendedor como el de [el vendedor]").
   { k:"vendedor", t:"Vendedor", p:["venta","comprobantes","clientes"] },
-  { k:"cajero", t:"Cajero", p:["venta","comprobantes","clientes","caja","cobrar"] },
+  { k:"cajero", t:"Cajero", p:["venta","comprobantes","web","clientes","caja","numeros","cobrar","despachar","habilitarcc"] },
   // V.0.11.248 / V.0.12.09: los Recibos ya los ven todos (no es más un permiso).
   { k:"deposito", t:"Depósito", p:["comprobantes","despachar"] },
   { k:"encargado", t:"Encargado", p:["venta","comprobantes","clientes","caja","cobrar","despachar",
