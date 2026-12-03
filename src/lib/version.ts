@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.25";
+export const APP_VERSION = "V.0.12.26";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.26",
+    date: "2026-12-03",
+    changes: [
+      "Punto: en la venta se puede vender en fracciones (Damián: \"1 caño, poner 0.5 en cantidad y debería poner la mitad del valor\"). El casillero Cant., la cantidad de cada artículo buscado y \"0,5*caño\" aceptan decimales (hasta 3); en el renglón se toca el número para cambiarlo, y − / + van de a uno sin romper la fracción. El precio se multiplica por la cantidad (0,5 = la mitad). Se guarda así en el comprobante, en el PDF y en el stock; la nota de crédito también devuelve fracciones. Los combos siguen enteros.",
+    ],
+  },
   {
     version: "V.0.12.25",
     date: "2026-12-02",

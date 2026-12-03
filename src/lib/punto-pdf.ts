@@ -464,7 +464,8 @@ export async function generarPdfPunto(
       .fontSize(7)
       .text(String(r.cod ?? ""), col.cod, y + 5, { width: 78, lineBreak: false, ellipsis: true });
     doc.fillColor(NEGRO).fontSize(8).text(tit, col.desc, y + 4, { width: anchoDesc });
-    doc.text(String(cant), col.cant, y + 4, { width: anchoCant, align: "right" });
+    // V.0.12.26: con decimales, como se escribe acá (0,5).
+    doc.text(cant.toLocaleString("es-AR", { maximumFractionDigits: 3 }), col.cant, y + 4, { width: anchoCant, align: "right" });
     if (remito) doc.fillColor(GRIS).fontSize(7.5).text("UNI", M + 54, y + 5, { width: 34 }).fillColor(NEGRO).fontSize(8);
     if (!remito) {
       doc.text(pesos(unit), col.unit, y + 4, { width: anchoUnit, align: "right" });
@@ -486,7 +487,7 @@ export async function generarPdfPunto(
       .fontSize(10)
       .fillColor(NEGRO)
       .text("CANTIDAD DE UNIDADES", M, y, { width: anchoUtil - 110, align: "right" })
-      .text(String(unidades), der - 105, y, { width: 105, align: "right" });
+      .text((Math.round(unidades * 1000) / 1000).toLocaleString("es-AR", { maximumFractionDigits: 3 }), der - 105, y, { width: 105, align: "right" });
     // V.0.11.238 (Damian: "los remitos salen sin precio siempre, si con total
     // como valor declarado sin impuesto"): el total de la venta sin IVA. En
     // la factura con CAE, el neto que tiene ARCA; si no, renglon por

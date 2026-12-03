@@ -7,6 +7,7 @@ import { esCuentaCorriente, revisarFacturaDePedido, TIPOS_DEUDA } from "@/lib/pu
 import { controlarVentaCC } from "@/lib/punto-cc";
 import { cajaParaCobro, type Cuenta } from "@/lib/punto-cuentas-reglas";
 import { limpiarPagoDolares, type PagoDolares } from "@/lib/punto-dolares";
+import { cantidadDe } from "@/lib/punto-cantidad";
 
 /** V.0.12.25: el BNA venta que guardó /sistema/dolar (null si no hay). */
 async function bnaVenta(): Promise<number | null> {
@@ -203,11 +204,12 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
     const ro = r as Record<string, unknown>;
     const cod = texto(ro.cod, 60);
     const tit = texto(ro.tit, 200);
-    const cant = entero(ro.cant, 0, 1_000_000);
+    // V.0.12.26: con decimales ("1 caño, poner 0.5"), hasta 3.
+    const cant = cantidadDe(ro.cant) ?? 0;
     const contado = plata(ro.contado);
     const unPago = plata(ro.unPago);
     const costo = plata(ro.costo);
-    if (!cod || !tit || cant < 1 || !Number.isFinite(contado))
+    if (!cod || !tit || cant <= 0 || !Number.isFinite(contado))
       return { error: `El renglón ${cod || "sin código"} está incompleto.` };
     const iva = Number(ro.iva);
     renglones.push({
@@ -988,7 +990,8 @@ export function limpiarNota(x: unknown): { facturaId: string; nota: NotaNueva } 
   const idLocal = texto(o.idLocal, 64);
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(idLocal)) return { error: "Falta la marca de la nota (idLocal)." };
   if (o.clase !== "credito" && o.clase !== "debito") return { error: "¿Nota de crédito o de débito?" };
-  const cants = (Array.isArray(o.cants) ? o.cants.slice(0, MAX_RENGLONES) : []).map((c) => entero(c, 0, 1_000_000));
+  // V.0.12.26: la devolución también con decimales (0 = ese renglón no se devuelve).
+  const cants = (Array.isArray(o.cants) ? o.cants.slice(0, MAX_RENGLONES) : []).map((c) => cantidadDe(c) ?? 0);
   const monto = plata(o.monto);
   return {
     facturaId,
@@ -1050,7 +1053,7 @@ export async function crearNota(facturaId: string, n: NotaNueva, usuario: string
           }
           cants = fren.map((_, i) => n.cants[i] || 0);
           for (let i = 0; i < fren.length; i++) {
-            const queda = Math.max(0, (Number(fren[i].cant) || 0) - devuelto[i]);
+            const queda = Math.max(0, Math.round(((Number(fren[i].cant) || 0) - devuelto[i]) * 1000) / 1000);
             if (cants[i] > queda)
               return {
                 error: `Del ${fren[i].cod} ${queda ? `queda${queda === 1 ? "" : "n"} ${queda} para devolver` : "ya se devolvió todo"}.`,
@@ -1060,7 +1063,7 @@ export async function crearNota(facturaId: string, n: NotaNueva, usuario: string
           const peso = (cs: number[]) => fren.reduce((a, r, i) => a + (Number(r.contado) || 0) * cs[i], 0);
           const todo = peso(fren.map((r) => Number(r.cant) || 0));
           const ratio = todo > 0 ? peso(cants) / todo : 0;
-          const ultima = fren.every((r, i) => cants[i] + devuelto[i] >= (Number(r.cant) || 0));
+          const ultima = fren.every((r, i) => Math.round((cants[i] + devuelto[i]) * 1000) >= Math.round((Number(r.cant) || 0) * 1000));
           total = ultima ? red2(f.total - totalOtras) : red2(f.total * ratio);
           bruto = red2((Number(fd.bruto) || 0) * ratio);
           descuento = red2((Number(fd.descuento) || 0) * ratio);

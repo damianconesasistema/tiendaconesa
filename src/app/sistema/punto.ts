@@ -780,6 +780,10 @@ td.pg-acc button{padding:4px 10px}
 .cnt-nota{align-items:center}
 .cnt-nota input{flex:1;min-width:200px}
 .efe-cuerpo{padding:14px 18px 4px}
+/* V.0.12.26: la cantidad del renglón, tocable para escribir 0,5. */
+.cant-num{border:0; background:none; padding:0 6px; font:inherit; font-weight:700; color:var(--ink); cursor:pointer;
+  text-decoration:underline dotted; text-underline-offset:3px; min-width:24px}
+.cant-num:hover{color:var(--accent)}
 .efe-fila{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 14px;font-size:15px}
 .efe-fila b{font-family:Montserrat,sans-serif;font-size:24px}
 .efe-et{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin:0 0 6px}
@@ -1958,7 +1962,7 @@ footer{
         <div class="busca-pie">
           <div class="busca-fila">
             <label class="cant-fija" for="qCant"><span class="cant-et">Cant.</span>
-              <input id="qCant" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="cantidad a sumar"></label>
+              <input id="qCant" type="text" inputmode="decimal" data-sin-miles value="1" autocomplete="off" aria-label="cantidad a sumar (acepta 0,5)" title="Acepta fracciones: 0,5"></label>
             <div class="buscar">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.3-4.3"/></svg>
               <input id="q" type="text" placeholder="Agregar artículo: marca, rubro, nombre o código · 3*inodoro suma 3" autocomplete="off" spellcheck="false">
@@ -3776,6 +3780,16 @@ const NF_DOS = new Intl.NumberFormat("es-AR", dosDec);
 const fmt2  = n => "$" + NF_DOS.format(+n || 0);
 const plata2 = n => NF_DOS.format(+n || 0);
 /** Lee un precio escrito como se escribe acá: 60.000,50 */
+/* V.0.12.26. Damián: "en la pantalla de venta los vendedores necesitan
+   vender en fracciones, es decir 1 caño poner 0.5 en cantidad y debería
+   poner la mitad del valor". La cantidad, con hasta 3 decimales (0 = no
+   sirve), y cómo se escribe acá (0,5). Van más abajo de aNum. */
+function cantDe(v){
+  const n = typeof v === "number" ? v : aNum(String(v == null ? "" : v));
+  const r = Math.round((+n || 0) * 1000) / 1000;
+  return r > 0 && r <= 1e6 ? r : 0;
+}
+const cantTxt = n => (Math.round((+n || 0) * 1000) / 1000).toLocaleString("es-AR", { maximumFractionDigits: 3 });
 const aNum  = v => {
   let t = String(v).replace(/[^0-9.,-]/g, "");
   const coma = t.lastIndexOf(",");
@@ -5350,9 +5364,10 @@ function pintarHoy(){
 /** "3*inodoro", "3x inodoro" o "3 × inodoro": la cantidad y lo que se busca.
     Sin eso, la cantidad es la del casillero Cant. */
 function cantidadYTexto(crudo){
-  const m = String(crudo || "").match(/^\\s*(\\d{1,4})\\s*(?:\\*|×|x(?=\\s))\\s*(.*)$/i);
-  const fija = Math.max(1, Math.floor(+document.getElementById("qCant").value || 1));
-  return m && +m[1] > 0 ? { cant:+m[1], texto:m[2] } : { cant:fija, texto:String(crudo || "") };
+  // V.0.12.26: también "0,5*caño" o "1.5 x caño".
+  const m = String(crudo || "").match(/^\\s*(\\d{1,4}(?:[.,]\\d{1,3})?)\\s*(?:\\*|×|x(?=\\s))\\s*(.*)$/i);
+  const fija = cantDe(document.getElementById("qCant").value) || 1;
+  return m && cantDe(m[1]) > 0 ? { cant:cantDe(m[1]), texto:m[2] } : { cant:fija, texto:String(crudo || "") };
 }
 function buscar(){
   const cy = cantidadYTexto(document.getElementById("q").value);
@@ -5399,7 +5414,7 @@ function buscar(){
           '<small>'+p.rub.toLowerCase()+'</small></td>'+
         '<td class="r">'+st+'</td>'+
         '<td class="r" style="font-weight:700;white-space:nowrap">'+fmt2(precioLinea(p, 1).unPago)+'</td>'+
-        '<td class="r"><input class="cant" type="number" min="1" step="1" value="'+cy.cant+'" data-q="'+p.cod+'" aria-label="cantidad"></td>'+
+        '<td class="r"><input class="cant" type="text" inputmode="decimal" data-sin-miles autocomplete="off" value="'+cantTxt(cy.cant)+'" data-q="'+p.cod+'" aria-label="cantidad"></td>'+
         '<td><button class="sumar" data-add="'+p.cod+'">Sumar</button></td>'+
       '</tr>';
     }).join("")+
@@ -5425,14 +5440,14 @@ document.getElementById("res").addEventListener("click",e=>{
   if(!b) return;
   const cod = b.dataset.add || b.dataset.cod;
   const campo = document.querySelector('#res input[data-q="'+cod+'"]');
-  sumar(cod, campo ? +campo.value : 1);
+  sumar(cod, campo ? cantDe(campo.value) || 1 : 1);
 });
 // Enter adentro de la cantidad de un renglon lo suma sin tocar el botón.
 document.getElementById("res").addEventListener("keydown",e=>{
   if(e.key!=="Enter") return;
   const i = e.target.closest("input[data-q]"); if(!i) return;
   e.preventDefault();
-  sumar(i.dataset.q, +i.value);
+  sumar(i.dataset.q, cantDe(i.value) || 1);
 });
 
 function sumar(cod, cuantos){
@@ -5441,9 +5456,11 @@ function sumar(cod, cuantos){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando el comprobante."); return; }
   // Y mientras cargan los artículos y lo que había quedado de antes.
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
-  const cant = Math.max(1, Math.floor(+cuantos || 1));
-  const l = S.linea.find(x=>x.cod===cod);
   const pc = prod(cod);
+  // V.0.12.26: con decimales (0,5 caño); el combo, entero.
+  let cant = cantDe(cuantos) || 1;
+  if(pc && pc.combo) cant = Math.max(1, Math.round(cant));
+  const l = S.linea.find(x=>x.cod===cod);
   // V.0.11.217: el que se vende solo en combo no va suelto.
   if(pc && !pc.combo && pc.vendeSuelto === false){
     toast(pc.tit.slice(0, 46) + " se vende solo en combo: sumá el combo que lo lleva."); return;
@@ -5451,12 +5468,12 @@ function sumar(cod, cuantos){
   // V.0.11.220: el combo sin stock para armarlo entra igual (se puede
   // presupuestar); para venderlo se controla al emitir (faltaParaVender).
   const faltaCombo = pc && pc.combo ? faltaParaCombo(pc, (l ? l.cant : 0) + cant) : "";
-  if(l) l.cant += cant; else S.linea.push({cod, cant});
+  if(l) l.cant = Math.round((l.cant + cant) * 1000) / 1000; else S.linea.push({cod, cant});
   pintarTicket();
   marcarNuevo(cod);
   toast(faltaCombo
     ? "Ojo: hoy no alcanza para armar este combo (" + faltaCombo + "). Se puede presupuestar; para venderlo tiene que haber stock."
-    : cant+" × "+prod(cod).tit.slice(0,46)+" a la venta.");
+    : cantTxt(cant)+" × "+prod(cod).tit.slice(0,46)+" a la venta.");
   // Damián, 21/11/2026: "cuando agregás un artículo debería borrarse del
   // buscador ... para volver a buscar otro artículo y seguir agregando".
   // Igual que en Pedidos (agregarPed). El foco vuelve al buscador: si se
@@ -5665,7 +5682,8 @@ function pintarTicket(){
           '<td>'+(p.aMano ? '<span class="stk" title="cargado a mano: no mueve stock">a mano</span>' : '<span class="stk '+scl+'">'+st+'</span>')+'</td>'+
           '<td class="r"><span class="c">'+
             '<button data-m="-" data-cod="'+l.cod+'" aria-label="uno menos">−</button>'+
-            '<b>'+l.cant+'</b>'+
+            // V.0.12.26: tocando el número se cambia (acepta 0,5).
+            '<button type="button" class="cant-num" data-m="e" data-cod="'+l.cod+'" title="Cambiar la cantidad (acepta fracciones: 0,5)">'+cantTxt(l.cant)+'</button>'+
             '<button data-m="+" data-cod="'+l.cod+'" aria-label="uno más">+</button></span></td>'+
           '<td class="r" style="color:var(--ink-2)">'+fmt(pl.contado)+'</td>'+
           '<td class="r con-dto"'+(+S.desc > 0 ? ' style="color:var(--ok);font-weight:600"' : ' style="color:var(--ink-2)"')+'>'+fmt(u)+'</td>'+
@@ -5787,8 +5805,18 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
   const b = e.target.closest("button[data-m]"); if(!b) return;
   if(EMITIENDO) return;
   const l = S.linea.find(x=>x.cod===b.dataset.cod); if(!l) return;
-  if(b.dataset.m==="+") l.cant++;
-  if(b.dataset.m==="-") l.cant = Math.max(1, l.cant-1);
+  // V.0.12.26: de a uno, sin romper la fracción (1,5 − 1 = 0,5).
+  if(b.dataset.m==="+") l.cant = Math.round((l.cant + 1) * 1000) / 1000;
+  if(b.dataset.m==="-" && l.cant > 1) l.cant = Math.round((l.cant - 1) * 1000) / 1000;
+  if(b.dataset.m==="e"){
+    const pe = prod(l.cod);
+    const v = prompt("Cantidad de " + (pe ? pe.tit.slice(0, 50) : l.cod) + " (podés poner fracciones: 0,5):", cantTxt(l.cant));
+    if(v === null) return;
+    let n = cantDe(v);
+    if(!n){ toast("Esa cantidad no sirve: poné un número mayor que cero (0,5 o 2, por ejemplo)."); return; }
+    if(pe && pe.combo) n = Math.max(1, Math.round(n));
+    l.cant = n;
+  }
   if(b.dataset.m==="x") S.linea = S.linea.filter(x=>x.cod!==b.dataset.cod);
   pintarTicket();
 });
@@ -12842,7 +12870,7 @@ function pintarListaCp(){
       h += '<tr class="cp-det"><td colspan="6"><table class="densa"><thead><tr>' +
         '<th>Código</th><th>Artículo</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Subtotal</th>' +
         '</tr></thead><tbody>' + ren.map(r =>
-          '<tr><td class="num">' + txt(r.cod) + '</td><td>' + txt(r.tit) + '</td><td class="r">' + (+r.cant || 0) + '</td>' +
+          '<tr><td class="num">' + txt(r.cod) + '</td><td>' + txt(r.tit) + '</td><td class="r">' + cantTxt(+r.cant || 0) + '</td>' +
           '<td class="r">' + fmt(+r.contado || 0) + '</td><td class="r">' + fmt((+r.contado || 0) * (+r.cant || 0)) + '</td></tr>').join("") +
         '</tbody></table><div class="cp-mas">' +
         'Forma de pago: ' + txt(formaCorta(dt.forma || "")) +
@@ -12976,7 +13004,8 @@ function abrirNota(d, clase){
     ? '<p class="nota" style="margin:0 0 8px">Cuántos de cada artículo devuelve. Lo devuelto vuelve al stock de '+(dt.deposito === "TS" ? "Traslasierra" : "Buenos Aires")+'.</p>'+
       '<div class="tabla-wrap"><table class="densa"><thead><tr><th>Artículo</th><th class="r">Facturado</th><th class="r">Devuelve</th></tr></thead><tbody>'+
       ren.map((r, i) => '<tr><td><span class="num">'+txt(r.cod)+'</span> '+txt(String(r.tit || "").slice(0, 46))+'</td><td class="r">'+(+r.cant || 0)+'</td>'+
-        '<td class="r"><input type="number" min="0" max="'+(+r.cant || 0)+'" step="1" value="'+(+r.cant || 0)+'" data-nc="'+i+'" style="width:72px"></td></tr>').join("")+
+        // V.0.12.26: también fracciones (0,5).
+        '<td class="r"><input type="text" inputmode="decimal" data-sin-miles autocomplete="off" value="'+cantTxt(+r.cant || 0)+'" data-nc="'+i+'" style="width:72px;text-align:right"></td></tr>').join("")+
       '</tbody></table></div>'
     : '<label style="display:block">Monto con IVA <input id="ndMonto" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" style="width:100%"></label>';
   document.body.insertAdjacentHTML("beforeend",
@@ -12991,7 +13020,7 @@ function abrirNota(d, clase){
       '<button class="b2" type="button" id="notaCancelar">Cancelar</button>'+
       '<button class="b1" type="button" id="notaHacer">'+(nc ? "Hacer la nota de crédito" : "Hacer la nota de débito")+'</button></div></div></div>');
   const fondo = document.getElementById("notaFondo");
-  const cants = () => ren.map((r, i) => { const e = fondo.querySelector('[data-nc="'+i+'"]'); return e ? Math.max(0, Math.min(+r.cant || 0, Math.floor(+e.value || 0))) : 0; });
+  const cants = () => ren.map((r, i) => { const e = fondo.querySelector('[data-nc="'+i+'"]'); return e ? Math.max(0, Math.min(+r.cant || 0, cantDe(e.value))) : 0; });
   const cuenta = () => {
     if(!nc){ const m = aNum(document.getElementById("ndMonto").value); document.getElementById("notaTotal").textContent = m > 0 ? "Total de la nota: " + fmt(m) : ""; return; }
     const c = cants();
@@ -13260,7 +13289,7 @@ function editarPresu(d){
   const hay = ren.filter(r => prod(r.cod)), faltan = ren.length - hay.length;
   if(!hay.length){ toast("Ninguno de esos artículos está hoy en el catálogo."); return; }
   if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + " para cambiarlo?")) return;
-  S.linea = hay.map(r => ({ cod:r.cod, cant:Math.max(1, Math.floor(+r.cant || 1)) }));
+  S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = d.datos && d.datos.cliente && d.datos.cliente.id;
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
@@ -13310,7 +13339,7 @@ function editarVenta(d){
   if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por " + nombreDoc(d) + " " + (d.letra ? numeroCorto(d) : "P-" + d.pedido) + " para cambiarlo?")) return;
   const precios = {};
   for(const r of hay){ if(precios[r.cod] == null) precios[r.cod] = +r.contado || 0; }
-  S.linea = hay.map(r => ({ cod:r.cod, cant:Math.max(1, Math.floor(+r.cant || 1)) }));
+  S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = dt.cliente && dt.cliente.id;
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
@@ -13430,7 +13459,7 @@ function facturarPedido(d){
   const precios = {};
   for(const r of ren){ if(precios[r.cod] == null) precios[r.cod] = +r.contado || 0; }
   terminarEdicion();
-  S.linea = ren.map(r => ({ cod:r.cod, cant:Math.max(1, Math.floor(+r.cant || 1)) }));
+  S.linea = ren.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = dt.cliente && dt.cliente.id;
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
@@ -13470,7 +13499,7 @@ function actualizarPresu(d){
   if(!hay.length){ toast("Ninguno de esos artículos está hoy en el catálogo."); return; }
   if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + " a precios de hoy?")) return;
   terminarEdicion();
-  S.linea = hay.map(r => ({ cod:r.cod, cant:Math.max(1, Math.floor(+r.cant || 1)) }));
+  S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = d.datos && d.datos.cliente && d.datos.cliente.id;
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
@@ -13502,7 +13531,7 @@ function pasarAVenta(d){
   const hay = ren.filter(r => prod(r.cod)), faltan = ren.length - hay.length;
   if(!hay.length){ toast("Ninguno de esos artículos está hoy en el catálogo."); return; }
   if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + "?")) return;
-  S.linea = hay.map(r => ({ cod:r.cod, cant:Math.max(1, Math.floor(+r.cant || 1)) }));
+  S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = d.datos && d.datos.cliente && d.datos.cliente.id;
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
   S.cliente = hayCliente ? cid : "";
@@ -16155,7 +16184,7 @@ function renglonesUsables(ls, cuenta){
     const ok = l && prod(l.cod) && +l.cant > 0;
     if(!ok && cuenta) cuenta.n++;
     return ok;
-  }).map(l => Object.assign({ cod:l.cod, cant:Math.max(1, Math.floor(+l.cant)) },
+  }).map(l => Object.assign({ cod:l.cod, cant: cantDe(l.cant) || 1 },
     // V.0.99.82: en un pedido, si los faltantes ya se le pidieron al proveedor.
     l.alProveedor && typeof l.alProveedor === "object" ? { alProveedor: l.alProveedor } : {}));
 }
