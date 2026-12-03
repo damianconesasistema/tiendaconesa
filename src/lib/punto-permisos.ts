@@ -55,7 +55,9 @@ export const AREAS_PUNTO: readonly DatosPermisoPunto[] = [
     ayuda: "Las cuentas de cada razón social (efectivo, Mercado Pago, bancos), sus saldos y los gastos. Está adentro de Gerencia.",
   },
   { id: "gerencia", nombre: "Gerencia", ayuda: "Todos los vendedores y la web en una pantalla." },
-  { id: "asistente", nombre: "Asistente", ayuda: "Preguntarle al sistema en castellano en vez de sacar un reporte." },
+  // V.0.12.47: ya no esta "Asistente". Damian, 3/12/2026: "solo ayuda con el
+  // sistema en el uso". Paso a ser la ayuda de uso (src/lib/punto-ayuda.ts) y
+  // la ven todos; lo guardado con "asistente" se ignora al leer.
 ];
 
 /** Lo que se puede hacer adentro de las solapas y conviene que no haga

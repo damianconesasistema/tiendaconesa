@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.46";
+export const APP_VERSION = "V.0.12.47";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.47",
+    date: "2026-12-03",
+    changes: [
+      "Punto: el Asistente pasa a ser la ayuda de uso (Damián: \"con screenshot y texto explicacion de todo como se hace cada cosa\", \"solo ayuda con el sistema en el uso\"). Ya no contesta datos de ventas: tiene 30 temas paso a paso, con las pantallas de verdad (sin nombres de clientes, CUIT ni importes), y un buscador que también se usa hablando con el micrófono.",
+      "Punto, Asistente: cada usuario ve solo los temas de lo que puede hacer, y el Asistente lo ven todos (dejó de ser un permiso para tildar). Incluye dónde está cada reporte: ventas, caja, faltantes, proveedores, artículos, clientes y los archivos para el contador.",
+      "Punto: los avisos que mandaban a «Caja → Por cobrar» ahora dicen Comprobantes → Pedidos por cobrar, que es donde está; y en Usuarios ya no dice que los cambios se guardan solos (hay que tocar Guardar en la tarjeta).",
+    ],
+  },
   {
     version: "V.0.12.46",
     date: "2026-12-03",

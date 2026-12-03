@@ -1,0 +1,584 @@
+// La ayuda de uso de Punto: lo que muestra el Asistente (V.0.12.47).
+//
+// Damian, 3/12/2026: "aca en el asistente podes hacer con screenshot y texto
+// explicacion de todo como se hace cada cosa?", "datos de ventas y esas cosas
+// que no diga", "solo ayuda con el sistema en el uso".
+//
+// Cada tema: los pasos (con **negrita** para los botones, que la pagina
+// convierte; nada mas se interpreta), lo que conviene saber y las pantallas.
+// Las capturas estan en public/punto-ayuda/: son del Punto de verdad, con
+// Consumidor final y sin nombres de clientes, CUIT ni costos (el repositorio
+// y esas imagenes son publicos).
+//
+// Quien ve cada tema: alcanza con uno de `permisos` (los ids de
+// src/lib/punto-permisos.ts). Vacio = todos.
+//
+// Los nombres de los botones son los de punto.ts: si se cambia un boton
+// alla, se cambia aca.
+//
+// Sin imports a proposito: lo cargan las pruebas con node solo
+// (scripts/pruebas/punto-ayuda.test.ts).
+
+export type CapturaAyuda = { src: string; pie: string };
+export type TemaAyuda = {
+  id: string;
+  grupo: string;
+  titulo: string;
+  /** Una linea: para que sirve. Sale abajo del titulo en la lista. */
+  resumen: string;
+  /** Otras formas de decirlo, para el buscador. */
+  palabras: string[];
+  permisos: string[];
+  pasos: string[];
+  ojo?: string[];
+  capturas: CapturaAyuda[];
+};
+
+export const GRUPOS_AYUDA: readonly string[] = [
+  "Primeros pasos",
+  "Venta y caja",
+  "Comprobantes",
+  "Clientes",
+  "Artículos",
+  "Proveedores y compras",
+  "Scrap",
+  "Reportes",
+  "Usuarios",
+  "Tienda web y simulador",
+];
+
+const cap = (archivo: string, pie: string): CapturaAyuda => ({ src: "/punto-ayuda/" + archivo, pie });
+
+export const AYUDA: TemaAyuda[] = [
+  // ------------------------------------------------------- Primeros pasos
+  {
+    id: "moverse",
+    grupo: "Primeros pasos",
+    titulo: "Moverse por Punto",
+    resumen: "Las solapas de arriba, el Inicio, la sucursal y esta ayuda.",
+    palabras: ["solapas", "menu", "inicio", "pantallas", "sucursal", "salir", "no veo", "no me aparece", "ayuda"],
+    permisos: [],
+    pasos: [
+      "Arriba están las solapas: **Venta**, **Comprobantes**, **Artículos**, **Proveedores**, **Clientes**, **Caja**, **Gerencia** y las demás. Tocá una para ir.",
+      "En **Inicio** tenés un acceso a cada pantalla, con lo que se hace en ella.",
+      "La sucursal en la que estás se ve arriba a la derecha.",
+      "Para terminar, **Salir**, arriba a la derecha. Si dejás Punto quieto un rato, la sesión se cierra sola y avisa antes.",
+      "En el **Asistente** escribí o decí con el micrófono lo que querés hacer y te muestra cómo, paso a paso.",
+    ],
+    ojo: ["Si una solapa o un botón no te aparece, es porque tu usuario no lo tiene. Lo habilita Gerencia, en Usuarios."],
+    capturas: [cap("inicio.jpg", "Inicio: un acceso a cada pantalla.")],
+  },
+
+  // --------------------------------------------------------- Venta y caja
+  {
+    id: "vender",
+    grupo: "Venta y caja",
+    titulo: "Hacer una venta",
+    resumen: "Cargar el cliente y los artículos y mandarla a la caja.",
+    palabras: ["vender", "venta", "mostrador", "ticket", "cargar articulos", "agregar articulo", "confirmar pedido", "cliente", "cantidad"],
+    permisos: ["venta"],
+    pasos: [
+      "Entrá a **Venta**. Arriba, en Comprobante, elegí el cliente. Si no lo das, va a Consumidor final. Para cargar uno nuevo: Alt+N.",
+      "Con **Cambiar** elegís el documento, la lista de precios, la condición de venta y el descuento.",
+      "En el buscador escribí pedazos de la marca, el rubro, el nombre o el código, en cualquier orden. Tocá el renglón (o Enter) y entra a la venta.",
+      "Para más de uno, poné el número en **Cant.** o escribilo adelante: 3*inodoro suma 3.",
+      "Si el artículo no está en el sistema, **A mano**.",
+      "Cuando está todo, **CONFIRMAR PEDIDO**: va a la caja de tu sucursal y el cajero lo cobra. Si lo cobra otra sucursal, **Pasar a otra sucursal**.",
+    ],
+    ojo: [
+      "La venta no factura ni descuenta stock: eso pasa cuando el cajero la cobra.",
+      "Lo que escribas en **Anotaciones** sale al pie del PDF y lo ve el cliente.",
+    ],
+    capturas: [cap("vender.jpg", "Venta: el buscador y los artículos de la venta.")],
+  },
+  {
+    id: "presupuesto",
+    grupo: "Venta y caja",
+    titulo: "Presupuesto, borrador y WhatsApp",
+    resumen: "Pasarle el precio al cliente sin venderle todavía.",
+    palabras: ["presupuesto", "cotizar", "cotizacion", "borrador", "whatsapp", "guardar para despues", "precio", "mandar"],
+    permisos: ["venta"],
+    pasos: [
+      "Cargá la venta como siempre: cliente y artículos.",
+      "**Emitir presupuesto** (Alt+P) le da número y saca el PDF. No mueve stock ni caja.",
+      "**Mandárselo por WhatsApp** (Alt+W) le manda el detalle al cliente.",
+      "**Guardar como borrador** (Alt+B) la deja guardada sin número, para seguirla después: aparece arriba de los artículos, en Venta.",
+      "Cuando vuelve a comprar, buscá el presupuesto en **Comprobantes** y tocá **Pasar a venta**.",
+    ],
+    ojo: ["Un presupuesto se puede **Editar** en Comprobantes mientras no se venda: queda con el mismo número."],
+    capturas: [cap("vender.jpg", "Los botones para emitir están al lado de los artículos de la venta.")],
+  },
+  {
+    id: "notas-cliente",
+    grupo: "Venta y caja",
+    titulo: "Anotar lo que pidió el cliente y no hay",
+    resumen: "Para que quien hace los pedidos lo pida al proveedor.",
+    palabras: ["notas", "no hay", "no tenemos", "falta", "pidio", "encargo", "anotar", "dictar"],
+    permisos: ["venta"],
+    pasos: [
+      "En **Venta**, tocá **Notas**.",
+      "Escribí o dictá lo que pidió el cliente.",
+      "Lo ve quien hace los pedidos, en **Proveedores**: lo que piden igual va junto y lo más pedido arriba.",
+    ],
+    capturas: [],
+  },
+  {
+    id: "cobrar",
+    grupo: "Venta y caja",
+    titulo: "Cobrar un pedido y facturar",
+    resumen: "El cajero cobra lo que mandaron desde Venta y emite la factura o el recibo.",
+    palabras: ["cobrar", "facturar", "factura", "recibo", "pagar", "efectivo", "vuelto", "emitir", "por cobrar", "dolares"],
+    permisos: ["cobrar"],
+    pasos: [
+      "La caja tiene que estar abierta hoy (mirá «Abrir y cerrar la caja»).",
+      "Entrá a **Comprobantes**: arriba están los **Pedidos por cobrar**. Tocá **Abrir y cobrar** en el del cliente.",
+      "Se abre en la pantalla de venta. Revisá el cliente, el documento y la forma de pago. Si querés el remito impreso con la factura, tildá **Sale con remito**.",
+      "Tocá **Emitir factura**, **Emitir Recibo** (sin factura) o **Cerrar como pedido interno**.",
+      "Si paga en efectivo se abre **Cobro en efectivo**: poné con cuánto paga (o **Justo**; también **Paga en dólares**) y **Cobrar y emitir**.",
+      "Los presupuestos del día se cobran igual, desde **Presupuestos de hoy**, en Comprobantes.",
+    ],
+    ojo: [
+      "El stock sale recién cuando se cobra.",
+      "Si el cliente se fue sin pagar: **Anular, no se cobra**. Para dejarlo para después: **Devolver a la caja sin cobrar**.",
+      "Si quedó abierta la caja de otro día, no deja cobrar: primero cerrala.",
+    ],
+    capturas: [],
+  },
+  {
+    id: "despachar",
+    grupo: "Venta y caja",
+    titulo: "Marcar lo que salió del depósito",
+    resumen: "Lo vendido que todavía no se entregó.",
+    palabras: ["despachar", "despacho", "entregar", "entrega", "deposito", "preparacion", "sin despachar", "retira"],
+    permisos: ["despachar"],
+    pasos: [
+      "En **Comprobantes**, elegí **Sin despachar**: está lo vendido que falta entregar.",
+      "Cuando la mercadería sale, tocá **Despachado** en ese comprobante.",
+      "Si lo marcaste por error, **Deshacer despacho**.",
+    ],
+    capturas: [],
+  },
+  {
+    id: "caja",
+    grupo: "Venta y caja",
+    titulo: "Abrir y cerrar la caja",
+    resumen: "El conteo de la mañana, los movimientos y el cierre del día.",
+    palabras: ["caja", "abrir caja", "cerrar caja", "arqueo", "cierre", "billetes", "retiro", "movimiento", "gasto", "apertura"],
+    permisos: ["caja"],
+    pasos: [
+      "Entrá a **Caja**. A la mañana, **Abrir caja**: contá los billetes de cada valor y poné las monedas y los dólares.",
+      "Lo que entra o sale durante el día y no es una venta va con **Anotar movimiento**.",
+      "A la noche, **Cerrar caja**: contá de nuevo, poné cuánto se retira y adónde va.",
+      "Punto te muestra lo contado, lo que tendría que haber, la diferencia y lo que queda para mañana. Imprimilo.",
+    ],
+    ojo: [
+      "Abrir y cerrar la caja lo puede quien tiene Caja y Cobrar, o Cuentas.",
+      "Si queda abierta la caja de otro día, no se puede cobrar hasta cerrarla.",
+    ],
+    capturas: [],
+  },
+  {
+    id: "cuenta-corriente",
+    grupo: "Venta y caja",
+    titulo: "Cuenta corriente de un cliente",
+    resumen: "Habilitarla, venderle a cuenta y cobrarle lo que debe.",
+    palabras: ["cuenta corriente", "fiado", "a cuenta", "deuda", "debe", "saldo a favor", "limite", "pago a cuenta", "30 dias"],
+    permisos: ["habilitarcc", "caja", "cobrar"],
+    pasos: [
+      "Para habilitarla: en **Clientes**, abrí el cliente y tocá **Habilitar cuenta corriente**. Elegí las sucursales y **Hasta cuánto puede deber** (un solo límite para todas).",
+      "Para venderle a cuenta, en la venta elegí la condición 08-Cuenta corriente 30 días.",
+      "Para cobrarle: en **Caja**, **Cobrar cuenta corriente**, o desde el cliente con **Cobrar**. Puede pagar lo que debe o dejar un **Pago a cuenta**.",
+      "Si le queda saldo a favor, se le descuenta solo en la próxima compra.",
+    ],
+    ojo: ["Habilitarla lo puede solo quien tiene el permiso Habilitar cuenta corriente."],
+    capturas: [],
+  },
+
+  // --------------------------------------------------------- Comprobantes
+  {
+    id: "comprobantes",
+    grupo: "Comprobantes",
+    titulo: "Buscar un comprobante y reimprimirlo",
+    resumen: "Facturas, presupuestos, remitos y notas de todos los vendedores.",
+    palabras: ["comprobantes", "buscar factura", "reimprimir", "pdf", "imprimir", "remito", "historial", "ventas anteriores", "whatsapp"],
+    permisos: ["comprobantes"],
+    pasos: [
+      "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, Scrap, Eliminados o todo.",
+      "Elegí el período: de Hoy a Último año (de entrada, los últimos 30 días).",
+      "En el buscador poné el cliente, el número, el vendedor o un artículo.",
+      "Tocá el renglón para ver los artículos. Ahí están **PDF**, **Imprimir**, **WhatsApp** y **Remito**.",
+    ],
+    capturas: [cap("comprobantes.jpg", "Comprobantes: los tipos arriba y la lista con sus botones.")],
+  },
+  {
+    id: "editar-eliminar",
+    grupo: "Comprobantes",
+    titulo: "Cambiar un presupuesto, eliminar y recuperar",
+    resumen: "Corregir un presupuesto o sacar un comprobante que no va.",
+    palabras: ["editar", "cambiar presupuesto", "corregir", "eliminar", "borrar", "recuperar", "eliminados", "pasar a venta"],
+    permisos: ["comprobantes"],
+    pasos: [
+      "En **Comprobantes**, en el presupuesto, **Editar**: se abre en Venta. Cambiá lo que haga falta y **Guardar cambios** (queda con el mismo número). **Dejar de editar** lo deja como estaba.",
+      "Para venderlo, **Pasar a venta**.",
+      "**Eliminar** lo saca de la lista y de la caja y devuelve el stock. No se borra del todo: queda en **Eliminados**.",
+      "Desde **Eliminados**, **Recuperar** lo vuelve a poner.",
+    ],
+    ojo: [
+      "Eliminar lo puede quien tiene ese permiso.",
+      "Una factura con CAE no se elimina: se anula con una nota de crédito.",
+    ],
+    capturas: [],
+  },
+  {
+    id: "nota-credito-cliente",
+    grupo: "Comprobantes",
+    titulo: "Nota de crédito a un cliente",
+    resumen: "Cuando devuelve algo o hay que anular una factura.",
+    palabras: ["nota de credito", "devolucion", "devuelve", "anular factura", "error en la factura", "nc", "reintegro"],
+    permisos: ["cobrar"],
+    pasos: [
+      "En **Comprobantes**, elegí **Facturas** y buscá la factura.",
+      "Tocá **Nota de crédito**.",
+      "Poné cuánto **Devuelve** de cada artículo y el **Motivo**.",
+      "**Hacer la nota de crédito**.",
+    ],
+    ojo: [
+      "El stock vuelve al depósito de la factura.",
+      "Si la factura tiene CAE, la nota de crédito también va a ARCA.",
+    ],
+    capturas: [],
+  },
+
+  // -------------------------------------------------------------- Clientes
+  {
+    id: "clientes",
+    grupo: "Clientes",
+    titulo: "Buscar o cargar un cliente",
+    resumen: "Los datos del cliente vienen solos de ARCA con el CUIT.",
+    palabras: ["cliente", "clientes", "nuevo cliente", "alta", "cuit", "dni", "arca", "baja", "datos", "telefono"],
+    permisos: ["clientes"],
+    pasos: [
+      "Entrá a **Clientes** y buscá por nombre, CUIT, DNI, domicilio, localidad, teléfono o mail.",
+      "Para uno nuevo: **Nuevo cliente**. Poné el CUIT o el DNI y **Traer de ARCA**: el nombre, la condición de IVA y el domicilio vienen solos.",
+      "Completá teléfono y mail, elegí la lista de precios y **Guardar el cliente**.",
+      "Para cambiar uno, abrilo desde la lista. Si ya no compra, tildá **dado de baja (no se borra)**.",
+      "**Excel** y **PDF** bajan la lista de clientes.",
+    ],
+    capturas: [cap("cliente-nuevo.jpg", "Cliente nuevo: con el CUIT y Traer de ARCA se completa solo.")],
+  },
+
+  // ------------------------------------------------------------- Artículos
+  {
+    id: "articulos-buscar",
+    grupo: "Artículos",
+    titulo: "Buscar un artículo y ver su stock y precio",
+    resumen: "La ficha con el stock de cada depósito y las listas.",
+    palabras: ["articulo", "articulos", "producto", "stock", "precio", "lista 1", "lista 2", "buscar", "codigo", "exportar"],
+    permisos: ["productos"],
+    pasos: [
+      "Entrá a **Artículos**. En el buscador poné proveedor, marca, nombre, código o código de fabricante.",
+      "Filtrá con **Proveedor**, **Marca** o **Rubro** y ordená con **Ordenar**.",
+      "Tocá el lápiz para abrir la ficha: el stock de cada depósito, el costo, la Lista 1 y la Lista 2.",
+      "**Exportar lo que ves**: **Excel** o **PDF** de lo que quedó filtrado.",
+    ],
+    capturas: [cap("articulos.jpg", "Artículos: el buscador, los filtros y Exportar lo que ves.")],
+  },
+  {
+    id: "articulos-revisar",
+    grupo: "Artículos",
+    titulo: "Revisar artículos con problemas",
+    resumen: "Los que pierden plata, tienen las listas al revés o les falta algo.",
+    palabras: ["revisar", "pierde plata", "margen bajo", "listas al reves", "le falta algo", "precio raro", "stock negativo", "errores"],
+    permisos: ["productos"],
+    pasos: [
+      "En **Artículos**, arriba está **Revisar**.",
+      "Cada tarjeta es un problema: Pierde plata, Margen bajo, Listas al revés, Le falta algo, Precio raro, No cierra con GBP, Combos y Stock negativo.",
+      "Tocá una y abajo quedan solo esos artículos. Abrilos con el lápiz y corregilos.",
+    ],
+    capturas: [cap("articulos.jpg", "Arriba, Revisar: tocá una tarjeta para ver esos artículos.")],
+  },
+  {
+    id: "articulo-cambiar",
+    grupo: "Artículos",
+    titulo: "Cambiar, crear o armar un combo",
+    resumen: "Corregir un artículo, cargar uno nuevo o cambiar muchos a la vez.",
+    palabras: ["editar articulo", "cambiar precio", "crear articulo", "nuevo articulo", "combo", "cambios masivos", "subir excel", "eliminar articulo"],
+    permisos: ["productos"],
+    pasos: [
+      "Para cambiar uno: abrilo con el lápiz, cambiá lo que haga falta y **Guardar los cambios**.",
+      "Para uno nuevo: **Crear uno**. Para varios que se venden juntos: **Armar un combo**.",
+      "**Cambios masivos** cambia muchos a la vez; **Subir Excel** trae los cambios de una planilla.",
+      "**Eliminar el artículo** lo saca; se ven con **Ver los eliminados**.",
+    ],
+    ojo: ["Guardar cambios en artículos necesita el permiso Importar."],
+    capturas: [],
+  },
+  {
+    id: "adjuntar-factura",
+    grupo: "Artículos",
+    titulo: "Cargar la factura de un proveedor (suma stock)",
+    resumen: "Punto lee la factura y suma lo que llegó.",
+    palabras: ["adjuntar", "factura de compra", "factura del proveedor", "sumar stock", "llego mercaderia", "ingreso", "compra", "ia"],
+    permisos: ["productos"],
+    pasos: [
+      "En **Artículos**, **Adjuntar**. Subí la factura y **Leerlo con la IA**.",
+      "Cada renglón dice si **Ya está**, **¿Es este?** (confirmá el artículo), **Nuevo** o **no va**.",
+      "Revisá **Lo que vale para todos**.",
+      "**Cargar los artículos**: suma el stock y avisa si cambió el precio.",
+    ],
+    ojo: [
+      "La misma factura no se suma dos veces.",
+      "Para guardar hace falta el permiso Importar.",
+      "La nota de crédito de un proveedor no se carga por acá: sumaría stock.",
+    ],
+    capturas: [],
+  },
+
+  // ------------------------------------------------- Proveedores y compras
+  {
+    id: "proveedores",
+    grupo: "Proveedores y compras",
+    titulo: "Buscar o cargar un proveedor",
+    resumen: "Con el CUIT, la razón social viene sola de ARCA.",
+    palabras: ["proveedor", "proveedores", "nuevo proveedor", "alta proveedor", "cuit", "arca", "contacto", "whatsapp proveedor"],
+    permisos: ["proveedores"],
+    pasos: [
+      "Entrá a **Proveedores**. En la lista buscás por razón social, CUIT, localidad, teléfono o contacto.",
+      "**Nuevo proveedor**: poné el CUIT y **Traer de ARCA**. Completá el contacto, el WhatsApp y el mail.",
+      "**Guardar el proveedor**.",
+      "Para cambiar uno, **Editar** en su renglón. **Excel** y **PDF** bajan la lista.",
+    ],
+    capturas: [cap("proveedor-nuevo.jpg", "Proveedor nuevo: con el CUIT y Traer de ARCA.")],
+  },
+  {
+    id: "pedidos-proveedor",
+    grupo: "Proveedores y compras",
+    titulo: "Hacer un pedido a un proveedor y recibirlo",
+    resumen: "Armar la orden de compra, mandarla y anotar lo que llegó.",
+    palabras: ["pedido", "pedir", "orden de compra", "oc", "comprar", "llego", "recibir", "mercaderia"],
+    permisos: ["proveedores"],
+    pasos: [
+      "En **Proveedores**, en Pedidos a proveedores, **Nuevo pedido**. Elegí el proveedor y **Armar el pedido**.",
+      "Sumá los artículos en **Sumá un artículo…** y **Guardar el pedido**: le da un número.",
+      "Mandalo con **Imprimir**, **WhatsApp** o **Mail** y tocá **Marcar como enviado**.",
+      "Cuando llega, poné en **Llegaron** cuántos vinieron (o **Llegó todo**) y tocá **Llegó la mercadería**.",
+      "Si lo que falta no viene, **Cerrar (lo que falta no viene)**.",
+    ],
+    ojo: ["Recibir el pedido no suma el stock: el stock lo suma la factura, con Adjuntar en Artículos."],
+    capturas: [cap("pedidos-proveedor.jpg", "Pedidos a proveedores: Nuevo pedido y Sacar faltantes.")],
+  },
+  {
+    id: "faltantes",
+    grupo: "Proveedores y compras",
+    titulo: "Faltantes: qué hay que pedir",
+    resumen: "Lo que quedó por debajo del mínimo, listo para sumar a los pedidos.",
+    palabras: ["faltantes", "falta", "reponer", "minimo", "sin stock", "que pedir", "reporte de faltantes"],
+    permisos: ["proveedores"],
+    pasos: [
+      "En **Proveedores**, en Pedidos a proveedores, **Sacar faltantes**.",
+      "Sale **Faltantes para pedir**.",
+      "Elegí lo que querés y **Sumar a los pedidos**.",
+      "Lo que anotaron los vendedores con **Notas** también está en Proveedores.",
+    ],
+    capturas: [cap("pedidos-proveedor.jpg", "Sacar faltantes está arriba de los pedidos.")],
+  },
+  {
+    id: "listas-proveedor",
+    grupo: "Proveedores y compras",
+    titulo: "Subir la lista de precios de un proveedor",
+    resumen: "Actualizar los costos desde el Excel del proveedor.",
+    palabras: ["lista de precios", "subir lista", "actualizar precios", "aumento", "excel proveedor", "costos", "cambiar precios"],
+    permisos: ["importar", "listas"],
+    pasos: [
+      "En **Proveedores**, **Subir la lista** y elegí el archivo del proveedor.",
+      "Indicá qué columna es cada cosa y revisá lo que cambia en cada solapa.",
+      "**Aplicar** los cambios. Si algo salió mal, **Deshacer** en Últimas subidas.",
+      "Para subir o bajar por porcentaje: solapa **Listas de precios**, **Cambiar precios** y **Ver qué pasa** antes de confirmar.",
+    ],
+    ojo: ["Nada se aplica hasta que lo confirmás."],
+    capturas: [],
+  },
+  {
+    id: "pagos",
+    grupo: "Proveedores y compras",
+    titulo: "Facturas y pagos a proveedores",
+    resumen: "Cargar lo que hay que pagar y marcar lo pagado.",
+    palabras: ["pagos", "pagar proveedor", "agenda de pagos", "vencimiento", "deuda proveedor", "factura de compra"],
+    permisos: ["pagos"],
+    pasos: [
+      "Para anotar una factura de compra: en **Proveedores**, **Editar** el proveedor, **Facturas del proveedor** y **Cargar la factura**.",
+      "En **Agenda de pagos**, **Nuevo pago** y **Agendar**: queda con su fecha.",
+      "Cuando lo pagás, **Pagar** y **Marcar pagado**.",
+    ],
+    ojo: [
+      "Lo vencido y lo que vence aparece como aviso arriba de todo.",
+      "Esto no mueve stock.",
+    ],
+    capturas: [],
+  },
+
+  // ----------------------------------------------------------------- Scrap
+  {
+    id: "scrap-pasar",
+    grupo: "Scrap",
+    titulo: "Pasar un artículo a scrap (roto o fallado)",
+    resumen: "Lo que no se puede vender y va a volver al proveedor.",
+    palabras: ["scrap", "roto", "fallado", "falla", "defecto", "rotura", "no se puede vender", "devolucion proveedor"],
+    permisos: ["productos", "caja"],
+    pasos: [
+      "En **Comprobantes**, elegí **Scrap**.",
+      "Buscá el **Artículo** y elegí el **Depósito**, la **Cantidad**, el **Proveedor** (o A definir) y el **Motivo**.",
+      "**Pasar a scrap**.",
+    ],
+    ojo: [
+      "Sale del stock para vender, pero sigue en el total hasta que se devuelve al proveedor.",
+      "Si lo pasaste por error: en Proveedores, tarjeta Scrap, **Sacar de scrap**.",
+      "Mientras quede algo en scrap, Gerencia ve el aviso arriba todos los días.",
+    ],
+    capturas: [cap("scrap-pasar.jpg", "Comprobantes → Scrap: el artículo, el depósito y el motivo.")],
+  },
+  {
+    id: "scrap-devolver",
+    grupo: "Scrap",
+    titulo: "Devolver el scrap al proveedor (remito)",
+    resumen: "Armar el remito de devolución para que el proveedor lo retire.",
+    palabras: ["devolver scrap", "remito de devolucion", "devolucion", "retira el proveedor", "armar remito"],
+    permisos: ["proveedores"],
+    pasos: [
+      "En **Proveedores**, en la tarjeta **Scrap**, elegí el proveedor.",
+      "Si dice Proveedor a definir, **Cambiar** y elegilo.",
+      "Tildá lo que se devuelve y **Armar remito**.",
+      "Elegí **Sale a nombre de** (la razón social que le compró: la nota de crédito tiene que venir a ese CUIT), una nota si querés, y **Armar el remito**. Se baja el PDF.",
+    ],
+    ojo: [
+      "En este paso esas unidades salen del stock.",
+      "**Anular** el remito las vuelve a scrap y al stock.",
+    ],
+    capturas: [
+      cap("scrap.jpg", "Proveedores → Scrap: lo que está para devolver, por proveedor."),
+      cap("scrap-remito.jpg", "El remito de devolución: a nombre de qué razón social sale."),
+    ],
+  },
+  {
+    id: "scrap-nota-credito",
+    grupo: "Scrap",
+    titulo: "Cuando el proveedor manda la nota de crédito",
+    resumen: "Anotarla para cerrar el remito de devolución.",
+    palabras: ["nota de credito proveedor", "nc proveedor", "remito esperando", "cerrar devolucion", "scrap resuelto"],
+    permisos: ["proveedores"],
+    pasos: [
+      "En **Proveedores**, tarjeta **Scrap**, mirá **Remitos esperando nota de crédito**.",
+      "Tocá **Nota de crédito** en ese remito.",
+      "**Mandó la nota de crédito**: poné el número, la fecha y el importe. O **Se resolvió sin nota de crédito** y contá cómo.",
+      "**Guardar**.",
+    ],
+    ojo: [
+      "No se adjunta ningún archivo y no mueve stock: ya salió con el remito.",
+      "No la cargues por Adjuntar en Artículos: sumaría stock.",
+      "No descuenta nada en Pagos.",
+    ],
+    capturas: [cap("scrap.jpg", "Abajo de la tarjeta Scrap están los remitos esperando nota de crédito.")],
+  },
+
+  // -------------------------------------------------------------- Reportes
+  {
+    id: "reportes",
+    grupo: "Reportes",
+    titulo: "Dónde está cada reporte",
+    resumen: "Ventas, caja, faltantes, proveedores, artículos, clientes y lo del contador.",
+    palabras: ["reportes", "reporte", "informe", "ventas", "listado", "exportar", "excel", "pdf", "estadisticas", "faltantes", "resumen"],
+    permisos: [],
+    pasos: [
+      "Ventas del día por sucursal: **Gerencia**, solapa **Resumen** (la sucursal se elige arriba).",
+      "Ganancia de lo vendido hoy: **Gerencia**, solapa **Rentabilidad**.",
+      "Ventas de otros días, una por una y con su PDF: **Comprobantes**, eligiendo el período (hasta el último año).",
+      "Archivos para el contador (todas las ventas, Libro IVA Ventas, notas de crédito, detalle por artículo): **Gerencia**, solapa **Contable**.",
+      "Gastos y cuentas del mes o entre fechas: **Gerencia**, solapa **Cuentas y gastos**.",
+      "La caja del día: **Caja**.",
+      "Faltantes: **Proveedores**, **Sacar faltantes**.",
+      "Proveedores, artículos y clientes: en cada pantalla, **Excel** o **PDF** (en Artículos, **Exportar lo que ves**).",
+    ],
+    ojo: ["Ves los que tu usuario tiene habilitados."],
+    capturas: [cap("contador.jpg", "Gerencia → Contable: los archivos para el contador.")],
+  },
+  {
+    id: "contador",
+    grupo: "Reportes",
+    titulo: "Bajar los archivos para el contador",
+    resumen: "Libro IVA Ventas, notas de crédito y el detalle, como archivo.",
+    palabras: ["contador", "libro iva", "iva ventas", "contable", "csv", "archivo", "auditoria"],
+    permisos: ["contable"],
+    pasos: [
+      "**Gerencia**, solapa **Contable**. Elegí la razón social arriba.",
+      "En **Para el contador**, tocá el que necesitás: Todas las ventas, Libro IVA Ventas, Notas de crédito o Detalle por artículo.",
+      "Se baja un CSV con punto y coma, que abre el Excel. Adjuntalo al mail.",
+    ],
+    ojo: ["Todas las ventas es el archivo de la casa; al contador va el Libro IVA Ventas."],
+    capturas: [cap("contador.jpg", "Para el contador: un archivo por cada cosa.")],
+  },
+
+  // -------------------------------------------------------------- Usuarios
+  {
+    id: "usuarios",
+    grupo: "Usuarios",
+    titulo: "Crear un usuario y darle permisos",
+    resumen: "Quién entra, a qué sucursal y qué puede tocar.",
+    palabras: ["usuario", "usuarios", "permisos", "perfil", "contraseña", "empleado", "nuevo usuario", "acceso"],
+    permisos: ["gerencia"],
+    pasos: [
+      "Arriba, al lado de **Salir**, el ícono de Usuarios y permisos.",
+      "En **Nuevo usuario**: nombre, usuario, una contraseña provisoria, las sucursales y el perfil. **Crear usuario**.",
+      "La persona entra con esa contraseña y elige la suya.",
+      "Para cambiar lo que ve alguien: en su tarjeta, cambiá el perfil o los tildes y **Guardar**.",
+    ],
+    ojo: [
+      "Lo ve solo quien administra usuarios.",
+      "Sin ninguna sucursal tildada, puede usar cualquiera.",
+    ],
+    capturas: [cap("usuarios.jpg", "Usuarios: Nuevo usuario y Ver el sistema como otro.")],
+  },
+  {
+    id: "ver-como",
+    grupo: "Usuarios",
+    titulo: "Ver Punto como lo ve otro",
+    resumen: "Revisar qué le aparece a un perfil antes de dárselo.",
+    palabras: ["ver como", "ver el sistema como otro", "probar perfil", "que ve", "permisos"],
+    permisos: ["gerencia"],
+    pasos: [
+      "En Usuarios, **Ver el sistema como otro**: elegí el perfil o la persona y la sucursal.",
+      "**Ver así**: Punto se abre como lo vería esa persona.",
+      "Para volver, **Volver a mi usuario**, en la franja de arriba.",
+    ],
+    ojo: ["Es de verdad: lo que hagas queda a tu nombre."],
+    capturas: [cap("usuarios.jpg", "Arriba, Ver el sistema como otro.")],
+  },
+
+  // ----------------------------------------------- Tienda web y simulador
+  {
+    id: "web",
+    grupo: "Tienda web y simulador",
+    titulo: "El panel de la tienda web",
+    resumen: "Los pedidos y productos de la tienda online, sin salir de Punto.",
+    palabras: ["web", "tienda", "tienda online", "pedidos web", "panel", "pagina"],
+    permisos: ["web"],
+    pasos: [
+      "En **Web** está el panel de la tienda online, con tu usuario: pedidos, productos, precios y lo demás.",
+      "Lo que cambies ahí cambia en la tienda. **Abrirlo en otra pestaña** lo muestra más grande.",
+    ],
+    capturas: [],
+  },
+  {
+    id: "simulador",
+    grupo: "Tienda web y simulador",
+    titulo: "Simulador de costo",
+    resumen: "Calcular el precio desde el costo del proveedor y sus descuentos.",
+    palabras: ["simulador", "calcular precio", "costo", "descuentos", "cuanto cobrar"],
+    permisos: ["simulador"],
+    pasos: [
+      "En **Simulador**, poné el costo del proveedor y sus descuentos: te calcula el precio.",
+      "También lee Excel, PDF y fotos.",
+      "No cambia nada en Punto: es para calcular.",
+    ],
+    capturas: [],
+  },
+];

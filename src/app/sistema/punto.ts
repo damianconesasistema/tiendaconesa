@@ -1632,16 +1632,34 @@ th[data-ord].ord.asc::after{content:" ↑"}
 .sem-ok{background:var(--ok)} .sem-med{background:var(--warn)} .sem-mal{background:var(--bad)}
 .item .tit{display:flex; align-items:center; gap:7px}
 
-/* el asistente */
-.chat{padding:14px; display:flex; flex-direction:column; gap:11px; max-height:56vh; overflow-y:auto}
-.bur{max-width:88%; padding:10px 13px; border-radius:13px; font-size:13.5px; line-height:1.5}
-.bur.yo{align-self:flex-end; background:var(--accent); color:var(--accent-ink); border-bottom-right-radius:4px}
-.bur.el{align-self:flex-start; background:var(--surface-2); border:1px solid var(--line); border-bottom-left-radius:4px}
-.bur.el b{font-weight:600}
-.bur.el ul{margin:7px 0 0; padding-left:18px}
-.bur.el li{margin:3px 0}
-.bur.el .cifra{font-family:var(--font-m); font-variant-numeric:tabular-nums}
-.chat-pie{padding:0 14px 12px; border-top:1px solid var(--line); padding-top:12px}
+/* el asistente: la ayuda de uso (V.0.12.47). Damián: "solo ayuda con el
+   sistema en el uso". A la izquierda los temas y el buscador; a la derecha
+   el tema con los pasos y la pantalla. */
+.ay-grid{display:grid; grid-template-columns:minmax(260px, 340px) minmax(0,1fr); gap:18px; align-items:start}
+.ay-temas{position:sticky; top:106px; max-height:calc(100vh - 130px); display:flex; flex-direction:column; overflow:hidden}
+.ay-busca{padding:14px 14px 10px; border-bottom:1px solid var(--line)}
+.ay-lista{overflow-y:auto; padding:4px 8px 10px}
+.ay-grupo{font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2); padding:12px 8px 4px}
+.ay-it{display:block; width:100%; text-align:left; background:none; border:0; border-radius:9px; padding:8px 10px; cursor:pointer; color:var(--ink); font:inherit}
+.ay-it b{display:block; font-size:14px; font-weight:600}
+.ay-it span{display:block; font-size:12.5px; color:var(--ink-2); margin-top:1px; line-height:1.35}
+.ay-it:hover{background:var(--surface-2)}
+.ay-it.on{background:var(--accent-soft, #fdecea)}
+.ay-it.on b{color:var(--accent)}
+.ay-cuerpo{padding:14px 18px 18px}
+.ay-res{margin:0 0 12px; font-size:14.5px; color:var(--ink-2); line-height:1.5}
+.ay-pasos{margin:0 0 14px; padding-left:22px; font-size:15px; line-height:1.55}
+.ay-pasos li{margin:6px 0}
+.ay-ojo{border:1px solid var(--line-2); border-left:3px solid var(--warn); border-radius:10px; padding:10px 14px; margin:0 0 16px; background:var(--warn-soft); font-size:14px; line-height:1.5}
+.ay-ojo ul{margin:4px 0 0; padding-left:18px}
+.ay-cap{margin:0 0 18px}
+.ay-cap img{display:block; width:100%; height:auto; border:1px solid var(--line-2); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.06)}
+.ay-cap figcaption{font-size:13px; color:var(--ink-2); margin-top:6px}
+@media (max-width:900px){
+  .ay-grid{grid-template-columns:minmax(0,1fr)}
+  .ay-temas{position:static; max-height:none}
+  .ay-lista{max-height:45vh}
+}
 
 #toast{
   position:fixed; left:50%; bottom:22px; transform:translate(-50%,130%);
@@ -1874,7 +1892,7 @@ footer{
     <span class="bar-sep"></span>
     <span class="app">Punto</span>
     <span class="ver" id="ver" title="versión del sistema">V.0.72.4</span>
-    <a class="ir" id="irAsistente" href="#asistente" data-v="asistente" title="Preguntarle al sistema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="et">Asistente</span></a>
+    <a class="ir" id="irAsistente" href="#asistente" data-v="asistente" title="Cómo se hace cada cosa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="et">Asistente</span></a>
     <span class="relo" id="relo"></span>
     <span class="relo dolar" id="dolarBar" hidden></span>
     <span class="bar-sep ocultable"></span>
@@ -1989,7 +2007,7 @@ footer{
         <button class="b2" id="btnSinFacturaC" type="button" hidden>Emitir Recibo</button>
         <button class="b2" id="btnPedInt" type="button" hidden title="Sin factura: queda anotado como pedido interno y pasa a preparación">Cerrar como pedido interno</button>
         <button class="b1 suave" id="btnPresu">Emitir presupuesto</button>
-        <button class="b1" id="btnCaja" title="Va a la caja de la sucursal donde estás (Caja → Por cobrar): lo cobra el cajero.">CONFIRMAR PEDIDO</button>
+        <button class="b1" id="btnCaja" title="Va a la caja de la sucursal donde estás: el cajero lo cobra desde Comprobantes → Pedidos por cobrar.">CONFIRMAR PEDIDO</button>
         <button class="b2" id="btnOtraSuc" type="button" title="Mandar el pedido a la caja de otra sucursal: se cobra con su CUIT.">Pasar a otra sucursal</button>
         <div id="cajaElige" hidden style="padding:4px 0 6px">
           <button type="button" class="cerrar-pop" id="cajaEligeCerrar" aria-label="Cerrar" title="Cerrar">&times;</button>
@@ -3163,7 +3181,7 @@ footer{
 <section id="v-usuarios" hidden>
   <div class="head">
     <h2>Usuarios</h2>
-    <p>Quién entra a Punto y qué puede ver y hacer cada uno. Lo que no tiene tildado no le aparece. Vender, importar, eliminar, corregir numeración y la sucursal también los controla el servidor. Los cambios se guardan solos.</p>
+    <p>Quién entra a Punto y qué puede ver y hacer cada uno. Lo que no tiene tildado no le aparece. Vender, importar, eliminar, corregir numeración y la sucursal también los controla el servidor. Tocá los tildes y después <b>Guardar</b> en la tarjeta de esa persona: hasta ahí dice «Sin guardar».</p>
   </div>
   <!-- V.0.11.266. Damián, 26/11/2026: "podes agregarme antes que lo usuarios puedan ver como los perfiles es decir como cajero, gerencia etc". -->
   <div class="card" style="margin-bottom:16px">
@@ -3206,31 +3224,26 @@ footer{
 </section>
 
 <!-- ====================================================== ASISTENTE -->
+<!-- V.0.12.47: la ayuda de uso. El contenido está en src/lib/punto-ayuda.ts. -->
 <section id="v-asistente" hidden>
   <div class="head">
     <h2>Asistente</h2>
-    <p>Preguntale en castellano en vez de aprender a sacar un reporte.</p>
+    <p>Cómo se hace cada cosa en Punto, paso a paso y con la pantalla. Escribí lo que querés hacer o tocá un tema: ves los de lo que tu usuario puede hacer.</p>
   </div>
-  <div class="dos">
-    <div class="card">
-      <div class="card-h"><h3>Conversación</h3><span class="sub">sobre los datos de esta pantalla</span></div>
-      <div class="chat" id="chat"></div>
-      <div class="chat-pie">
-        <div class="buscar con-mic" style="margin-bottom:9px">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>
-          <input id="preg" type="text" placeholder="Preguntá lo que quieras, o tocá el micrófono y hablá" autocomplete="off" style="font-size:15px;padding:12px 12px 12px 42px">
-          <button class="mic" id="mic" type="button" aria-label="Preguntar hablando" title="Preguntar hablando">
+  <div class="ay-grid">
+    <div class="card ay-temas">
+      <div class="ay-busca">
+        <div class="buscar con-mic">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.3-4.3"/></svg>
+          <input id="preg" type="text" placeholder="¿Qué querés hacer? Ej.: cobrar, nota de crédito" autocomplete="off" spellcheck="false" style="font-size:15px;padding:12px 12px 12px 42px">
+          <button class="mic" id="mic" type="button" aria-label="Buscar hablando" title="Buscar hablando">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4M8 22h8"/></svg>
           </button>
         </div>
-        <div class="pistas" id="sugeridas"></div>
       </div>
-      <p class="nota"><b>También se le puede hablar.</b> Tocá el micrófono, preguntá en voz alta y la respuesta aparece sola: sirve cuando tenés las manos ocupadas o el cliente enfrente. Las respuestas se calculan sobre los números que estás viendo en las otras solapas: si cambiás un costo, cambia la respuesta. No están escritas de antemano. En el sistema de verdad, esta parte la hago yo leyendo tus datos.</p>
+      <div class="ay-lista" id="ayLista"></div>
     </div>
-    <div class="card">
-      <div class="card-h"><h3>Lo que sabe hacer</h3></div>
-      <div class="hallazgos" id="sabeHacer"></div>
-    </div>
+    <div class="card ay-tema" id="ayTema"></div>
   </div>
 </section>
 
@@ -3534,6 +3547,7 @@ footer{
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>var PUNTO_YO = null; /*YO*/</script>
+<script>var PUNTO_AYUDA = []; /*AYUDA*/</script>
 <script>
 "use strict";
 /* Si algo falla al abrir o usar la página, se ve (antes no se veía nada y
@@ -3596,7 +3610,8 @@ const esAdminUsuarios = () => !!(typeof PUNTO_YO === "object" && PUNTO_YO && PUN
 /** El área de cada solapa ("Todo el sistema" la ven todos). */
 const AREA_DE_VISTA = { mostrador:"venta", comprobantes:"comprobantes", pedidos:"pedidos", web:"web",
   productos:"productos", listas:"listas", proveedores:"proveedores", clientes:"clientes", simulador:"simulador", caja:"caja",
-  renta:"renta", contable:"contable", cuentas:"cuentas", gerencia:"gerencia", asistente:"asistente" };
+  renta:"renta", contable:"contable", cuentas:"cuentas", gerencia:"gerencia" };
+// V.0.12.47: el Asistente es la ayuda de uso: lo ven todos (no tiene permiso).
 function vistaPermitida(v){
   if(v === "inicio") return true;
   if(v === "usuarios") return esAdminUsuarios();
@@ -4511,7 +4526,7 @@ const ACCESOS = [
   { v:"simulador", t:"Simulador", f:"Cuánto cuesta y a cuánto vender." },
   { v:"gerencia", t:"Gerencia", f:"Resumen, rentabilidad, contable, cuentas y gastos." },
   { v:"usuarios", t:"Usuarios", f:"Quién entra y qué puede hacer." },
-  { v:"asistente", t:"Asistente", f:"Preguntale al sistema." }
+  { v:"asistente", t:"Asistente", f:"Cómo se hace cada cosa." }
 ];
 function pintarAccesos(){
   const caja = document.getElementById("accesos"); if(!caja) return;
@@ -11833,100 +11848,86 @@ document.getElementById("bandeja").addEventListener("click",e=>{
   document.getElementById("lectura").scrollIntoView({behavior:"smooth", block:"start"});
 });
 
-/* ================================================= EL ASISTENTE
-   Cada respuesta se calcula sobre los datos de arriba en el momento. */
-const PREGUNTAS = [
-  {b:"¿Qué pierde plata?", k:["pierde","perdiendo","perdida","bajo costo","debajo","rojo","mal"], f(){
-    const mal = PRODUCTOS.filter(p=>margen(p)<0).sort((a,b)=>margen(a)-margen(b));
-    if(!mal.length) return "Ahora mismo <b>no hay ninguno</b> vendiéndose por debajo del costo. Con los precios y costos que están cargados en esta pantalla, todos dejan algo.";
-    const plata = mal.reduce((a,p)=>a+(p.costo-p.contado)*p.stock,0);
-    const uno = mal.length === 1;
-    return "Hay <b>"+mal.length+"</b> "+(uno?"artículo que se vende":"artículos que se venden")+
-      " por menos de lo que "+(uno?"cuesta":"cuestan")+". Si se vende todo el stock que hay, "+
-      (uno?"es":"son")+" <b class='cifra'>"+fmt(plata)+"</b> de pérdida.<ul>"+
-      mal.slice(0,5).map(p=>"<li>"+p.cod.split("+")[0]+" · "+p.tit.slice(0,46)+" — cuesta <span class='cifra'>"+fmt(p.costo)+"</span>, se vende a <span class='cifra'>"+fmt(p.contado)+"</span>, hay "+p.stock+"</li>").join("")+
-      "</ul>"+(mal.length>5?"Y "+(mal.length-5)+" más. Están todos en Gerencia.":"");
-  }},
-  {b:"¿Cuánto vendimos hoy?", k:["vendimos","venta","vendi","hoy","caja","cuanto entro","facturado"], f(){
-    const vs = S.ventas;
-    const cob = vs.reduce((a,v)=>a+ventaCobrado(v),0);
-    const base = vs.reduce((a,v)=>a+ventaBase(v),0);
-    const mg = vs.reduce((a,v)=>a+ventaMargen(v),0);
-    const fa = vs.filter(v=>v.facturada).reduce((a,v)=>a+ventaCobrado(v),0);
-    if(!vs.length) return "Todavía no hubo ventas hoy.";
-    return "Entraron <b class='cifra'>"+fmt(cob)+"</b> en "+vs.length+" ventas.<ul>"+
-      "<li>De eso, <span class='cifra'>"+fmt(cob-base)+"</span> es recargo de tarjeta: se lo lleva la tarjeta, no es tuyo.</li>"+
-      "<li>Margen bruto: <span class='cifra'>"+fmt(mg)+"</span>, el "+pct(div0(mg, base-mg)*100)+" sobre el costo.</li>"+
-      "<li>Con factura salió el "+(div0(fa, cob)*100).toFixed(0)+"%.</li>"+
-      "<li>Ticket promedio: <span class='cifra'>"+fmt(div0(cob, vs.length))+"</span>.</li></ul>";
-  }},
-  {b:"¿Qué compro esta semana?", k:["compro","comprar","reponer","reposicion","pedido","falta","stock"], f(){
-    const bajo = PRODUCTOS.filter(p=>p.stock<=3).sort((a,b)=>a.stock-b.stock);
-    if(!bajo.length) return "No hay artículos con 3 o menos en depósito.";
-    const porProv = {};
-    for(const p of bajo){ (porProv[p.prov]=porProv[p.prov]||[]).push(p); }
-    const lineas = Object.entries(porProv).sort((a,b)=>b[1].length-a[1].length).slice(0,4);
-    const costo = bajo.reduce((a,p)=>a+p.costo*(6-p.stock),0);
-    return "Hay <b>"+bajo.length+"</b> artículos con 3 o menos en depósito. Reponiendo hasta 6 de cada uno, el pedido sale <b class='cifra'>"+fmt(costo)+"</b>.<ul>"+
-      lineas.map(([pr,arr])=>"<li><b>"+pr+"</b>: "+arr.length+" artículos — "+arr.slice(0,3).map(p=>p.tit.split("·")[0].slice(0,30)).join(", ")+(arr.length>3?"…":"")+"</li>").join("")+
-      "</ul>Antes de mandar el pedido a "+lineas[0][0]+", fijate en Listas que tengas su lista nueva cargada.";
-  }},
-  {b:"¿Quién vende mejor?", k:["mostrador","puesto","vendedor","empleado","quien vende","mejor"], f(){
-    const pm = {};
-    if(!S.ventas.length) return "Todavía no hubo ventas hoy.";
-    for(const v of S.ventas){ const k=v.vend||"—"; pm[k]=pm[k]||{v:0,m:0,n:0}; pm[k].v+=ventaBase(v); pm[k].m+=ventaMargen(v); pm[k].n++; }
-    const o = Object.entries(pm).map(([k,x])=>({k, mg:x.m, pc:div0(x.m, x.v-x.m)*100, n:x.n})).sort((a,b)=>b.mg-a.mg);
-    return "Por margen dejado hoy:<ul>"+o.map(x=>"<li><b>"+x.k+"</b> — <span class='cifra'>"+fmt(x.mg)+
-      "</span> en "+x.n+" ventas, "+pct(x.pc)+"</li>").join("")+
-      "</ul>Ojo con leer esto como quién trabaja más: el de arriba puede estar vendiendo termotanques y el de abajo tornillos. Sirve para saber qué mercadería mueve cada uno.";
-  }}
-];
-
-let chatArrancado = false;
-function burbuja(quien, html){
-  const c = document.getElementById("chat");
-  const d = document.createElement("div");
-  d.className = "bur " + quien;
-  d.innerHTML = html;
-  c.appendChild(d);
-  c.scrollTop = c.scrollHeight;
+/* ================================================= EL ASISTENTE (V.0.12.47)
+   Damián, 3/12/2026: "aca en el asistente podes hacer con screenshot y texto
+   explicacion de todo como se hace cada cosa?", "datos de ventas y esas cosas
+   que no diga", "solo ayuda con el sistema en el uso". Antes era un chat de
+   muestra que contestaba sobre ventas y márgenes con respuestas armadas;
+   ahora es el manual: temas con los pasos y la pantalla. El contenido está
+   en src/lib/punto-ayuda.ts y lo pone el servidor en PUNTO_AYUDA. Cada uno ve
+   los temas de lo que puede hacer (alcanza con uno de los permisos del tema). */
+const AY = { tema:"" };
+// Palabras que no sirven para buscar ("cómo hago una nota de crédito").
+const AY_VACIAS = ["como","hago","hacer","hace","para","que","una","uno","unos","unas","los","las","del","con","por","donde","esta","esto","eso","quiero","puedo","sistema","punto"];
+function ayVisibles(){
+  const l = Array.isArray(PUNTO_AYUDA) ? PUNTO_AYUDA : [];
+  return l.filter(t => !t.permisos || !t.permisos.length || t.permisos.some(p => puede(p)));
 }
-function responder(txt){
-  burbuja("yo", txt);
-  const t = plano(txt);
-  const hit = PREGUNTAS.find(p=>p.k.some(k=>t.includes(k)));
-  setTimeout(()=>{
-    if(hit) burbuja("el", hit.f());
-    else burbuja("el","Esa todavía no la sé contestar. Lo que sí puedo: qué artículos pierden plata, cuánto se vendió hoy y cuánto dejó, qué hay que reponer y cómo viene cada vendedor.");
-  }, 260);
+/** Los temas que tienen que ver con lo escrito, el más parecido primero: el
+    título pesa más que las palabras del tema, y esas más que los pasos. */
+function ayBuscar(temas, q){
+  const pal = plano(q).replace(/[^a-z0-9 ]+/g, " ").split(" ").filter(w => w.length > 2 && AY_VACIAS.indexOf(w) < 0);
+  if(!pal.length) return temas.slice();
+  const r = [];
+  temas.forEach((t, i) => {
+    const tit = plano(t.titulo), cla = plano((t.palabras || []).join(" ")),
+      resto = plano([t.resumen].concat(t.pasos || [], t.ojo || []).join(" "));
+    let pts = 0;
+    for(const w of pal){ if(tit.indexOf(w) >= 0) pts += 3; else if(cla.indexOf(w) >= 0) pts += 2; else if(resto.indexOf(w) >= 0) pts += 1; }
+    if(pts) r.push({ t, pts, i });
+  });
+  return r.sort((a, b) => b.pts - a.pts || a.i - b.i).map(x => x.t);
 }
-function pintarAsistente(){
-  if(!chatArrancado){
-    chatArrancado = true;
-    burbuja("el","Hola. Veo tus ventas de hoy, tu catálogo con costos y las listas de tus proveedores. Preguntame lo que quieras, o tocá una de abajo.");
-    document.getElementById("sugeridas").innerHTML = PREGUNTAS.map((p,i)=>'<button data-p="'+i+'">'+p.b+'</button>').join("");
-    document.getElementById("sabeHacer").innerHTML = [
-      ["v","A","<b>Leer la lista del proveedor como llega.</b> PDF, Excel, o la foto del papel que mandaron por WhatsApp.","Es la parte que ningún sistema hace y la que más horas come hoy."],
-      ["v","B","<b>Escribir las descripciones para la web</b> a partir de como está cargado el artículo en el sistema viejo.","“MUEBLE COLG 1 PTA LAVAT 1 AG TRAFUL” no se puede publicar. Pasarlo a mano son 10.000 artículos."],
-      ["v","C","<b>Contestar preguntas sobre tus números</b> sin que nadie aprenda a sacar un reporte.","La queja número uno de los sistemas que hay es justo esa."],
-      ["a","D","<b>Avisarte antes, no después.</b> Que te diga que un precio te va a dejar en rojo el día que llega la lista, no tres meses más tarde.","Es la diferencia entre un sistema que registra y uno que te cuida."]
-    ].map(([c,n,t,e])=>'<div class="hz '+c+'"><span class="ic">'+n+'</span><p>'+t+'<em>'+e+'</em></p></div>').join("");
+/** El texto del manual: **así** va en negrita (los botones); nada más se interpreta. */
+const ayTexto = s => txt(s).replace(/\\*\\*([^*]+)\\*\\*/g, "<b>$1</b>");
+function ayPintarLista(){
+  const caja = document.getElementById("ayLista"); if(!caja) return;
+  const q = document.getElementById("preg").value.trim();
+  const l = ayBuscar(ayVisibles(), q);
+  if(!l.length){
+    caja.innerHTML = '<p class="cx-nota" style="padding:12px 8px;margin:0">No encontré un tema con eso. Probá con otra palabra: vender, cobrar, caja, nota de crédito, scrap, proveedor, reporte.</p>';
+    return;
   }
+  let h = "", grupo = "";
+  for(const t of l){
+    if(!q && t.grupo !== grupo){ grupo = t.grupo; h += '<div class="ay-grupo">' + txt(grupo) + '</div>'; }
+    h += '<button type="button" class="ay-it' + (t.id === AY.tema ? ' on' : '') + '" data-ay="' + atrib(t.id) + '"><b>' + txt(t.titulo) + '</b><span>' + txt(t.resumen) + '</span></button>';
+  }
+  caja.innerHTML = h;
 }
-document.getElementById("sugeridas").addEventListener("click",e=>{
-  const b = e.target.closest("button[data-p]"); if(!b) return;
-  responder(PREGUNTAS[+b.dataset.p].b);
+function ayPintarTema(){
+  const caja = document.getElementById("ayTema"); if(!caja) return;
+  const l = ayVisibles();
+  const t = l.find(x => x.id === AY.tema) || l[0];
+  if(!t){ caja.innerHTML = '<p class="cx-nota" style="padding:16px">Todavía no hay temas para tu usuario.</p>'; return; }
+  AY.tema = t.id;
+  caja.innerHTML = '<div class="card-h"><h3>' + txt(t.titulo) + '</h3><span class="sub">' + txt(t.grupo) + '</span></div>' +
+    '<div class="ay-cuerpo"><p class="ay-res">' + ayTexto(t.resumen) + '</p>' +
+    '<ol class="ay-pasos">' + t.pasos.map(x => '<li>' + ayTexto(x) + '</li>').join("") + '</ol>' +
+    (t.ojo && t.ojo.length ? '<div class="ay-ojo"><b>Ojo</b><ul>' + t.ojo.map(x => '<li>' + ayTexto(x) + '</li>').join("") + '</ul></div>' : '') +
+    (t.capturas || []).map(c => '<figure class="ay-cap"><a href="' + atrib(c.src) + '" target="_blank" rel="noopener" title="Ver grande">' +
+      '<img src="' + atrib(c.src) + '" alt="' + atrib(c.pie) + '" loading="lazy"></a><figcaption>' + ayTexto(c.pie) + '</figcaption></figure>').join("") +
+    '</div>';
+}
+/** Abre el tema más parecido a lo escrito (Enter o el micrófono). */
+function ayAbrirPrimero(){
+  const l = ayBuscar(ayVisibles(), document.getElementById("preg").value.trim());
+  if(l.length) AY.tema = l[0].id;
+  ayPintarLista(); ayPintarTema();
+}
+function pintarAsistente(){ ayPintarLista(); ayPintarTema(); }
+document.getElementById("ayLista").addEventListener("click", e => {
+  const b = e.target.closest("[data-ay]"); if(!b) return;
+  AY.tema = b.dataset.ay; ayPintarLista(); ayPintarTema();
+  if(matchMedia("(max-width:900px)").matches) document.getElementById("ayTema").scrollIntoView({ behavior:"smooth", block:"start" });
+  else window.scrollTo({ top:0, behavior:"smooth" });
 });
-document.getElementById("preg").addEventListener("keydown",e=>{
-  if(e.key!=="Enter") return;
-  const v = e.target.value.trim(); if(!v) return;
-  e.target.value = ""; responder(v);
-});
+document.getElementById("preg").addEventListener("input", () => ayPintarLista());
+document.getElementById("preg").addEventListener("keydown", e => { if(e.key === "Enter") ayAbrirPrimero(); });
 
-/* ------------------------------------------- preguntarle hablando ----
-   El navegador escucha y escribe lo que oye; cuando la frase termina,
-   la pregunta sale sola. Sirve con las manos ocupadas, que es como
-   trabaja el del mostrador. Chrome y Edge lo tienen; otros no. */
+/* ------------------------------------------- buscar hablando ----
+   El navegador escucha y escribe lo que oye; cuando la frase termina, abre
+   el tema más parecido. Chrome y Edge lo tienen; otros no. */
 (function microfono(){
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   const bot = document.getElementById("mic");
@@ -11945,16 +11946,14 @@ document.getElementById("preg").addEventListener("keydown",e=>{
     rec.continuous = false;
     rec.onstart = ()=>{
       escuchando = true; bot.classList.add("on");
-      caja.placeholder = "Te escucho… hablá tranquilo";
+      caja.placeholder = "Te escucho… decí qué querés hacer";
     };
     rec.onresult = e=>{
       let t = "";
       for(const r of e.results) t += r[0].transcript;
       caja.value = t.trim();
-      if(e.results[e.results.length-1].isFinal){
-        const v = caja.value.trim();
-        if(v){ caja.value = ""; responder(v); }
-      }
+      ayPintarLista();
+      if(e.results[e.results.length-1].isFinal) ayAbrirPrimero();
     };
     rec.onerror = ev=>{
       toast(ev.error==="not-allowed" || ev.error==="service-not-allowed"
@@ -11963,7 +11962,7 @@ document.getElementById("preg").addEventListener("keydown",e=>{
     };
     rec.onend = ()=>{
       escuchando = false; bot.classList.remove("on");
-      caja.placeholder = "Preguntá lo que quieras, o tocá el micrófono y hablá";
+      caja.placeholder = "¿Qué querés hacer? Ej.: cobrar, nota de crédito";
     };
     rec.start();
   });
@@ -12123,7 +12122,7 @@ const ESCRITORIO = [
   ]],
   ["Mirar", [
     ["Mis indicadores","Los números del negocio sin que nadie arme un reporte.","gerencia"],
-    ["Preguntarle al sistema","En castellano, y contesta con tus números.","asistente"],
+    ["Cómo se hace cada cosa","La ayuda, paso a paso y con la pantalla.","asistente"],
     ["C.R.M.","Qué le vendiste a cada cliente y cuándo conviene llamarlo.",null]
   ]],
   ["Administración", [
@@ -17416,7 +17415,7 @@ async function reatarPantalla(ventas){
       if(red){ reintentar = true; return; }
     }
     soltarPantalla(ps.caja
-      ? "El ticket que estabas cobrando en esta compu ya no lo tenés vos (se cobró, se devolvió o lo tomó otro cajero): no lo vuelvo a abrir. Mirá en Caja, «Por cobrar»."
+      ? "El ticket que estabas cobrando en esta compu ya no lo tenés vos (se cobró, se devolvió o lo tomó otro cajero): no lo vuelvo a abrir. Mirá en Comprobantes, «Pedidos por cobrar»."
       : "La venta que había quedado abierta en esta compu ya no está abierta en el servidor (se cobró, se mandó a la caja o se cerró en otra compu): no la vuelvo a abrir.");
   } finally {
     if(reintentar){ clearTimeout(VSRV.tReatar); VSRV.tReatar = setTimeout(traerMias, 15000); }
@@ -17609,7 +17608,7 @@ async function mandarACaja(suc){
     document.getElementById("cajaElige").hidden = true;
     limpiarVentaEmitida();
     toast("Mandada a la caja de " + sucDe(suc).n + ": " + cli + ", " + fmt(d.venta.total) +
-      ". El cajero la ve en Caja, en «Por cobrar».");
+      ". El cajero la ve en Comprobantes, en «Pedidos por cobrar».");
   } finally { EMITIENDO = false; botonesEmitir(false); }
 }
 /** Anular un ticket de la caja: el cliente se fue sin pagar. Lo puede el

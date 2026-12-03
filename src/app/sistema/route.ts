@@ -2,6 +2,7 @@ import { getAdminSession, inicioDeSesion } from "@/lib/admin-auth";
 import { yoPunto } from "@/lib/punto-yo";
 import { noPasa, quienEntra } from "./clave";
 import { PUNTO_HTML } from "./punto";
+import { AYUDA } from "@/lib/punto-ayuda";
 import { APP_VERSION } from "@/lib/version";
 
 // El sistema "Punto" (conesa.com.ar/sistema). Hasta el 22/11/2026 vivia en
@@ -33,6 +34,9 @@ export const dynamic = "force-dynamic";
 // las solapas y los botones que no le tocan y fija la sucursal; las
 // direcciones de /sistema lo vuelven a controlar igual.
 const MARCA_YO = "var PUNTO_YO = null; /*YO*/";
+// V.0.12.47: la ayuda del Asistente (src/lib/punto-ayuda.ts). Va adentro del
+// HTML como el usuario: la pagina elige los temas segun sus permisos.
+const MARCA_AYUDA = "var PUNTO_AYUDA = []; /*AYUDA*/";
 
 /** JSON que se puede poner adentro de un <script> sin cerrarlo. */
 const enScript = (x: unknown) =>
@@ -60,6 +64,7 @@ export async function GET(): Promise<Response> {
   const conSesion = yo ? { ...yo, sesionDesde: sesion ? inicioDeSesion(sesion) : 0 } : yo;
   // Con funcion y no con texto: un "$'" o "$&" en el nombre no se expande.
   const html = PUNTO_HTML.replace(MARCA_YO, () => `var PUNTO_YO = ${enScript(conSesion)};`)
+    .replace(MARCA_AYUDA, () => `var PUNTO_AYUDA = ${enScript(AYUDA)};`)
     // El numero de version lo pone el servidor al entregar la pagina, el
     // mismo que contesta /sistema/version. Si quedaba el que se grabo al
     // armar punto.ts y la version subia sin regenerarlo (V.0.99.88), la
