@@ -749,6 +749,8 @@ table.as-t .pill{white-space:nowrap}
 .sc-gh .sc-gn{font-size:12.5px; color:var(--ink-2)}
 #scForm .campo input, #scRem .campo input, #scNcF .campo input, #scRem .campo textarea, #scNcF .campo textarea{text-align:left}
 #scForm #scCant, #scNcF #scNcImp{text-align:right}
+/* V.0.12.40: la lista del motivo se abre dentro de la ventana, sin que la corte. */
+#scForm .envio-caja{overflow:visible}
 #scNcF .campo input[type="radio"]{width:auto; flex:0 0 auto; margin:0; padding:0}
 .campo[hidden]{display:none}
 .nc-tx{font-size:14.5px; font-weight:600}
@@ -1904,6 +1906,8 @@ footer{
 <div class="pg-aviso mal" id="inactAviso" role="alert" hidden></div>
 <!-- V.0.11.260: lo que piden los clientes y todavía no se resolvió. -->
 <div class="pg-aviso" id="ncAviso" hidden></div>
+<!-- V.0.12.40: lo que está en scrap sin devolver, para Gerencia. -->
+<div class="pg-aviso" id="scAviso" hidden></div>
 
 <main>
 
@@ -4619,10 +4623,13 @@ const CP_ACC = [
   ["nota-credito", "Notas de crédito", "minusCircle"],
   ["nota-debito", "Notas de débito", "plusCircle"],
   ["preparacion", "Sin despachar", "clock"],
+  // V.0.12.40: Damián, "esto del scrap debería aparecer en comprobante en el
+  // recuadro de las opciones". Lleva al listado, que sigue en Proveedores.
+  ["scrap", "Scrap", "packageCheck"],
   ["eliminados", "Eliminados", "trash"]
 ];
 document.getElementById("accCp").innerHTML = CP_ACC.map(([v, t, k]) =>
-  '<button type="button" data-cp="' + v + '"' + (v === "nuevo" ? ' class="fuerte"' : ' aria-pressed="false"') + '>' +
+  '<button type="button" data-cp="' + v + '"' + (v === "nuevo" ? ' class="fuerte"' : ' aria-pressed="false"') + (v === "scrap" ? ' hidden' : '') + '>' +
   '<span class="ic">' + icoSvg(k) + '</span>' + t + '</button>').join("");
 /** V.0.12.09: los Recibos los ven todos (ya no es un permiso; era "Ver
     Recibo X", V.0.11.236). Damián: "lo dejaría por default a todos". */
@@ -4632,6 +4639,7 @@ function pintarAccCp(){
   if(!caja || !sel) return;
   for(const b of caja.querySelectorAll("[data-cp]")){
     if(b.dataset.cp === "nuevo"){ try{ b.hidden = !puede("venta"); }catch(e){} continue; }
+    if(b.dataset.cp === "scrap"){ let v = false; try{ v = scVe(); }catch(e){} b.hidden = !v; b.setAttribute("aria-pressed", "false"); continue; }
     if(b.dataset.cp === "sin-comprobante"){ b.hidden = !veRecibosX(); }
     b.setAttribute("aria-pressed", String(b.dataset.cp === sel.value));
   }
@@ -4639,6 +4647,7 @@ function pintarAccCp(){
 document.getElementById("accCp").addEventListener("click", e => {
   const b = e.target.closest("[data-cp]"); if(!b) return;
   if(b.dataset.cp === "nuevo"){ document.getElementById("cpNuevo").click(); return; }
+  if(b.dataset.cp === "scrap"){ irAScrap(); return; }
   const sel = document.getElementById("cpTipo");
   if(sel.value === b.dataset.cp) return;
   sel.value = b.dataset.cp;
@@ -19183,6 +19192,9 @@ const scNroRD = n => "RD-" + String(Math.max(0, Math.round(+n || 0))).padStart(8
 const SC_ESTADO = { esperando:["Esperando nota de crédito","p-warn"], "con-nc":["Con nota de crédito","p-ok"],
   "sin-nc":["Resuelto sin nota de crédito","p-ok"], anulado:["Anulado","p-n"] };
 const SC_MOTIVOS = ["Vino roto", "Falla de fábrica", "Se rompió en el local", "Le falta una pieza"];
+/** V.0.12.40: la última opción del menú, para escribirlo a mano (Damián:
+    "agregale otro también para poner algo a mano"). */
+const SC_OTRO = "Otro motivo…";
 function scEstado(d){ return d.anuladoEn ? "anulado" : d.resolucion === "nc" ? "con-nc" : d.resolucion === "sin-nc" ? "sin-nc" : "esperando"; }
 function scIdLocal(pre){ return pre + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 /** Los depósitos que mueve este usuario: los de sus sucursales. */
@@ -19201,7 +19213,7 @@ async function pintarScrap(){
   if(card.hidden) return;
   if(!SC.d) document.getElementById("scLista").innerHTML = '<p class="cx-nota">Cargando…</p>';
   const d = await pedirJson("GET", SCRAP_URL);
-  if(d.error){ SC.error = d.error; } else { SC.d = d; SC.error = ""; }
+  if(d.error){ SC.error = d.error; } else { SC.d = d; SC.error = ""; try{ pintarAvisoScrap(SC.d); }catch(e){} }
   pintarListaSc();
 }
 function pintarListaSc(){
@@ -19324,9 +19336,9 @@ async function abrirPaseScrap(p, ren){
       '<div class="campo ancho"><label for="scPrv">Proveedor</label><select id="scPrv"><option value="">A definir</option>' +
         prvs.map(x => '<option value="' + atrib(x.id) + '">' + txt(x.razonSocial) + '</option>').join("") + '</select>' +
         '<span class="por">El que se lo vendió (arranca en el del artículo). Si no sabés, dejalo a definir y lo elegís antes de armar el remito.</span></div>' +
-      '<div class="campo ancho"><label for="scMot">Motivo *</label><input id="scMot" type="text" maxlength="160" list="scMotivos" autocomplete="off" placeholder="Vino roto, falla de fábrica…"' +
+      '<div class="campo ancho"><label for="scMot">Motivo *</label><input id="scMot" type="text" maxlength="160" autocomplete="off" placeholder="Vino roto, falla de fábrica…"' +
         (cambiar ? ' value="' + atrib(ren.motivo) + '"' : '') + '>' +
-        '<datalist id="scMotivos">' + SC_MOTIVOS.map(m => '<option value="' + atrib(m) + '">').join("") + '</datalist></div>' +
+        '</div>' +
     '</div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-sc-no>Cancelar</button><button class="b1" type="button" id="scOk">' + (cambiar ? 'Guardar' : 'Pasar a scrap') + '</button></div></div>';
   document.body.appendChild(fondo);
@@ -19352,6 +19364,13 @@ async function abrirPaseScrap(p, ren){
       (scrapDe(art, d) > 0 ? " (ya hay " + cantTxt(scrapDe(art, d)) + " en scrap)" : "");
   };
   ponerPrv(art); pintarHay();
+  // V.0.12.40: los motivos en la lista de la ventana, en su orden (Damián: "el
+  // menú ahí debería ser en el cuadro mismo, no de Windows").
+  // "Otro motivo…" vacía el casillero para escribirlo a mano.
+  listaEnVentana($("scMot"), () => SC_MOTIVOS.map(v => ({ v })).concat([{ v: SC_OTRO, d: "Escribilo a mano" }]), {
+    alElegir: x => { if(x.v !== SC_OTRO) return; const m = $("scMot"); m.value = ""; m.placeholder = "Escribí el motivo"; m.focus(); },
+    sinAviso: true
+  });
   if(!cambiar){
     $("scDep").addEventListener("change", pintarHay);
     const q = $("scArt");
@@ -19568,6 +19587,54 @@ document.getElementById("scLista").addEventListener("click", e => {
 });
 document.getElementById("scVer").addEventListener("change", e => { SC.ver = e.target.value; pintarListaSc(); });
 document.getElementById("scAgregar").addEventListener("click", () => abrirPaseScrap(null));
+/** V.0.12.40: al listado del scrap, que vive en Proveedores (desde el recuadro
+    de Comprobantes y desde el aviso de arriba). */
+function irAScrap(){
+  abrirVista("proveedores");
+  setTimeout(() => { const c = document.getElementById("scCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
+}
+/* V.0.12.40: el aviso de arriba, solo Gerencia. Damián: "que avise a
+   gerencia". Dice cuánto hay en scrap sin devolver (y el último que pasó) y
+   los remitos que esperan nota de crédito. La X lo oculta hasta que pase algo
+   nuevo a scrap (como el de lo que piden los clientes). */
+const SC_AVISO_KEY = "punto.scrap.avisoCerrado";
+function pintarAvisoScrap(d){
+  const b = document.getElementById("scAviso"); if(!b) return;
+  let ve = false; try{ ve = scVe() && puede("gerencia"); }catch(e){}
+  const pend = d && Array.isArray(d.pendientes) ? d.pendientes : [];
+  const esperan = d && Array.isArray(d.devoluciones) ? d.devoluciones.filter(x => scEstado(x) === "esperando").length : 0;
+  if(!ve || (!pend.length && !esperan)){ b.hidden = true; return; }
+  const ult = pend.slice().sort((x, y) => String(y.creadoEn || "").localeCompare(String(x.creadoEn || "")))[0];
+  // Lo nuevo es el último renglón que pasó; sin renglones, los remitos.
+  const clave = ult ? "r:" + ult.id : "e:" + esperan;
+  let cerrado = ""; try{ cerrado = sessionStorage.getItem(SC_AVISO_KEY) || ""; }catch(e){}
+  if(cerrado === clave){ b.hidden = true; return; }
+  b.dataset.clave = clave;
+  const uni = pend.reduce((a, r) => a + (+r.cant || 0), 0);
+  b.innerHTML = '<span><b>Scrap:</b> ' +
+    (pend.length ? cantTxt(uni) + (uni === 1 ? ' unidad' : ' unidades') + ' para devolver al proveedor' +
+      ' (la última, ' + txt(cantTxt(ult.cant) + ' × ' + String(ult.tit || ult.cod || '').slice(0, 60)) + ' · ' + txt(ult.motivo || '') +
+      ' · ' + txt(ult.usuario || '') + ', ' + fechaHoraAR(ult.creadoEn) + ')' : '') +
+    (esperan ? (pend.length ? ' y ' : '') + esperan + (esperan === 1 ? ' remito que espera' : ' remitos que esperan') + ' nota de crédito' : '') + '.</span>' +
+    '<button class="b1 pg-ir" type="button" data-sc-ir>Ver</button>' +
+    '<button class="pg-x" type="button" data-sc-cerrar aria-label="Ocultar el aviso" title="Ocultar hasta que pase algo nuevo a scrap">×</button>';
+  b.hidden = false;
+}
+async function traerAvisoScrap(){
+  let ve = false; try{ ve = scVe() && puede("gerencia"); }catch(e){}
+  if(!ve) return;
+  const d = await pedirJson("GET", SCRAP_URL);
+  if(d && !d.error) pintarAvisoScrap(d);
+}
+document.getElementById("scAviso").addEventListener("click", e => {
+  const b = document.getElementById("scAviso");
+  if(e.target.closest("[data-sc-cerrar]")){ try{ sessionStorage.setItem(SC_AVISO_KEY, b.dataset.clave || ""); }catch(e2){} b.hidden = true; return; }
+  if(!e.target.closest("[data-sc-ir]")) return;
+  SC.ver = "pend"; const v = document.getElementById("scVer"); if(v) v.value = "pend";
+  irAScrap();
+});
+setTimeout(() => { traerAvisoScrap().catch(() => {}); }, 3500);
+setInterval(() => { traerAvisoScrap().catch(() => {}); }, 10 * 60e3);
 
 /* ============================== CIERRE POR INACTIVIDAD (V.0.11.259)
    Damián, 24/11/2026: "si pasa más de 2 horas sin actividad un usuario, se
@@ -20209,6 +20276,9 @@ function listaEnVentana(inp, fuente, opc){
     const toks = plano(inp.value).split(/\\s+/).filter(Boolean), todos = items();
     st.vis = todos.filter(x => { const b = plano(x.v + " " + (x.d || "")); return toks.every(t => b.includes(t)); }).slice(0, 300);
     if(st.i >= st.vis.length) st.i = st.vis.length - 1;
+    // V.0.12.40: sinAviso, para un campo que se escribe a mano (el motivo del
+    // scrap): si no coincide con ninguna, la lista se cierra sin la nota.
+    if(!st.vis.length && opc.sinAviso){ cerrar(); return; }
     const vacio = typeof opc.vacio === "function" ? opc.vacio() : opc.vacio;
     caja.innerHTML = st.vis.length
       ? st.vis.map((x, k) => '<button type="button" role="option" data-lev="' + k + '"' + (k === st.i ? ' class="on"' : '') + '>' + resaltar(x.v, toks) +

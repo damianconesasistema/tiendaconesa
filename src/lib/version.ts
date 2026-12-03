@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.39";
+export const APP_VERSION = "V.0.12.40";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.40",
+    date: "2026-12-03",
+    changes: [
+      "Punto, scrap: el motivo se elige en un menú dentro de la misma ventana (Damián: \"el menú ahí debería ser en el cuadro mismo, no de Windows\"), con los cuatro de siempre y «Otro motivo…» al final para escribirlo a mano.",
+      "Punto, Comprobantes: el recuadro «Scrap» en la fila de opciones (Damián: \"esto del scrap debería aparecer en comprobante\"). Lleva al listado del scrap, que sigue en Proveedores como estaba.",
+      "Punto: aviso a Gerencia arriba (Damián: \"que avise a gerencia\"): cuántas unidades hay en scrap para devolver, la última que pasó (qué, por qué, quién y cuándo) y los remitos que esperan nota de crédito. «Ver» lleva al listado; la × lo oculta hasta que pase algo nuevo a scrap.",
+    ],
+  },
   {
     version: "V.0.12.39",
     date: "2026-12-03",
