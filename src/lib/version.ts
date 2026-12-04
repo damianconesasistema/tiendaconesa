@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.47";
+export const APP_VERSION = "V.0.12.48";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.48",
+    date: "2026-12-04",
+    changes: [
+      "Punto, Venta: el cliente del Comprobante se busca por nombre, CUIT o DNI (Damián: \"no quieren buscar a un cliente por nombre, no pueden hacerlo\", \"en el comprobante no se puede buscar\"). El desplegable traía solo los 50 clientes tocados más recientemente; ahora tocar Cliente (o escribir encima) abre un buscador que mira todos los clientes de la base, con las palabras en cualquier orden y sin importar las tildes. Consumidor final y + Agregar un cliente nuevo siguen ahí.",
+      "Punto, Asistente: el tema Hacer una venta explica cómo buscar al cliente.",
+    ],
+  },
   {
     version: "V.0.12.47",
     date: "2026-12-03",

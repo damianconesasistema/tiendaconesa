@@ -75,10 +75,10 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Venta y caja",
     titulo: "Hacer una venta",
     resumen: "Cargar el cliente y los artículos y mandarla a la caja.",
-    palabras: ["vender", "venta", "mostrador", "ticket", "cargar articulos", "agregar articulo", "confirmar pedido", "cliente", "cantidad"],
+    palabras: ["vender", "venta", "mostrador", "ticket", "cargar articulos", "agregar articulo", "confirmar pedido", "cliente", "buscar cliente", "cliente por nombre", "cantidad"],
     permisos: ["venta"],
     pasos: [
-      "Entrá a **Venta**. Arriba, en Comprobante, elegí el cliente. Si no lo das, va a Consumidor final. Para cargar uno nuevo: Alt+N.",
+      "Entrá a **Venta**. Arriba, en Comprobante, tocá **Cliente** y escribí el nombre, el CUIT o el DNI: busca en todos los clientes. Tocá el que es (o Enter). Si no lo das, va a Consumidor final. Para cargar uno nuevo: Alt+N.",
       "Con **Cambiar** elegís el documento, la lista de precios, la condición de venta y el descuento.",
       "En el buscador escribí pedazos de la marca, el rubro, el nombre o el código, en cualquier orden. Tocá el renglón (o Enter) y entra a la venta.",
       "Para más de uno, poné el número en **Cant.** o escribilo adelante: 3*inodoro suma 3.",

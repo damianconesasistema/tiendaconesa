@@ -369,6 +369,19 @@ section[hidden]{display:none}
 .combo-res button:last-child{border-bottom:0}
 .combo-res button:hover, .combo-res button.sel{background:var(--accent-soft, #fdecea)}
 .combo-res small{color:var(--ink-3)}
+/* V.0.12.48: el buscador del cliente del Comprobante (bcliAbrir). */
+.cli-busca{position:absolute; z-index:60; background:var(--surface); border:1px solid var(--line-2); border-radius:12px;
+  box-shadow:0 12px 32px rgba(0,0,0,.16); padding:8px; display:flex; flex-direction:column; gap:6px}
+.cli-busca[hidden]{display:none}
+.cli-busca input{width:100%; font:inherit; font-size:15px; padding:9px 12px; border:1px solid var(--line-2); border-radius:9px; background:var(--surface); color:var(--ink)}
+.cli-busca-res{max-height:min(420px, 60vh); overflow-y:auto}
+.cli-busca-res button{display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--line); background:none;
+  padding:8px 10px; font:inherit; font-size:14px; line-height:1.3; cursor:pointer; color:var(--ink)}
+.cli-busca-res button:last-child{border-bottom:0}
+.cli-busca-res button:hover, .cli-busca-res button.sel{background:var(--accent-soft, #fdecea)}
+.cli-busca-res small{display:block; color:var(--ink-3); font-size:12px}
+.cli-busca-res .vacio{padding:10px; color:var(--ink-3); font-size:13px}
+.cli-busca-res .bcli-nuevo b{color:var(--accent)}
 .combo-res .vacio{padding:10px 12px; font-size:13px; color:var(--ink-3)}
 /* V.0.11.215: "copié la forma del último PIAZZA". */
 .forma-aviso{display:block; margin-top:6px; color:var(--ok); line-height:1.45}
@@ -3414,6 +3427,12 @@ footer{
 <!-- Las localidades para elegir al escribir (V.0.11.198). -->
 <datalist id="dlLoc"></datalist>
 
+<!-- V.0.12.48: el buscador del cliente del Comprobante (ver bcliAbrir). Va
+     afuera de la tarjeta: #camposVta se redibuja entero y lo borraría. -->
+<div class="cli-busca" id="cliBusca" role="dialog" aria-label="Buscar cliente" hidden>
+  <input id="cliBuscaQ" type="search" placeholder="Nombre, CUIT o DNI del cliente" autocomplete="off" spellcheck="false">
+  <div class="cli-busca-res" id="cliBuscaRes" role="listbox"></div>
+</div>
 <!-- Alta de cliente en el momento, sin salir de la venta. -->
 <div class="envio" id="cliNuevo" hidden>
   <div class="envio-caja">
@@ -5232,6 +5251,174 @@ document.getElementById("camposVta").closest(".card").addEventListener("click",e
       if(i){ i.focus(); i.select(); }
     }
   }
+});
+
+/* ------------------------------------------ V.0.12.48: buscar el cliente
+   Damián, 4/12/2026: "no quieren buscar a un cliente por nombre, no pueden
+   hacerlo", "solamente con CUIT pueden buscar", "en el comprobante no se
+   puede buscar". El desplegable trae solo los 50 tocados más recientemente
+   (traerClientes): el que no estaba ahí solo aparecía cargándolo de nuevo
+   con el CUIT. Ahora tocar el campo Cliente (o escribir en él) abre este
+   buscador: filtra al instante lo que ya está en la compu y le pregunta al
+   servidor por todos los clientes (nombre, CUIT, DNI o localidad). Elegir
+   pasa por el mismo cambio del desplegable, así que hace lo mismo que antes
+   y le devuelve el foco (la trampa del Enter, ver el listener de change). */
+const BCLI = { lista:[], items:[], srv:[], crudo:{}, i:0, pide:0, espera:0, buscando:false, error:"", ultimo:"" };
+/** Las palabras de lo escrito, sin tildes; el CUIT y el DNI, sin guiones ni puntos. */
+function bcliPalabras(q){
+  return plano(q).split(/\\s+/).filter(Boolean)
+    .map(t => /^[\\d.\\-\\/]+$/.test(t) ? t.replace(/\\D/g, "") : t).filter(Boolean);
+}
+/** Los que tienen todas las palabras, en cualquier orden. */
+function bcliFiltrar(lista, q){
+  const toks = bcliPalabras(q);
+  if(!toks.length) return lista.slice();
+  return lista.filter(c => {
+    const t = plano([c.n, c.doc, soloNum(c.doc), c.cuit, c.loc].join(" "));
+    return toks.every(x => t.indexOf(x) >= 0);
+  });
+}
+/** Primero los de la compu, después los del servidor, sin repetir. */
+function bcliUnir(local, srv, max){
+  const vistos = new Set(), out = [];
+  for(const c of local.concat(srv)){
+    if(!c || vistos.has(c.id)) continue;
+    vistos.add(c.id); out.push(c);
+    if(out.length >= max) break;
+  }
+  return out;
+}
+function bcliArmar(){
+  const q = document.getElementById("cliBuscaQ").value;
+  BCLI.lista = bcliUnir(bcliFiltrar(CLIENTES, q), bcliFiltrar(BCLI.srv, q), 60);
+}
+function bcliPintar(){
+  const q = document.getElementById("cliBuscaQ").value, hay = bcliPalabras(q).length > 0;
+  // Lo mismo que tenía el desplegable: Consumidor final arriba y el alta abajo.
+  BCLI.items = (hay ? [] : [{ id:"", n:"Consumidor final", doc:"", loc:"" }]).concat(BCLI.lista)
+    .concat([{ id:"__nuevo", n:"+ Agregar un cliente nuevo…", doc:"", loc:"" }]);
+  BCLI.i = Math.min(Math.max(0, BCLI.i), BCLI.items.length - 1);
+  const filas = BCLI.items.map((c, i) => {
+    const sub = [c.doc && c.doc !== "—" ? c.doc : "", c.loc || ""].filter(Boolean).join(" · ");
+    return '<button type="button" role="option" data-bcli="' + atrib(c.id) + '"' +
+      (c.id === "__nuevo" || i === BCLI.i ? ' class="' + [c.id === "__nuevo" ? "bcli-nuevo" : "", i === BCLI.i ? "sel" : ""].join(" ").trim() + '"' : '') + '>' +
+      '<b>' + txt(c.n) + '</b>' + (sub ? '<small>' + txt(sub) + '</small>' : '') + '</button>';
+  });
+  const pie = BCLI.error ? '<div class="vacio">' + txt(BCLI.error) + '</div>'
+    : BCLI.buscando ? '<div class="vacio">Buscando en todos los clientes…</div>'
+    : hay && !BCLI.lista.length ? '<div class="vacio">Ningún cliente con eso. Probá con otra palabra, el CUIT o el DNI.</div>' : '';
+  filas.splice(filas.length - 1, 0, pie);
+  document.getElementById("cliBuscaRes").innerHTML = filas.join("");
+}
+function bcliMarcar(){
+  const bs = document.querySelectorAll("#cliBuscaRes [data-bcli]");
+  bs.forEach((b, i) => b.classList.toggle("sel", i === BCLI.i));
+  if(bs[BCLI.i]) bs[BCLI.i].scrollIntoView({ block:"nearest" });
+}
+/** Le pregunta al servidor (todos los clientes, no solo los 50 de la lista). */
+function bcliBuscarSrv(){
+  clearTimeout(BCLI.espera);
+  const q = document.getElementById("cliBuscaQ").value.trim();
+  BCLI.ultimo = q; BCLI.error = "";
+  const este = ++BCLI.pide;
+  if(bcliPalabras(q).join("").length < 2){ BCLI.buscando = false; bcliPintar(); return; }
+  BCLI.buscando = true;
+  BCLI.espera = setTimeout(async () => {
+    const r = await pedirSrv(CLI_URL + "?q=" + encodeURIComponent(q));
+    if(este !== BCLI.pide) return;          // ya se escribió otra cosa
+    BCLI.buscando = false;
+    if(r.d && Array.isArray(r.d.clientes)){
+      const vienen = r.d.clientes.filter(c => c && c.id && ID_SRV.test(c.id) && !c.inactivo);
+      for(const c of vienen) BCLI.crudo[c.id] = c;
+      BCLI.srv = bcliUnir(vienen.map(clienteDeServidor), BCLI.srv, 200);
+    } else BCLI.error = (r.d && r.d.error) || "No pude buscar en el servidor.";
+    bcliArmar(); bcliPintar();
+  }, 220);
+  bcliPintar();
+}
+/** Debajo del campo Cliente, sin salirse de la pantalla por la derecha. */
+function bcliUbicar(){
+  const s = document.getElementById("vtaCliente"), b = document.getElementById("cliBusca");
+  if(!s) return;
+  const r = s.getBoundingClientRect();
+  const ancho = Math.min(Math.max(360, Math.min(r.width, 720)), document.documentElement.clientWidth - 16);
+  const izq = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - ancho - 8));
+  b.style.left = Math.round(izq + window.scrollX) + "px";
+  b.style.top = Math.round(r.bottom + window.scrollY + 4) + "px";
+  b.style.width = Math.round(ancho) + "px";
+}
+function bcliAbrir(inicial){
+  const s = document.getElementById("vtaCliente"); if(!s) return;
+  const b = document.getElementById("cliBusca"), q = document.getElementById("cliBuscaQ");
+  bcliUbicar();
+  b.hidden = false;
+  q.value = inicial || "";
+  BCLI.i = 0; BCLI.error = "";
+  bcliArmar(); bcliBuscarSrv();
+  q.focus();
+  const n = q.value.length; try{ q.setSelectionRange(n, n); }catch(e){}
+}
+function bcliCerrar(volver){
+  const b = document.getElementById("cliBusca");
+  if(b.hidden) return;
+  b.hidden = true; clearTimeout(BCLI.espera); BCLI.pide++; BCLI.buscando = false;
+  if(volver){ const s = document.getElementById("vtaCliente"); if(s) s.focus(); }
+}
+function bcliElegir(id){
+  const crudo = BCLI.crudo[id], q = BCLI.ultimo;
+  bcliCerrar(false);
+  if(id === "__nuevo"){
+    abrirCliente();
+    // Lo que escribió no se pierde: un documento va al CUIT/DNI, un nombre al nombre.
+    const d = soloNum(q);
+    if(/^[\\d.\\-\\/\\s]+$/.test(q) && (d.length === 7 || d.length === 8 || d.length === 11)) document.getElementById("cnDoc").value = d;
+    else if(q) document.getElementById("cnNom").value = q;
+    return;
+  }
+  if(id && !CLIENTES.some(c => c.id === id) && crudo) sumarClientes([crudo]);
+  const sel = document.getElementById("vtaCliente");
+  if(!sel) return;
+  sel.value = id;
+  if(sel.value !== id){ sel.focus(); return; }
+  sel.dispatchEvent(new Event("change", { bubbles:true }));
+}
+document.getElementById("cliBuscaQ").addEventListener("input", () => { BCLI.i = 0; bcliArmar(); bcliBuscarSrv(); });
+document.getElementById("cliBuscaQ").addEventListener("keydown", e => {
+  const n = BCLI.items.length;
+  if(e.key === "ArrowDown"){ e.preventDefault(); e.stopPropagation(); BCLI.i = Math.min(n - 1, BCLI.i + 1); bcliMarcar(); return; }
+  if(e.key === "ArrowUp"){ e.preventDefault(); e.stopPropagation(); BCLI.i = Math.max(0, BCLI.i - 1); bcliMarcar(); return; }
+  if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); bcliCerrar(true); return; }
+  if(e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); const c = BCLI.items[BCLI.i]; if(c) bcliElegir(c.id); return; }
+  if(e.key === "Tab") bcliCerrar(false);
+});
+// mousedown y no click: así no se pierde por el blur de la casilla.
+document.getElementById("cliBuscaRes").addEventListener("mousedown", e => {
+  const b = e.target.closest("[data-bcli]"); if(!b) return;
+  e.preventDefault();
+  bcliElegir(b.dataset.bcli);
+});
+// Tocar afuera o cambiar de pantalla lo cierra; cambiar de tamaño lo acomoda.
+document.addEventListener("mousedown", e => {
+  if(document.getElementById("cliBusca").hidden || e.target.closest("#cliBusca") || e.target.closest("#vtaCliente")) return;
+  bcliCerrar(false);
+});
+window.addEventListener("hashchange", () => bcliCerrar(false));
+window.addEventListener("resize", () => { if(!document.getElementById("cliBusca").hidden) bcliUbicar(); });
+// El campo Cliente: tocarlo abre el buscador en vez del desplegable de 50.
+// Delegado: el bloque se redibuja entero.
+document.getElementById("camposVta").closest(".card").addEventListener("mousedown", e => {
+  const s = e.target.closest("#vtaCliente");
+  if(!s || e.button !== 0) return;
+  e.preventDefault();
+  if(document.getElementById("cliBusca").hidden) bcliAbrir(""); else bcliCerrar(true);
+});
+// Con el teclado: una letra o un número abre el buscador con eso escrito;
+// Enter, espacio, F4 o Alt+abajo lo abren vacío. Lo demás sigue como siempre.
+document.getElementById("camposVta").closest(".card").addEventListener("keydown", e => {
+  if(e.target.id !== "vtaCliente") return;
+  if(e.ctrlKey || e.metaKey) return;
+  if(e.key.length === 1 && e.key !== " " && !e.altKey){ e.preventDefault(); e.stopPropagation(); bcliAbrir(e.key); return; }
+  if(e.key === "Enter" || e.key === " " || e.key === "F4" || (e.altKey && e.key === "ArrowDown")){ e.preventDefault(); e.stopPropagation(); bcliAbrir(""); }
 });
 
 /** El número del comprobante, en la cabecera de la tarjeta. */
