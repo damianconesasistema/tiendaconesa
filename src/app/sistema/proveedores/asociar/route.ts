@@ -11,6 +11,7 @@ import { quienEntra } from "../../clave";
 //
 // GET -> {asociaciones: {porNombre, porMarca}}
 // POST {yo, asociaciones} -> las reemplaza. Lo hace el que tiene Proveedores.
+// Si no vienen las marcas corregidas (V.0.12.49), quedan las guardadas.
 // Se aplican al leer los artículos (GET /sistema/articulos).
 // Los errores van con 200 y {error}: Cloudflare tapa los 5xx.
 
@@ -69,10 +70,15 @@ export async function POST(req: Request): Promise<Response> {
   const a = limpiarAsociaciones(cuerpo.asociaciones);
   if (typeof a === "string") return json({ error: a });
   try {
+    // V.0.12.49: la ventana de Asociar no manda las marcas corregidas: se
+    // quedan las que había.
+    if (!a.marcas) a.marcas = (await leerAsociaciones()).marcas || {};
     await guardarAsociaciones(a);
+    const nMarcas = Object.keys(a.marcas).length;
     await registrar(
       "Punto: asoció artículos con proveedores",
-      `${Object.keys(a.porNombre).length} nombres y ${Object.keys(a.porMarca).length} marcas asociados a proveedores de la lista`,
+      `${Object.keys(a.porNombre).length} nombres y ${Object.keys(a.porMarca).length} marcas asociados a proveedores de la lista` +
+        (nMarcas ? `; ${nMarcas} ${nMarcas === 1 ? "marca corregida" : "marcas corregidas"}` : ""),
       quien,
     );
     return json({ ok: true, asociaciones: a });

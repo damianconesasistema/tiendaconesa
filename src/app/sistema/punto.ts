@@ -15132,7 +15132,8 @@ async function abrirAsociar(){
   for(const a of Object.values(GBP_CRUDO)){
     if(!a) continue;
     total++;
-    const raw = String(a.catGbp != null ? a.catGbp : a.cat || "").trim(), marca = String(a.prov || "").trim() || "VARIOS";
+    // La marca de GBP (provGbp si está corregida, V.0.12.49): con esa se asocia.
+    const raw = String(a.catGbp != null ? a.catGbp : a.cat || "").trim(), marca = String((a.provGbp != null ? a.provGbp : a.prov) || "").trim() || "VARIOS";
     if(esRubroAs(raw)){
       const k = claveAs(marca);
       const g = marcas.get(k) || { nombre: marca, n: 0, rubros: new Set() };

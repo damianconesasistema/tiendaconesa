@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.48";
+export const APP_VERSION = "V.0.12.49";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.49",
+    date: "2026-12-07",
+    changes: [
+      "Punto, Artículos: la marca que manda GBP se puede corregir y el próximo import no la vuelve atrás (Damián: \"porque pones caños braganza, es braganza s.a.\"). Los 174 artículos de Braganza que venían con la marca CAÑOS BRAGANZA se ven como BRAGANZA SA; la de GBP queda guardada aparte y con esa se siguen asociando los proveedores.",
+      "Punto, Proveedores: los artículos quedaron alineados con la lista de proveedores. 6.059 de 6.857 tienen su proveedor (antes 2.784): los nombres de GBP escritos distinto (CAÑOS BRAGANZA, F.S.JUSTO, FERVA…) van a la razón social de la lista, y los que traían un rubro en vez de proveedor van por la marca.",
+    ],
+  },
   {
     version: "V.0.12.48",
     date: "2026-12-04",

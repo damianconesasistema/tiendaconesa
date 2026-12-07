@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { type Asociaciones, VACIAS } from "@/lib/punto-asociar-reglas";
+import type { Asociaciones } from "@/lib/punto-asociar-reglas";
 
 // Las asociaciones de los artículos con los proveedores de la lista
 // (V.0.11.288; reglas en src/lib/punto-asociar-reglas.ts). Un renglón de
@@ -14,9 +14,10 @@ export async function leerAsociaciones(): Promise<Asociaciones> {
     return {
       porNombre: d.porNombre && typeof d.porNombre === "object" ? d.porNombre : {},
       porMarca: d.porMarca && typeof d.porMarca === "object" ? d.porMarca : {},
+      marcas: d.marcas && typeof d.marcas === "object" ? d.marcas : {},
     };
   } catch {
-    return { ...VACIAS };
+    return { porNombre: {}, porMarca: {}, marcas: {} };
   }
 }
 

@@ -13,11 +13,19 @@
 //   - porNombre: el nombre de GBP -> el proveedor de la lista.
 //   - porMarca: para los que traen un rubro de GBP en vez de proveedor, la
 //     marca -> el proveedor de la lista (TST -> "TST SA").
+//   - marcas (V.0.12.49): la marca de GBP -> el nombre que se ve. Damián:
+//     "porque pones caños braganza, es braganza s.a." (GBP les manda la marca
+//     "CAÑOS BRAGANZA"). La de GBP queda en provGbp.
 //
 // Sin ningún import a propósito: lo usan la ruta, el servidor de prueba y
 // las pruebas con node solo.
 
-export type Asociaciones = { porNombre: Record<string, string>; porMarca: Record<string, string> };
+export type Asociaciones = {
+  porNombre: Record<string, string>;
+  porMarca: Record<string, string>;
+  /** Sin marcas = no vinieron (la ventana de Asociar no las manda). */
+  marcas?: Record<string, string>;
+};
 export const MAX_ASOCIACIONES = 3000;
 
 /** La clave de un nombre: sin acentos, mayúsculas, solo letras y números. */
@@ -45,12 +53,22 @@ export function proveedorAsociado(a: { cat?: unknown; prov?: unknown; proveedor?
   return asoc.porMarca[claveAsoc(a.prov)] || c;
 }
 
-/** Los artículos con su proveedor de la lista. El de GBP queda en catGbp
- *  (para la ventana de asociar y para volver atrás). */
+/** Los artículos con su proveedor de la lista y su marca corregida. Lo de
+ *  GBP queda en catGbp y provGbp (para la ventana de asociar y para volver
+ *  atrás). El proveedor por marca se busca con la marca de GBP. */
 export function aplicarAsociaciones<T extends { cat?: unknown; prov?: unknown; proveedor?: unknown }>(articulos: readonly T[], asoc: Asociaciones): T[] {
+  const marcas = asoc.marcas || {};
   return articulos.map((a) => {
     const nuevo = proveedorAsociado(a, asoc);
-    return nuevo === String(a.cat ?? "").trim() ? a : { ...a, cat: nuevo, catGbp: a.cat };
+    const marca = marcas[claveAsoc(a.prov)] || "";
+    const cambiaCat = nuevo !== String(a.cat ?? "").trim();
+    const cambiaMarca = !!marca && marca !== String(a.prov ?? "").trim();
+    if (!cambiaCat && !cambiaMarca) return a;
+    return {
+      ...a,
+      ...(cambiaCat ? { cat: nuevo, catGbp: a.cat } : {}),
+      ...(cambiaMarca ? { prov: marca, provGbp: a.prov } : {}),
+    };
   });
 }
 
@@ -62,19 +80,20 @@ export function limpiarAsociaciones(x: unknown): Asociaciones | string {
   if (!x || typeof x !== "object") return "No entendí las asociaciones.";
   const o = x as Record<string, unknown>;
   const r: Asociaciones = { porNombre: {}, porMarca: {} };
-  for (const k of ["porNombre", "porMarca"] as const) {
+  for (const k of ["porNombre", "porMarca", "marcas"] as const) {
     const m = o[k];
     if (m == null) continue;
     if (typeof m !== "object" || Array.isArray(m)) return "No entendí las asociaciones.";
     const ent = Object.entries(m as Record<string, unknown>);
     if (ent.length > MAX_ASOCIACIONES) return `Son demasiadas (más de ${MAX_ASOCIACIONES}).`;
+    const destino: Record<string, string> = (r[k] ||= {});
     for (const [nombre, prov] of ent) {
       const kk = claveAsoc(nombre), v = texto(prov, 120);
       if (!kk || !v) continue;
-      r[k][kk] = v;
+      destino[kk] = v;
     }
   }
   return r;
 }
 
-export const VACIAS: Asociaciones = { porNombre: {}, porMarca: {} };
+export const VACIAS: Asociaciones = { porNombre: {}, porMarca: {}, marcas: {} };
