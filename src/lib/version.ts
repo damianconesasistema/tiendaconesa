@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.49";
+export const APP_VERSION = "V.0.12.50";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.50",
+    date: "2026-12-08",
+    changes: [
+      "Punto, Venta: un comprobante lleva hasta 20 artículos, lo que entra en la primera hoja del PDF (Damián: \"De límite que tenga 20 ítems cuando al tope que informe que hay que armar uno nuevo\"). El renglón 21 no entra y avisa que hay que emitir ese y armar uno nuevo; arriba de la lista dice cuando se llegó al máximo. Una venta que ya tenía más (de antes) no se emite hasta sacar los que sobran. Lo que viene de un comprobante ya emitido (cambiarlo, facturar un pedido, pasar un presupuesto a venta) o un ticket que ya estaba en la caja sale como está, sin crecer.",
+      "Punto, Venta: un presupuesto pasado a venta (o abierto para cobrar) y cambiado se puede guardar en el mismo presupuesto, con su número, y lo de antes queda guardado (Damián: \"un presupuesto una vez emitido no se puede editar los artículos si quiere agregar algo o sacar\"). El botón dice Guardar presupuesto y pregunta: en el mismo, o sacar uno nuevo. En Caja, Presupuestos de hoy, cada presupuesto tiene Editar.",
+      "Punto, Venta: la lista de artículos se puede agrandar o achicar arrastrando la manija de abajo; queda así en esa compu y con doble clic vuelve a lo que queda de pantalla (Damián: \"hay forma de hacerlo mas larga si quiero para ver mas articulos\"). Con Listo, al cerrarse los campos del comprobante, la lista crece y ocupa ese lugar (antes quedaba con el alto de antes).",
+      "Punto, Caja y Gerencia: al anotar un gasto, el rubro se puede escribir a mano con + Otro (Damián: \"que deje agregar manualmente un item\"). Si lo anota Gerencia, queda en la lista de rubros para la próxima.",
+    ],
+  },
   {
     version: "V.0.12.49",
     date: "2026-12-07",

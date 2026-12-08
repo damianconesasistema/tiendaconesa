@@ -350,6 +350,15 @@ section[hidden]{display:none}
   background:var(--accent); color:#fff; border-radius:999px; padding:7px 16px; font:inherit; font-size:13px; font-weight:700;
   box-shadow:0 6px 18px rgba(0,0,0,.22)}
 .mas-abajo[hidden]{display:none}
+/* V.0.12.50: el tope de 20 renglones por comprobante. */
+#vtaCuenta.tope{color:var(--bad); font-weight:700}
+/* V.0.12.50 (Damián: "la pantalla de los items hay forma de hacerlo mas
+   larga ... hacerlo editable"): la manija de abajo de la lista se arrastra
+   para agrandarla o achicarla; doble clic vuelve a lo que queda de pantalla. */
+.tk-tirador{height:12px; cursor:ns-resize; display:flex; align-items:center; justify-content:center;
+  border-top:1px solid var(--line); background:var(--surface-2); touch-action:none; user-select:none}
+.tk-tirador span{width:46px; height:4px; border-radius:2px; background:var(--ink-3); opacity:.45}
+.tk-tirador:hover span, .tk-tirador.tirando span{opacity:.9}
 /* V.0.11.200 (Damián: "el buscar destacámelo, así se ve mejor, con otro
    color"): el buscador de Artículos, amarillo. */
 /* V.0.11.205: en rojo ("ponelo en rojo para llamar la atención"). */
@@ -2046,6 +2055,8 @@ footer{
         <div class="aviso" id="avisoEdita" hidden style="margin:10px 14px 0"></div>
         <div class="tk-lineas" id="tkLineas"></div>
         <button type="button" class="mas-abajo" id="masAbajo" hidden>&darr; <b></b></button>
+        <div class="tk-tirador" id="tkTirador" role="separator" aria-orientation="horizontal" aria-label="Agrandar o achicar la lista de artículos"
+             title="Arrastrá para agrandar o achicar la lista. Doble clic: vuelve a ocupar lo que queda de la pantalla."><span></span></div>
         <div class="busca-pie">
           <div class="busca-fila">
             <label class="cant-fija" for="qCant"><span class="cant-et">Cant.</span>
@@ -5161,6 +5172,8 @@ function pintarCamposVenta(){
 document.getElementById("btnCambiarVta").addEventListener("click",()=>{
   S.verComp = !S.verComp;
   pintarCamposVenta();
+  // V.0.12.50: con Listo los campos se cierran y la lista de artículos crece.
+  requestAnimationFrame(ajustarGrilla);
 });
 
 document.getElementById("camposVta").closest(".card").addEventListener("change",e=>{
@@ -5460,6 +5473,12 @@ function firmaPresu(){
 function mismoPresuOrigen(){
   return !!(S.origenPresu && S.origen === S.origenPresu.id && !S.editando && firmaPresu() === S.origenPresu.firma);
 }
+/** V.0.12.50: la venta es un presupuesto sin vender, pasado a venta y
+    cambiado: los cambios se pueden guardar en ese mismo (misma sucursal). */
+function presuParaGuardar(){
+  const o = S.origenPresu;
+  return !!(o && o.libre && S.origen === o.id && !S.editando && S.linea.length && S.suc === o.suc && !mismoPresuOrigen());
+}
 function pintarAcciones(){
   const comp = compAct();
   const fc = facturaDe();
@@ -5471,7 +5490,9 @@ function pintarAcciones(){
     ? "Guardar cambios · " + S.editando.nro
     : mismoPresuOrigen()
       ? "Imprimir presupuesto · " + S.origenPresu.nro
-      : "Emitir presupuesto · " + nroDe("03.Presupuesto").slice(2);
+      : presuParaGuardar()
+        ? "Guardar presupuesto · " + S.origenPresu.nro
+        : "Emitir presupuesto · " + nroDe("03.Presupuesto").slice(2);
 }
 
 /* Los descuentos de un toque, mas uno a medida. */
@@ -5853,6 +5874,30 @@ function avisoScrapVta(p, cant){
   return "Ojo: de " + p.tit.slice(0, 40) + " quedan " + cantTxt(hay) + " para vender en " + DEPOSITOS[d] + "; " +
     cantTxt(s) + (s === 1 ? " está" : " están") + " en scrap (roto o fallado).";
 }
+/* V.0.12.50. Damián, 8/12/2026: "De límite que tenga 20 ítems cuando al
+   tope que informe que hay que armar uno nuevo". 20 renglones es lo que
+   entra en la primera hoja del PDF. Lo que viene de un comprobante ya
+   emitido (cambiarlo, facturar un pedido, pasar un presupuesto a venta) o
+   un ticket que ya está en la caja sale como está, porque antes no había
+   tope; pero no crece. Es función y no const: se usa al pintar, y eso puede
+   correr antes de llegar a esta línea. */
+function topeRenglones(){ return 20; }
+/** Ya hay 20: lo dice y no deja sumar otro renglón. */
+function topeLleno(){
+  if(S.linea.length < topeRenglones()) return false;
+  toast("Llegaste a " + topeRenglones() + " artículos, el máximo de un comprobante. Emití este y armá uno nuevo con lo que falta.");
+  return true;
+}
+/** Por qué la venta no puede salir por el tope; "" si puede. */
+function sobraDelTope(){
+  const n = S.linea.length, max = topeRenglones();
+  let enCaja = false;
+  try{ enCaja = !!(VSRV && VSRV.caja); }catch(e){ /* todavía no arrancó la venta */ }
+  if(n <= max || S.editando || S.origen || enCaja) return "";
+  const s = n - max;
+  return "Tiene " + n + " artículos y el máximo de un comprobante es " + max + ": sacá " + s +
+    (s === 1 ? " y armá otro comprobante con ese." : " y armá otro comprobante con esos.");
+}
 function sumar(cod, cuantos){
   // Mientras viaja el comprobante la venta queda quieta: lo que se sumara
   // ahora no estaría en lo que se guarda y se perdería al limpiar.
@@ -5866,6 +5911,8 @@ function sumar(cod, cuantos){
   // V.0.12.37: con fracción, solo el que se puede fraccionar.
   if(pc && !esEntera(cant) && !fraccionable(pc)){ toast(avisoNoFracc(pc)); return; }
   const l = S.linea.find(x=>x.cod===cod);
+  // V.0.12.50: el renglón 21 no entra (sumarle a uno que ya está, sí).
+  if(!l && topeLleno()) return;
   // V.0.11.217: el que se vende solo en combo no va suelto.
   if(pc && !pc.combo && pc.vendeSuelto === false){
     toast(pc.tit.slice(0, 46) + " se vende solo en combo: sumá el combo que lo lleva."); return;
@@ -5902,6 +5949,7 @@ function sumar(cod, cuantos){
 /* El artículo a mano: el formulario y lo que pasa al sumarlo. */
 function abrirAMano(){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando el comprobante."); return; }
+  if(topeLleno()) return;
   const cy = cantidadYTexto(document.getElementById("q").value);
   document.getElementById("amTit").value = cy.texto.trim();
   document.getElementById("amCant").value = cy.cant;
@@ -5918,6 +5966,7 @@ function sumarAMano(){
   const pre = cent(aNum(document.getElementById("amPre").value));
   if(!tit){ toast("Poné la descripción."); document.getElementById("amTit").focus(); return; }
   if(!(pre > 0)){ toast("Poné el precio de contado."); document.getElementById("amPre").focus(); return; }
+  if(topeLleno()) return;
   const cod = "AM-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
   const p = agregarManual({ cod, tit, contado:pre, costo:cent(aNum(document.getElementById("amCosto").value)) || 0,
                             iva:+document.getElementById("amIva").value });
@@ -5979,8 +6028,12 @@ function ajustarGrilla(){
   // estar a la vista es el buscador de abajo, que es lo que se va a tocar.
   // Con renglones cargados la grilla se estira y la pagina scrollea, que es
   // lo natural cuando la lista se hace larga.
-  const piso = (S.linea && S.linea.length) ? 180 : 96;
-  const alto = Math.max(piso, Math.round(libre));
+  const hay = !!(S.linea && S.linea.length);
+  const piso = hay ? 180 : 96;
+  // V.0.12.50: si la agrandaron (o achicaron) con la manija, manda eso;
+  // con la venta vacía no, que el buscador tiene que quedar a la vista.
+  const elegido = hay ? altoGrillaElegido() : 0;
+  const alto = elegido ? Math.max(piso, elegido) : Math.max(piso, Math.round(libre));
   // Los dos, y desde el mismo lado. Si el min-height vive en el CSS y el
   // max-height aca, el CSS gana y este calculo no sirve para nada.
   caja.style.minHeight = alto + "px";
@@ -5988,6 +6041,55 @@ function ajustarGrilla(){
   avisoMasAbajo();
 }
 addEventListener("resize", ajustarGrilla);
+/* V.0.12.50: el alto que eligieron arrastrando la manija, en esta compu. */
+const ALTO_GRILLA = "punto.altoGrilla.v1";
+function altoGrillaElegido(){
+  try{ const n = Math.round(+localStorage.getItem(ALTO_GRILLA) || 0); return n >= 120 && n <= 5000 ? n : 0; }catch(e){ return 0; }
+}
+(function(){
+  const t = document.getElementById("tkTirador"), caja = document.getElementById("tkLineas");
+  if(!t || !caja) return;
+  let y0 = 0, h0 = 0, id = null;
+  const poner = h => { caja.style.minHeight = h + "px"; caja.style.maxHeight = h + "px"; };
+  t.addEventListener("pointerdown", e => {
+    if(e.button !== 0) return;
+    e.preventDefault();
+    id = e.pointerId; y0 = e.clientY; h0 = caja.getBoundingClientRect().height;
+    try{ t.setPointerCapture(id); }catch(x){}
+    t.classList.add("tirando");
+  });
+  t.addEventListener("pointermove", e => {
+    if(id === null || e.pointerId !== id) return;
+    poner(Math.max(120, Math.min(5000, Math.round(h0 + e.clientY - y0))));
+    avisoPronto();
+  });
+  const soltar = e => {
+    if(id === null || e.pointerId !== id) return;
+    id = null; t.classList.remove("tirando");
+    const h = Math.round(caja.getBoundingClientRect().height);
+    // Un clic sin mover no cambia nada (el doble clic es para volver).
+    if(Math.abs(h - h0) < 3) return;
+    try{ localStorage.setItem(ALTO_GRILLA, String(h)); }catch(x){}
+    ajustarGrilla();
+  };
+  t.addEventListener("pointerup", soltar);
+  t.addEventListener("pointercancel", soltar);
+  t.addEventListener("dblclick", () => {
+    try{ localStorage.removeItem(ALTO_GRILLA); }catch(x){}
+    ajustarGrilla();
+    toast("La lista de artículos vuelve a ocupar lo que queda de la pantalla.");
+  });
+})();
+// V.0.12.50 (Damián: "si pongo listo ahi tambien deberia agrandar el tamaño
+// de donde estan los articulos para que se vean mas"): si lo de arriba
+// cambia de alto (Listo / Cambiar, el aviso de edición, los borradores, los
+// botones), la lista se vuelve a medir. Antes quedaba con el alto de antes.
+if(window.ResizeObserver){
+  let rafGrilla = 0;
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(rafGrilla); rafGrilla = requestAnimationFrame(ajustarGrilla); });
+  for(const el of [document.getElementById("btnCambiarVta").closest(".card"), document.getElementById("borradores"),
+                   document.getElementById("vtaAcc"), document.getElementById("avisoEdita")]) if(el) ro.observe(el);
+}
 /** V.0.11.200 (Damián: "que te avise que tenés más artículos en artículos de
     venta"): si hay renglones que no se ven, abajo de la grilla aparece
     "↓ 3 artículos más", que lleva hasta el último. */
@@ -6115,8 +6217,12 @@ function pintarTicket(){
 
   const unid = S.linea.reduce((a,l)=>a+l.cant,0);
   document.getElementById("vtaDep").textContent = "Stock del depósito de " + DEPOSITOS[depAct()];
-  document.getElementById("vtaCuenta").textContent =
-    S.linea.length ? cantTxt(unid)+(unid === 1 ? " unidad en " : " unidades en ")+S.linea.length+(S.linea.length === 1 ? " renglón" : " renglones") : "";
+  // V.0.12.50: el tope de 20 renglones, a la vista.
+  const nR = S.linea.length, sobra = sobraDelTope(), vc = document.getElementById("vtaCuenta");
+  vc.textContent =
+    nR ? cantTxt(unid)+(unid === 1 ? " unidad en " : " unidades en ")+nR+(nR === 1 ? " renglón" : " renglones")+
+      (nR === topeRenglones() ? " · llegaste al máximo de " + topeRenglones() : sobra ? " · el máximo es " + topeRenglones() + ": sacá " + (nR - topeRenglones()) : "") : "";
+  vc.classList.toggle("tope", nR === topeRenglones() || !!sobra);
 
   const bruto = S.linea.reduce((a,l)=>a+cent(precioLinea(prod(l.cod), l.cant).contado*fAj)*l.cant,0);
   const dto = cent(bruto * S.desc / 100);
@@ -6380,6 +6486,7 @@ async function cerrar(conComp){
   if(EMITIENDO) return;
   if(!S.linea.length){ toast("No hay artículos en la venta."); return; }
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos y los precios."); return; }
+  { const so = sobraDelTope(); if(so){ toast(so); return; } }
   const comp = S.comp || compDe(clienteVta())[0];
   const letra = conComp ? letraDe(comp) : null;
   if(letra === "A" && !cuitDe(clienteVta())){
@@ -6612,6 +6719,7 @@ async function guardarPresu(){
   if(VSRV.caja){ toast("Es un ticket de caja: cobralo con o sin comprobante, o devolvelo a la caja."); return; }
   if(!S.linea.length){ toast("No hay nada para presupuestar."); return; }
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos y los precios."); return; }
+  { const so = sobraDelTope(); if(so){ toast(so); return; } }
   const doc = armarDocumento("03.Presupuesto", "X");
   if(S.editando){
     // Se guarda con el mismo número: tiene que ser de la misma sucursal.
@@ -6623,6 +6731,51 @@ async function guardarPresu(){
   }
   if(S.actualiza && !S.editando) doc.actualizaDe = S.actualiza.id;
   trasEmitir(await emitirEnServidor(doc));
+}
+
+/** V.0.12.50. Damián, 8/12/2026: "un presupuesto una vez emitido no se
+    puede editar los artículos si quiere agregar algo o sacar de ese
+    presupuesto que permita la edición". Pasado a venta (o abierto para
+    cobrar) y cambiado, "Guardar presupuesto" pregunta: en el mismo (sigue
+    con su número y lo de antes queda guardado, como Editar) o uno nuevo. */
+function elegirGuardarPresu(){
+  if(EMITIENDO || trabadaPorDuda() || !presuParaGuardar()) return;
+  const o = S.origenPresu;
+  const viejo = document.getElementById("gpModal"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "gpModal";
+  fondo.innerHTML = '<div class="envio-caja" role="dialog" aria-label="Guardar el presupuesto" style="width:min(560px,100%)">' +
+    '<div class="envio-h"><h3>Cambiaste el presupuesto ' + txt(o.nro) + '</h3><button class="x" type="button" data-gp="no" aria-label="cerrar">×</button></div>' +
+    '<div style="padding:10px 16px 2px">' +
+      '<p class="cx-nota"><b>Guardar en el mismo:</b> sigue con el número ' + txt(o.nro) + ' y lo de antes queda guardado.</p>' +
+      '<p class="cx-nota"><b>Sacar uno nuevo:</b> sale con otro número y el ' + txt(o.nro) + ' queda como estaba.</p>' +
+    '</div>' +
+    '<div class="cx-pie"><button class="b1" type="button" data-gp="mismo">Guardar en el ' + txt(o.nro) + '</button>' +
+      '<button class="b2" type="button" data-gp="nuevo">Sacar uno nuevo</button>' +
+      '<button class="b3" type="button" data-gp="no">Cancelar</button></div></div>';
+  document.body.appendChild(fondo);
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fondo.remove(); } });
+  fondo.addEventListener("click", e => {
+    const b = e.target.closest("[data-gp]"); if(!b) return;
+    fondo.remove();
+    if(b.dataset.gp === "mismo") guardarEnElMismo(o);
+    else if(b.dataset.gp === "nuevo"){ S.comp = "03.Presupuesto"; guardarPresu(); }
+  });
+  const pri = fondo.querySelector('[data-gp="mismo"]'); if(pri) pri.focus();
+}
+async function guardarEnElMismo(o){
+  if(EMITIENDO || trabadaPorDuda() || !presuParaGuardar()) return;
+  S.editando = { id:o.id, nro:o.nro, base:o.base, suc:o.suc, sucAntes:null };
+  S.comp = "03.Presupuesto";
+  await guardarPresu();
+  // Si el servidor dijo que no (ya se vendió, alguien lo cambió), la venta
+  // vuelve a ser la de antes: el presupuesto pasado a venta, con los
+  // cambios. Si quedó en duda (se cortó la conexión), sigue como cambio: al
+  // tocar de nuevo se pregunta por la misma marca y no sale repetido.
+  if(S.editando && S.editando.id === o.id && !pendiente()){
+    S.editando = null;
+    pintarTicket(); guardarLocal();
+  }
 }
 
 document.getElementById("btnGuardarEd").addEventListener("click", guardarEdicionVenta);
@@ -6651,6 +6804,8 @@ document.getElementById("btnPresu").addEventListener("click",()=>{
     toast("El presupuesto " + S.origenPresu.nro + " ya está emitido: lo mando a imprimir, sin sacar otro número.");
     return;
   }
+  // V.0.12.50: cambiado, se puede guardar en el mismo (o sacar uno nuevo).
+  if(!EMITIENDO && presuParaGuardar()){ elegirGuardarPresu(); return; }
   if(S.origenPresu && S.origen === S.origenPresu.id && !S.editando && S.linea.length &&
      !confirm("Cambiaste el presupuesto " + S.origenPresu.nro + ". ¿Emitís uno nuevo con los cambios? Sale con otro número; el " +
               S.origenPresu.nro + " queda como estaba.")) return;
@@ -11254,7 +11409,11 @@ function abrirMovimiento(op){
       '<label class="ancho">De qué cuenta<select id="movCuenta"' + (origenes.length < 2 ? " disabled" : "") + '>' + opc(origenes, pre.id) + '</select></label>' +
       '<label class="ancho" id="movDestinoEt" hidden>A qué cuenta<select id="movDestino"></select></label>' +
       '<label id="movSentidoEt" hidden>La plata<select id="movSentido"><option value="sale">Sale</option><option value="entra">Entra</option></select></label>' +
-      '<label id="movRubroEt">Rubro<select id="movRubro">' + PLATA.d.rubros.map(r => '<option>' + txt(r) + '</option>').join("") + '</select></label>' +
+      '<label id="movRubroEt">Rubro<select id="movRubro">' + PLATA.d.rubros.map(r => '<option>' + txt(r) + '</option>').join("") +
+        // V.0.12.50 (Damián: "que deje agregar manualmente un item"): uno que no está en la lista.
+        '<option value="__otro">+ Otro (escribirlo)</option></select></label>' +
+      '<label id="movRubroOtroEt" hidden>Rubro nuevo<input id="movRubroOtro" type="text" maxlength="40" autocomplete="off" placeholder="Ej.: Seguros"' +
+        ' title="' + (todo ? "Queda en la lista de rubros para la próxima" : "Va en este gasto; para sumarlo a la lista, Gerencia") + '"></label>' +
       (todo ? '<label id="movFechaEt">Día<input id="movFecha" type="date" value="' + hoy + '" max="' + hoy + '"></label>' : '') +
       '<label class="ancho">Detalle<input id="movDetalle" type="text" maxlength="200" autocomplete="off" placeholder="Ej.: nafta para la camioneta"></label>' +
       (todo ? '<label id="movIvaEt">IVA incluido (si hay factura A)<input id="movIva" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>' +
@@ -11272,6 +11431,7 @@ function abrirMovimiento(op){
   const pintar = () => {
     const t = g("movTipo").value, o = cuentaPlata(g("movCuenta").value);
     g("movRubroEt").hidden = t !== "gasto";
+    g("movRubroOtroEt").hidden = t !== "gasto" || g("movRubro").value !== "__otro";
     g("movSentidoEt").hidden = t !== "ajuste";
     if(g("movIvaEt")) g("movIvaEt").hidden = t !== "gasto";
     if(g("movRepEt")) g("movRepEt").hidden = t !== "gasto";
@@ -11286,6 +11446,7 @@ function abrirMovimiento(op){
   pintar();
   g("movTipo").addEventListener("change", pintar);
   g("movCuenta").addEventListener("change", pintar);
+  g("movRubro").addEventListener("change", () => { pintar(); if(g("movRubro").value === "__otro") g("movRubroOtro").focus(); });
   if(g("movRepartir")) g("movRepartir").addEventListener("change", e => { g("movReparto").hidden = !e.target.checked; });
   setTimeout(() => g("movMonto").focus(), 30);
   const cerrar = () => { fondo.remove(); document.removeEventListener("keydown", tecla, true); };
@@ -11298,7 +11459,19 @@ function abrirMovimiento(op){
     const monto = aNum(g("movMonto").value);
     if(!(monto > 0)){ msg.textContent = "Poné el monto."; g("movMonto").focus(); return; }
     const p = { accion:"movimiento", idLocal, tipo:t, cuentaId:g("movCuenta").value, monto, detalle:g("movDetalle").value };
-    if(t === "gasto") p.rubro = g("movRubro").value;
+    // V.0.12.50: el rubro escrito a mano. Si ya estaba en la lista (con otras
+    // mayúsculas o tildes), va el de la lista.
+    let rubroNuevo = "";
+    if(t === "gasto"){
+      let r = g("movRubro").value;
+      if(r === "__otro"){
+        r = g("movRubroOtro").value.replace(/[<>]/g, "").replace(/\\s+/g, " ").trim().slice(0, 40);
+        if(!r){ msg.textContent = "Escribí el rubro."; g("movRubroOtro").focus(); return; }
+        const ya = PLATA.d.rubros.find(x => plano(x) === plano(r));
+        if(ya) r = ya; else rubroNuevo = r;
+      }
+      p.rubro = r;
+    }
     if(t === "transferencia"){ p.cuentaDestinoId = g("movDestino").value; if(!p.cuentaDestinoId){ msg.textContent = "No hay otra cuenta a dónde pasarla."; return; } }
     if(t === "ajuste") p.sentido = g("movSentido").value;
     if(t === "gasto" && g("movIva")){ const iva = aNum(g("movIva").value); if(iva > 0) p.iva = iva; }
@@ -11319,7 +11492,15 @@ function abrirMovimiento(op){
       ? "No sé si llegó (" + ((d && d.error) || "sin conexión") + "). Tocá Guardar de nuevo: si ya había llegado, no se anota dos veces."
       : "No se guardó: " + ((d && d.error) || "probá de nuevo."); return; }
     cerrar();
-    toast(d.yaEstaba ? "Ya estaba anotado." : (TIPO_MOV[t] || "Movimiento") + " de " + fmt2(monto) + " anotado.");
+    // Gerencia: el rubro nuevo queda en la lista para la próxima. Si eso
+    // falla, el gasto ya está anotado igual.
+    let rubroAviso = "";
+    if(rubroNuevo && todo && PLATA.d.rubros.length < 60){
+      const rr = await pedirSrv(CTA_URL, { accion:"rubros", rubros: PLATA.d.rubros.concat([rubroNuevo]) });
+      if(rr.d && rr.d.ok && Array.isArray(rr.d.rubros)){ PLATA.d.rubros = rr.d.rubros; rubroAviso = " «" + rubroNuevo + "» quedó en la lista de rubros."; }
+      else rubroAviso = " No pude sumar «" + rubroNuevo + "» a la lista de rubros: el gasto quedó anotado igual.";
+    }
+    toast((d.yaEstaba ? "Ya estaba anotado." : (TIPO_MOV[t] || "Movimiento") + " de " + fmt2(monto) + " anotado.") + rubroAviso);
     if(op.luego) op.luego();
   });
 }
@@ -14177,7 +14358,10 @@ function pasarAVenta(d){
   terminarEdicion();
   S.origen = d.id; S.emision = null;
   // V.0.11.228: si no se cambia nada, "Emitir presupuesto" imprime este mismo.
-  S.origenPresu = d.tipo === "presupuesto" ? { id:d.id, nro:numeroCorto(d), firma:firmaPresu() } : null;
+  // V.0.12.50: base, sucursal y si está sin vender, para poder guardar los
+  // cambios en el mismo presupuesto (elegirGuardarPresu).
+  S.origenPresu = d.tipo === "presupuesto" ? { id:d.id, nro:numeroCorto(d), firma:firmaPresu(),
+    base:+(d.datos && d.datos.ed) || 0, suc:d.sucursal, libre:!d.vendidoEn && !d.eliminado } : null;
   abrirVista("mostrador");
   pintarCamposVenta(); pintarDtos(); pintarTicket();
   const q = document.getElementById("q");
@@ -17770,6 +17954,7 @@ document.getElementById("cajaEligeBtns").addEventListener("click", e => {
 async function mandarACaja(suc){
   if(EMITIENDO || trabadaPorDuda() || !S.linea.length) return;
   { const nv = faltaParaVender(); if(nv){ toast("No se puede mandar a la caja: " + nv + ". Si es para cotizar, emití un presupuesto."); return; } }
+  { const so = sobraDelTope(); if(so){ toast(so); return; } }
   if(S.editando){ toast("Estás cambiando un presupuesto: guardalo primero; después lo pasás a venta y lo mandás."); return; }
   if(PANTALLA_SRV && !VSRV.id){ toast("Esperá un segundo: estoy buscando en el servidor la venta de la pantalla."); return; }
   EMITIENDO = true; botonesEmitir(true);
@@ -18070,6 +18255,8 @@ function pintarPresuHoy(){
       '<td style="white-space:nowrap;text-align:right">' +
         '<button class="b3" type="button" data-imp-presu="' + txt(d.id) + '" style="padding:5px 10px;font-size:12.5px;margin-right:6px" title="Imprimir el presupuesto otra vez">Imprimir</button>' +
         '<button class="b3" type="button" data-wa-presu="' + txt(d.id) + '" style="padding:5px 10px;font-size:12.5px;margin-right:6px" title="Mandárselo al cliente por WhatsApp">WhatsApp</button>' +
+        // V.0.12.50: sumarle o sacarle artículos, con el mismo número.
+        '<button class="b3" type="button" data-ed-presu="' + txt(d.id) + '" style="padding:5px 10px;font-size:12.5px;margin-right:6px" title="Sumarle o sacarle artículos: sigue con el mismo número">Editar</button>' +
         (puede("eliminar") ? '<button class="b3" type="button" data-del-presu="' + txt(d.id) + '" style="padding:5px 10px;font-size:12.5px;margin-right:6px" title="Va a Eliminados: de ahí se recupera">Eliminar</button>' : '') +
         '<button class="b1" type="button" data-cobrar-presu="' + txt(d.id) + '" style="padding:5px 14px;font-size:12.5px" title="Lo cobra: factura, sin comprobante o pedido interno">Cobrar</button></td></tr>';
   }).join("");
@@ -18145,6 +18332,8 @@ document.getElementById("tbPresuHoy").addEventListener("click", e => {
   }
   const wa = e.target.closest("[data-wa-presu]");
   if(wa){ const d = PRESU_HOY.lista.find(x => x.id === wa.dataset.waPresu); if(d) mandarPorWhats(d); return; }
+  const edp = e.target.closest("[data-ed-presu]");
+  if(edp){ const d = PRESU_HOY.lista.find(x => x.id === edp.dataset.edPresu); if(d) editarPresu(d); return; }
   const b = e.target.closest("[data-cobrar-presu]"); if(!b) return;
   const d = PRESU_HOY.lista.find(x => x.id === b.dataset.cobrarPresu);
   if(!d) return;
