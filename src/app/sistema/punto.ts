@@ -308,6 +308,12 @@ section[hidden]{display:none}
      bottom que ajustarGrilla le pone al Total (el alto de la franja de
      atajos); sin él, la barra suelta subía 37px y tapaba la lista. */
   #v-mostrador:has(#res:not(:empty)) .card.ticket{position:relative; bottom:auto !important}
+  /* V.0.12.52 (Damián: "el espacio que queda abajo no puede bajar un poco el
+     total"): en Venta, abajo del Total no va el pie de página ni el margen de
+     96 px. Solo queda lo que tapa la franja de atajos, que lo mide
+     ajustarGrilla() (--pie-venta). */
+  body:has(#v-mostrador:not([hidden])) main{padding-bottom:var(--pie-venta, 46px)}
+  body:has(#v-mostrador:not([hidden])) footer{display:none}
   #v-mostrador .ticket > .card-h{display:none}
   #v-mostrador #tkCaja{flex:1 1 100%}
   /* V.0.11.223: con la venta a lo ancho, el nombre usa el lugar que sobra
@@ -485,17 +491,19 @@ section[hidden]{display:none}
 .lin-t td.nom small::before{content:"\\00b7 "}
 /* V.0.12.51. Damián, 8/12/2026 ("Sí, apretalos"): en la compu el renglón
    baja de 41 px a 27 (medido), y en el mismo lugar entran 12 artículos en
-   vez de 8. Más chicos la cantidad, el − y el +, y el stock; el nombre se
-   sigue viendo entero. En el teléfono no: ahí los botones son para el dedo.
+   vez de 8. V.0.12.52 ("dale un poquito mas de espacio pero menos que antes,
+   hace 33 px"): 33 px medidos, entran 10 donde antes entraban 8. Más chicos
+   la cantidad, el − y el +, y el stock; el nombre se sigue viendo entero. En
+   el teléfono no: ahí los botones son para el dedo.
    Con "table." delante: table.densa td y .lin-t .c button vienen más abajo
    y, con el mismo peso, ganaban ellos. */
 @media (min-width:901px){
-  table.lin-t tbody td{padding:1px 10px !important; font-size:12.5px}
+  table.lin-t tbody td{padding:3px 10px !important; font-size:12.5px}
   .lin-t td.nom{line-height:1.25}
   .lin-t .c{gap:4px}
-  table.lin-t .c button{width:20px; height:20px; border-radius:6px; font-size:13.5px}
-  .lin-t .cant-inp{width:52px; padding:1px 5px; margin:0 2px; border-radius:6px; font-size:13.5px}
-  .lin-t .stk{padding:0 7px; font-size:12px}
+  table.lin-t .c button{width:22px; height:22px; border-radius:6px; font-size:14px}
+  .lin-t .cant-inp{width:54px; padding:2px 5px; margin:0 2px; border-radius:6px; font-size:13.5px}
+  .lin-t .stk{padding:1px 7px; font-size:12px}
   .lin-t .quitar-fila{padding:0 5px}
 }
 .tk-l{display:grid; grid-template-columns:1fr auto; gap:8px; padding:9px 14px; border-bottom:1px solid var(--line)}
@@ -6030,12 +6038,16 @@ function ajustarGrilla(){
   // V.0.11.200: en la compu el Total va pegado abajo, arriba de la franja de
   // atajos: la grilla llega hasta él.
   let barra = 0;
+  const compu = matchMedia("(min-width:901px)").matches;
   const tk = document.querySelector("#v-mostrador .card.ticket");
-  if(tk && matchMedia("(min-width:901px)").matches){
+  if(tk && compu){
     const tec = document.getElementById("teclas");
     const th = tec && !tec.hidden && getComputedStyle(tec).display !== "none" ? tec.offsetHeight : 0;
     tk.style.bottom = th + "px";
     barra = tk.offsetHeight + th + 12;
+    // V.0.12.52: abajo del Total, en Venta, solo el lugar de la franja de
+    // atajos (el CSS lo usa con body:has(#v-mostrador...)).
+    document.documentElement.style.setProperty("--pie-venta", (th + 12) + "px");
   }
   const libre  = window.innerHeight - arriba - pie.offsetHeight - 22 - barra;
   // Con la venta vacia el hueco tiene que verse -para que se entienda que
@@ -6045,15 +6057,46 @@ function ajustarGrilla(){
   // lo natural cuando la lista se hace larga.
   const hay = !!(S.linea && S.linea.length);
   const piso = hay ? 180 : 96;
+  // V.0.12.52 (Damián: "el espacio que queda abajo no puede bajar un poco el
+  // total y mostrar mas articulos" / "que se adapte a la resolucion de
+  // pantalla"). "libre" es lo que queda con la página arriba de todo, con el
+  // cliente y los botones a la vista. Al escribir en el buscador la página
+  // baja sola, y abajo del Total quedaba un hueco de unos 150 px. Ahora, en
+  // la compu y con artículos, la lista crece hasta llenar la pantalla con lo
+  // de arriba fuera de la vista: el encabezado de "Artículos de la venta"
+  // queda abajo de la barra de solapas y el Total, pegado abajo. Nunca más
+  // alta que lo que hay para mostrar.
+  let alcanza = libre;
+  if(hay && compu){
+    const card = caja.closest(".card"), hdr = document.querySelector("header");
+    const techo = hdr ? hdr.getBoundingClientRect().height : 0;
+    const enc = arriba - (card.getBoundingClientRect().top + window.scrollY);
+    const lleno = window.innerHeight - techo - 14 - enc - pie.offsetHeight - 22 - barra;
+    let tabla = 0;
+    for(const h of caja.children) tabla += h.offsetHeight;
+    alcanza = Math.max(libre, Math.min(lleno, tabla + 2));
+  }
   // V.0.12.50: si la agrandaron (o achicaron) con la manija, manda eso;
   // con la venta vacía no, que el buscador tiene que quedar a la vista.
   const elegido = hay ? altoGrillaElegido() : 0;
-  const alto = elegido ? Math.max(piso, elegido) : Math.max(piso, Math.round(libre));
+  const alto = elegido ? Math.max(piso, elegido) : Math.max(piso, Math.round(alcanza));
+  const antes = caja.getBoundingClientRect().height;
   // Los dos, y desde el mismo lado. Si el min-height vive en el CSS y el
   // max-height aca, el CSS gana y este calculo no sirve para nada.
   caja.style.minHeight = alto + "px";
   caja.style.maxHeight = alto + "px";
+  if(compu && alto > antes + 1) verBuscador();
   avisoMasAbajo();
+}
+/** V.0.12.52: si se está escribiendo abajo (el buscador o la cantidad) y la
+    lista creció, la página baja lo justo para que el Total no lo tape. */
+function verBuscador(){
+  const pie = document.querySelector(".busca-pie"), a = document.activeElement;
+  if(!pie || !a || !pie.contains(a)) return;
+  const tk = barraTotalPegada();
+  const tope = tk ? tk.getBoundingClientRect().top : window.innerHeight;
+  const falta = pie.getBoundingClientRect().bottom - tope + 8;
+  if(falta > 0) window.scrollBy(0, falta);
 }
 addEventListener("resize", ajustarGrilla);
 /* V.0.12.50: el alto que eligieron arrastrando la manija, en esta compu. */

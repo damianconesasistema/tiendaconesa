@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.51";
+export const APP_VERSION = "V.0.12.52";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.52",
+    date: "2026-12-08",
+    changes: [
+      "Punto, Venta: los renglones de la lista de artículos, un poco más altos que en la V.0.12.51 (Damián: \"dale un poquito mas de espacio pero menos que antes, hace 33 px\"). Ahora miden 33 px (antes de apretarlos eran 41, en la V.0.12.51 quedaron en 27): en el lugar donde entraban 8 entran 10. El −, el + y la cantidad, un poco más grandes. En el teléfono, sin cambios.",
+      "Punto, Venta: la lista de artículos usa el espacio que quedaba vacío abajo del Total (Damián: \"el espacio que queda abajo no puede bajar un poco el total y mostrar mas articulos\" / \"que se adapte a la resolucion de pantalla\"). En la compu, con artículos cargados, la lista crece hasta llenar la pantalla: el encabezado de Artículos de la venta queda abajo de las solapas y el Total, pegado abajo, sin el pie de página ni el margen de abajo. Nunca más alta que lo que hay para mostrar. En una pantalla de 1180 px se ven los 20 artículos sin achicar nada. Si se está escribiendo en el buscador, la página baja sola para que el Total no lo tape. La manija sigue: arrastrándola se elige el alto, y doble clic vuelve al automático.",
+    ],
+  },
   {
     version: "V.0.12.51",
     date: "2026-12-08",
