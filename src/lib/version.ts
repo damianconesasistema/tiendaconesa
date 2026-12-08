@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.50";
+export const APP_VERSION = "V.0.12.51";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.51",
+    date: "2026-12-08",
+    changes: [
+      "Punto, Venta: los renglones de la lista de artículos son más bajos en la compu (Damián: \"Sí, apretalos\"). Pasan de 41 px a 27 (medido en Chrome): en el mismo lugar entran 12 artículos en vez de 8. Más chicos el casillero de la cantidad, el − y el +, y el stock; la letra, apenas (12,5). En el teléfono quedan como estaban, con los botones grandes para el dedo.",
+    ],
+  },
   {
     version: "V.0.12.50",
     date: "2026-12-08",

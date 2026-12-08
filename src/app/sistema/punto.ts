@@ -483,6 +483,21 @@ section[hidden]{display:none}
 }
 .lin-t td.nom small{display:inline; margin-left:8px; color:var(--ink-3)}
 .lin-t td.nom small::before{content:"\\00b7 "}
+/* V.0.12.51. Damián, 8/12/2026 ("Sí, apretalos"): en la compu el renglón
+   baja de 41 px a 27 (medido), y en el mismo lugar entran 12 artículos en
+   vez de 8. Más chicos la cantidad, el − y el +, y el stock; el nombre se
+   sigue viendo entero. En el teléfono no: ahí los botones son para el dedo.
+   Con "table." delante: table.densa td y .lin-t .c button vienen más abajo
+   y, con el mismo peso, ganaban ellos. */
+@media (min-width:901px){
+  table.lin-t tbody td{padding:1px 10px !important; font-size:12.5px}
+  .lin-t td.nom{line-height:1.25}
+  .lin-t .c{gap:4px}
+  table.lin-t .c button{width:20px; height:20px; border-radius:6px; font-size:13.5px}
+  .lin-t .cant-inp{width:52px; padding:1px 5px; margin:0 2px; border-radius:6px; font-size:13.5px}
+  .lin-t .stk{padding:0 7px; font-size:12px}
+  .lin-t .quitar-fila{padding:0 5px}
+}
 .tk-l{display:grid; grid-template-columns:1fr auto; gap:8px; padding:9px 14px; border-bottom:1px solid var(--line)}
 .tk-l:last-child{border-bottom:0}
 .tk-l .n{font-size:13.5px; font-weight:500; line-height:1.25}
