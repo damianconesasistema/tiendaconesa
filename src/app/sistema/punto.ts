@@ -11376,7 +11376,10 @@ function filaMov(m){
     '<td>' + txt(nombreCuenta(c)) + (c ? ' <small style="color:var(--ink-3)">' + txt(nomSuc(c.sucursal)) + '</small>' : '') + '</td>' +
     '<td>' + txt(m.usuario) + '</td>' +
     '<td class="r" style="font-weight:600;color:' + (m.monto < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + (m.monto < 0 ? "−" : "+") + fmt2(Math.abs(m.monto)) + '</td>' +
-    '<td><div class="mov-acc">' + (m.eliminado
+    '<td><div class="mov-acc">' +
+      // V.0.12.53: el comprobante, cuando sea (ver imprimirMov).
+      '<button class="b3" type="button" data-imprimir-mov="' + atrib(m.id) + '" style="padding:3px 10px;font-size:12px" title="Imprimir el comprobante de este movimiento">Imprimir</button>' +
+      (m.eliminado
       ? '<span class="pill p-n" title="' + atrib("Eliminado por " + (m.eliminadoPor || "")) + '">eliminado</span>' +
         (PLATA.d && PLATA.d.puedeTodo ? '<button class="b3" type="button" data-mostrar-mov="' + atrib(m.id) + '" style="padding:3px 10px;font-size:12px">Volver a mostrar</button>' : '')
       : (m.anulado ? '<span class="pill p-n">anulado</span>' : puedeAnularMov(m) ? '<button class="b3" type="button" data-anular="' + atrib(m.id) + '" style="padding:3px 10px;font-size:12px">Anular</button>' : '') +
@@ -11417,7 +11420,76 @@ async function mostrarMov(id, luego){
   toast("Vuelve a verse en la lista (sigue anulado).");
   if(luego) luego();
 }
+/* V.0.12.53. Damián, 8/12/2026 ("dame la posibilidad de imprimir eso si no
+   llegue a hacerlo", sobre un gasto de Plata de la caja): cada movimiento de
+   plata se imprime cuando sea, desde su renglón (en Caja y en Gerencia →
+   Cuentas y gastos). Sale una hoja con qué fue, de qué cuenta, cuánto, quién
+   lo anotó y lugar para dos firmas. Si está anulado o eliminado, lo dice
+   grande: el papel no puede pasar por un gasto que ya no cuenta. */
+function imprimirMov(id){
+  const m = PLATA.d && PLATA.d.movimientos.find(x => x.id === id);
+  if(!m){ toast("No encuentro ese movimiento: recargá la lista y probá de nuevo."); return; }
+  const c = cuentaPlata(m.cuentaId);
+  const otra = m.tipo === "transferencia" ? PLATA.d.movimientos.find(x => x.grupo === m.grupo && x.id !== m.id) : null;
+  const zona = { timeZone:"America/Argentina/Buenos_Aires" };
+  const cuando = iso => { const h = new Date(iso);
+    return h.toLocaleDateString("es-AR", Object.assign({ day:"2-digit", month:"2-digit", year:"numeric" }, zona)) + " " +
+      h.toLocaleTimeString("es-AR", Object.assign({ hour:"2-digit", minute:"2-digit" }, zona)); };
+  const sale = m.monto < 0;
+  const suc = (c && c.sucursal) || m.sucursal;
+  const fila = (k, v) => v ? '<tr><th>' + txt(k) + '</th><td>' + txt(v) + '</td></tr>' : '';
+  const rep = m.reparto ? Object.keys(m.reparto).map(k => nomSuc(k) + " " + m.reparto[k] + "%").join(", ") : "";
+  const sello = m.eliminado ? "ELIMINADO" : m.anulado ? "ANULADO" : "";
+  const tit = TIPO_MOV[m.tipo] || "Movimiento";
+  const h = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>' + txt(tit + " " + cuando(m.fecha)) + '</title><style>' +
+    '@page{size:A4;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:13px}' +
+    '.cab{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px}' +
+    '.cab b{font-size:16px}.cab small{display:block;color:#555;margin-top:2px}' +
+    'h1{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#555;margin:16px 0 4px}' +
+    '.monto{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 12px}' +
+    '.monto span{font-size:22px;font-weight:bold}.monto strong{font-size:26px}' +
+    '.sello{display:inline-block;border:3px solid #b00;color:#b00;font-weight:bold;font-size:20px;letter-spacing:.12em;padding:4px 14px;margin:0 0 12px;transform:rotate(-3deg)}' +
+    'table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:7px 6px;text-align:left;vertical-align:top}' +
+    'th{width:150px;font-size:11px;text-transform:uppercase;color:#555;font-weight:normal}' +
+    '.firmas{display:flex;gap:40px;margin-top:70px}.firmas div{flex:1;border-top:1px solid #111;padding-top:6px;text-align:center;color:#555;font-size:12px}' +
+    '.pie{margin-top:28px;color:#777;font-size:11px}' +
+    '</style></head><body>' +
+    '<div class="cab"><div><b>Sanitarios Conesa</b><small>' + txt(nomSuc(suc)) + '</small></div>' +
+      '<div style="text-align:right"><b>' + txt(cuando(m.fecha)) + '</b><small>N.º ' + txt(String(m.id).slice(-8).toUpperCase()) + '</small></div></div>' +
+    '<h1>Comprobante de movimiento de plata</h1>' +
+    '<div class="monto"><span>' + txt(tit) + '</span><strong>' + (sale ? "Salió " : "Entró ") + fmt2(Math.abs(m.monto)) + '</strong></div>' +
+    (sello ? '<div class="sello">' + sello + '</div>' : '') +
+    '<table>' +
+      fila("Rubro", m.rubro) +
+      fila("Detalle", m.detalle) +
+      fila(sale ? "Salió de" : "Entró a", nombreCuenta(c) + (c ? " · " + nomSuc(c.sucursal) : "")) +
+      (otra ? fila(otra.monto > 0 ? "Va a" : "Viene de", nombreCuenta(cuentaPlata(otra.cuentaId))) : "") +
+      (+m.iva > 0 ? fila("IVA incluido", fmt2(m.iva)) : "") +
+      fila("Repartido", rep) +
+      fila("Lo anotó", m.usuario) +
+    '</table>' +
+    '<div class="firmas"><div>Entregó</div><div>Recibió</div></div>' +
+    '<p class="pie">Impreso el ' + txt(cuando(new Date().toISOString())) + (soyYo() ? " por " + txt(soyYo()) : "") + ' · sistema Punto</p>' +
+    '</body></html>';
+  // Como el pedido al proveedor (imprimirOC): a un marco escondido y de ahí
+  // a la impresora. Si el navegador no deja, en una ventana aparte.
+  const viejo = document.getElementById("marcoImprimirMov"); if(viejo) viejo.remove();
+  const f = document.createElement("iframe");
+  f.id = "marcoImprimirMov"; f.title = "Imprimir el movimiento";
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+  f.onload = () => setTimeout(() => {
+    try{ f.contentWindow.focus(); f.contentWindow.print(); }
+    catch(x){
+      const w = window.open("", "_blank");
+      if(w){ w.document.write(h); w.document.close(); w.focus(); w.print(); }
+      else toast("El navegador no dejó imprimir: probá de nuevo.");
+    }
+  }, 200);
+  f.srcdoc = h;
+  document.body.appendChild(f);
+}
 function clicMov(e, luego){
+  const im = e.target.closest("[data-imprimir-mov]"); if(im){ imprimirMov(im.dataset.imprimirMov); return; }
   const a = e.target.closest("[data-anular]"); if(a){ anularMov(a.dataset.anular, luego); return; }
   const el = e.target.closest("[data-eliminar-mov]"); if(el){ eliminarMov(el.dataset.eliminarMov, luego); return; }
   const mo = e.target.closest("[data-mostrar-mov]"); if(mo) mostrarMov(mo.dataset.mostrarMov, luego);

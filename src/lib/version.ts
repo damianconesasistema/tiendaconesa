@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.52";
+export const APP_VERSION = "V.0.12.53";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.53",
+    date: "2026-12-08",
+    changes: [
+      "Punto, Plata de la caja (y Gerencia → Cuentas y gastos): cada movimiento tiene un botón Imprimir (Damián: \"dame la posibilidad de imprimir eso si no llegue a hacerlo\"). Sale una hoja con el comprobante: razón social, día y hora, qué fue, rubro y detalle, de qué cuenta sale o a cuál entra, el monto, quién lo anotó y lugar para dos firmas (Entregó / Recibió). Si está anulado o eliminado, lo dice con un sello grande. Se imprime cuando sea, no solo al anotarlo.",
+    ],
+  },
   {
     version: "V.0.12.52",
     date: "2026-12-08",
