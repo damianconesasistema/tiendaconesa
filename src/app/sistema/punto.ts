@@ -656,6 +656,18 @@ tr.mov-eliminado td:last-child{opacity:1}
 .mov-reparto{display:flex; gap:10px; flex-wrap:wrap}
 .mov-reparto span{display:flex; align-items:center; gap:4px; font-size:13px; text-transform:none; letter-spacing:0; font-weight:600}
 .mov-reparto input{width:64px}
+/* V.0.12.62: el comprobante del movimiento (foto, PDF, captura o el texto de
+   la transferencia), que lee la IA y completa el formulario. */
+.mov-adj{grid-column:1/-1; display:flex; flex-direction:column; gap:8px; padding:10px 12px; border:1px dashed var(--line-2); border-radius:12px; background:var(--surface-2)}
+.mov-adj-fila{display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap}
+.mov-adj-fila .b2{padding:8px 14px}
+.mov-adj > small{color:var(--ink-3); font-size:12px; line-height:1.35}
+.mov-adj-est{display:flex; align-items:center; gap:10px; font-size:13px; min-width:0}
+.mov-adj-est img{width:44px; height:44px; object-fit:cover; border-radius:8px; border:1px solid var(--line); flex:0 0 auto}
+.mov-adj-est .nom{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.mov-adj-pegar{display:flex; flex-direction:column; gap:6px; align-items:flex-start}
+.mov-adj textarea{width:100%; box-sizing:border-box; border:1px solid var(--line-2); border-radius:10px; padding:9px 11px; font:500 13.5px var(--font-b); resize:vertical; min-height:70px; background:var(--surface)}
+.mov-form .mov-ia{background:#fff8d6; border-color:#d9b400}
 .us-sucs{display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 0}
 .cnt-grilla{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;padding:6px 18px 4px}
 @media (max-width:560px){.cnt-grilla{grid-template-columns:1fr}}
@@ -11939,6 +11951,8 @@ function filaMov(m){
     '<td>' + txt(m.usuario) + '</td>' +
     '<td class="r" style="font-weight:600;color:' + (m.monto < 0 ? 'var(--bad)' : 'var(--ok)') + '">' + (m.monto < 0 ? "−" : "+") + fmt2(Math.abs(m.monto)) + '</td>' +
     '<td><div class="mov-acc">' +
+      // V.0.12.62: el comprobante adjunto (la foto o el PDF), en otra pestaña.
+      (m.adjunto ? '<a class="b3" href="' + CTA_URL + '?adjunto=' + encodeURIComponent(m.grupo) + '" target="_blank" rel="noopener" style="padding:3px 10px;font-size:12px;text-decoration:none" title="' + atrib("Ver " + (m.adjunto.nombre || "el comprobante")) + '">📎 Comprobante</a>' : '') +
       // V.0.12.53: el comprobante, cuando sea (ver imprimirMov).
       '<button class="b3" type="button" data-imprimir-mov="' + atrib(m.id) + '" style="padding:3px 10px;font-size:12px" title="Imprimir el comprobante de este movimiento">Imprimir</button>' +
       (m.eliminado
@@ -12104,6 +12118,20 @@ function abrirMovimiento(op){
       '<button type="button" id="movX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
     '<div class="mov-cuerpo">' +
     '<div class="mov-form">' +
+      // V.0.12.62 (Damián: "que yo adjunte una foto y me lea los datos del
+      // comprobante y me lo cargues automáticamente"; "o los datos de la
+      // transferencia que se hizo o el pago que se realizó").
+      '<div class="mov-adj" id="movAdjCaja">' +
+        '<div class="mov-adj-fila">' +
+          '<button class="b2" type="button" id="movAdjBt">📎 Adjuntar comprobante</button>' +
+          '<button class="link-chico" type="button" id="movPegarBt">o pegá los datos de la transferencia</button>' +
+          '<input id="movAdj" type="file" accept="image/*,application/pdf" hidden></div>' +
+        '<small>Foto, PDF o captura de la factura, el ticket o la transferencia: se lee sola y completa los datos. Queda guardado con el movimiento.</small>' +
+        '<div class="mov-adj-est" id="movAdjEst" hidden></div>' +
+        '<div class="mov-adj-pegar" id="movPegarCaja" hidden>' +
+          '<textarea id="movPegar" rows="3" maxlength="4000" placeholder="Pegá acá el texto del pago (el que manda el banco o Mercado Pago)"></textarea>' +
+          '<button class="b2" type="button" id="movPegarLeer">Leer los datos</button></div>' +
+      '</div>' +
       '<label>Qué es<select id="movTipo">' + tipos.map(t => '<option value="' + t + '">' + txt(t === "transferencia" ? (op.soloEfectivo ? "Depositar en el banco / pasar a otra cuenta" : "Pasar a otra cuenta") : TIPO_MOV[t]) + '</option>').join("") + '</select></label>' +
       '<label>Monto<input id="movMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>' +
       '<label class="ancho">De qué cuenta<select id="movCuenta"' + (origenes.length < 2 ? " disabled" : "") + '>' + opc(origenes, pre.id) + '</select></label>' +
@@ -12148,6 +12176,81 @@ function abrirMovimiento(op){
   g("movCuenta").addEventListener("change", pintar);
   g("movRubro").addEventListener("change", () => { pintar(); if(g("movRubro").value === "__otro") g("movRubroOtro").focus(); });
   if(g("movRepartir")) g("movRepartir").addEventListener("change", e => { g("movReparto").hidden = !e.target.checked; });
+  // V.0.12.62: el comprobante. La IA lo lee y completa el formulario (lo que
+  // completa queda en amarillo); se guarda con el movimiento al tocar Guardar.
+  let adj = null;
+  const pintarAdj = estado => {
+    const e = g("movAdjEst");
+    g("movAdjBt").textContent = adj ? "📎 Cambiar comprobante" : "📎 Adjuntar comprobante";
+    if(!adj){ e.hidden = true; e.innerHTML = ""; return; }
+    e.hidden = false;
+    e.innerHTML = (adj.tipo === "application/pdf" ? '<span style="font-size:26px" aria-hidden="true">📄</span>' : '<img src="' + atrib(adj.datos) + '" alt="">') +
+      '<span class="nom" title="' + atrib(adj.nombre) + '">' + txt(adj.nombre) + (estado ? ' · <b>' + txt(estado) + '</b>' : '') + '</span>' +
+      '<button class="link-chico" type="button" data-mov-adj-quitar>Quitar</button>';
+  };
+  const marcar = el => {
+    if(!el) return;
+    el.classList.add("mov-ia");
+    const fuera = () => el.classList.remove("mov-ia");
+    el.addEventListener("input", fuera, { once:true });
+    el.addEventListener("change", fuera, { once:true });
+  };
+  const comoPesos = n => n.toLocaleString("es-AR", { minimumFractionDigits:2, maximumFractionDigits:2 });
+  const leerPago = async cuerpo => {
+    msg.textContent = "Leyendo el comprobante con la IA…";
+    const sel = cuentaPlata(g("movCuenta").value);
+    const { d } = await pedirSrv(CTA_URL, Object.assign({ accion:"leer-gasto", cuentaIds: origenes.map(c => c.id), sucursal: sel ? sel.sucursal : "" }, cuerpo));
+    if(!fondo.isConnected) return;
+    if(adj) pintarAdj("");
+    const igual = adj ? ": el comprobante queda adjunto igual." : ".";
+    if(!d || d.error){ msg.textContent = "No pude leer el comprobante (" + ((d && d.error) || "sin conexión") + "). Completá los datos a mano" + igual; return; }
+    const x = d.gasto;
+    if(!x){ msg.textContent = "No encontré los datos de un pago ahí. Completalos a mano" + igual; return; }
+    const puso = [];
+    let aviso = "";
+    if(x.monto > 0){ g("movMonto").value = comoPesos(x.monto); marcar(g("movMonto")); puso.push("el monto"); }
+    if(x.detalle){ g("movDetalle").value = String(x.detalle).slice(0, 200); marcar(g("movDetalle")); puso.push("el detalle"); }
+    if(x.rubro && g("movTipo").value === "gasto"){
+      g("movRubro").value = x.rubro;
+      if(g("movRubro").value === x.rubro){ marcar(g("movRubro")); pintar(); puso.push("el rubro"); }
+    }
+    if(x.fecha && x.fecha !== hoy){
+      if(g("movFecha")){ g("movFecha").value = x.fecha; marcar(g("movFecha")); puso.push("el día"); }
+      else aviso = " Ojo: el comprobante es del " + x.fecha.split("-").reverse().join("/") + " y se anota con la fecha de hoy.";
+    }
+    if(x.iva > 0 && g("movIva") && g("movTipo").value === "gasto"){ g("movIva").value = comoPesos(x.iva); marcar(g("movIva")); puso.push("el IVA"); }
+    if(x.cuentaId && !g("movCuenta").disabled && x.cuentaId !== g("movCuenta").value && origenes.some(c => c.id === x.cuentaId)){
+      g("movCuenta").value = x.cuentaId; marcar(g("movCuenta")); pintar(); puso.push("la cuenta");
+    }
+    msg.textContent = puso.length
+      ? "Leí el comprobante y completé " + puso.join(", ").replace(/, ([^,]*)$/, " y $1") + " (en amarillo): revisalo y tocá Guardar." + aviso
+      : "No pude sacar datos de ese comprobante: completalos a mano" + igual;
+  };
+  const tomarArchivo = async f => {
+    const no = cbAdjNo(f); if(no){ msg.textContent = no; return; }
+    let a;
+    try{ a = await cbPrepararAdj(f); }catch(e){ msg.textContent = e.message; return; }
+    if(!fondo.isConnected) return;
+    adj = a; pintarAdj("leyendo…");
+    leerPago({ tipo:a.tipo, nombre:a.nombre, datos:a.datos });
+  };
+  g("movAdjBt").addEventListener("click", () => g("movAdj").click());
+  g("movAdj").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) tomarArchivo(f); });
+  g("movAdjEst").addEventListener("click", e => {
+    if(!e.target.closest("[data-mov-adj-quitar]")) return;
+    adj = null; pintarAdj(); msg.textContent = "Saqué el comprobante: no se guarda con el movimiento.";
+  });
+  g("movPegarBt").addEventListener("click", () => { g("movPegarCaja").hidden = false; g("movPegar").focus(); });
+  g("movPegarLeer").addEventListener("click", () => {
+    const t = g("movPegar").value.trim();
+    if(t.length < 8){ msg.textContent = "Pegá el texto del pago."; g("movPegar").focus(); return; }
+    leerPago({ texto:t });
+  });
+  // Una captura copiada (Ctrl+V en cualquier lado de la ventana) entra como comprobante.
+  fondo.addEventListener("paste", e => {
+    const f = e.clipboardData && Array.from(e.clipboardData.files || []).find(x => (x.type || "").indexOf("image/") === 0);
+    if(f){ e.preventDefault(); tomarArchivo(f); }
+  });
   setTimeout(() => g("movMonto").focus(), 30);
   const cerrar = () => { fondo.remove(); document.removeEventListener("keydown", tecla, true); };
   const tecla = e => { if(e.key === "Escape"){ e.stopPropagation(); cerrar(); } };
@@ -12183,6 +12286,7 @@ function abrirMovimiento(op){
     }
     const f = g("movFecha");
     if(f && f.value && f.value !== hoy) p.fecha = f.value + "T15:00:00.000Z";   // las 12 del mediodía de ese día
+    if(adj) p.adjunto = { tipo:adj.tipo, nombre:adj.nombre, datos:adj.datos };
     ok.disabled = true; msg.textContent = "Guardando…";
     const { d, red } = await pedirSrv(CTA_URL, p);
     ok.disabled = false;
@@ -12205,7 +12309,7 @@ function abrirMovimiento(op){
     const oc = cuentaPlata(p.cuentaId);
     const otraCuenta = op.soloEfectivo && oc && oc.tipo !== "efectivo"
       ? " Salió de " + nombreCuenta(oc) + ": se ve en Gerencia → Cuentas y gastos, no en la caja." : "";
-    toast((d.yaEstaba ? "Ya estaba anotado." : (TIPO_MOV[t] || "Movimiento") + " de " + fmt2(monto) + " anotado.") + otraCuenta + rubroAviso);
+    toast((d.yaEstaba ? "Ya estaba anotado." : (TIPO_MOV[t] || "Movimiento") + " de " + fmt2(monto) + " anotado" + (p.adjunto ? ", con el comprobante." : ".")) + otraCuenta + rubroAviso);
     if(op.luego) op.luego();
   });
 }

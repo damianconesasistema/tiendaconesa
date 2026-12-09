@@ -1,5 +1,8 @@
 import { registrar } from "@/lib/actividad";
+import { leerPagoConIA } from "@/lib/leer-comprobante";
+import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import {
+  adjuntoDeMovimiento,
   anotarMovimiento,
   anularMovimiento,
   cuentaPorId,
@@ -28,6 +31,7 @@ import {
   resumenGastos,
   saldoConVentas,
 } from "@/lib/punto-cuentas-reglas";
+import { cuentaSugerida, gastoDeIA, instruccionesGasto } from "@/lib/punto-gasto-ia";
 import { puedePunto } from "@/lib/punto-permisos";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
@@ -41,8 +45,13 @@ import { quienEntra } from "../clave";
 //     pedido.
 //   - Con "caja" sin "cuentas" (el cajero): solo el efectivo de su sucursal
 //     (o de las tres si no tiene una fija) y solo lo de hoy. Sin resumen.
+// GET ?adjunto=GRUPO -> el comprobante adjunto a ese movimiento (V.0.12.62).
 // POST {yo, accion}:
 //   - "movimiento" + el pedido (src/lib/punto-cuentas-reglas.ts): lo anota.
+//     Con "adjunto" {tipo, nombre, datos}: el comprobante (foto o PDF).
+//   - "leer-gasto" {tipo, nombre, datos} o {texto}, + {cuentaIds, sucursal}:
+//     la IA lee el comprobante del pago y devuelve los datos para completar
+//     el formulario (no guarda nada). Ver src/lib/punto-gasto-ia.ts.
 //   - "anular" {id, motivo}: anula el movimiento (y su otra pata). El cajero,
 //     solo lo suyo y de hoy.
 //   - "cuenta" {id?, ...}: crea o cambia una cuenta (solo gerencia).
@@ -100,6 +109,33 @@ export async function GET(req: Request): Promise<Response> {
   const yo = await quienSoy();
   if (yo instanceof Response) return yo;
   const u = new URL(req.url);
+  // V.0.12.62: el comprobante adjunto. Lo ve el que ve alguna de sus cuentas;
+  // el de un gasto de Gerencia (sueldos, alquiler...), solo Gerencia.
+  const adj = u.searchParams.get("adjunto");
+  if (adj) {
+    try {
+      const a = await adjuntoDeMovimiento(adj);
+      if (!a) return json({ error: "Ese movimiento no tiene comprobante adjunto." });
+      const mias = new Set(visibles(yo, await listarCuentas()).map((c) => c.id));
+      if (!a.movimientos.some((m) => mias.has(m.cuentaId)))
+        return json({ error: "Ese comprobante es de una cuenta que tu usuario no ve." });
+      if (!puedeTodo(yo) && a.movimientos.some((m) => m.tipo === "gasto" && esRubroDeGerencia(m.rubro)))
+        return json({ error: "Ese comprobante es de un gasto de Gerencia." });
+      const nombre = a.nombre.replace(/[^A-Za-z0-9 _.-]/g, "_").slice(0, 100) || "comprobante";
+      return new Response(new Uint8Array(a.datos), {
+        status: 200,
+        headers: {
+          "Content-Type": a.tipo,
+          "Content-Disposition": `inline; filename="${nombre}"`,
+          "Cache-Control": "private, no-store, max-age=0",
+          "X-Content-Type-Options": "nosniff",
+          "X-Robots-Tag": "noindex, nofollow, noarchive",
+        },
+      });
+    } catch {
+      return json({ error: "No pude leer el comprobante: probá de nuevo en un momento." });
+    }
+  }
   const hoy = hoyAR();
   let desde = u.searchParams.get("desde");
   let hasta = u.searchParams.get("hasta");
@@ -179,16 +215,51 @@ export async function POST(req: Request): Promise<Response> {
       if (p.cuentaDestinoId && !destino) return json({ error: "La cuenta de destino ya no está: recargá la página." });
       const no = puedeMover(yo, p, origen, destino);
       if (no) return json({ error: no });
-      const r = await anotarMovimiento(p, origen, destino, quien);
+      // V.0.12.62: el comprobante, si vino (mismas reglas que el de las cobranzas).
+      const a = cuerpo.adjunto ? limpiarAdjunto(cuerpo.adjunto) : null;
+      if (typeof a === "string") return json({ error: `El comprobante: ${a}` });
+      const r = await anotarMovimiento(
+        p, origen, destino, quien,
+        a ? { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64") } : null,
+      );
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
           `Punto: anotó ${NOMBRE_TIPO[p.tipo] ?? "un movimiento"}`,
           `${origen.nombre} (${origen.sucursal})${destino ? ` → ${destino.nombre} (${destino.sucursal})` : ""} · ${pesos(p.monto)}` +
-            `${p.rubro ? ` · ${p.rubro}` : ""}${p.detalle ? ` · ${p.detalle}` : ""}`,
+            `${p.rubro ? ` · ${p.rubro}` : ""}${p.detalle ? ` · ${p.detalle}` : ""}` +
+            `${a ? ` · con comprobante (${a.nombre}, ${Math.round(a.bytes / 1024)} KB)` : ""}`,
           quien,
         );
       return json({ ok: true, ...r });
+    }
+
+    // V.0.12.62. Damián: "que yo adjunte una foto y me lea los datos del
+    // comprobante y me lo cargues automáticamente"; "o los datos de la
+    // transferencia". La IA lee y la pantalla completa el formulario: no se
+    // guarda nada acá. El que anota revisa y toca Guardar.
+    if (cuerpo.accion === "leer-gasto") {
+      const texto = typeof cuerpo.texto === "string" ? cuerpo.texto.replace(/[ \t]+/g, " ").trim().slice(0, 4000) : "";
+      let entrada: { texto: string } | { base64: string; mime: string };
+      if (texto) {
+        if (texto.length < 8) return json({ error: "Pegá los datos del pago: ese texto es muy corto." });
+        entrada = { texto };
+      } else {
+        const x = limpiarAdjunto(cuerpo);
+        if (typeof x === "string") return json({ error: x });
+        entrada = { base64: x.base64, mime: x.tipo };
+      }
+      const todos = await leerRubros();
+      const rubros = puedeTodo(yo) ? todos : todos.filter((r) => !esRubroDeGerencia(r));
+      const r = await leerPagoConIA(entrada, instruccionesGasto(rubros));
+      if ("error" in r) return json({ error: r.error });
+      const g = gastoDeIA(r.crudo, { rubros, hoy: hoyAR() });
+      if (!g) return json({ ok: true, gasto: null });
+      // La cuenta de donde salió, entre las que esa pantalla ofrece.
+      const ids = Array.isArray(cuerpo.cuentaIds) ? cuerpo.cuentaIds.filter((x): x is string => typeof x === "string").slice(0, 200) : [];
+      const cuentas = visibles(yo, await listarCuentas()).filter((c) => c.activa && ids.includes(c.id));
+      const suc = typeof cuerpo.sucursal === "string" ? cuerpo.sucursal : "";
+      return json({ ok: true, gasto: { ...g, cuentaId: cuentaSugerida(g.banco, g.medio, cuentas, suc) } });
     }
 
     // V.0.12.60, "Emparejar con el banco": lo que dice el banco hoy. Se anota

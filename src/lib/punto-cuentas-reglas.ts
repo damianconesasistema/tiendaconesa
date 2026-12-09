@@ -89,7 +89,7 @@ export function esRubroDeGerencia(rubro: string): boolean {
 
 /** Para el que no es Gerencia: los gastos de Gerencia salen sin rubro ni detalle. */
 export function ocultarRubrosDeGerencia<T extends { tipo: string; rubro: string; detalle: string }>(lista: readonly T[]): T[] {
-  return lista.map((m) => (m.tipo === "gasto" && esRubroDeGerencia(m.rubro) ? { ...m, rubro: GASTO_DE_GERENCIA, detalle: "" } : m));
+  return lista.map((m) => (m.tipo === "gasto" && esRubroDeGerencia(m.rubro) ? { ...m, rubro: GASTO_DE_GERENCIA, detalle: "", adjunto: null } : m));
 }
 
 /** El monto mas grande que se acepta en un movimiento (diez mil millones). */
@@ -126,6 +126,8 @@ export type Movimiento = {
   anulado: boolean;
   /** V.0.11.262: sacado de la lista (siempre anulado tambien). */
   eliminado: boolean;
+  /** V.0.12.62: el comprobante adjunto (el archivo va aparte: GET ?adjunto=grupo). */
+  adjunto?: { tipo: string; nombre: string } | null;
 };
 
 export type PedidoMovimiento = {

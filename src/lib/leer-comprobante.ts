@@ -124,61 +124,48 @@ function sacarJson(texto: string): Crudo | null {
   }
 }
 
-export async function leerComprobante(
-  base64: string,
-  mime: string,
-  /** "renglones" (Punto: codigo, descripcion, cantidad, precio) o "tabla"
-   *  (el simulador de costo: la tabla con sus titulos). */
-  modo: "renglones" | "tabla" = "renglones",
-): Promise<Leido> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) {
-    return {
-      error:
-        "Falta cargar GEMINI_API_KEY en el servidor. Sin eso no puedo leer " +
-        "fotos. Mientras tanto, el Excel, el CSV y el PDF con texto entran igual.",
-    };
-  }
-  if (!base64) return { error: "No me llegó la imagen." };
+type Parte = { inline_data: { mime_type: string; data: string } } | { text: string };
 
+/** V.0.12.62: la llamada a Gemini, con los topes de tiempo, los reintentos y
+ *  los mensajes de error. La usan la lectura de renglones (leerComprobante) y
+ *  la del comprobante de un gasto (leerPagoConIA). Devuelve el texto que
+ *  contestó, o el error ya explicado. */
+async function pedirAGemini(
+  key: string,
+  partes: Parte[],
+  op: {
+    limiteTotal: number;
+    limiteIntento: number;
+    maxTokens: number;
+    /** Qué hacer si Google no devuelve nada. */
+    sinRespuesta: string;
+    /** Qué hacer si Google tarda demasiado. */
+    tardo: string;
+  },
+): Promise<{ texto: string } | { error: string }> {
   // Cuanto se espera, como mucho. Sin esto, si Google se cuelga la llamada
   // no termina nunca y el navegador queda en "la IA esta leyendo" para
   // siempre: el que esta en el mostrador no sabe si esperar o salir.
   // Ojo: el `maxDuration` del route NO alcanza. Eso lo respeta Vercel, y
   // aca el sistema corre con `next start` en la VM, donde no hace nada.
   const EMPEZO = Date.now();
-  // La tabla entera tarda mas en escribirse que unos renglones. Igual queda
-  // debajo de los 120 s que nginx espera al servidor.
-  // Y debajo de los 100 s de Cloudflare, que si no corta con su propio error.
-  const LIMITE_TOTAL = modo === "tabla" ? 90_000 : 75_000;
-  const LIMITE_INTENTO = modo === "tabla" ? 80_000 : 40_000;
-  const queda = () => LIMITE_TOTAL - (Date.now() - EMPEZO);
+  const queda = () => op.limiteTotal - (Date.now() - EMPEZO);
 
   async function llamar() {
     const r = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
       {
         signal: AbortSignal.timeout(
-          Math.max(1_000, Math.min(LIMITE_INTENTO, queda())),
+          Math.max(1_000, Math.min(op.limiteIntento, queda())),
         ),
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key! },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                { inline_data: { mime_type: mime, data: base64 } },
-                { text: modo === "tabla" ? INSTRUCCIONES_TABLA : INSTRUCCIONES },
-              ],
-            },
-          ],
+          contents: [{ role: "user", parts: partes }],
           generationConfig: {
             // Cero creatividad: esto es copiar un papel, no redactar.
             temperature: 0,
-            // Una lista entera de proveedor, con todas sus columnas, no entra
-            // en 8192: el JSON quedaba cortado y no se podia leer.
-            maxOutputTokens: modo === "tabla" ? 32768 : 8192,
+            maxOutputTokens: op.maxTokens,
             responseMimeType: "application/json",
           },
         }),
@@ -239,14 +226,58 @@ export async function leerComprobante(
       .join("")
       .trim();
 
-    if (!texto) {
-      return {
-        error:
-          "Google no devolvió nada. Probá de nuevo, o cargá los artículos a mano.",
-      };
-    }
+    if (!texto) return { error: op.sinRespuesta };
+    return { texto };
+  } catch (e) {
+    const err = e as Error;
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") return { error: op.tardo };
+    return { error: `No se pudo contactar a Google: ${err.message}` };
+  }
+}
 
-    const crudo = sacarJson(texto);
+export async function leerComprobante(
+  base64: string,
+  mime: string,
+  /** "renglones" (Punto: codigo, descripcion, cantidad, precio) o "tabla"
+   *  (el simulador de costo: la tabla con sus titulos). */
+  modo: "renglones" | "tabla" = "renglones",
+): Promise<Leido> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) {
+    return {
+      error:
+        "Falta cargar GEMINI_API_KEY en el servidor. Sin eso no puedo leer " +
+        "fotos. Mientras tanto, el Excel, el CSV y el PDF con texto entran igual.",
+    };
+  }
+  if (!base64) return { error: "No me llegó la imagen." };
+
+  const r = await pedirAGemini(
+    key,
+    [
+      { inline_data: { mime_type: mime, data: base64 } },
+      { text: modo === "tabla" ? INSTRUCCIONES_TABLA : INSTRUCCIONES },
+    ],
+    {
+      // La tabla entera tarda mas en escribirse que unos renglones. Igual queda
+      // debajo de los 120 s que nginx espera al servidor.
+      // Y debajo de los 100 s de Cloudflare, que si no corta con su propio error.
+      limiteTotal: modo === "tabla" ? 90_000 : 75_000,
+      limiteIntento: modo === "tabla" ? 80_000 : 40_000,
+      // Una lista entera de proveedor, con todas sus columnas, no entra
+      // en 8192: el JSON quedaba cortado y no se podia leer.
+      maxTokens: modo === "tabla" ? 32768 : 8192,
+      sinRespuesta: "Google no devolvió nada. Probá de nuevo, o cargá los artículos a mano.",
+      tardo:
+        "Google tardo demasiado y corte la espera. No es problema del " +
+        "archivo: proba de nuevo en un minuto. Si sigue igual, carga los " +
+        "articulos desde el Excel o el CSV del proveedor.",
+    },
+  );
+  if ("error" in r) return { error: r.error };
+
+  try {
+    const crudo = sacarJson(r.texto);
     if (!crudo) {
       return {
         error:
@@ -261,15 +292,42 @@ export async function leerComprobante(
     const factura = modo === "renglones" ? facturaDeIA(crudo.factura) : null;
     return factura ? { ok: true, filas, factura } : { ok: true, filas };
   } catch (e) {
-    const err = e as Error;
-    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
-      return {
-        error:
-          "Google tardo demasiado y corte la espera. No es problema del " +
-          "archivo: proba de nuevo en un minuto. Si sigue igual, carga los " +
-          "articulos desde el Excel o el CSV del proveedor.",
-      };
-    }
-    return { error: `No se pudo contactar a Google: ${err.message}` };
+    return { error: `No pude leer lo que contestó la IA: ${(e as Error).message}` };
   }
+}
+
+/** V.0.12.62: el comprobante de un gasto (foto, PDF, captura o el texto de
+ *  la transferencia) para "Anotar movimiento de plata". Devuelve el JSON tal
+ *  como lo contestó la IA: lo revisa gastoDeIA (punto-gasto-ia.ts). */
+export async function leerPagoConIA(
+  entrada: { base64: string; mime: string } | { texto: string },
+  instrucciones: string,
+): Promise<{ crudo: unknown } | { error: string }> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) {
+    return {
+      error:
+        "Falta cargar GEMINI_API_KEY en el servidor: sin eso no puedo leer el " +
+        "comprobante. Completá los datos a mano; el comprobante queda adjunto igual.",
+    };
+  }
+  const r = await pedirAGemini(
+    key,
+    "texto" in entrada
+      ? [{ text: instrucciones + "\n\nLos datos del pago:\n" + entrada.texto }]
+      : [{ inline_data: { mime_type: entrada.mime, data: entrada.base64 } }, { text: instrucciones }],
+    {
+      // Un comprobante son pocos datos: se contesta rápido. La página espera
+      // 60 s, más que esto, para que llegue el mensaje de acá.
+      limiteTotal: 45_000,
+      limiteIntento: 30_000,
+      maxTokens: 1024,
+      sinRespuesta: "La IA no devolvió nada: probá de nuevo, o completá los datos a mano.",
+      tardo: "La IA tardó demasiado y corté la espera: probá de nuevo en un minuto, o completá los datos a mano.",
+    },
+  );
+  if ("error" in r) return { error: r.error };
+  const crudo = sacarJson(r.texto);
+  if (!crudo) return { error: "La IA contestó algo que no pude entender: completá los datos a mano." };
+  return { crudo };
 }

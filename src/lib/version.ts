@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.61";
+export const APP_VERSION = "V.0.12.62";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.62",
+    date: "2026-12-09",
+    changes: [
+      "Gastos con comprobante (Damián: \"que yo adjunte una foto y me lea los datos del comprobante y me lo cargues automáticamente\"; \"o los datos de la transferencia\"): en Anotar movimiento de plata, 📎 Adjuntar comprobante (foto, PDF o captura; también Ctrl+V) o pegar el texto de la transferencia. La IA lee el monto, el día, a quién se pagó, el número, el IVA, el rubro y el banco de donde salió, y completa el formulario en amarillo para revisar antes de Guardar. El comprobante queda guardado con el movimiento y se ve con 📎 Comprobante en la lista.",
+    ],
+  },
   {
     version: "V.0.12.61",
     date: "2026-12-09",

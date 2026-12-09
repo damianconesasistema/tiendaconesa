@@ -751,6 +751,19 @@ model PuntoMovimiento {
   @@index([grupo])
 }
 
+/// El comprobante adjunto a un movimiento (la foto o el PDF de la factura,
+/// del ticket o de la transferencia), migracion 71 (V.0.12.62). Uno por
+/// movimiento: grupo = PuntoMovimiento.grupo (las dos patas de un pase lo
+/// comparten). Aparte para que las listas y los saldos no lean los archivos.
+model PuntoMovimientoAdjunto {
+  grupo    String   @id
+  tipo     String
+  nombre   String
+  datos    Bytes
+  creadoEn DateTime @default(now())
+  usuario  String
+}
+
 /// Los cierres (y la primera apertura) de la caja de efectivo de cada razon
 /// social (migracion 58, V.0.11.255). Cada cierre va desde el anterior hasta
 /// ese momento; guarda lo de ese momento y no se reescribe. Lo escribe

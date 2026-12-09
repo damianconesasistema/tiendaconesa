@@ -116,7 +116,35 @@ export async function listarMovimientos(f: {
     orderBy: { fecha: "desc" },
     take: TOPE_LISTA + 1,
   });
-  return { movimientos: filas.slice(0, TOPE_LISTA).map(movimientoDe), truncado: filas.length > TOPE_LISTA };
+  return { movimientos: await conAdjuntos(filas.slice(0, TOPE_LISTA).map(movimientoDe)), truncado: filas.length > TOPE_LISTA };
+}
+
+/** V.0.12.62: cuáles tienen comprobante adjunto (solo el tipo y el nombre,
+ *  no el archivo). Si esto fallara, la lista se ve igual, sin los adjuntos. */
+async function conAdjuntos(lista: Movimiento[]): Promise<Movimiento[]> {
+  const grupos = [...new Set(lista.map((m) => m.grupo))];
+  if (!grupos.length) return lista;
+  const adj = await prisma.puntoMovimientoAdjunto
+    .findMany({ where: { grupo: { in: grupos } }, select: { grupo: true, tipo: true, nombre: true } })
+    .catch((e: unknown) => {
+      console.error("[cuentas] adjuntos:", e);
+      return [];
+    });
+  if (!adj.length) return lista;
+  const por = new Map(adj.map((a) => [a.grupo, { tipo: a.tipo, nombre: a.nombre }]));
+  return lista.map((m) => (por.has(m.grupo) ? { ...m, adjunto: por.get(m.grupo) } : m));
+}
+
+/** V.0.12.62: el comprobante de un movimiento, para verlo, y sus movimientos
+ *  (para saber si el que lo pide puede verlo). */
+export async function adjuntoDeMovimiento(
+  grupo: string,
+): Promise<{ tipo: string; nombre: string; datos: Buffer; movimientos: Movimiento[] } | null> {
+  if (!/^[A-Za-z0-9_-]{6,80}$/.test(grupo)) return null;
+  const a = await prisma.puntoMovimientoAdjunto.findUnique({ where: { grupo } });
+  if (!a) return null;
+  const movs = await prisma.puntoMovimiento.findMany({ where: { grupo } });
+  return { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.datos), movimientos: movs.map(movimientoDe) };
 }
 
 /** Todos los gastos de esos dias, sin tope: de aca salen los totales (la
@@ -177,6 +205,9 @@ export async function anotarMovimiento(
   origen: Cuenta,
   destino: Cuenta | null,
   quien: string,
+  /** V.0.12.62: el comprobante (foto o PDF). Se guarda junto con el movimiento:
+   *  si no entra uno, no entra ninguno. */
+  adjunto: { tipo: string; nombre: string; datos: Buffer } | null = null,
 ): Promise<{ movimientos: Movimiento[]; yaEstaba: boolean } | string> {
   const yaEstaban = async () =>
     (await prisma.puntoMovimiento.findMany({ where: { idLocal: p.idLocal }, orderBy: { monto: "asc" } })).map(movimientoDe);
@@ -210,9 +241,14 @@ export async function anotarMovimiento(
             data: { ...base, cuentaId: destino.id, sucursal: destino.sucursal, monto: p.monto, iva: 0 },
           }),
         );
+      if (adjunto)
+        await tx.puntoMovimientoAdjunto.create({
+          data: { grupo: p.idLocal, tipo: adjunto.tipo, nombre: adjunto.nombre, datos: adjunto.datos, usuario: quien },
+        });
       return out;
     });
-    return { movimientos: filas.map(movimientoDe), yaEstaba: false };
+    const adj = adjunto ? { tipo: adjunto.tipo, nombre: adjunto.nombre } : null;
+    return { movimientos: filas.map((m) => ({ ...movimientoDe(m), adjunto: adj })), yaEstaba: false };
   } catch (e) {
     // Dos pedidos iguales a la vez: el segundo choca con el unico y devuelve
     // lo del primero.
