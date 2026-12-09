@@ -292,6 +292,48 @@ export function saldoDe(cuenta: Cuenta, movs: readonly Movimiento[], hastaDia?: 
   return dePesos(c);
 }
 
+/** V.0.12.60: lo cobrado en ventas en una cuenta en un dia (la caja que
+ *  eligio el que cobro). La nota de credito viene en negativo. Lo arma
+ *  ventasCobradasPorCuenta (punto-cuentas.ts) con las reglas del cierre de
+ *  caja (punto-cierres.ts). */
+export type VentaCobrada = { cuentaId: string; dia: string; monto: number; n: number };
+
+/** V.0.12.60. Damián: "debería yo setearlo a mano y después con los
+ *  descuentos, las transferencias... debería ir descontando; si tengo un
+ *  ingreso de alguien que me transfiere, también debería agregarlo". El saldo
+ *  de la cuenta: con lo que arranco, mas lo anotado, mas las ventas cobradas
+ *  en ella desde el dia de arranque. */
+export function saldoConVentas(
+  cuenta: Cuenta,
+  movs: readonly Movimiento[],
+  ventas: readonly VentaCobrada[],
+): { inicial: number; anotado: number; ventas: number; n: number; saldo: number } {
+  const base = aCentavos(cuenta.saldoInicial);
+  const anotado = aCentavos(saldoDe(cuenta, movs)) - base;
+  let v = 0;
+  let n = 0;
+  for (const x of ventas) {
+    if (x.cuentaId !== cuenta.id || x.dia < cuenta.desde) continue;
+    v += aCentavos(x.monto);
+    n += Math.max(0, Math.round(x.n) || 0);
+  }
+  return { inicial: dePesos(base), anotado: dePesos(anotado), ventas: dePesos(v), n, saldo: dePesos(base + anotado + v) };
+}
+
+/** V.0.12.60, "Emparejar con el banco": el ajuste que deja el saldo de Punto
+ *  igual a lo que dice el banco. Null si ya coincide al centavo; un texto si
+ *  lo del banco no es un numero que sirva. */
+export function ajusteParaEmparejar(
+  saldoPunto: number,
+  real: number,
+): { sentido: "entra" | "sale"; monto: number } | null | string {
+  if (typeof real !== "number" || !Number.isFinite(real)) return "Escribí cuánto dice el banco.";
+  if (Math.abs(real) > MONTO_MAXIMO) return "Ese número es demasiado grande.";
+  const dif = aCentavos(real) - aCentavos(saldoPunto);
+  if (dif === 0) return null;
+  return { sentido: dif > 0 ? "entra" : "sale", monto: dePesos(Math.abs(dif)) };
+}
+
 /** Los gastos entre esos dos dias (inclusive), por razon social, rubro y
  *  dia. Solo los de tipo gasto: un pago a proveedor no es gasto (la
  *  mercaderia ya esta en el costo) y un retiro tampoco. */

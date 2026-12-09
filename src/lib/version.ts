@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.59";
+export const APP_VERSION = "V.0.12.60";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.60",
+    date: "2026-12-09",
+    changes: [
+      "Cuentas y gastos (Damián: \"debería yo setearlo a mano y después con los descuentos, las transferencias... debería ir descontando; si tengo un ingreso de alguien que me transfiere, también\"): las ventas cobradas suman solas en la cuenta donde entró la plata (la caja que eligió el que cobró), con las reglas del cierre de caja: factura, recibo y nota de débito suman; la nota de crédito resta; lo eliminado no cuenta. Cada cuenta muestra con cuánto arrancó, lo anotado y las ventas.",
+      "Emparejar con el banco (\"un emparejamiento con la realidad de cada una de las cuentas\"): en cada cuenta, Gerencia escribe lo que dice el banco hoy (o Mercado Pago, o lo contado) y se anota un ajuste por la diferencia; queda a la vista en Movimientos.",
+    ],
+  },
   {
     version: "V.0.12.59",
     date: "2026-12-09",

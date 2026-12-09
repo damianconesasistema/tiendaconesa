@@ -13,6 +13,7 @@ import {
   mismoPedido,
   RUBROS_BASE,
   signoOrigen,
+  type VentaCobrada,
 } from "@/lib/punto-cuentas-reglas";
 
 // Las cuentas y los movimientos de plata de Punto en la base (migracion 57).
@@ -133,6 +134,35 @@ export async function todosLosMovimientosDe(cuentaIds: string[]): Promise<Movimi
   if (!cuentaIds.length) return [];
   const filas = await prisma.puntoMovimiento.findMany({ where: { cuentaId: { in: cuentaIds } } });
   return filas.map(movimientoDe);
+}
+
+/** V.0.12.60: lo cobrado en ventas en esas cuentas, por cuenta y por dia de
+ *  Argentina, desde `desdeDia`. Las mismas reglas que el cierre de caja
+ *  (punto-cierres.ts, efectivoEntre): factura, Recibo X ("sin-comprobante")
+ *  y nota de debito suman; la nota de credito resta; lo eliminado no cuenta;
+ *  pagada en dolares, solo lo que entro en pesos menos el vuelto. La cuenta es
+ *  la caja que eligio el que cobro (datos.caja, V.0.12.18); la nota de
+ *  credito o de debito va a la caja de su factura. */
+export async function ventasCobradasPorCuenta(cuentaIds: string[], desdeDia: string): Promise<VentaCobrada[]> {
+  if (!cuentaIds.length) return [];
+  // La medianoche de Argentina de ese dia (UTC-3, sin horario de verano).
+  const desde = new Date(`${/^\d{4}-\d{2}-\d{2}$/.test(desdeDia) ? desdeDia : "2000-01-01"}T03:00:00.000Z`);
+  const filas = await prisma.$queryRaw<{ cuenta: string; dia: string; v: number; n: number }[]>`
+    SELECT x."cuenta", x."dia", COALESCE(SUM(x."v"), 0)::float8 AS "v", COUNT(*)::int AS "n" FROM (
+      SELECT COALESCE(d."datos"->'caja'->>'id', f."datos"->'caja'->>'id') AS "cuenta",
+             to_char(d."createdAt" - interval '3 hours', 'YYYY-MM-DD') AS "dia",
+             CASE WHEN d."datos"->'dolares' IS NOT NULL
+               THEN COALESCE((d."datos"->'dolares'->>'pesos')::float8, 0) - COALESCE((d."datos"->'dolares'->>'vuelto')::float8, 0)
+               ELSE CASE WHEN d."tipo" = 'nota-credito' THEN -d."total" ELSE d."total" END END AS "v"
+        FROM "PuntoDocumento" d
+        LEFT JOIN "PuntoDocumento" f
+          ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
+       WHERE d."tipo" IN ('factura', 'sin-comprobante', 'nota-debito', 'nota-credito')
+         AND d."eliminadoEn" IS NULL AND d."createdAt" >= ${desde}
+    ) x
+    WHERE x."cuenta" IN (${Prisma.join(cuentaIds)})
+    GROUP BY x."cuenta", x."dia"`;
+  return filas.map((f) => ({ cuentaId: f.cuenta, dia: f.dia, monto: Math.round(Number(f.v) * 100) / 100, n: Number(f.n) || 0 }));
 }
 
 export async function cuentaPorId(id: string): Promise<Cuenta | null> {

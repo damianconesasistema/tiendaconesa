@@ -14,9 +14,11 @@ import {
   listarMovimientos,
   movimientoPorId,
   todosLosMovimientosDe,
+  ventasCobradasPorCuenta,
 } from "@/lib/punto-cuentas";
 import {
   type Cuenta,
+  ajusteParaEmparejar,
   diaAR,
   esRubroDeGerencia,
   limpiarCuenta,
@@ -24,7 +26,7 @@ import {
   ocultarRubrosDeGerencia,
   puedeMover,
   resumenGastos,
-  saldoDe,
+  saldoConVentas,
 } from "@/lib/punto-cuentas-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
@@ -107,16 +109,28 @@ export async function GET(req: Request): Promise<Response> {
     const todas = await listarCuentas();
     const cuentas = visibles(yo, todas);
     const ids = cuentas.map((c) => c.id);
-    const [lista, deSiempre, rubros, gastos] = await Promise.all([
+    const primerDia = cuentas.reduce((a, c) => (c.desde < a ? c.desde : a), hoy);
+    const [lista, deSiempre, rubros, gastos, cobradas] = await Promise.all([
       listarMovimientos({ desdeDia: desde, hastaDia: hasta, cuentaIds: puedeTodo(yo) ? null : ids }),
       todosLosMovimientosDe(ids),
       leerRubros(),
       // Los totales salen de todos los gastos, no de la lista (que tiene tope).
       puedeTodo(yo) ? listarGastos(desde, hasta) : Promise.resolve([]),
+      // V.0.12.60: las ventas cobradas suman en la cuenta donde entraron. Si
+      // esto fallara, las cuentas se ven igual (sin las ventas, y avisando):
+      // de aca salen las cajas para cobrar en la Venta.
+      ventasCobradasPorCuenta(ids, primerDia).catch((e: unknown) => {
+        console.error("[cuentas] ventas cobradas:", e);
+        return null;
+      }),
     ]);
     const { movimientos, truncado } = lista;
     return json({
-      cuentas: cuentas.map((c) => ({ ...c, saldo: saldoDe(c, deSiempre) })),
+      cuentas: cuentas.map((c) => {
+        const s = saldoConVentas(c, deSiempre, cobradas ?? []);
+        return { ...c, saldo: s.saldo, anotado: s.anotado, ventas: s.ventas, nVentas: s.n };
+      }),
+      sinVentas: cobradas === null,
       // El cajero deposita el efectivo en un banco de su sucursal: ve a donde
       // puede pasarlo (solo el nombre, sin saldo ni saldo inicial).
       destinos: puedeTodo(yo)
@@ -175,6 +189,43 @@ export async function POST(req: Request): Promise<Response> {
           quien,
         );
       return json({ ok: true, ...r });
+    }
+
+    // V.0.12.60, "Emparejar con el banco": lo que dice el banco hoy. Se anota
+    // un ajuste por la diferencia, para que Punto diga lo mismo y quede
+    // registrado cuanto no coincidia. Solo Gerencia (el ajuste es de Gerencia).
+    if (cuerpo.accion === "emparejar") {
+      if (!puedeTodo(yo)) return json({ error: "Emparejar una cuenta con el banco lo hace Gerencia." });
+      const id = typeof cuerpo.cuentaId === "string" ? cuerpo.cuentaId.trim().slice(0, 40) : "";
+      const c = id ? await cuentaPorId(id) : null;
+      if (!c) return json({ error: "Esa cuenta ya no está: recargá la página." });
+      if (!c.activa) return json({ error: "Esa cuenta está dada de baja." });
+      const real = typeof cuerpo.real === "number" ? cuerpo.real : Number.NaN;
+      const [movs, cobradas] = await Promise.all([todosLosMovimientosDe([c.id]), ventasCobradasPorCuenta([c.id], c.desde)]);
+      const antes = saldoConVentas(c, movs, cobradas).saldo;
+      const aj = ajusteParaEmparejar(antes, real);
+      if (typeof aj === "string") return json({ error: aj });
+      if (!aj) return json({ ok: true, igual: true, saldo: antes });
+      const p = limpiarPedidoMovimiento({
+        idLocal: cuerpo.idLocal,
+        tipo: "ajuste",
+        cuentaId: c.id,
+        monto: aj.monto,
+        sentido: aj.sentido,
+        detalle: `Emparejado con el banco: el banco decía ${pesos(real)} y Punto ${pesos(antes)}.`,
+      });
+      if (typeof p === "string") return json({ error: p });
+      const no = puedeMover(yo, p, c, null);
+      if (no) return json({ error: no });
+      const r = await anotarMovimiento(p, c, null, quien);
+      if (typeof r === "string") return json({ error: r });
+      if (!r.yaEstaba)
+        await registrar(
+          "Punto: emparejó una cuenta con el banco",
+          `${c.nombre} (${c.sucursal}) · el banco decía ${pesos(real)}, Punto ${pesos(antes)} · ajuste: ${aj.sentido === "entra" ? "entran" : "salen"} ${pesos(aj.monto)}`,
+          quien,
+        );
+      return json({ ok: true, ...r, ajuste: aj, antes, saldo: real });
     }
 
     if (cuerpo.accion === "anular") {

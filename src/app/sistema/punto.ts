@@ -881,6 +881,11 @@ td.pg-acc button{padding:4px 10px}
 .cta-fila:first-child{border-top:0}
 .cta-fila small{display:block; color:var(--ink-3); font-size:12px}
 .cta-fila .saldo{font-family:var(--font-m); font-weight:700; font-variant-numeric:tabular-nums}
+.cta-fila .cta-acc{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
+@media (max-width:640px){
+  .cta-fila{grid-template-columns:minmax(0,1fr) auto}
+  .cta-fila .cta-acc{grid-column:1 / -1; justify-content:flex-start}
+}
 #ctaFechas[hidden]{display:none !important}
 .cta-grupo{padding:8px 14px 2px; font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-3)}
 @media (max-width:560px){ .mov-form{grid-template-columns:1fr} }
@@ -3437,7 +3442,7 @@ footer{
         <div class="barras" id="ctaRubros"></div>
       </div>
       <div class="card" style="margin-bottom:16px">
-        <div class="card-h"><h3>Cuentas</h3><span class="sub">con lo anotado; las ventas todavía no suman</span>
+        <div class="card-h"><h3>Cuentas</h3><span class="sub">lo anotado y las ventas cobradas</span>
           <button class="b2" type="button" id="btnNuevaCuenta" style="margin-left:auto;padding:5px 12px">Nueva cuenta</button></div>
         <div id="ctaCuentas"></div>
       </div>
@@ -12162,7 +12167,7 @@ async function pintarPlataCaja(forzar){
   const salio = movs.filter(m => !m.anulado && m.monto < 0).reduce((a, m) => a - m.monto, 0);
   document.getElementById("cajaPlataSub").textContent = suc ? "efectivo de " + nomSuc(suc) : "el efectivo de las tres";
   document.getElementById("cajaPlataTiles").innerHTML = cajas.length
-    ? tile("Efectivo según lo anotado", plataTxt(cajas.reduce((a, c) => a + c.saldo, 0)), "lo del arranque más lo anotado; las ventas en efectivo todavía no suman") +
+    ? tile("Efectivo en la cuenta", plataTxt(cajas.reduce((a, c) => a + c.saldo, 0)), "lo del arranque, lo anotado y las ventas en efectivo") +
       tile("Gastos de hoy", fmt2(gastos), movs.filter(m => m.tipo === "gasto" && !m.anulado).length + " anotados") +
       tile("Salió de la caja hoy", fmt2(salio), "gastos, pagos, retiros y depósitos")
     : tile("Sin caja cargada", "—", PLATA.d.puedeTodo ? "Cargala en Gerencia → Cuentas y gastos" : "Pedile a gerencia que la cargue");
@@ -12221,7 +12226,7 @@ async function pintarCuentas(){
   document.getElementById("ctaTiles").innerHTML =
     tile("Gastos de hoy", desde <= d.hoy && d.hoy <= hasta ? fmt2(hoyGasto) : "—", suc ? nomSuc(suc) : "las tres razones sociales") +
     tile(CTA.per === "mes" ? "Gastos del mes" : "Gastos del período", fmt2(sumaPor(ps, suc)), nombre) +
-    tile("Plata en las cuentas", plataTxt(cuentas.filter(c => c.activa).reduce((a, c) => a + c.saldo, 0)), cuentas.filter(c => c.activa).length + " cuentas activas; las ventas todavía no suman") +
+    tile("Plata en las cuentas", plataTxt(cuentas.filter(c => c.activa).reduce((a, c) => a + c.saldo, 0)), cuentas.filter(c => c.activa).length + (d.sinVentas ? " cuentas activas; no pude sumar las ventas: recargá en un rato" : " cuentas activas, con las ventas cobradas")) +
     tile("Pagos a proveedores", fmt2(sale("pago-proveedor")), nombre + "; no son gasto: la mercadería ya está en el costo") +
     tile("Retiros", fmt2(sale("retiro")), nombre);
   // Por día: las tres columnas siempre, para compararlas.
@@ -12250,9 +12255,14 @@ async function pintarCuentas(){
     return '<div class="cta-grupo">' + txt(x.n) + '</div>' + (cs.length ? cs.map(c =>
       '<div class="cta-fila"><div><b>' + txt(c.nombre) + '</b>' + (c.activa ? '' : ' <span class="pill p-n">dada de baja</span>') +
         '<small>' + txt(TIPO_CTA[c.tipo] || c.tipo) + (c.tipo === "banco" ? ' · ' + txt(c.banco) + (c.clase === "cc" ? ' · cuenta corriente' : ' · caja de ahorro') : '') +
-        ' · desde el ' + fechaCorta(c.desde) + '</small></div>' +
+        ' · desde el ' + fechaCorta(c.desde) + '</small>' +
+        // V.0.12.60: de dónde sale el saldo, para compararlo con el extracto.
+        '<small>Arrancó con ' + fmt2(c.saldoInicial) + ' · anotado ' + fmt2(c.anotado || 0) +
+        ' · ventas cobradas ' + fmt2(c.ventas || 0) + (c.nVentas ? ' (' + c.nVentas + ')' : '') + '</small></div>' +
         '<span class="saldo" style="color:' + (c.saldo < 0 ? 'var(--bad)' : 'var(--ink)') + '">' + plataTxt(c.saldo) + '</span>' +
-        '<button class="b3" type="button" data-cta="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px">Editar</button></div>').join("")
+        '<span class="cta-acc">' +
+        (d.puedeTodo && c.activa ? '<button class="b2" type="button" data-empar="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Escribí lo que dice el banco hoy: se anota un ajuste por la diferencia">Emparejar</button>' : '') +
+        '<button class="b3" type="button" data-cta="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px">Editar</button></span></div>').join("")
       : '<p class="nota" style="padding:4px 14px 10px;margin:0">Sin cuentas cargadas.</p>');
   }).join("");
   // Los movimientos del período.
@@ -12286,8 +12296,65 @@ document.getElementById("btnAnotarMovG").addEventListener("click", () => {
 });
 document.getElementById("tbCtaMov").addEventListener("click", e => clicMov(e, pintarCuentas));
 document.getElementById("ctaCuentas").addEventListener("click", e => {
+  const em = e.target.closest("[data-empar]");
+  if(em){ abrirEmparejar((PLATA.d && PLATA.d.cuentas || []).find(c => c.id === em.dataset.empar)); return; }
   const b = e.target.closest("[data-cta]"); if(b) abrirCuenta(cuentaPlata(b.dataset.cta));
 });
+/* V.0.12.60, Emparejar con el banco. Damián: "¿cuándo yo puedo hacer como un
+   emparejamiento con la realidad de cada una de las cuentas?". Se escribe lo
+   que dice el banco (o Mercado Pago, o lo contado) hoy y se anota un ajuste
+   por la diferencia: Punto queda igual y la diferencia queda a la vista en
+   Movimientos. Lo hace Gerencia. */
+function abrirEmparejar(c){
+  if(!c || document.getElementById("empFondo")) return;
+  const idL = idNuevo();
+  const contra = c.tipo === "efectivo" ? "lo contado" : c.tipo === "mercadopago" ? "Mercado Pago" : "el banco";
+  const pide = c.tipo === "efectivo" ? "Cuánto hay contado" : c.tipo === "mercadopago" ? "Cuánto dice Mercado Pago hoy" : "Cuánto dice el banco hoy";
+  document.body.insertAdjacentHTML("beforeend",
+    '<div id="empFondo" style="position:fixed;inset:0;background:rgba(20,20,20,.38);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px">' +
+    '<div class="card" role="dialog" aria-modal="true" aria-labelledby="empTit" style="position:relative;max-width:460px;width:100%;padding:18px">' +
+    '<button type="button" id="empX" class="cerrar-pop" aria-label="Cerrar" title="Cerrar" style="top:10px;right:10px">&times;</button>' +
+    '<h3 id="empTit" style="margin:0 40px 4px 0">Emparejar con ' + contra + '</h3>' +
+    '<p class="nota" style="margin:0 0 12px">' + txt(c.nombre) + ' · ' + txt(nomSuc(c.sucursal)) + '</p>' +
+    '<p style="margin:0;font-size:15px">Punto dice <b>' + plataTxt(c.saldo) + '</b></p>' +
+    '<p class="nota" style="margin:2px 0 12px">Arrancó con ' + fmt2(c.saldoInicial) + ' el ' + fechaCorta(c.desde) +
+      ' · anotado ' + fmt2(c.anotado || 0) + ' · ventas cobradas ' + fmt2(c.ventas || 0) + '</p>' +
+    '<div class="mov-form"><label class="ancho">' + pide + '<input id="empReal" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label></div>' +
+    '<p class="nota" id="empDif" style="margin:10px 0 0;min-height:1.2em"></p>' +
+    '<p class="nota" id="empMsg" style="margin:6px 0 0;min-height:1.2em"></p>' +
+    '<div style="display:flex;gap:8px;margin-top:14px"><button class="b3" type="button" id="empNo" style="flex:1">Cancelar</button>' +
+    '<button class="b1" type="button" id="empSi" style="flex:1">Emparejar</button></div>' +
+    '</div></div>');
+  const g = id => document.getElementById(id);
+  const cerrar = () => { const f = g("empFondo"); if(f) f.remove(); };
+  const real = () => { const v = g("empReal").value.trim(); return v === "" ? NaN : aNum(v); };
+  g("empReal").addEventListener("input", () => {
+    const r = real();
+    if(!Number.isFinite(r)){ g("empDif").textContent = ""; return; }
+    const dc = Math.round(r * 100) - Math.round(c.saldo * 100);
+    g("empDif").innerHTML = dc === 0 ? "Coincide: no hace falta ningún ajuste."
+      : "Se anota un ajuste: <b>" + (dc > 0 ? "entran " : "salen ") + fmt2(Math.abs(dc) / 100) + "</b> en " + txt(c.nombre) + ".";
+  });
+  g("empReal").addEventListener("keydown", e => { if(e.key === "Enter") g("empSi").click(); });
+  g("empX").onclick = cerrar; g("empNo").onclick = cerrar;
+  g("empFondo").addEventListener("click", e => { if(e.target.id === "empFondo") cerrar(); });
+  g("empSi").onclick = async () => {
+    const r = real();
+    if(!Number.isFinite(r)){ g("empMsg").textContent = "Escribí " + pide.toLowerCase() + "."; g("empReal").focus(); return; }
+    g("empSi").disabled = true; g("empMsg").textContent = "Guardando…";
+    const { d, red } = await pedirSrv(CTA_URL, { accion:"emparejar", idLocal: idL, cuentaId: c.id, real: r });
+    g("empSi").disabled = false;
+    if(!d || d.error){ g("empMsg").textContent = red
+      ? "No sé si llegó (" + ((d && d.error) || "sin conexión") + "). Tocá Emparejar de nuevo: si ya había llegado, no se anota dos veces."
+      : "No se guardó: " + ((d && d.error) || "probá de nuevo."); return; }
+    cerrar();
+    toast(d.igual ? c.nombre + " ya coincidía: no se anotó nada."
+      : "Emparejada: se anotó un ajuste (" + (d.ajuste && d.ajuste.sentido === "entra" ? "entran " : "salen ") + fmt2(d.ajuste ? d.ajuste.monto : 0) +
+        "). Ahora " + c.nombre + " dice " + fmt2(d.saldo) + ".");
+    pintarCuentas();
+  };
+  g("empReal").focus();
+}
 document.getElementById("btnNuevaCuenta").addEventListener("click", () => abrirCuenta(null));
 /** Cargar o cambiar una cuenta. */
 function abrirCuenta(c){
