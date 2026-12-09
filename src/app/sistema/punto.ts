@@ -1931,6 +1931,34 @@ footer{
 .fila-dos .cli-fila{flex:1 1 auto}
 @media (max-width:640px){ .nro-arriba{margin-left:0; width:100%} .nro-arriba #vtaNro{flex:1; width:auto; min-width:0}
   .suc-arriba{margin-left:0; width:100%} .suc-arriba #vtaSuc{flex:1; width:auto; min-width:0} }
+/* V.0.12.57 (Damián, desde el celular: "en la parte de una venta se ve todo
+   mal"): en el teléfono la Venta va en el orden en que se usa: el
+   comprobante, los borradores, los artículos, el Total y al final los
+   botones de emitir (antes los botones quedaban arriba de los artículos).
+   La lista de artículos crece con lo cargado (ajustarGrilla) y no hay
+   manija para agrandarla. El buscador va a lo ancho, con la cantidad y "A
+   mano" abajo (antes se veía "Agre..."), y los botones, en dos columnas. */
+@media (max-width:900px){
+  #v-mostrador > .dos{display:flex; flex-direction:column; align-items:stretch; gap:12px}
+  #v-mostrador > .dos > div:first-child{display:contents}
+  #v-mostrador > .dos > div:first-child > .card:first-child{order:1; margin-bottom:0 !important}
+  #v-mostrador #borradores{order:2; margin:0}
+  #v-mostrador .card.armando{order:3}
+  #v-mostrador .card.ticket{order:4}
+  #v-mostrador #vtaAcc{order:5; margin:0}
+  #v-mostrador .tk-tirador{display:none}
+}
+@media (max-width:640px){
+  .busca-fila{flex-wrap:wrap}
+  .busca-fila .buscar{flex:1 1 100%; order:-1}
+  .busca-fila .cant-fija{flex:1 1 0}
+  .busca-fila #btnAMano{flex:1 1 0 !important; padding:12px 14px !important}
+  .vta-btns{width:100%; margin-left:0; display:grid; grid-template-columns:1fr 1fr; gap:6px}
+  #v-mostrador #vtaAcc{justify-content:stretch; gap:8px}
+  #v-mostrador #vtaAcc > button, #v-mostrador #vtaAcc > .chk-remito{flex:1 1 calc(50% - 4px); min-width:0; justify-content:center}
+  #v-mostrador #vtaAcc > .b1{flex-basis:100%}
+  .borradores .bo{flex-wrap:wrap; border-radius:14px; width:100%; row-gap:4px}
+}
 </style>
 </head>
 <body>
@@ -6061,6 +6089,15 @@ function ajustarGrilla(){
   // lo natural cuando la lista se hace larga.
   const hay = !!(S.linea && S.linea.length);
   const piso = hay ? 180 : 96;
+  // V.0.12.57: en el teléfono (y la tablet) la lista no va en una cajita con
+  // su propia barra (quedaba de 96 a 180 px, porque lo de arriba ocupa más
+  // que la pantalla): crece con los artículos y baja la página.
+  if(!compu){
+    caja.style.minHeight = hay ? "" : piso + "px";
+    caja.style.maxHeight = "none";
+    avisoMasAbajo();
+    return;
+  }
   // V.0.12.52 (Damián: "el espacio que queda abajo no puede bajar un poco el
   // total y mostrar mas articulos" / "que se adapte a la resolucion de
   // pantalla"). "libre" es lo que queda con la página arriba de todo, con el

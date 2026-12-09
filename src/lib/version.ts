@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.56";
+export const APP_VERSION = "V.0.12.57";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.57",
+    date: "2026-12-09",
+    changes: [
+      "Punto en el celular, Venta (Damián: \"en la parte de una venta se ve todo mal\"): va en el orden en que se usa (comprobante, borradores, artículos, Total y al final los botones de emitir). La lista de artículos ya no queda en una cajita de 96 px con su propia barra: crece con lo cargado. El buscador va a lo ancho (antes se leía \"Agre...\"), con la cantidad y \"A mano\" abajo, y los botones van en dos columnas.",
+    ],
+  },
   {
     version: "V.0.12.56",
     date: "2026-12-09",
