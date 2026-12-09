@@ -8450,7 +8450,7 @@ document.getElementById("aGuardar").addEventListener("click", () => {
    esta página, así que la demo muestra el circuito con renglones de
    ejemplo y lo dice en pantalla. */
 const ADJ = { filas:[], cab:[], mapa:{}, tipo:"", nombre:"",
-              seis:CADENA_BASE.slice(), fuera:{} };
+              seis:CADENA_BASE.slice(), fuera:{}, es:{}, flete:{}, facIA:null, dtosFac:[] };
 
 /** Para texto que va adentro del HTML, no en un atributo. */
 const txt = t => String(t == null ? "" : t)
@@ -9089,7 +9089,14 @@ function parecidoAdj(tit, marca){
   }
   return nota >= (marca ? 0.75 : 0.9) ? mejor : null;
 }
+/** V.0.12.55: "Sí, es este" en un parecido (PRECONS no pone códigos en la
+    factura: todo se reconoce por el nombre). Pasa a "Ya está" y suma el
+    stock. */
 function estadoAdj(r){
+  const e = estadoAdjBase(r);
+  return e.k === "parecido" && ADJ.es && ADJ.es[r.n] ? { k: "ya", p: e.p, conf: true } : e;
+}
+function estadoAdjBase(r){
   const marca = r.prov || (adjG("xProv") ? adjG("xProv").value.trim().toUpperCase() : "");
   const k = r.cod + "|" + r.tit + "|" + marca;
   if(ADJ_EST.has(k)) return ADJ_EST.get(k);
@@ -9130,7 +9137,9 @@ function infoYa(r){
       lista = cent(lista);
       const d = {};
       if(!cxIgual(lista, +a.lista, Math.max(0.05, Math.abs(+a.lista) * 0.0001))) d.lista = lista;
-      const c = cxCad((r.dtos || []).filter(x => x < 100));
+      // V.0.12.55: más los de toda la factura (PRECONS: 10 % contado y 3 %
+      // retiro de fábrica).
+      const c = cxCad((r.dtos || []).filter(x => x < 100).concat(dtosFacPara(a)));
       const hoy = Array.isArray(a.dtos) ? cxCadenaDe(a).cadena : cxCad(productoDeGbp(a).seis);
       // FV manda el descuento total en una cifra (57,96 %) y acá está en
       // cadena: si da lo mismo, no cambió.
@@ -9174,7 +9183,7 @@ const adjSuma = r => !ADJ.fuera[r.n] && estadoAdj(r).k === "ya" && !!(infoYa(r) 
 /** Ya está y se tildó actualizar el precio. */
 const adjPrecio = r => !!ADJ.precio[r.n] && !!(infoYa(r) || {}).d;
 /** El renglón hace algo (crear, sumar stock o cambiar precio). */
-const adjVa = r => adjSirve(r) || adjSuma(r) || adjPrecio(r);
+const adjVa = r => adjSirve(r) || adjSuma(r) || adjPrecio(r) || adjFlete(r);
 /** El depósito donde entra la mercadería: el de la razón social a la que
     está hecha la factura (CONESA CARLOS NICOLAS -> Buenos Aires); si no se
     sabe, el de la sucursal en la que estás. */
@@ -9195,6 +9204,89 @@ function numeroDeFactura(){
   return m ? m[1].replace(/\\s+/g, "") : "";
 }
 const esFactura = () => (ADJ.membrete || []).length > 0 && colAdj("stock") >= 0;
+
+/* V.0.12.55 (Damián, 9-dic, con una factura escaneada de PRECONS: "aprende
+   a leerla así se agrega"). La IA ahora trae también el número de la
+   factura, el CUIT de quien la hizo y el de a quién está hecha: entran como
+   el membrete de un PDF con texto, y de ahí salen el proveedor, el depósito
+   y el número (para no sumar el stock dos veces). */
+function membreteDeIA(f){
+  const m = [];
+  if(f.numero) m.push(["Factura " + f.numero]);
+  if(f.cuitEmisor) m.push(["CUIT " + cuitTxt(f.cuitEmisor)]);
+  if(f.cuitCliente) m.push(["Cliente CUIT " + cuitTxt(f.cuitCliente)]);
+  return m;
+}
+/* Los renglones de descuento de toda la factura ("DESCUENTO F. · Descuento
+   del 10% por Condición de Pago Contado Efectivo · -45.715,53") no son
+   artículos: es un porcentaje que vale para todos los renglones. Se sacan de
+   la tabla y van al costo de cada uno, después de los descuentos propios del
+   renglón. Un renglón así sin porcentaje igual se saca (con el importe en
+   negativo no es un artículo) y se avisa. */
+const RX_DTO_FAC = /\\b(descuento|bonificaci[oó]n|bonif\\.?|dto\\.?)(?![a-z])/i;
+function descuentoDeRenglon(f){
+  const celdas = (f || []).map(c => String(c == null ? "" : c).trim());
+  const t = celdas.join(" ").replace(/\\s+/g, " ").trim();
+  if(!RX_DTO_FAC.test(t)) return null;
+  const negativo = celdas.some(c => /^-\\s*\\$?\\s*\\d/.test(c) || /^\\(\\s*\\$?\\s*\\d[\\d.,]*\\s*\\)$/.test(c));
+  const arranca = /^(descuento|bonificaci[oó]n|bonif|dto)/i.test(celdas.filter(Boolean)[0] || "");
+  if(!negativo && !arranca) return null;
+  const m = t.match(/(?:descuento|bonificaci[oó]n|bonif\\.?|dto\\.?)[^%\\d]{0,25}(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*%/i)
+         || t.match(/(\\d{1,2}(?:[.,]\\d{1,2})?)\\s*%\\s*(?:de\\s*)?(?:descuento|bonif)/i);
+  const pct = m ? +m[1].replace(",", ".") : 0;
+  const celda = celdas.find(c => RX_DTO_FAC.test(c) && /%/.test(c)) || celdas.find(c => RX_DTO_FAC.test(c) && /[a-z]{4}/i.test(c)) || t;
+  return { pct: pct > 0 && pct < 100 ? pct : 0, detalle: celda.replace(/\\s+/g, " ").slice(0, 120) };
+}
+function sacarDescuentosDeFactura(){
+  const quedan = [];
+  for(const f of ADJ.filas){
+    const d = descuentoDeRenglon(f);
+    if(d) ADJ.dtosFac.push(d); else quedan.push(f);
+  }
+  ADJ.filas = quedan;
+  // Los que la IA puso aparte (y no vinieron también como renglón).
+  for(const d of (ADJ.facIA && ADJ.facIA.descuentos) || [])
+    if(!ADJ.dtosFac.some(x => Math.abs(x.pct - d.pct) < 0.005)) ADJ.dtosFac.push({ pct: d.pct, detalle: d.detalle });
+}
+/** El descuento es por pagar de contado o en término. */
+const esDtoContado = d => /contado|pronto ?pago|pago en t[eé]rmino|efectivo/i.test((d && d.detalle) || "");
+/** Los porcentajes de toda la factura que van al costo de un artículo. El
+    de contado no, si el artículo ya lo tiene como "pago contado" en Punto
+    (con el mismo porcentaje): si no, se descontaría dos veces. */
+function dtosFacPara(a){
+  const cont = a && a.contado && +a.contado.pct > 0 ? +a.contado.pct : 0;
+  let usado = false;
+  return (ADJ.dtosFac || []).filter(d => {
+    if(!(d.pct > 0)) return false;
+    if(cont && !usado && esDtoContado(d) && Math.abs(d.pct - cont) < 0.01){ usado = true; return false; }
+    return true;
+  }).map(d => d.pct);
+}
+/** "10 % (Condición de Pago Contado Efectivo) y 3 % (Retiro de fábrica)". */
+function textoDtosFac(){
+  return (ADJ.dtosFac || []).filter(d => d.pct > 0).map(d => {
+    const por = String(d.detalle || "").replace(/^.*?%\\s*(?:de\\s+descuento\\s+)?(?:por\\s+)?/i, "").replace(/\\s*-?\\$?\\s*[\\d.,\\s%-]+$/, "").trim();
+    return "<b>" + pTxt(d.pct) + " %</b>" + (por && por.length <= 60 ? " (" + txt(por) + ")" : "");
+  }).join(" y ");
+}
+
+/* V.0.12.55: el flete por unidad de cada renglón (PRECONS: "35000 por
+   tanque el flete y 10.000 por bulto de los otros"). Es el "Flete $" de la
+   lista de Artículos: pesos por unidad, con IVA; se suma al costo y las
+   listas suben en la misma proporción. Lo escrito en la tabla; si no se
+   escribió nada, el que ya tiene el artículo (no se toca). */
+function fleteAdj(r){
+  const v = ADJ.flete[r.n];
+  if(v !== undefined) return v;
+  const e = estadoAdj(r);
+  return e.k === "ya" && e.p && +e.p.fleteFijo > 0 ? +e.p.fleteFijo : null;
+}
+/** Ya está en Punto y se le escribió otro flete. */
+const adjFlete = r => {
+  if(ADJ.flete[r.n] === undefined) return false;
+  const e = estadoAdj(r);
+  return e.k === "ya" && !!e.p && Math.abs((+e.p.fleteFijo || 0) - (+ADJ.flete[r.n] || 0)) >= 0.005;
+};
 
 /** Si la primera fila no son nombres de columna, es un renglón más. */
 function pareceCabecera(f){
@@ -9374,7 +9466,8 @@ function cadenaAdj(r){
     if(ct && !ct.recargo && ct.cadena.length <= N_DTOS){ const c = ct.cadena.slice(); while(c.length < N_DTOS) c.push(0); return c; }
     const solo = [limD(filaDs[0])]; while(solo.length < N_DTOS) solo.push(0); return solo;
   }
-  const ds = filaDs.concat(base).map(limD).slice(0, N_DTOS);
+  // V.0.12.55: después de los del renglón, los de toda la factura.
+  const ds = filaDs.concat(dtosFacPara(null)).concat(base).map(limD).slice(0, N_DTOS);
   while(ds.length < N_DTOS) ds.push(0);
   return ds;
 }
@@ -9424,6 +9517,9 @@ function pintarAdjTabla(){
       Array.from({length:anchos}, (_,i)=>'<th>'+sel(i)+
         '<small style="display:block;color:var(--ink-3);font-weight:500;margin-top:3px">'+
         (ADJ.cab[i] ? txt(String(ADJ.cab[i]).slice(0,22)) : "columna "+(i+1))+'</small></th>').join("")+
+      // V.0.12.55: el flete por unidad (el "Flete $" de Artículos).
+      '<th class="num" title="Pesos por unidad, con IVA, como el Flete $ de Artículos. Se suma al costo y las listas suben en la misma proporción. Vacío: no se toca.">Flete x u. $'+
+        '<small style="display:block;color:var(--ink-3);font-weight:500;margin-top:3px">se suma al costo</small></th>'+
     '</tr></thead><tbody>'+
     verse.map((f, n)=>{
       const r = rs[n];
@@ -9446,7 +9542,11 @@ function pintarAdjTabla(){
             'value="'+atrib(v)+'" '+
             'aria-label="'+atrib((CAMPOS_ADJ.find(c=>c[0]===(ADJ.mapa[i]||""))||["","columna "+(i+1)])[1])+
             ', renglón '+(n+1)+'"></td>';
-        }).join("")+'</tr>';
+        }).join("")+
+        (() => { const fl = r ? fleteAdj(r) : null;
+          return '<td class="num"><input class="adj-cel adj-flete" data-adj-flete="'+n+'" inputmode="decimal" size="9" spellcheck="false" '+
+            'value="'+(fl != null && fl > 0 ? atrib(plata2(fl)) : "")+'" placeholder="—" aria-label="Flete por unidad, renglón '+(n+1)+'"></td>'; })()+
+        '</tr>';
     }).join("")+
     '</tbody></table></div>'+
     '<div class="adj-est">Del archivo salen <b id="adjCuenta">'+ok+'</b> '+
@@ -9472,7 +9572,8 @@ function estadoAdjHtml(r){
   const de = p => '<b>' + txt(String(p.cod).split("+")[0]) + '</b> ' + txt(String(p.tit || "").slice(0, 46));
   if(e.k === "ya"){
     const inf = infoYa(r) || {};
-    let h = '<span class="pill p-n">Ya está</span> <small>' + de(e.p) + '</small>';
+    let h = '<span class="pill p-n">Ya está</span> <small>' + de(e.p) + '</small>' +
+      (e.conf ? ' <button type="button" class="b3" data-adj-noes="' + r.n + '" style="padding:1px 9px" title="Volver a dejarlo como parecido">No es este</button>' : '');
     if(inf.cant) h += '<div class="adj-ya">' + (ADJ.fuera[r.n] ? 'no suma stock (destildado)' : '<b>+' + pTxt(inf.cant) + '</b> al stock' + (inf.bolsa ? ' (bolsas de ' + inf.bolsa + ')' : '')) + '</div>';
     if(inf.usd) h += '<div class="adj-ya">está en dólares: el precio no lo comparo</div>';
     else if(inf.d){
@@ -9486,7 +9587,9 @@ function estadoAdjHtml(r){
     } else if(r.lista > 0 && inf.a) h += '<div class="adj-ya">mismo precio y descuento</div>';
     return h;
   }
-  if(e.k === "parecido") return '<span class="pill p-warn" title="Destildado: si es otro artículo, tildalo y se carga como nuevo">¿Es este?</span> <small>' + de(e.p) + '</small>';
+  if(e.k === "parecido") return '<span class="pill p-warn" title="Destildado: si es otro artículo, tildalo y se carga como nuevo">¿Es este?</span> <small>' + de(e.p) + '</small>' +
+    // V.0.12.55: si es ese, pasa a "Ya está" y se le suma el stock.
+    '<div class="adj-ya"><button type="button" class="b3" data-adj-es="' + r.n + '" style="padding:1px 9px">Sí, es este</button> <small>si es otro, tildalo y entra como nuevo</small></div>';
   return '<span class="pill p-ok">Nuevo</span>';
 }
 /** " · 2 ya están en Punto · 1 parecido (destildado)". */
@@ -9507,12 +9610,13 @@ function textoYaHay(rs){
 function textoAdjCargar(ok){
   const faltaTit = colAdj("tit") < 0, faltaPre = colAdj("lista") < 0;
   // V.0.11.272: también lo que se hace con lo que ya está.
-  const rs = filasUtiles(), suma = rs.filter(adjSuma).length, pre = rs.filter(adjPrecio).length;
-  if(suma || pre){
+  const rs = filasUtiles(), suma = rs.filter(adjSuma).length, pre = rs.filter(adjPrecio).length, fle = rs.filter(adjFlete).length;
+  if(suma || pre || fle){
     const ps = [];
     if(ok) ps.push(ok === 1 ? "cargar 1 nuevo" : "cargar " + ok + " nuevos");
     if(suma) ps.push("sumar stock a " + suma);
     if(pre) ps.push("actualizar " + pre + (pre === 1 ? " precio" : " precios"));
+    if(fle) ps.push("poner el flete a " + fle);
     const t = ps.join(" · ");
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
@@ -9569,12 +9673,12 @@ async function tomarAdjunto(file){
   // De una foto los renglones no salen solos: son pixeles, no texto. Los
   // tiene que leer la IA, y eso se hace en el servidor.
   if(r.foto){
-    ADJ.filas = []; ADJ.tipo = "Foto"; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false;
+    ADJ.filas = []; ADJ.tipo = "Foto"; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false; ADJ.facIA = null; ADJ.es = {}; ADJ.flete = {};
     ofrecerIA(file, "<b>Foto recibida: "+txt(file.name)+".</b>");
     return;
   }
 
-  ADJ.filas = r.filas; ADJ.tipo = r.tipo; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false;
+  ADJ.filas = r.filas; ADJ.tipo = r.tipo; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false; ADJ.facIA = null; ADJ.es = {}; ADJ.flete = {};
 
   // Un PDF que es el escaneo de un papel no tiene texto adentro: no sale
   // ningun renglon. Ahi tambien sirve la IA.
@@ -9635,6 +9739,8 @@ function pintarAvisoAdjunto(){
                 : ' El CUIT del proveedor ('+txt(cuitTxt(ADJ.provFactura.cuit))+') no está en Proveedores: elegilo abajo o dalo de alta.')
             : '')+
           (colAdj("dto1") >= 0 ? ' Los descuentos de cada renglón van al costo, antes de los de abajo.' : '')+
+          ((ADJ.dtosFac || []).some(d => d.pct > 0) ? ' La factura trae '+textoDtosFac()+' para todos los renglones: no son artículos, van al costo de cada uno.' : '')+
+          ((ADJ.dtosFac || []).some(d => !(d.pct > 0)) ? ' <b>Ojo:</b> hay un renglón de descuento sin porcentaje; lo saqué de la tabla pero no lo apliqué: si va, ponelo en "Descuentos que te hace".' : '')+
           (ADJ.marcaComillas ? ' La marca de cada artículo sale de la descripción (la que va entre comillas).' : '')+
           (ADJ.pronto ? ' La factura dice <b>'+pTxt(ADJ.pronto)+'% por pago en término</b>: si lo querés en el costo, ponelo en "Descuento por pago contado".' : '')+
           (esFactura() ? (() => { const d = depositoDeFactura(), n = numeroDeFactura();
@@ -9652,6 +9758,20 @@ function elegirProvDeFactura(){
     pintarProvSel(r.pv.razonSocial, "xProvSel", "xProvNuevo");
     pintarMarcaSel("xMarcaSel", "xProv", provElegido("xProvSel", "xProvNuevo"));
   }
+  // V.0.12.55: si el proveedor tiene una sola marca, queda esa (como al
+  // elegirlo a mano). PRECONS no pone códigos: sin la marca, el parecido por
+  // el nombre pide casi todas las palabras iguales y el biodigestor salía
+  // como nuevo. Si cambió, lo que ya está y lo parecido se vuelven a mirar.
+  const m = adjG("xProv");
+  if(r && r.pv && m && !m.value.trim()){
+    const suyas = marcasDeProv(r.pv.razonSocial);
+    if(suyas.length === 1){
+      m.value = suyas[0];
+      pintarMarcaSel("xMarcaSel", "xProv", provElegido("xProvSel", "xProvNuevo"));
+      marcarFueraAdj();
+      pintarAdjTabla();
+    }
+  }
   pintarAvisoAdjunto();
 }
 
@@ -9659,7 +9779,7 @@ function elegirProvDeFactura(){
  *  vuelve a calcular con las columnas nuevas. */
 function cambioDeColumna(){
   ADJ.total = null;
-  ADJ.duda = ADJ.filas.length ? puedeSerTotalSinPrueba() : false;
+  ADJ.duda = ADJ.filas.length && !(ADJ.ia && ADJ.facIA) ? puedeSerTotalSinPrueba() : false;
   pintarAvisoAdjunto();
   pintarAdjTabla();
 }
@@ -9669,6 +9789,7 @@ function armarAdjunto(){
   ADJ_EST.clear();
   ADJ.membrete = []; ADJ.pie = [];
   ADJ.precio = {};
+  ADJ.dtosFac = [];
   ADJ_INFO.clear();
   const h = filaDeEncabezado(ADJ.filas);
   // La grilla, solo en facturas y remitos (con un CUIT arriba de la tabla):
@@ -9686,7 +9807,11 @@ function armarAdjunto(){
     const fin = finDeTabla(ADJ.filas);
     if(fin > 0){ ADJ.pie = ADJ.filas.slice(fin); ADJ.filas = ADJ.filas.slice(0, fin); }
   }
+  // V.0.12.55: lo que la IA leyó arriba de la tabla (número y CUIT) cuenta
+  // como el membrete: así sale el proveedor, el depósito y el número.
+  if(ADJ.facIA) ADJ.membrete = ADJ.membrete.concat(membreteDeIA(ADJ.facIA));
   ADJ.cab = pareceCabecera(ADJ.filas[0]) ? ADJ.filas.shift() : [];
+  sacarDescuentosDeFactura();
   ADJ.mapa = ADJ.cab.length ? adivinarColumnas(ADJ.cab) : {};
   if(!Object.keys(ADJ.mapa).length){
     // Sin encabezados: la columna más larga es la descripción y la de
@@ -9732,7 +9857,9 @@ function armarAdjunto(){
       ADJ.total = { era: iLis + 1, es: iUni + 1 };
     }
   }
-  ADJ.duda = !ADJ.total && puedeSerTotalSinPrueba();
+  // V.0.12.55: de una factura leída con la IA, el precio ya viene por unidad
+  // (se le pide así): no hace falta la duda del total del renglón.
+  ADJ.duda = !ADJ.total && !(ADJ.ia && ADJ.facIA) && puedeSerTotalSinPrueba();
 
   const sinPrecio = !Object.values(ADJ.mapa).includes("lista");
 
@@ -9744,20 +9871,25 @@ function armarAdjunto(){
   // en Punto (o es muy parecido) queda destildado.
   if(ADJ.membrete.length){
     const pc = prontoPagoDeFactura();
-    if(pc && !(limD(adjG("xCont").value) > 0)) ADJ.pronto = pc; else ADJ.pronto = null;
+    if(pc && !(limD(adjG("xCont").value) > 0) && !ADJ.dtosFac.some(esDtoContado)) ADJ.pronto = pc; else ADJ.pronto = null;
     elegirProvDeFactura();
     cargarPrvSiFalta().then(elegirProvDeFactura).catch(() => {});
   }
-  // Lo que se parece y lo que va al 100 % arrancan destildados. Lo que ya
-  // está, tildado si la factura trae cantidad (se le suma el stock).
+  marcarFueraAdj();
+  pintarAdjTabla();
+  adjG("adjConfig").scrollIntoView({block:"nearest", behavior:"smooth"});
+}
+
+/** Lo que se parece y lo que va al 100 % arrancan destildados. Lo que ya
+    está, tildado si la factura trae cantidad (se le suma el stock). */
+function marcarFueraAdj(){
   filasUtiles().forEach(r => {
     if(!(r.tit || r.cod)) return;
     const k = estadoAdj(r).k;
     if((r.dtos || []).some(d => d >= 100) || k === "parecido") ADJ.fuera[r.n] = true;
     else if(k === "ya" && !(esFactura() && (infoYa(r) || {}).cant)) ADJ.fuera[r.n] = true;
+    else if(k === "nuevo" || (k === "ya" && esFactura())) delete ADJ.fuera[r.n];
   });
-  pintarAdjTabla();
-  adjG("adjConfig").scrollIntoView({block:"nearest", behavior:"smooth"});
 }
 
 /** V.0.11.213 (Damián: "lo otro que me deje seleccionar como siempre, si
@@ -9895,8 +10027,8 @@ async function leerConIA(file, turno){
   const b = adjG("adjIA");
   if(b){ b.disabled = true; b.textContent = "Leyendo…"; }
   adjEstado("La IA está leyendo <b>"+txt(file.name)+"</b>. Puede tardar unos segundos.");
-  let filas;
-  try { filas = await filasConIA(file); }
+  let filas, factura = null;
+  try { const l = await filasConIA(file); filas = l.filas; factura = l.factura; }
   catch(e){
     if(turno !== ADJ.turno) return;
     adjEstado((e.message || "No pude leer ese archivo.") +
@@ -9913,12 +10045,15 @@ async function leerConIA(file, turno){
   }
   // El tipo ya quedo puesto al adjuntar: "Foto" o "PDF". No lo piso.
   ADJ.filas = filas; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = true;
+  // V.0.12.55: de una factura escaneada, el número y los CUIT que leyó la IA.
+  ADJ.facIA = factura; ADJ.es = {}; ADJ.flete = {};
   armarAdjunto();
 }
 
 /**
  * Manda el archivo al servidor, que es el único que tiene la clave de la IA,
- * y vuelve con los renglones.
+ * y vuelve con los renglones (y, de una factura, su número, los CUIT y los
+ * descuentos de toda la factura: V.0.12.55).
  */
 async function filasConIA(file){
   const { base64, mime } = await encogerParaLaIA(file);
@@ -9954,7 +10089,7 @@ async function filasConIA(file){
   let d = {};
   try { d = await r.json(); } catch(e){}
   if(!r.ok || d.error) throw new Error(d.error || ("El servidor respondió "+r.status+"."));
-  return d.filas || [];
+  return { filas: d.filas || [], factura: d.factura || null };
 }
 
 /** El archivo en base64. Un PDF va tal cual; una foto se encoge primero. */
@@ -10021,9 +10156,12 @@ async function cargarAdjuntos(){
   const todas = filasUtiles();
   const rs = todas.filter(adjSirve);
   const sumar = todas.filter(adjSuma), precios = todas.filter(adjPrecio);
+  // V.0.12.55: el flete nuevo de los que ya están (por código, porque traer
+  // los precios de GBP rearma los artículos).
+  const fletes = todas.filter(adjFlete).map(r => ({ cod: estadoAdj(r).p.cod, fl: +ADJ.flete[r.n] || 0 }));
   // Los que ya estaban en Punto y no hacen nada: para decirlo al final.
-  let repes = todas.filter(r => r.tit && estadoAdj(r).k === "ya" && !adjSuma(r) && !adjPrecio(r)).length;
-  if(!rs.length && !sumar.length && !precios.length){ toast(repes ? "Todos los renglones ya están en Punto: no hay nada nuevo para cargar." : "No hay ningún renglón para cargar."); return; }
+  let repes = todas.filter(r => r.tit && estadoAdj(r).k === "ya" && !adjSuma(r) && !adjPrecio(r) && !adjFlete(r)).length;
+  if(!rs.length && !sumar.length && !precios.length && !fletes.length){ toast(repes ? "Todos los renglones ya están en Punto: no hay nada nuevo para cargar." : "No hay ningún renglón para cargar."); return; }
   if(rs.length && !provBase && rs.some(r=>!r.prov)){
     toast("Falta la marca: el archivo no la trae. Elegila arriba."); adjG(adjG("xProv").hidden ? "xMarcaSel" : "xProv").focus(); return;
   }
@@ -10039,6 +10177,7 @@ async function cargarAdjuntos(){
       sumar.length ? "• Sumar stock a " + sumar.length + (sumar.length === 1 ? " artículo que ya está" : " artículos que ya están") : "",
       conStock ? "  (depósito de " + nombreDep(dep.dep) + ")" : "",
       precios.length ? "• Actualizar precio o descuento de " + precios.length + " (Lista 1 y 2 acompañan al costo; se puede deshacer en Últimas subidas)" : "",
+      fletes.length ? "• Poner el flete por unidad a " + fletes.length + (fletes.length === 1 ? " que ya está" : " que ya están") + " (se suma al costo y las listas suben en la misma proporción)" : "",
       "", "¿Sigo?"].filter((x, i, a) => x || i >= a.length - 2).join("\\n"))) return;
   ADJ.cargando = true; adjG("adjCargar").disabled = true;
   try{
@@ -10058,7 +10197,9 @@ async function cargarAdjuntos(){
       await traerDeGbp();
       try{ cxTraerHist(); }catch(e){}
     }
-    ADJ.resumen = { suma: sumar.length, preciosOk, preciosNo };
+    let fletesOk = 0;
+    for(const f of fletes){ const p = prod(f.cod); if(p){ await fijarFleteArt(p, f.fl); fletesOk++; } }
+    ADJ.resumen = { suma: sumar.length, preciosOk, preciosNo, fletesOk };
   } finally { ADJ.cargando = false; }
 
   let hechos = 0;
@@ -10070,7 +10211,11 @@ async function cargarAdjuntos(){
     const codProv = r.cod;
     if(codProv && PRODUCTOS.some(p => (p.codProv||"") === codProv && p.prov === prov)){ repes++; continue; }
     const seisR = cadenaAdj(r);
-    const costo = costoDe(lista, seisR, null, iva, cont);
+    // V.0.12.55: el flete por unidad de la tabla se suma al costo, como en
+    // Crear uno (y queda como "Flete $" del artículo).
+    const costoProd = costoDe(lista, seisR, null, iva, cont);
+    const flete = Math.max(0, cent(+fleteAdj(r) || 0));
+    const costo = cent(costoProd + flete);
     const pr = preciosDeLista(costo, l1, l2);
     const cod = skuSugerido();
     const p = ponerStock({
@@ -10081,6 +10226,7 @@ async function cargarAdjuntos(){
       may: false, mayPct: 0, mayDesde: 1, mayPrecio: null,
       markup: costo > 0 ? Math.round((pr.contado/costo - 1) * 1000)/10 : 0,
       costo, contado: pr.contado, unPago: pr.lista2, costoBase: costo, cargado: true,
+      costoProducto: costoProd, flete, fleteFijo: flete, fletePct: 0,
       // La lista es la del proveedor de ESTA sucursal: la mercaderia entra
       // en su deposito. Antes iba siempre a Traslasierra, asi que al que
       // cargaba desde Buenos Aires le quedaba todo en cero.
@@ -10103,6 +10249,7 @@ async function cargarAdjuntos(){
   if(rz.suma) partes.push("stock sumado a " + rz.suma);
   if(rz.preciosOk) partes.push(rz.preciosOk + (rz.preciosOk === 1 ? " precio actualizado" : " precios actualizados"));
   if(rz.preciosNo) partes.push(rz.preciosNo + " precios no se pudieron (cambiaron en el medio)");
+  if(rz.fletesOk) partes.push("flete puesto a " + rz.fletesOk);
   toast(partes.length ? "Listo: " + partes.join(" · ") + "." : (repes===1 ? "Ese artículo ya estaba cargado" : "Esos "+repes+" artículos ya estaban cargados") + ", por el código del proveedor. No dupliqué nada.");
 }
 
@@ -10116,6 +10263,7 @@ function cerrarAdj(){
   adjEstado("");
   adjG("adjFile").value = "";
   ADJ.filas = []; ADJ.cab = []; ADJ.mapa = {}; ADJ.fuera = {};
+  ADJ.es = {}; ADJ.flete = {}; ADJ.facIA = null; ADJ.dtosFac = [];
   ADJ.ia = false; ADJ.total = null; ADJ.duda = false; ADJ.vacia = true;
   ADJ.turno = (ADJ.turno || 0) + 1;
 }
@@ -10173,6 +10321,14 @@ adjG("adjTabla").addEventListener("change", e=>{
 // Corregir una celda a mano. Lo que se escribe va derecho al renglon:
 // lo que se ve en la tabla es exactamente lo que se va a cargar.
 adjG("adjTabla").addEventListener("input", e=>{
+  const fl = e.target.closest("input[data-adj-flete]");
+  if(fl){
+    // V.0.12.55: vacío es "sin flete" (0); lo que no se tocó queda como estaba.
+    const t = fl.value.trim(), v = t ? cent(aNum(t)) : 0;
+    ADJ.flete[+fl.dataset.adjFlete] = v >= 0 && v <= 100000000 ? v : 0;
+    refrescarAdjCuenta();
+    return;
+  }
   const c = e.target.closest("input.adj-cel");
   if(!c) return;
   const n = +c.dataset.f, i = +c.dataset.c, fila = ADJ.filas[n];
@@ -10185,7 +10341,7 @@ adjG("adjTabla").addEventListener("input", e=>{
 // la tabla cambia de forma y ahí sí se repinta entera.
 adjG("adjTabla").addEventListener("change", e=>{
   const c = e.target.closest("input.adj-cel");
-  if(!c) return;
+  if(!c || c.dataset.adjFlete !== undefined) return;
   const ok = refrescarAdjCuenta();
   if((ok === 0) === (ADJ.vacia === true)) return;
   // Repintar destruye las celdas. Si lo hago ahora, el foco todavia no
@@ -10221,6 +10377,16 @@ adjG("adjCargar").addEventListener("click", () => { cargarAdjuntos().catch(e => 
 adjG("adjOtro").addEventListener("click",()=>adjG("adjFile").click());
 // V.0.11.272: "Tildar todos los precios" (lo que cambió y ya está).
 adjG("adjTabla").addEventListener("click", e => {
+  // V.0.12.55: el parecido es ese artículo (o al final no).
+  const esEste = e.target.closest("[data-adj-es]");
+  if(esEste){
+    const n = +esEste.dataset.adjEs; ADJ.es[n] = true;
+    const r = filasUtiles()[n];
+    if(r && esFactura() && (infoYa(r) || {}).cant) delete ADJ.fuera[n]; else ADJ.fuera[n] = true;
+    pintarAdjTabla(); return;
+  }
+  const noEs = e.target.closest("[data-adj-noes]");
+  if(noEs){ const n = +noEs.dataset.adjNoes; delete ADJ.es[n]; ADJ.fuera[n] = true; pintarAdjTabla(); return; }
   const b = e.target.closest("[data-adj-precios]"); if(!b) return;
   const si = b.dataset.adjPrecios === "1";
   for(const r of filasUtiles()) if((infoYa(r) || {}).d){ if(si) ADJ.precio[r.n] = true; else delete ADJ.precio[r.n]; }
@@ -10668,23 +10834,29 @@ async function ponerFleteArt(fi){
   if(!isFinite(fl) || fl < 0 || fl > 100000000){ toast("El flete es un monto en pesos por unidad, por ejemplo 1.500,00."); pintarProd(); return; }
   if(Math.abs((+p.fleteFijo || 0) - fl) < 0.005){ pintarProd(); return; }
   const antes = +p.unPago || 0;
+  await fijarFleteArt(p, fl);
+  pintarProd(); buscar(); pintarTicket();
+  toast(p.cod.split("+")[0] + (fl > 0 ? ": flete " + fmt2(fl) + " por unidad" :
+      ": sin flete fijo" + (+p.fletePct > 0 ? " (va el " + pTxt(+p.fletePct) + "% del proveedor)" : "")) +
+    ". La Lista 2 " + (Math.abs(antes - (+p.unPago || 0)) < 0.5 ? "quedó igual." : "pasa a " + fmt(p.unPago) + "."));
+}
+
+/** El flete fijo de un artículo: se rearma su costo y las listas suben (o
+    bajan) en la misma proporción. Lo usan la lista de Artículos y, desde
+    V.0.12.55, Adjuntar (el flete de la factura de PRECONS). */
+async function fijarFleteArt(p, fl){
   if(p.gbp && GBP_CRUDO[p.cod] && !p.tocado){
     // Como la ficha: se vuelve a armar el artículo con el flete nuevo.
     GBP_CRUDO[p.cod] = Object.assign({}, GBP_CRUDO[p.cod], { flete: fl });
     const np = productoDeGbp(GBP_CRUDO[p.cod]);
     for(const k of CAMPOS_GBP_PUNTO) p[k] = np[k];
-    guardarFleteServidor(p.cod, { flete: fl });
-  } else {
-    p.fleteFijo = fl; rearmarCostoGbp(p);
-    // Primero el flete (si se sacó, el artículo entero no lo borra) y
-    // después el artículo con lo que se había cambiado acá.
-    if(p.gbp) await guardarFleteServidor(p.cod, { flete: fl });
-    p.tocado = true; guardarCatalogo();
+    return guardarFleteServidor(p.cod, { flete: fl });
   }
-  pintarProd(); buscar(); pintarTicket();
-  toast(p.cod.split("+")[0] + (fl > 0 ? ": flete " + fmt2(fl) + " por unidad" :
-      ": sin flete fijo" + (+p.fletePct > 0 ? " (va el " + pTxt(+p.fletePct) + "% del proveedor)" : "")) +
-    ". La Lista 2 " + (Math.abs(antes - (+p.unPago || 0)) < 0.5 ? "quedó igual." : "pasa a " + fmt(p.unPago) + "."));
+  p.fleteFijo = fl; rearmarCostoGbp(p);
+  // Primero el flete (si se sacó, el artículo entero no lo borra) y
+  // después el artículo con lo que se había cambiado acá.
+  if(p.gbp) await guardarFleteServidor(p.cod, { flete: fl });
+  p.tocado = true; guardarCatalogo();
 }
 
 /* ===================================================== LISTAS */

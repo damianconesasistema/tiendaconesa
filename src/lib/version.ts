@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.54";
+export const APP_VERSION = "V.0.12.55";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.55",
+    date: "2026-12-09",
+    changes: [
+      "Punto, Artículos → Adjuntar, factura escaneada de proveedor (Damián, con una de PRECONS: \"aprende a leerla así se agrega\"): la IA ahora lee también el número de la factura, el CUIT del proveedor y el CUIT al que está hecha. Con eso Punto elige el proveedor, el depósito donde entra el stock y no suma dos veces la misma factura, igual que con un PDF con texto.",
+      "Los renglones de descuento de toda la factura (\"Descuento del 10% por Condición de Pago Contado Efectivo\", \"del 3% por Retiro de fábrica\") ya no aparecen como artículos: salen de la tabla, se avisan arriba y van al costo de cada renglón. Con los que ya están en Punto se comparan con su descuento (el de contado no se cuenta dos veces si el artículo ya lo tiene como pago contado).",
+      "\"¿Es este?\": PRECONS no pone códigos en la factura y todo se reconoce por el nombre. Ahora hay un botón \"Sí, es este\" que lo pasa a \"Ya está\" y le suma el stock (y \"No es este\" para volver atrás).",
+      "Flete por unidad en la tabla (\"35000 por tanque el flete y 10.000 por bulto\"): una columna \"Flete x u. $\" en cada renglón. Trae el que ya tiene el artículo; lo que se escribe queda como el Flete $ del artículo (se suma al costo y las listas suben en la misma proporción), en los nuevos y en los que ya están.",
+    ],
+  },
   {
     version: "V.0.12.54",
     date: "2026-12-09",

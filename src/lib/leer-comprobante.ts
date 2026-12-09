@@ -13,6 +13,8 @@
 // renglón inventado en una lista de precios termina en un artículo con el
 // precio mal, y eso es peor que no tener nada.
 
+import { facturaDeIA, type FacturaIA } from "./punto-factura-ia";
+
 const MODEL = process.env.GEMINI_MODEL_VISION ||
   process.env.GEMINI_MODEL ||
   "gemini-3.5-flash";
@@ -21,6 +23,9 @@ export type Leido = {
   ok?: true;
   /** Primera fila = encabezados. Después, un arreglo por renglón. */
   filas?: string[][];
+  /** V.0.12.55: de una factura, el número, los CUIT y los descuentos de
+   *  toda la factura (ya revisados: ver punto-factura-ia.ts). */
+  factura?: FacturaIA;
   error?: string;
 };
 
@@ -30,15 +35,18 @@ En la imagen hay una lista de precios, un presupuesto, una factura o un remito. 
 
 Devolvé SOLO un JSON con esta forma, sin texto alrededor y sin markdown:
 
-{"columnas":["codigo","descripcion","cantidad","precio"],"filas":[["AB-12","INODORO LARGO BLANCO","2","118450.00"]]}
+{"columnas":["codigo","descripcion","cantidad","precio"],"filas":[["AB-12","INODORO LARGO BLANCO","2","118450.00"]],"factura":{"numero":"0004-00001234","cuit_emisor":"30-12345678-9","cuit_cliente":"20-12345678-9","descuentos":[{"detalle":"Descuento del 10% por pago contado","porcentaje":"10"}]}}
 
 Reglas, y son estrictas:
 - Un elemento de "filas" por cada renglón de artículo que se lea en la imagen. Ni uno más.
 - PROHIBIDO inventar. Si un renglón está borroso o cortado y no lo podés leer con seguridad, no lo pongas.
 - Si un dato de un renglón no está (no hay código, no hay cantidad), dejá la celda en "".
-- Los precios, tal como están en el papel: el número solo, sin el signo $ y sin separador de miles. Si el papel dice 1.234,56 poné 1234.56.
+- Si el artículo no tiene código y su nombre está en una columna "Producto", el nombre va en "descripcion" y "codigo" queda en "".
+- Los precios, tal como están en el papel: el número solo, sin el signo $ y sin separador de miles. Si el papel dice 1.234,56 poné 1234.56. El precio es el de UNA unidad, sin IVA si el papel lo separa.
 - Si la lista trae más de un precio por renglón (por ejemplo lista y con descuento), agregá la columna que haga falta a "columnas" y ponela en todas las filas.
 - NO incluyas los totales, el subtotal, el IVA, los datos del cliente, ni los encabezados del papel como si fueran artículos.
+- Los renglones de descuento o recargo que valen para toda la factura (por ejemplo "DESCUENTO F. Descuento del 10% por Condición de Pago Contado Efectivo", "Bonificación 3% retiro de fábrica", casi siempre con el importe en negativo) NO son artículos: no van en "filas". Van en "factura.descuentos", cada uno con su texto en "detalle" y el porcentaje en "porcentaje" (el número solo).
+- "factura" va solo si es una factura, un remito o una nota: "numero" es el número del comprobante (punto de venta y número, por ejemplo 0004-00009427), "cuit_emisor" el CUIT de quien la hizo (el del membrete) y "cuit_cliente" el CUIT del cliente a quien está hecha. Lo que no esté o no se lea bien, no lo pongas. Si es una lista de precios o un presupuesto sin esos datos, no pongas "factura".
 - Si en la imagen no hay ninguna lista de artículos, devolvé {"columnas":[],"filas":[]}.`;
 
 /** Para el simulador de costo (src/app/simulador-de-costo): copiar la tabla
@@ -66,7 +74,7 @@ Reglas, y son estrictas:
 - Si no hay ninguna lista de artículos, devolvé {"columnas":[],"filas":[]}.`;
 
 /** Lo que vuelve de Google, antes de creerle nada. */
-type Crudo = { columnas?: unknown; filas?: unknown };
+type Crudo = { columnas?: unknown; filas?: unknown; factura?: unknown };
 
 /** Deja pasar sólo lo que tiene forma de tabla de texto. */
 function limpiar(c: Crudo): string[][] {
@@ -247,7 +255,11 @@ export async function leerComprobante(
       };
     }
 
-    return { ok: true, filas: limpiar(crudo) };
+    const filas = limpiar(crudo);
+    // La cabecera de la factura solo en Punto ("renglones"): el simulador
+    // copia la tabla tal cual y no la usa.
+    const factura = modo === "renglones" ? facturaDeIA(crudo.factura) : null;
+    return factura ? { ok: true, filas, factura } : { ok: true, filas };
   } catch (e) {
     const err = e as Error;
     if (err?.name === "TimeoutError" || err?.name === "AbortError") {
