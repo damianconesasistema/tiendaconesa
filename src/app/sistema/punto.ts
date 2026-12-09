@@ -1431,6 +1431,10 @@ body.sin-ts .solo-ts{display:none !important}
 .adj-prev input.adj-cel:focus{border-color:var(--ink-3); background:var(--surface);
   outline:none; text-decoration:none}
 .adj-prev tr.fuera input.adj-cel{text-decoration:line-through}
+/* V.0.12.55: el flete por unidad, angosto (la tabla entra sin correrla de costado) */
+.adj-prev th.adj-fl{white-space:normal; width:78px; line-height:1.2}
+.adj-prev td.adj-fl{width:78px}
+.adj-prev input.adj-flete{min-width:0; width:72px}
 /* En el telefono, un campo con letra chica hace que la pagina salte al
    tocarlo. Con 16px no salta. */
 @media (max-width:640px){ .adj-prev input.adj-cel{font-size:16px} }
@@ -9518,8 +9522,8 @@ function pintarAdjTabla(){
         '<small style="display:block;color:var(--ink-3);font-weight:500;margin-top:3px">'+
         (ADJ.cab[i] ? txt(String(ADJ.cab[i]).slice(0,22)) : "columna "+(i+1))+'</small></th>').join("")+
       // V.0.12.55: el flete por unidad (el "Flete $" de Artículos).
-      '<th class="num" title="Pesos por unidad, con IVA, como el Flete $ de Artículos. Se suma al costo y las listas suben en la misma proporción. Vacío: no se toca.">Flete x u. $'+
-        '<small style="display:block;color:var(--ink-3);font-weight:500;margin-top:3px">se suma al costo</small></th>'+
+      '<th class="num adj-fl" title="Pesos por unidad, con IVA, como el Flete $ de Artículos. Se suma al costo y las listas suben en la misma proporción. Vacío: no se toca.">Flete x u. $'+
+        '<small style="display:block;color:var(--ink-3);font-weight:500;margin-top:3px">al costo</small></th>'+
     '</tr></thead><tbody>'+
     verse.map((f, n)=>{
       const r = rs[n];
@@ -9544,7 +9548,7 @@ function pintarAdjTabla(){
             ', renglón '+(n+1)+'"></td>';
         }).join("")+
         (() => { const fl = r ? fleteAdj(r) : null;
-          return '<td class="num"><input class="adj-cel adj-flete" data-adj-flete="'+n+'" inputmode="decimal" size="9" spellcheck="false" '+
+          return '<td class="num adj-fl"><input class="adj-cel adj-flete" data-adj-flete="'+n+'" inputmode="decimal" size="9" spellcheck="false" '+
             'value="'+(fl != null && fl > 0 ? atrib(plata2(fl)) : "")+'" placeholder="—" aria-label="Flete por unidad, renglón '+(n+1)+'"></td>'; })()+
         '</tr>';
     }).join("")+
