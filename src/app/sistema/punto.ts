@@ -1952,13 +1952,26 @@ footer{
   .busca-fila{flex-wrap:wrap}
   .busca-fila .buscar{flex:1 1 100%; order:-1}
   .busca-fila .cant-fija{flex:1 1 0}
-  .busca-fila #btnAMano{flex:1 1 0 !important; padding:12px 14px !important}
+  .busca-fila #btnAMano, .busca-fila #btnEscanear{flex:1 1 0 !important; padding:12px 14px !important}
   .vta-btns{width:100%; margin-left:0; display:grid; grid-template-columns:1fr 1fr; gap:6px}
   #v-mostrador #vtaAcc{justify-content:stretch; gap:8px}
   #v-mostrador #vtaAcc > button, #v-mostrador #vtaAcc > .chk-remito{flex:1 1 calc(50% - 4px); min-width:0; justify-content:center}
   #v-mostrador #vtaAcc > .b1{flex-basis:100%}
   .borradores .bo{flex-wrap:wrap; border-radius:14px; width:100%; row-gap:4px}
 }
+/* V.0.12.59: escanear con la cámara en la Venta. */
+#escModal .envio-caja{max-width:520px}
+.esc-video{position:relative; background:#000; border-radius:12px; overflow:hidden; margin:12px 16px 0; aspect-ratio:4/3; max-height:52vh}
+.esc-video video{width:100%; height:100%; object-fit:cover; display:block}
+.esc-video .marco{position:absolute; inset:16% 10%; border:3px solid rgba(255,255,255,.9); border-radius:14px; box-shadow:0 0 0 999px rgba(0,0,0,.22); pointer-events:none}
+.esc-estado{margin:10px 16px 0; font-size:14px; min-height:20px; line-height:1.4}
+.esc-estado.ok{color:var(--ok)}
+.esc-lista{margin:6px 16px 0; font-size:12.5px; color:var(--ink-2)}
+.esc-aprender{margin:10px 16px 0; padding:12px; border:1px solid var(--line-2); border-radius:12px; background:var(--surface-2)}
+.esc-aprender p{margin:0; font-size:14px; line-height:1.4}
+.esc-aprender input{width:100%; padding:10px 12px; font-size:16px; border:1px solid var(--line-2); border-radius:10px; margin:8px 0 2px}
+.esc-res button{display:block; width:100%; text-align:left; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface); margin-top:6px; cursor:pointer; font-size:14px; color:inherit}
+.esc-res button small{color:var(--ink-2); margin-right:6px}
 </style>
 </head>
 <body>
@@ -2121,6 +2134,8 @@ footer{
               <input id="q" type="text" placeholder="Agregar artículo: marca, rubro, nombre o código · 3*inodoro suma 3" autocomplete="off" spellcheck="false">
             </div>
             <button class="b2" type="button" id="btnAMano" title="Un artículo que no está en el sistema" style="flex:0 0 auto;align-self:stretch;padding:0 14px">A mano</button>
+            <!-- V.0.12.59: con la cámara, el QR de la etiqueta o el código de barras (Damián: "que eso te lo cargue como en un presupuesto"). -->
+            <button class="b2" type="button" id="btnEscanear" title="Con la cámara: el QR de la etiqueta o el código de barras del artículo" style="flex:0 0 auto;align-self:stretch;padding:0 14px">Escanear</button>
           </div>
           <p class="ayuda-busca">Escribí pedazos, en cualquier orden. El stock va en <b style="color:var(--ok)">verde</b> si hay más de 10,
             en <b style="color:var(--warn)">amarillo</b> si quedan 10 o menos y en <b style="color:var(--bad)">rojo</b> si no hay; igual se puede elegir para ver el precio.</p>
@@ -2812,6 +2827,8 @@ footer{
       <!-- V.0.11.282: en rojo (Damián: "ponelo en rojo eso así se lee"). -->
       <button class="b1" id="fXlsx" type="button" style="padding:5px 14px">Excel</button>
       <button class="b1" id="fPdf" type="button" style="padding:5px 14px">PDF</button>
+      <!-- V.0.12.59: etiquetas con QR para la góndola (el cliente lo escanea y ve el precio). -->
+      <button class="b1" id="fEtiq" type="button" style="padding:5px 14px" title="Etiquetas con QR para imprimir: las de los tildados o, si no tildaste ninguno, las de los que ves (hasta 300)">Etiquetas QR</button>
       <button class="b1" id="fSubir" type="button" style="padding:5px 14px" title="El Excel de acá, editado, o la lista de un proveedor: te muestro qué cambia antes de aplicar" hidden>Subir Excel</button>
       <!-- V.0.11.282: cambios masivos (Damián: "seleccionando artículos y elegir qué le quiero modificar"). -->
       <button class="b1" id="fMasivo" type="button" style="padding:5px 14px" title="Cambiar en masa lo que elijas (markup, margen, descuentos, IVA, flete, subrubro…) a los artículos tildados o, si no tildaste ninguno, a todos los que ves con estos filtros" hidden>Cambios masivos</button>
@@ -2839,6 +2856,7 @@ footer{
     <div class="sel-barra" id="selArtBarra" hidden>
       <b data-sel-n></b>
       <button class="b1" type="button" data-sel-masivo style="padding:6px 16px">Cambios masivos a los tildados</button>
+      <button class="b3" type="button" data-sel-etiq style="padding:6px 14px">Etiquetas QR de los tildados</button>
       <button class="b3" type="button" data-sel-nada style="padding:6px 14px">Destildar todos</button>
       <button class="b3" type="button" data-sel-elim style="padding:6px 14px;color:var(--bad)" title="No se borran: se recuperan desde «Ver los eliminados»">Eliminar los tildados</button>
       <span class="por">Siguen tildados aunque cambies el filtro.</span>
@@ -5891,8 +5909,23 @@ function buscar(){
   if(pri) pri.classList.add("marcado");
 }
 document.getElementById("q").addEventListener("input", buscar);
-document.getElementById("q").addEventListener("keydown",e=>{
+document.getElementById("q").addEventListener("keydown",async e=>{
   if(e.key !== "Enter") return;
+  // V.0.12.59: la pistola de códigos (o pegar el QR de una etiqueta) escribe
+  // el código y aprieta Enter. Si es un código de Punto, uno aprendido o el
+  // de fabricante de un solo artículo, va derecho; si no lo conoce y parece
+  // un código de barras, pregunta qué artículo es.
+  if(!document.querySelector("#res tr.marcado")){
+    const q = e.target, lec = codDeLectura(q.value);
+    if(lec && !(lec.codigo && lec.codigo.length < 3)){
+      await barrasDePunto();
+      const cod = codDePunto(lec);
+      if(cod){ sumar(cod, cantDe(document.getElementById("qCant").value) || 1); return; }
+      if(lec.codigo && pareceBarras(lec.codigo) && !document.querySelector("#res tbody tr[data-cod]")){
+        q.value = ""; buscar(); abrirEscaner(lec.codigo); return;
+      }
+    }
+  }
   // El que esté marcado con las flechas; si no se movió, el primero.
   const t = document.querySelector("#res tr.marcado") || document.querySelector("#res tbody tr[data-cod]");
   if(!t) return;
@@ -5953,7 +5986,7 @@ function sobraDelTope(){
   return "Tiene " + n + " artículos y el máximo de un comprobante es " + max + ": sacá " + s +
     (s === 1 ? " y armá otro comprobante con ese." : " y armá otro comprobante con esos.");
 }
-function sumar(cod, cuantos){
+function sumar(cod, cuantos, sinFoco){
   // Mientras viaja el comprobante la venta queda quieta: lo que se sumara
   // ahora no estaría en lo que se guarda y se perdería al limpiar.
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando el comprobante."); return; }
@@ -5998,9 +6031,248 @@ function sumar(cod, cuantos){
   const qc = document.getElementById("qCant");
   qc.value = 1;
   buscar();
+  // V.0.12.59: desde el escáner no: en el celular abriría el teclado.
+  if(sinFoco) return;
   qc.focus();
   try{ qc.select(); }catch(e){}
 }
+/* V.0.12.59: escanear con la cámara. Damián: "la idea es usarlo los
+   vendedores y que eso te lo cargue como en un presupuesto"; "deberías
+   aprender cada uno de los códigos de barra de los productos". Lee el QR de
+   las etiquetas de Punto (la dirección de la página del precio, con el
+   código) y los códigos de barras de fábrica. Lo que conoce lo suma a la
+   venta y sigue mirando; lo que no, pregunta qué artículo es y lo guarda.
+   Con el lector del navegador (Chrome en Android) o, si no tiene (iPhone),
+   con ZXing, que está en /vendor/zxing. */
+const ESC = { stream:null, timer:0, leer:null, ultimo:"", ultimoEn:0, pausa:false, barras:null, sumados:[], codigo:"" };
+/** Lo que leyó: {cod} si es el QR de una etiqueta, {codigo} si es otra cosa. */
+function codDeLectura(texto){
+  const s = String(texto == null ? "" : texto).trim();
+  if(!s) return null;
+  if(s.slice(0, 4).toLowerCase() === "http"){
+    let u; try{ u = new URL(s); }catch(x){ return null; }
+    const h = u.hostname.toLowerCase();
+    if(!(h === "conesa.com.ar" || h.endsWith(".conesa.com.ar"))) return null;
+    if(u.pathname.indexOf("/precio/") !== 0) return null;
+    const parte = u.pathname.slice(8), i = parte.lastIndexOf(".");
+    if(i <= 0) return null;
+    let cod; try{ cod = decodeURIComponent(parte.slice(0, i)).trim(); }catch(x){ return null; }
+    return cod ? { cod } : null;
+  }
+  if(s.length > 64 || s.indexOf(" ") >= 0) return null;
+  return { codigo: s };
+}
+/** Un código de barras de fábrica: solo números, de 8 a 14. */
+const pareceBarras = c => c.length >= 8 && c.length <= 14 && c.split("").every(d => d >= "0" && d <= "9");
+/** Los códigos aprendidos (se traen una vez). */
+async function barrasDePunto(){
+  if(ESC.barras) return ESC.barras;
+  const d = await pedirJson("GET", "/sistema/barras");
+  if(d && d.barras && typeof d.barras === "object") ESC.barras = d.barras;
+  return ESC.barras || {};
+}
+/** El código de Punto de lo leído: el mismo código, uno aprendido o el de
+    fabricante si lo tiene un solo artículo. Vacío si no lo conoce. */
+function codDePunto(lec){
+  if(!lec) return "";
+  if(lec.cod) return prod(lec.cod) ? lec.cod : "";
+  const c = lec.codigo;
+  if(prod(c)) return c;
+  const b = ESC.barras && ESC.barras[c];
+  if(b && prod(b)) return b;
+  const k = c.toUpperCase().split(" ").join("");
+  const fab = PRODUCTOS.filter(p => { const a = GBP_CRUDO[p.cod]; return a && a.fab && String(a.fab).toUpperCase().split(" ").join("") === k; });
+  return fab.length === 1 ? fab[0].cod : "";
+}
+function cargarScript(src){
+  return new Promise(ok => {
+    const sc = document.createElement("script");
+    sc.src = src; sc.onload = () => ok(true); sc.onerror = () => ok(false);
+    document.head.appendChild(sc);
+  });
+}
+/** Una función que mira un cuadro del video y devuelve el texto (o ""). */
+async function lectorDeCodigos(){
+  const formatos = ["qr_code", "ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"];
+  if("BarcodeDetector" in window){
+    try{
+      const hay = await window.BarcodeDetector.getSupportedFormats();
+      const usar = formatos.filter(f => hay.indexOf(f) >= 0);
+      if(usar.indexOf("qr_code") >= 0){
+        const d = new window.BarcodeDetector({ formats: usar });
+        return v => d.detect(v).then(r => r && r.length ? String(r[0].rawValue || "") : "");
+      }
+    }catch(x){}
+  }
+  if(!window.ZXing) await cargarScript("/vendor/zxing/zxing-0.23.0.min.js");
+  const Z = window.ZXing;
+  if(!Z) return null;
+  const pistas = new Map();
+  pistas.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8,
+    Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF]);
+  pistas.set(Z.DecodeHintType.TRY_HARDER, true);
+  const lector = new Z.MultiFormatReader();
+  lector.setHints(pistas);
+  const lienzo = document.createElement("canvas"), cx = lienzo.getContext("2d", { willReadFrequently:true });
+  return v => {
+    const w = v.videoWidth, h = v.videoHeight;
+    if(!w || !h) return Promise.resolve("");
+    const k = Math.min(1, 900 / Math.max(w, h));
+    lienzo.width = Math.round(w * k); lienzo.height = Math.round(h * k);
+    cx.drawImage(v, 0, 0, lienzo.width, lienzo.height);
+    let t = "";
+    try{
+      const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(lienzo)));
+      const r = lector.decodeWithState(bmp);
+      t = r ? String(r.getText() || "") : "";
+    }catch(x){}
+    try{ lector.reset(); }catch(x){}
+    return Promise.resolve(t);
+  };
+}
+function estadoEsc(html, ok){
+  const e = document.getElementById("escEstado"); if(!e) return;
+  e.innerHTML = html; e.classList.toggle("ok", !!ok);
+}
+function pintarSumadosEsc(){
+  const e = document.getElementById("escLista"); if(!e) return;
+  e.textContent = ESC.sumados.length ? "Sumaste " + ESC.sumados.length + (ESC.sumados.length === 1 ? " vez" : " veces") + " desde la cámara." : "";
+}
+/** Abre la ventana. Con un código (de la pistola), sin cámara: pregunta qué
+    artículo es. */
+async function abrirEscaner(codigo){
+  if(EMITIENDO){ toast("Esperá un segundo: se está guardando el comprobante."); return; }
+  if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
+  cerrarEscaner();
+  const conCamara = !codigo;
+  ESC.sumados = []; ESC.ultimo = ""; ESC.pausa = false;
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "escModal";
+  fondo.innerHTML = '<div class="envio-caja">' +
+    '<div class="envio-h"><h3>' + (conCamara ? "Escanear" : "Código de barras") + '</h3><button class="x" type="button" data-esc-cerrar aria-label="cerrar">×</button></div>' +
+    (conCamara ? '<div class="esc-video"><video id="escVideo" playsinline muted autoplay></video><div class="marco"></div></div>' : '') +
+    '<div class="esc-estado" id="escEstado">' + (conCamara ? "Abriendo la cámara…" : "") + '</div>' +
+    '<div class="esc-lista" id="escLista"></div>' +
+    '<div class="esc-aprender" id="escAprender" hidden></div>' +
+    '<div class="envio-acc"><button class="b1" type="button" data-esc-cerrar style="flex:1;padding:12px 18px">Listo</button></div>' +
+  '</div>';
+  document.body.appendChild(fondo);
+  if(!conCamara){ await barrasDePunto(); aprenderEsc(codigo); return; }
+  if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+    estadoEsc("Este navegador no deja usar la cámara. Probá con Chrome o Safari actualizados."); return;
+  }
+  try{
+    ESC.stream = await navigator.mediaDevices.getUserMedia({ audio:false,
+      video:{ facingMode:{ ideal:"environment" }, width:{ ideal:1280 }, height:{ ideal:720 } } });
+  }catch(x){
+    const n = x && x.name;
+    estadoEsc(n === "NotAllowedError" || n === "SecurityError"
+      ? "No hay permiso para usar la cámara. Tocá el candado al lado de la dirección, permití la cámara y volvé a tocar Escanear."
+      : n === "NotFoundError" || n === "OverconstrainedError" ? "No encontré una cámara en este equipo."
+      : "No pude abrir la cámara: probá de nuevo.");
+    return;
+  }
+  if(!document.getElementById("escModal")){ pararCamara(); return; }
+  const v = document.getElementById("escVideo");
+  v.srcObject = ESC.stream;
+  try{ await v.play(); }catch(x){}
+  const [leer] = await Promise.all([lectorDeCodigos(), barrasDePunto()]);
+  if(!document.getElementById("escModal")){ pararCamara(); return; }
+  if(!leer){ estadoEsc("No pude cargar el lector de códigos: revisá internet y probá de nuevo."); return; }
+  ESC.leer = leer;
+  estadoEsc("Apuntá al QR de la etiqueta o al código de barras.");
+  mirarEsc();
+}
+function mirarEsc(){
+  clearTimeout(ESC.timer);
+  if(!ESC.stream || !ESC.leer) return;
+  const v = document.getElementById("escVideo");
+  if(!v){ cerrarEscaner(); return; }
+  if(ESC.pausa || v.readyState < 2){ ESC.timer = setTimeout(mirarEsc, 300); return; }
+  ESC.leer(v).then(t => { if(t) leidoEsc(t); }).catch(() => {}).then(() => { if(ESC.stream) ESC.timer = setTimeout(mirarEsc, 200); });
+}
+async function leidoEsc(texto){
+  const ahora = Date.now();
+  // El mismo código, mientras sigue delante de la cámara, una sola vez.
+  if(texto === ESC.ultimo && ahora - ESC.ultimoEn < 2500){ ESC.ultimoEn = ahora; return; }
+  ESC.ultimo = texto; ESC.ultimoEn = ahora;
+  const lec = codDeLectura(texto);
+  if(!lec){ estadoEsc("Ese código no es de una etiqueta de Conesa ni de un artículo."); return; }
+  const cod = codDePunto(lec);
+  if(cod){ sumarEsc(cod); return; }
+  if(lec.cod){ estadoEsc("El artículo " + txt(lec.cod) + " de esa etiqueta ya no está en Punto."); return; }
+  aprenderEsc(lec.codigo);
+}
+function sumarEsc(cod){
+  const l0 = S.linea.find(x => x.cod === cod), c0 = l0 ? +l0.cant : 0;
+  sumar(cod, 1, true);
+  const l1 = S.linea.find(x => x.cod === cod), c1 = l1 ? +l1.cant : 0;
+  if(c1 <= c0){ estadoEsc("No se sumó: mirá el aviso de abajo."); return; }
+  ESC.sumados.push(cod);
+  try{ if(navigator.vibrate) navigator.vibrate(60); }catch(x){}
+  estadoEsc("✓ <b>" + txt(prod(cod).tit.slice(0, 60)) + "</b> · " + cantTxt(c1) + " en la venta. Seguí con otro o tocá Listo.", true);
+  pintarSumadosEsc();
+}
+/** Un código que no conoce: qué artículo es. */
+function aprenderEsc(codigo){
+  ESC.pausa = true; ESC.codigo = codigo;
+  const caja = document.getElementById("escAprender"); if(!caja) return;
+  caja.hidden = false;
+  caja.innerHTML = '<p><b>No conozco el código ' + txt(codigo) + '.</b> ¿Qué artículo es? Lo guardo y la próxima vez lo sumo solo.</p>' +
+    '<input type="search" id="escBusca" placeholder="Nombre o código del artículo" autocomplete="off" spellcheck="false">' +
+    '<div class="esc-res" id="escRes"></div>' +
+    '<div style="margin-top:8px"><button class="b3" type="button" data-esc-saltar style="padding:8px 14px">No guardar y seguir</button></div>';
+  estadoEsc("");
+  const b = document.getElementById("escBusca");
+  b.addEventListener("input", buscarEsc);
+  b.focus();
+}
+function buscarEsc(){
+  const caja = document.getElementById("escRes"), b = document.getElementById("escBusca");
+  if(!caja || !b) return;
+  const toks = plano(b.value.trim()).split(" ").filter(Boolean);
+  const hits = toks.length ? encontrar(toks).hits.filter(p => !p.combo).slice(0, 8) : [];
+  caja.innerHTML = hits.map(p => '<button type="button" data-esc-cod="' + txt(p.cod) + '"><small>' + txt(p.cod) + '</small>' + txt(p.tit.slice(0, 70)) + '</button>').join("") ||
+    (toks.length ? '<p class="por" style="margin:8px 0 0">Nada con eso.</p>' : '');
+}
+async function guardarBarraEsc(cod){
+  const codigo = ESC.codigo;
+  const d = await pedirJson("POST", "/sistema/barras", { yo: soyYo(), codigo, cod });
+  if(!d || d.error){ toast((d && d.error) || "No pude guardar el código."); return; }
+  if(d.barras && typeof d.barras === "object") ESC.barras = d.barras;
+  const caja = document.getElementById("escAprender"); if(caja){ caja.hidden = true; caja.innerHTML = ""; }
+  ESC.pausa = false; ESC.codigo = "";
+  sumarEsc(cod);
+  if(ESC.stream) estadoEsc("Guardado: " + txt(codigo) + " es " + txt(prod(cod).tit.slice(0, 50)) + ". Seguí con otro o tocá Listo.", true);
+}
+function pararCamara(){
+  clearTimeout(ESC.timer);
+  if(ESC.stream){ try{ ESC.stream.getTracks().forEach(t => t.stop()); }catch(x){} }
+  ESC.stream = null; ESC.leer = null; ESC.pausa = false;
+}
+function cerrarEscaner(){
+  pararCamara();
+  const m = document.getElementById("escModal"); if(m) m.remove();
+}
+document.getElementById("btnEscanear").addEventListener("click", () => abrirEscaner());
+document.addEventListener("click", e => {
+  if(!e.target.closest || !e.target.closest("#escModal")) return;
+  if(e.target.closest("[data-esc-cerrar]")){ cerrarEscaner(); return; }
+  if(e.target.closest("[data-esc-saltar]")){
+    const caja = document.getElementById("escAprender"); if(caja){ caja.hidden = true; caja.innerHTML = ""; }
+    ESC.pausa = false; ESC.codigo = "";
+    if(ESC.stream) estadoEsc("Apuntá al QR de la etiqueta o al código de barras."); else cerrarEscaner();
+    return;
+  }
+  const b = e.target.closest("[data-esc-cod]");
+  if(b) guardarBarraEsc(b.dataset.escCod);
+});
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape" && document.getElementById("escModal")) cerrarEscaner();
+});
+// Si la página se esconde (otra app, se bloquea el celular), se apaga la cámara.
+document.addEventListener("visibilitychange", () => { if(document.hidden && ESC.stream) cerrarEscaner(); });
+
 /* El artículo a mano: el formulario y lo que pasa al sumarlo. */
 function abrirAMano(){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando el comprobante."); return; }
@@ -20949,8 +21221,61 @@ document.getElementById("tbProd").addEventListener("change", e => {
     if(t.checked && ts.length > PROD_DE_A) toast("Tildados los " + ts.length.toLocaleString("es-AR") + " que coinciden (en la pantalla se ven de a " + PROD_DE_A + ").");
   });
 })();
+/* V.0.12.59: etiquetas con QR para la góndola. Damián: "quiero que los
+   clientes escaneen el QR con su celular y vean el precio de lista 2 y el de
+   contado efectivo". El QR lleva la página del precio (firmada: no se puede
+   ir probando códigos); el precio no va impreso, así la etiqueta no se
+   vuelve vieja. El vendedor la escanea desde Escanear en la Venta. A4, de a
+   21 por hoja (3 × 7), con línea de corte. */
+const ETIQ_MAX = 300;
+async function imprimirEtiquetas(cods){
+  cods = (cods || []).filter(Boolean);
+  if(!cods.length){ toast("No hay artículos para las etiquetas."); return; }
+  if(cods.length > ETIQ_MAX){ toast("Son " + cods.length.toLocaleString("es-AR") + ": tildá los que querés (hasta " + ETIQ_MAX + " por vez)."); return; }
+  toast("Armando " + cods.length + (cods.length === 1 ? " etiqueta…" : " etiquetas…"));
+  const d = await pedirJson("POST", "/sistema/etiquetas", { cods });
+  if(!d || d.error){ toast((d && d.error) || "No pude armar las etiquetas."); return; }
+  const et = Array.isArray(d.etiquetas) ? d.etiquetas : [];
+  if(!et.length){ toast("Ninguno de esos artículos está en Punto."); return; }
+  const h = '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Etiquetas QR</title><style>' +
+    '@page{size:A4;margin:8mm}*{box-sizing:border-box}' +
+    'body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    '.hoja{display:grid;grid-template-columns:repeat(3,1fr)}' +
+    '.et{height:39mm;border:.2mm dashed #b5b5b5;padding:2.6mm;display:flex;gap:2.6mm;align-items:center;break-inside:avoid;page-break-inside:avoid;overflow:hidden}' +
+    '.qr{flex:0 0 31mm;width:31mm;height:31mm}.qr svg{width:100%;height:100%;display:block}' +
+    '.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1.3mm}' +
+    '.ma{font-size:6.5pt;font-weight:700;letter-spacing:.06em;color:#d42a1c;text-transform:uppercase}' +
+    '.ti{font-size:8.4pt;font-weight:700;line-height:1.16;max-height:5.9em;overflow:hidden;overflow-wrap:anywhere}' +
+    '.co{font-size:10pt;font-weight:700}.es{font-size:6.6pt;color:#333;line-height:1.25}' +
+    '</style></head><body><div class="hoja">' +
+    et.map(e => '<div class="et"><div class="qr">' + String(e.svg || "") + '</div><div class="tx">' +
+      '<div class="ma">Sanitarios Conesa</div><div class="ti">' + txt(e.tit) + '</div>' +
+      '<div class="co">Cód. ' + txt(e.cod) + '</div><div class="es">Escaneá con tu celular y mirá el precio de hoy</div></div></div>').join("") +
+    '</div></body></html>';
+  if(d.noEstan) toast(d.noEstan + (d.noEstan === 1 ? " artículo ya no está" : " artículos ya no están") + " en Punto: van las otras " + et.length + ".");
+  const viejo = document.getElementById("marcoEtiquetas"); if(viejo) viejo.remove();
+  const f = document.createElement("iframe");
+  f.id = "marcoEtiquetas"; f.title = "Imprimir las etiquetas";
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+  f.onload = () => setTimeout(() => {
+    try{ f.contentWindow.focus(); f.contentWindow.print(); }
+    catch(x){
+      const w = window.open("", "_blank");
+      if(w){ w.document.write(h); w.document.close(); w.focus(); w.print(); }
+      else toast("El navegador no dejó imprimir: probá de nuevo.");
+    }
+  }, 300);
+  f.srcdoc = h;
+  document.body.appendChild(f);
+}
+document.getElementById("fEtiq").addEventListener("click", () => {
+  const hay = new Set(PRODUCTOS.map(p => p.cod));
+  const tild = [...SEL_ART].filter(c => hay.has(c));
+  imprimirEtiquetas(tild.length ? tild : (PROD_VER.todos || []).map(p => p.cod));
+});
 document.getElementById("selArtBarra").addEventListener("click", e => {
   if(e.target.closest("[data-sel-masivo]")){ abrirMasivo(); return; }
+  if(e.target.closest("[data-sel-etiq]")){ imprimirEtiquetas(PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod)); return; }
   if(e.target.closest("[data-sel-nada]")){ SEL_ART.clear(); pintarProd(); }
   if(e.target.closest("[data-sel-elim]")){ eliminarArts(PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod)); }
 });

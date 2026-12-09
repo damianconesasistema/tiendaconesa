@@ -45,6 +45,9 @@ export const DIRECCIONES_VIEJAS: ReadonlySet<string> = new Set([
  *    (buenosaires.conesa.com.ar/admin), porque de ahi sale con que CUIT se
  *    factura. Pasarlo a tienda.conesa.com.ar es un trabajo aparte.
  *  - /sistema: el sistema del local (Punto), que no es la tienda.
+ *  - /precio: la pagina del precio que abre el QR de la etiqueta de un
+ *    articulo (V.0.12.59, src/lib/punto-qr.ts). La etiqueta impresa queda
+ *    para siempre: no se la manda a otra direccion.
  *  - /comprobante: el PDF que Punto le manda al cliente (V.0.11.275, ver
  *    PUNTO_URL). Los links viejos (tienda.conesa.com.ar/comprobante) andan igual.
  *  - Archivos (el logo de los mails, los iconos): se sirven donde se pidan. */
@@ -54,6 +57,8 @@ export function quedaEnLaViejaDireccion(metodo: string, ruta: string): boolean {
   if (ruta === "/admin" || ruta.startsWith("/admin/")) return true;
   if (ruta === "/sistema" || ruta.startsWith("/sistema/")) return true;
   if (ruta.startsWith("/comprobante/")) return true;
+  // V.0.12.59: la pagina del precio del QR de las etiquetas (punto-qr.ts).
+  if (ruta.startsWith("/precio/")) return true;
   if (/\.[a-z0-9]{2,5}$/i.test(ruta)) return true;
   return false;
 }

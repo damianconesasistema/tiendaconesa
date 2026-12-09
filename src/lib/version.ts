@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.58";
+export const APP_VERSION = "V.0.12.59";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.59",
+    date: "2026-12-09",
+    changes: [
+      "Etiquetas con QR (Damián: \"quiero que los clientes escaneen el QR con su celular y vean el precio de lista 2 y el de contado efectivo\"): en Artículos, el botón Etiquetas QR imprime en A4 (21 por hoja) las de los tildados o las de los que ves. El QR abre conesa.com.ar/precio/… con el precio de lista (Lista 2, 1 pago) y el contado efectivo del día, sin usuario; la dirección va firmada para que nadie pueda ir probando códigos.",
+      "Venta → Escanear (Damián: \"que eso te lo cargue como en un presupuesto\"): con la cámara del celular lee el QR de la etiqueta o el código de barras de fábrica y suma el artículo; sigue mirando para cargar varios seguidos. Un código de barras que no conoce pregunta qué artículo es y lo guarda (\"aprender los códigos de barra, por ejemplo las griferías\"). La pistola de códigos en el buscador hace lo mismo con Enter.",
+    ],
+  },
   {
     version: "V.0.12.58",
     date: "2026-12-09",
