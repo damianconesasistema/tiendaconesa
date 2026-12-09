@@ -11751,7 +11751,10 @@ function abrirMovimiento(op){
   // con Bancor"): Gerencia elige cualquier cuenta también desde la Caja (la
   // caja queda elegida). El cajero sigue viendo solo su efectivo: el servidor
   // no le manda las otras cuentas.
-  const origenes = activas.filter(c => !op.soloEfectivo || todo || c.tipo === "efectivo");
+  // V.0.12.58 (Damián: "no mezcles sucursales: mostrar las cuentas que
+  // corresponden a la sucursal"): desde la Caja, solo las de la sucursal de
+  // esa caja (Traslasierra con Traslasierra, CNC con CNC, SRL con SRL).
+  const origenes = activas.filter(c => !op.soloEfectivo || ((todo || c.tipo === "efectivo") && (!op.sucursal || c.sucursal === op.sucursal)));
   if(!origenes.length){ toast(todo ? "Primero cargá una cuenta (Gerencia → Cuentas y gastos → Nueva cuenta)." : "Todavía no hay caja cargada: pedile a gerencia que la cargue."); return; }
   const pre = origenes.find(c => c.tipo === "efectivo" && c.sucursal === op.sucursal) || origenes[0];
   const idLocal = idNuevo();
