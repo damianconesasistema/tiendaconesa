@@ -9,6 +9,14 @@ export const PUNTO_HTML = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Punto — Sanitarios Conesa</title>
 <meta name="theme-color" content="#ffffff">
+<!-- V.0.12.61: se instala en el celular como una app, con el logo de Conesa
+     (Damián: "que quede el acceso directo con el logo de Conesa"). -->
+<link rel="manifest" href="/punto-manifest.json">
+<link rel="apple-touch-icon" href="/punto-apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Punto Conesa">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <!-- El ícono de la pestaña: el de la tienda, en un rojo más claro, para no confundirlas. -->
 <link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAKN0lEQVR42u2bbYxcVRnHf/9zZ2bbbrstpYu2VougCC0UqFERUBAkGjWKL+0XY+In/GI1KTEaPzh7/ea7BDWpMSaaGGMbYtCgElSQl4JWWlC7aMEiQugb9HW73dmZe/5+uLML27nTfZtZqvZsbmZ3c2fuc57zf/7Pc/7PGTg7zo6z4/95qNsP8CyeIfDZJfqvR8DmW8qM9ASWLzW7gDWTvGEXsPSQOLTUrBnM2LA1dhMJXXWAb9vYT73yRRzPR2pgGfn0z7QMDghj7SJLfqAvfPU525LUcUeUujb5arVEduJq8AcQy7Gy5gSnszBrqWT3A891y86uOYBFx5cQ9THM61CoTA9rAtvIbyDyDm+uPiJp2KBOh0PomgPKPeeBryVQwjP4QcYy5iaODF8MQLXa8ZDtigO8ZX2FkdpVmFeDAgI07Z/ctiS5AnktAAMDPqMdMJ7z/7VqKQk3I5UnAezkE0qSXgJv9tc3LZNkd5i4O4sAe8zofqyrkJLmHFUY59Ikk3Gg0TCONwKXdyMMQqezqqvVgBtvRywbd0iro4x9mBifAh8Ax+KPk4iO9FQuIXJVHgbpmUmCzs0182qLwdeSJMJtPJCv/F9AtwMPjTul8F4LMIFL/Z3qQukVzgIG2W65qFbz11J9OZGLCIJWY5t/OyL/laHGj7Hvm6QwElkmHK6gNnLhK84BAktqvdI0SjLRlyOtIBp8irEmz+TwItaTSm87gkq7QPuaznJhSRQNeCWxcUmnOaA0zeou0HdsOTGsoOIG9XErA2VOkoVzybKPgl9FFltJTgg7Ih4nhG35ama7gXuAjwNJMbEY5HnANSx74R7gxTl1gN2Mb5hHDB/C/iR1TuDmBGUxqhrO+hAXI1VaFtOYIBFdQ/ojychf2bI+wLPP8+z5d+F4M9A3hpOCyEsw76bW8zNXq9uUpnEOQ6A5maWHSsAbmd/zFtD1BF1H0HUovJOgm0jC21BY3IbMjATyAfDj+uztNQ6fE7Rha0bif4B35whpF3sSYlWeDtNZaw3TdEDzOSMnjFzHjkCDaI9fbl5tcx8QBNY2FB80iOeX5xukmp5GvoPoIYQKuEDNj60gvYP5n1nZKcFkeiQ4PC+vz/P3TSxcmXAVOTEQoxH3adO397J+fVCaRlerQZ//2nFG+Q1iNyG096GUEH0D5cr13rI+mfss0N/PpPv5043MB1D4h0GsXu2x+t4gRmr7sR7OJ3+6R2gJ0es4saDciTDo3m6wlUci+BFU3y3wWEU3LnIMfHc/ie4hxmGClO8IC0ptkQDrOLbsgk6EwVw4ICc/NIrCNnqHX8gn/jLDq9Vc7alrEHSAEHLSLA6DAKymwQ2uVktnrh4wkcAMPEOm7dzy/UbLHWP1fe+JvTg+RtaIoNB2wyWfQ+TtLBzqmW0YhLmRXW3MfZQajxfV8hJ2tRr49PdOIO7FOtIkQ7clVHEx8kWzVYnCnLQFrENE/4pjfUfa3jkwYIEZTe4DBidfVL8J+AQbN1Zmg4LQffjHiPgDC5I/n7Z6y6EhRg/uhnA3WXaUENRWNFHoBa7lNfP7z1QOyMnPqmHu5IUF+ybtAlWrUvqjEYJ+C/ybUkLbosAGawWhfoO3rE9mGgbdRUCu7D4H7JxS7Z6meaKrhSeRdxGzxmmLArGMoJt55nXzZhoGocv014D4C4Yaz02rF/iGdUdQuItG3EeSqK1ihHqwLgdWnWkc0Mz9DOHkF0pvOzIdXVEbNmTE4QcQ/8yzYWFHaOx/S5Hfx8aNlZmEQfcQEGMds4PRyhPTgee48jvUvxf4E/XGyWZN4DaA6cX6MK+mbyZhELoEfgFDZPFnPHbloRklz/TLo4R4J/gpSomAWHhnUBmzlp7yygnKdHcccHCqMI6gQcp9d2jrhmy6xUpeGH0pcHTxw4h7ybIadjEKHE0p9EL4YL5DVBcdcLDNOrxc9clj/ziBX7KOY7PZsChNIzHeRRafbJJhwQZJkVIi7Ley/7wlagpoXUJAIxJCo21PRzYhABzA5Z9zfZrNlJ3HtAIWL34QaUezv9JaGMkiGsQqGgvXTLHfNEMH9PUaYjYFDO/heM+eTmj4+lQ6DPyRGPfnyqRbAybLAFaR1d/rW2/tnQ4KpuaAgaYUPb9nHtY5zR2ZijX8OELmh0nTzPbs2tlpc5do3Y28gyS4QDUUMZpSshBzNSvi8umQYZiWISMjFyKvJcYCzd+56ks8QGBbLnoMaJaVVL5L/NzX92DtamrTKtpxNF9XEsMlHSXBsVX0127tJUtuBF1JlrmwsWkb8ygVPdXRrJpPcDv17EhxQ7UZBtYK4D3T6SRPjoCxVQzl5cjXUS4tLKAZE4IwzxO5gxcXPjsBObMZY2JJuf4H7EcLpTKaDZdyaT5wA9alU+0khymxsRE+eSnojTQyjzdEJrZOQH6ScnxMadpwtRo6cpxl7EmHjx4lsBNcK1xXI2IE6Ie41tVqmHUI2E2i+8amc1HpevAFxDhW6Z1KfnVgO9beTp7meMmJ548S+T2BPcUYkJq2nQvJu+g7dsH44s0YAePwj6/CXkeShBYWHmt5wT9J+B2bvnU4b5V39kib0jQy5O2YHZisrfKcJMJcTsZlEzLYTByQe9DC5dWY1+dd2lMbnjZJArCToZODUi5sdGeHtegIhD+BhyjiQo+hwOficJlv2Vye7EBFOG0nGOCbm1bgeBPSeU2RshX+jewEkUdpnHewY+RXvCANiA8Cf2u25yjoPhuxiKCredPfVzdP3GnmWSCL/eA3E0KltbhwpBRE9E4CDypNR5p02HEHjKe044ueAD2QF2NqLXxtci0xXkYMayerR0Lb4y5pGr25ugAn14Fen0NLrcxr6oj7qYw+wXQL8ZmQ4cBADetexNOFsrlEng3Uj3y1v/XZJacj5GIEjMXw8PBrCXo/9pKCvn2e+7PsKUJ4iEO3D40b0E2dTTL18k6s3zTDQAWJM9cJ0DW4dI0kt0uLxQ4YHGwefMhWIl9aXPURm6rtQ2TeoZQ469p/qmO08iLyA4ihwjB4ycgLyLhywpym5IAtW3KCyXQJZsnY4dWJR1mBLJ5E2sH2Zw7OxepPSInyIPAXnOP91IO2RBuYj3SRq9UKW7fGKTtAkr35ljKZryFRzzjDvnQWAMpJQsx2kGiHtm7NukV+bUdP39NYd2FlKLQexQWhELCvYMHwqjwZtGaD0DYFHpu/DmkNhAYwAoxgai/7fRjCrxk9PDg3X704ZZE+nQ4hPwB6hhhrLfbBCHYNWIX8Nt+2safIyHZpsALhI4gKWdyPtA+zD9iL2Yc4SKMxCPERff6Hx+cs9lusj0+D78beB94/bl9u6z4c92OOouxGaj0rx5uwTHZKbM1gnX+t+imKdxJKEeoQE5FkJotCiXAYYn7vngmHHOZ6HF18kEXHv4LDT4iQ25fky5wEQ4RMgtAgJi90s0jjf+5LU65WQ7vUAcDq1SZN/Up/tc222LDh9BXtGWLr2XF2nB1n3vgPpVsqjKdQVTIAAAAASUVORK5CYII=">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1977,6 +1985,15 @@ footer{
 .esc-aprender input{width:100%; padding:10px 12px; font-size:16px; border:1px solid var(--line-2); border-radius:10px; margin:8px 0 2px}
 .esc-res button{display:block; width:100%; text-align:left; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface); margin-top:6px; cursor:pointer; font-size:14px; color:inherit}
 .esc-res button small{color:var(--ink-2); margin-right:6px}
+/* V.0.12.61: el aviso para instalar Punto en el celular. */
+.inst-aviso{position:fixed; left:12px; right:12px; bottom:12px; z-index:1900; display:flex; gap:12px; align-items:center; flex-wrap:wrap;
+  background:var(--surface); border:1px solid var(--line-2); border-radius:16px; padding:12px 14px; box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.inst-aviso img{border-radius:10px; border:1px solid var(--line); flex:0 0 auto}
+.inst-aviso .tx{flex:1 1 180px; min-width:0; font-size:13.5px; line-height:1.35}
+.inst-aviso .tx > b{display:block; font-size:14.5px; margin-bottom:2px}
+.inst-aviso .tx span{color:var(--ink-2)}
+.inst-aviso .bt{display:flex; gap:8px; flex:1 1 100%; justify-content:flex-end}
+.inst-aviso .bt button{padding:9px 16px}
 </style>
 </head>
 <body>
@@ -6277,6 +6294,48 @@ document.addEventListener("keydown", e => {
 });
 // Si la página se esconde (otra app, se bloquea el celular), se apaga la cámara.
 document.addEventListener("visibilitychange", () => { if(document.hidden && ESC.stream) cerrarEscaner(); });
+
+/* V.0.12.61. Damián: "desde cuando entrás en un celular, que se instale en el
+   escritorio del celular, para que quede el acceso directo con el logo de
+   Conesa". Punto tiene su manifiesto (/punto-manifest.json) y sus íconos: en
+   Android, Chrome lo instala con un toque; en el iPhone, Safari lo agrega
+   desde Compartir → Agregar a inicio. En el celular, si todavía no está
+   instalado, un aviso abajo lo ofrece; si se cierra, vuelve en 30 días. */
+const INST = { evento:null };
+const instalada = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const esCelu = () => !!(window.matchMedia && matchMedia("(pointer: coarse)").matches) && Math.min(screen.width, screen.height) < 820;
+const esIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function avisoInstalarCerrado(){ try{ return Date.now() - (+localStorage.getItem("punto.instalar.no") || 0) < 30 * 864e5; }catch(e){ return false; } }
+function cerrarAvisoInstalar(recordar){
+  if(recordar){ try{ localStorage.setItem("punto.instalar.no", String(Date.now())); }catch(e){} }
+  const a = document.getElementById("instAviso"); if(a) a.remove();
+}
+function mostrarAvisoInstalar(){
+  if(instalada() || !esCelu() || avisoInstalarCerrado() || document.getElementById("instAviso")) return;
+  const ios = esIphone();
+  if(!ios && !INST.evento) return;
+  const d = document.createElement("div");
+  d.id = "instAviso"; d.className = "inst-aviso"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Instalar Punto en el celular");
+  d.innerHTML = '<img src="/punto-apple-touch-icon.png" alt="" width="44" height="44">' +
+    '<div class="tx"><b>Instalá Punto en el celular</b><span>' + (ios
+      ? 'Tocá <b>Compartir</b> (el cuadrado con la flecha para arriba) y después <b>Agregar a inicio</b>: queda el ícono de Conesa.'
+      : 'Queda el ícono de Conesa en la pantalla de inicio y se abre como una app.') + '</span></div>' +
+    '<div class="bt">' + (ios ? '' : '<button class="b1" type="button" data-inst-si>Instalar</button>') +
+    '<button class="b3" type="button" data-inst-no>' + (ios ? 'Entendido' : 'Ahora no') + '</button></div>';
+  document.body.appendChild(d);
+}
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); INST.evento = e; mostrarAvisoInstalar(); });
+window.addEventListener("appinstalled", () => { INST.evento = null; cerrarAvisoInstalar(false); toast("Listo: Punto quedó instalado en el celular."); });
+document.addEventListener("click", async e => {
+  if(!e.target.closest) return;
+  if(e.target.closest("[data-inst-no]")){ cerrarAvisoInstalar(true); return; }
+  if(e.target.closest("[data-inst-si]") && INST.evento){
+    const ev = INST.evento; INST.evento = null;
+    cerrarAvisoInstalar(false);
+    try{ ev.prompt(); const r = await ev.userChoice; if(!r || r.outcome !== "accepted") cerrarAvisoInstalar(true); }catch(x){}
+  }
+});
+setTimeout(mostrarAvisoInstalar, 2500);
 
 /* El artículo a mano: el formulario y lo que pasa al sumarlo. */
 function abrirAMano(){

@@ -9,7 +9,13 @@ export const metadata: Metadata = {
   title: "Ingreso a Punto",
   robots: { index: false, follow: false },
   // El icono del sistema (el de la tienda, mas claro), no el de la tienda.
-  icons: { icon: [{ url: "/punto-icon.png", type: "image/png" }] },
+  icons: {
+    icon: [{ url: "/punto-icon.png", type: "image/png" }],
+    apple: [{ url: "/punto-apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  // V.0.12.61: si se instala en el celular desde acá, es Punto (no la tienda).
+  manifest: "/punto-manifest.json",
+  appleWebApp: { capable: true, title: "Punto Conesa", statusBarStyle: "default" },
 };
 
 // La entrada al sistema Punto, con los usuarios del panel. Damian,

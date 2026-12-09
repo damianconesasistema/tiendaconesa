@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.60";
+export const APP_VERSION = "V.0.12.61";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.61",
+    date: "2026-12-09",
+    changes: [
+      "Punto se instala en el celular (Damián: \"que se instale en el escritorio del celular, para que quede el acceso directo con el logo de Conesa\"): con su manifiesto y sus íconos, abre como una app con el nombre Punto Conesa. En el celular, si no está instalado, un aviso abajo lo ofrece: en Android con el botón Instalar; en el iPhone explica Compartir → Agregar a inicio. Si se cierra, vuelve en 30 días.",
+    ],
+  },
   {
     version: "V.0.12.60",
     date: "2026-12-09",
