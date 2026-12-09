@@ -6091,13 +6091,26 @@ function ajustarGrilla(){
 /** V.0.12.52: si se está escribiendo abajo (el buscador o la cantidad) y la
     lista creció, la página baja lo justo para que el Total no lo tape. */
 function verBuscador(){
+  if(!matchMedia("(min-width:901px)").matches) return;
   const pie = document.querySelector(".busca-pie"), a = document.activeElement;
-  if(!pie || !a || !pie.contains(a)) return;
+  if(!pie || !a || !pie.contains(a) || pie.offsetParent === null) return;
   const tk = barraTotalPegada();
   const tope = tk ? tk.getBoundingClientRect().top : window.innerHeight;
   const falta = pie.getBoundingClientRect().bottom - tope + 8;
   if(falta > 0) window.scrollBy(0, falta);
 }
+/* V.0.12.54 (Damián: "Sí, arreglalo"): en una pantalla baja (680 px), con
+   lo de arriba de la venta ocupando casi todo, la página queda arriba de
+   todo (al cambiar un comprobante, al facturar un pedido, al recargar) y el
+   buscador queda abajo, tapado por el Total. Al ponerle el cursor (mouse,
+   Tab, la barra /) o al escribir, la página baja lo justo para verlo. El
+   navegador solo baja si el casillero está afuera de la pantalla: tapado
+   por la barra del Total le parece a la vista. */
+(function(){
+  const pie = document.querySelector(".busca-pie"); if(!pie) return;
+  pie.addEventListener("focusin", () => requestAnimationFrame(verBuscador));
+  pie.addEventListener("keydown", verBuscador);
+})();
 addEventListener("resize", ajustarGrilla);
 /* V.0.12.50: el alto que eligieron arrastrando la manija, en esta compu. */
 const ALTO_GRILLA = "punto.altoGrilla.v1";
@@ -21324,6 +21337,9 @@ pintarCamposVenta(); pintarDtos(); pintarTicket(); buscar(); pintarProd(); pinta
 (function(){
   const v = (location.hash || "").replace("#", "");
   if(v && vistas.indexOf(v) >= 0 && v !== "mostrador") abrirVista(v);
+  // V.0.12.54: si arranca en Venta, el cursor en Cant., como al entrar desde
+  // las solapas (y así la página baja hasta el buscador si no se ve).
+  else if(vistaActual() === "mostrador") focoCantidad();
 })();
 /* ======================================= LOS ARTÍCULOS DE GBP
    Damián, 21/11/2026: "en el sistema que estamos armando me podés agregar
