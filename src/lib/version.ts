@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.55";
+export const APP_VERSION = "V.0.12.56";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.56",
+    date: "2026-12-09",
+    changes: [
+      "Punto, Caja → Anotar movimiento de plata (Damián: \"solo figura la caja de efectivo y debería figurarme el resto de las cuentas: se gastó combustible y se pagó con Bancor\"): Gerencia ya puede elegir cualquier cuenta (bancos, Mercado Pago) también desde la Caja. Arranca elegida la caja de efectivo de la sucursal; lo que sale de un banco se ve en Gerencia → Cuentas y gastos. El cajero sigue viendo solo su efectivo.",
+    ],
+  },
   {
     version: "V.0.12.55",
     date: "2026-12-09",

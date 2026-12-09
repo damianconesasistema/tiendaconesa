@@ -11709,7 +11709,12 @@ function abrirMovimiento(op){
   if(document.getElementById("movFondo") || !PLATA.d) return;
   const todo = !!PLATA.d.puedeTodo;
   const activas = PLATA.d.cuentas.filter(c => c.activa);
-  const origenes = activas.filter(c => !op.soloEfectivo || c.tipo === "efectivo");
+  // V.0.12.56 (Damián, desde la Caja: "solo figura la caja de efectivo y
+  // debería figurarme el resto de las cuentas: se gastó combustible y se pagó
+  // con Bancor"): Gerencia elige cualquier cuenta también desde la Caja (la
+  // caja queda elegida). El cajero sigue viendo solo su efectivo: el servidor
+  // no le manda las otras cuentas.
+  const origenes = activas.filter(c => !op.soloEfectivo || todo || c.tipo === "efectivo");
   if(!origenes.length){ toast(todo ? "Primero cargá una cuenta (Gerencia → Cuentas y gastos → Nueva cuenta)." : "Todavía no hay caja cargada: pedile a gerencia que la cargue."); return; }
   const pre = origenes.find(c => c.tipo === "efectivo" && c.sucursal === op.sucursal) || origenes[0];
   const idLocal = idNuevo();
@@ -11819,7 +11824,12 @@ function abrirMovimiento(op){
       if(rr.d && rr.d.ok && Array.isArray(rr.d.rubros)){ PLATA.d.rubros = rr.d.rubros; rubroAviso = " «" + rubroNuevo + "» quedó en la lista de rubros."; }
       else rubroAviso = " No pude sumar «" + rubroNuevo + "» a la lista de rubros: el gasto quedó anotado igual.";
     }
-    toast((d.yaEstaba ? "Ya estaba anotado." : (TIPO_MOV[t] || "Movimiento") + " de " + fmt2(monto) + " anotado.") + rubroAviso);
+    // Desde la Caja, lo de otra cuenta (un banco) no aparece en la lista de la
+    // caja, que es solo el efectivo: se avisa dónde verlo.
+    const oc = cuentaPlata(p.cuentaId);
+    const otraCuenta = op.soloEfectivo && oc && oc.tipo !== "efectivo"
+      ? " Salió de " + nombreCuenta(oc) + ": se ve en Gerencia → Cuentas y gastos, no en la caja." : "";
+    toast((d.yaEstaba ? "Ya estaba anotado." : (TIPO_MOV[t] || "Movimiento") + " de " + fmt2(monto) + " anotado.") + otraCuenta + rubroAviso);
     if(op.luego) op.luego();
   });
 }
