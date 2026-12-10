@@ -36,7 +36,7 @@ export type DespuesExcel = {
   // null lo saca (vuelve a lo de siempre).
   /** El subrubro de Punto (LAVATORIO, DUCHA...). */
   subrubro?: string | null;
-  /** El flete fijo por unidad, en pesos con IVA. */
+  /** El flete fijo por unidad, en pesos SIN IVA (V.0.12.75: Punto le suma el 21 %). */
   flete?: number | null;
   /** El descuento por pago contado del proveedor y a cuántos días. */
   contado?: ContadoArticulo | null;
@@ -47,11 +47,14 @@ export type DespuesExcel = {
   /** V.0.11.299: el proveedor de la lista para este articulo (le gana al de
    *  GBP y a las asociaciones). null vuelve al de GBP. */
   proveedor?: string | null;
+  /** V.0.12.75: el rubro de Punto (SANITARIOS, GRIFERIA, o uno nuevo). null
+   *  vuelve al que sale de GBP. */
+  rubro?: string | null;
 };
 export type ContadoArticulo = { pct: number; dias: number; cheques?: number[] };
 export type VendeArticulo = { suelto: boolean; combo: boolean };
 /** Los campos de los cambios masivos (V.0.11.282), en el orden de la foto. */
-export const CAMPOS_MASIVOS = ["subrubro", "flete", "contado", "bulto", "vende", "proveedor"] as const;
+export const CAMPOS_MASIVOS = ["subrubro", "flete", "contado", "bulto", "vende", "proveedor", "rubro"] as const;
 /** Los de siempre (los del Excel). */
 export const CAMPOS_FOTO = ["lista", "dtos", "recs", "lista1", "lista2", "iva", "tit", "fab"] as const;
 
@@ -82,6 +85,7 @@ export type FotoArticulo = {
   bulto?: number;
   vende?: VendeArticulo;
   proveedor?: string;
+  rubro?: string;
 };
 
 export const IVAS = [0, 10.5, 21, 27] as const;
@@ -186,6 +190,7 @@ export function limpiarCambioExcel(x: unknown): CambioExcel | string {
   // V.0.11.282: los de los cambios masivos.
   if (d.subrubro !== undefined) despues.subrubro = d.subrubro === null ? null : texto(d.subrubro, 40).toUpperCase() || null;
   if (d.proveedor !== undefined) despues.proveedor = d.proveedor === null ? null : texto(d.proveedor, 80) || null;
+  if (d.rubro !== undefined) despues.rubro = d.rubro === null ? null : texto(d.rubro, 40).replace(/[<>]/g, "").toUpperCase() || null;
   if (d.flete !== undefined) {
     if (d.flete === null || d.flete === 0) despues.flete = null;
     else {
@@ -267,6 +272,7 @@ export function fotoDe(a: Record<string, unknown>): FotoArticulo {
   const v = a.vende as VendeArticulo | null | undefined;
   if (v && typeof v === "object") f.vende = { suelto: v.suelto !== false, combo: v.combo !== false };
   if (typeof a.proveedor === "string" && a.proveedor) f.proveedor = a.proveedor;
+  if (typeof a.rubro === "string" && a.rubro) f.rubro = a.rubro;
   return f;
 }
 
@@ -306,7 +312,8 @@ export function mismaFoto(a: FotoArticulo, b: FotoArticulo): boolean {
         igualContado(a.contado, b.contado) &&
         (a.bulto ?? 0) === (b.bulto ?? 0) &&
         vendeTxt(a.vende) === vendeTxt(b.vende) &&
-        (a.proveedor ?? "") === (b.proveedor ?? "")))
+        (a.proveedor ?? "") === (b.proveedor ?? "") &&
+        (a.rubro ?? "") === (b.rubro ?? "")))
   );
 }
 

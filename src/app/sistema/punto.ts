@@ -1788,6 +1788,12 @@ th[data-ord].ord.asc::after{content:" ↑"}
   transition:transform .22s ease, opacity .22s ease, visibility .22s;
 }
 #toast.on{transform:translate(-50%,0); opacity:1; visibility:visible}
+/* V.0.12.75: deshacer lo recién eliminado (queda hasta cerrarlo). */
+.elim-deshacer{position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:91; display:flex; align-items:center; gap:12px;
+  background:var(--ink); color:var(--bg); padding:8px 10px 8px 18px; border-radius:999px; font-size:13.5px; font-weight:500;
+  box-shadow:0 8px 24px rgba(0,0,0,.22); max-width:calc(100vw - 32px)}
+.elim-deshacer .b2{padding:5px 14px}
+.elim-deshacer .x{background:none; border:0; color:var(--bg); font-size:18px; cursor:pointer; padding:0 6px}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 
 footer{
@@ -2619,7 +2625,8 @@ footer{
             </div>
             <div class="sub-campo dos-chicos">
               <div><label for="xRub">Rubro</label>
-                <select id="xRub"></select></div>
+                <select id="xRub"></select>
+                <input id="xRubNuevo" type="text" maxlength="40" placeholder="Escribí el rubro nuevo" autocomplete="off" hidden style="margin-top:6px"></div>
               <div><label for="xSubSel">Subrubro</label>
                 <select id="xSubSel"></select>
                 <input id="xSubNuevo" type="text" maxlength="40" placeholder="Escribí el subrubro nuevo" autocomplete="off" hidden style="margin-top:6px"></div>
@@ -2694,6 +2701,7 @@ footer{
           <div class="sub-campo">
             <label for="aRubro">Rubro</label>
             <select id="aRubro"></select>
+            <input id="aRubNuevo" type="text" maxlength="40" placeholder="Escribí el rubro nuevo: TANQUES, BOMBAS…" autocomplete="off" hidden style="margin-top:6px">
           </div>
           <div class="sub-campo">
             <label for="aSubSel">Subrubro</label>
@@ -2838,10 +2846,10 @@ footer{
             <span class="por">Se aplica sobre lo que queda después de los descuentos, si se le paga en esos días. Si son cheques, poné los días de cada uno: 30-60-90.</span>
           </div>
           <div class="sub-campo">
-            <label for="aFlete">Flete por unidad, con IVA</label>
+            <label for="aFlete">Flete por unidad, sin IVA</label>
             <div class="plata"><span class="sig">$</span>
               <input id="aFlete" type="text" inputmode="decimal" value="0,00" autocomplete="off"></div>
-            <span class="por">Lo que te cobran por traerlo. Es fijo: si cambia la lista del proveedor, el flete queda.</span>
+            <span class="por">Lo que te cobran por traerlo, sin IVA: Punto le suma el 21 %. Es fijo: si cambia la lista del proveedor, el flete queda.</span>
           </div>
           <div class="sub-campo dos-chicos">
             <div><label for="aOtroNom">Otro costo</label>
@@ -2934,14 +2942,14 @@ footer{
       <button class="b1" type="button" data-sel-masivo style="padding:6px 16px">Cambios masivos a los tildados</button>
       <button class="b3" type="button" data-sel-etiq style="padding:6px 14px">Etiquetas QR de los tildados</button>
       <button class="b3" type="button" data-sel-nada style="padding:6px 14px">Destildar todos</button>
-      <button class="b3" type="button" data-sel-elim style="padding:6px 14px;color:var(--bad)" title="No se borran: se recuperan desde «Ver los eliminados»">Eliminar los tildados</button>
       <span class="por">Siguen tildados aunque cambies el filtro.</span>
+      <button class="b3" type="button" data-sel-elim style="padding:6px 14px;color:var(--bad);margin-left:auto" title="Pregunta tres veces. No se borran: se recuperan desde «Ver los eliminados»">Eliminar los tildados</button>
     </div>
     <div class="tabla-wrap">
       <table>
         <thead><tr>
           <th data-ord="cod"><input type="checkbox" id="fSelTodos" class="sel-art" hidden aria-label="tildar todos los que ves">Código</th><th data-ord="tit">Artículo</th><th data-ord="prov">Marca</th>
-          <th class="r" data-ord="neto">Costo sin IVA</th><th class="r" data-ord="costo">IVA y costo final</th><th class="r" data-ord="flete" title="Lo que te cobran por traerlo, en pesos por unidad con IVA. Vacío: va el flete % del proveedor, si tiene">Flete $</th>
+          <th class="r" data-ord="neto">Costo sin IVA</th><th class="r" data-ord="costo">IVA y costo final</th><th class="r" data-ord="flete" title="Lo que te cobran por traerlo, en pesos por unidad sin IVA: Punto le suma el 21 %. Vacío: va el flete % del proveedor, si tiene">Flete $ s/IVA</th>
           <th class="r" data-ord="lista1">Lista 1</th><th class="r" data-ord="unPago">Lista 2</th>
           <th class="r" data-ord="margen">Margen</th><th>Estado</th><th class="r" data-ord="stock">Stock</th><th></th>
         </tr></thead>
@@ -3983,7 +3991,7 @@ const netoProdDe = p => Math.round((costoProdDe(p) / facIva(ivaDe(p))) * 100) / 
     el costo nuevo) y el otro costo quedan encima. */
 function ponerCostoProducto(p, cp){
   p.costoProducto = Math.round(cp * 100) / 100;
-  if(+p.fleteFijo > 0) p.flete = +p.fleteFijo;
+  if(+p.fleteFijo > 0) p.flete = fleteConIva(p.fleteFijo);
   else if(+p.fletePct > 0) p.flete = Math.round(p.costoProducto * p.fletePct) / 100;
   p.costo = Math.round((p.costoProducto + extraDe(p)) * 100) / 100;
 }
@@ -4315,6 +4323,11 @@ function articuloServidorDe(p){
     lista: listaO, lista1, lista2, iva: ivaDe(p),
     gbpId: crudo && crudo.gbpId ? crudo.gbpId : null
   };
+  // V.0.12.75: el rubro de Punto, solo si no es el que sale de GBP (el COMBO
+  // lo pone el combo). Si vuelve a ser el de GBP, se saca.
+  const rubP = limpiarRub(p.rub);
+  if(!p.aMano && rubP && rubP !== "COMBO" && rubP !== rubroDeGbp(o.subrub, o.tit)) o.rubro = rubP;
+  else if(crudo && crudo.rubro) o.rubro = null;
   // El stock, solo si se cambió acá (o es nuevo): el del servidor pudo bajar
   // con una venta en otra compu después de que esta lo trajo.
   const stBA = Math.max(0, Math.round(+((p.dep || {}).BA) || 0)), stTS = Math.max(0, Math.round(+((p.dep || {}).TS) || 0));
@@ -4396,7 +4409,7 @@ async function subirCatalogo(){
 function rearmarCostoGbp(p){
   const cp = +p.costoProducto || 0;
   if(!(cp > 0) || !(+p.costo > 0)) return;
-  const fl = +p.fleteFijo > 0 ? +p.fleteFijo : Math.round(cp * (+p.fletePct || 0)) / 100;
+  const fl = +p.fleteFijo > 0 ? fleteConIva(p.fleteFijo) : Math.round(cp * (+p.fletePct || 0)) / 100;
   p.flete = fl;
   const nuevo = Math.round((cp + fl + (+p.otroCosto || 0)) * 100) / 100;
   if(Math.abs(nuevo - p.costo) < 0.005) return;
@@ -7738,7 +7751,7 @@ function skuSugerido(){
 /** Uno alternativo, legible, por si prefieren hablar en letras. */
 function skuLegible(){
   const m = (document.getElementById("aMarca").value || "GEN").toUpperCase().replace(/[^A-Z]/g,"").slice(0,3) || "GEN";
-  const r = (document.getElementById("aRubro").value || "GEN").toUpperCase().replace(/[^A-Z]/g,"").slice(0,3) || "GEN";
+  const r = (rubElegido("aRubro", "aRubNuevo") || "GEN").toUpperCase().replace(/[^A-Z]/g,"").slice(0,3) || "GEN";
   let i = 1, c;
   do { c = m+"-"+r+"-"+String(i).padStart(3,"0"); i++; } while(PRODUCTOS.some(p=>p.cod===c));
   return c;
@@ -7869,7 +7882,7 @@ function altaCuenta(){
   // Sin flete fijo, el % de su proveedor (como lo arma productoDeGbp): si
   // no, abrir un artículo de GBP para tocarle otra cosa le sacaba el flete
   // al precio.
-  const flete = fleteFijoA > 0 ? fleteFijoA : (ALTA.fletePct > 0 ? cent(costoProd * ALTA.fletePct / 100) : 0);
+  const flete = fleteFijoA > 0 ? fleteConIva(fleteFijoA) : (ALTA.fletePct > 0 ? cent(costoProd * ALTA.fletePct / 100) : 0);
   const otro = cent(aNum(document.getElementById("aOtro").value));
   const otroNom = document.getElementById("aOtroNom").value.replace(/[<>]/g, "").trim().slice(0, 40);
   const costo = cent(costoProd + flete + otro);
@@ -7912,12 +7925,15 @@ function altaCuenta(){
         r("Menos el pago contado", "−"+fmt2(neto-conCont), null, pTxt(cont)+"% sobre eso")
       : "")+
     r("<b>Costo sin IVA</b>", "<b>"+fmt2(conCont)+"</b>")+
+    // V.0.12.75 (Damián: "los 35000 del flete, ¿le estás sumando IVA?"): el
+    // IVA del producto va en este renglón; el del flete (21 %), en el suyo.
+    // Este renglón mostraba el costo total menos el sin IVA: metía el flete.
     (document.getElementById("aEsCombo").checked
-      ? r("Más el IVA de los productos", "+"+fmt2(costo-conCont), null, ivaTxt(iva)+", una sola vez")
-      : r("Más IVA "+ivaTxt(iva), "+"+fmt2(costo-conCont)))+
+      ? r("Más el IVA de los productos", "+"+fmt2(costoProd-conCont), null, ivaTxt(iva)+", una sola vez")
+      : r("Más IVA "+ivaTxt(iva), "+"+fmt2(costoProd-conCont)))+
     (flete > 0 || otro > 0
       ? r("El producto te cuesta", fmt2(costoProd), null, "el costo más el IVA")+
-        (flete > 0 ? r("Más el flete", "+"+fmt2(flete), null, fleteFijoA > 0 ? "fijo por unidad" : pTxt(ALTA.fletePct)+"% del proveedor (con un flete fijo, manda el fijo)") : "")+
+        (flete > 0 ? r("Más el flete", "+"+fmt2(flete), null, fleteFijoA > 0 ? fmt2(fleteFijoA) + " sin IVA + 21 %" : pTxt(ALTA.fletePct)+"% del proveedor (con un flete fijo, manda el fijo)") : "")+
         (otro > 0 ? r("Más "+txt(otroNom || "otro costo"), "+"+fmt2(otro), null, "fijo por unidad") : "")+
         r("<b>Te cuesta puesto acá</b>", fmt2(costo), "total", "con lo que se le suma")
       : r("<b>Te cuesta</b>", fmt2(costo), "total", "el costo más el IVA"))+
@@ -8013,9 +8029,9 @@ function abrirAlta(p){
   document.getElementById("btnAbrirAlta").textContent = "Cerrar";
   document.getElementById("aMarcas").innerHTML =
     [...new Set(PRODUCTOS.map(x=>x.prov))].sort().map(x=>'<option value="'+x+'">').join("");
-  document.getElementById("aRubro").innerHTML =
-    // COMBO al final: un artículo nuevo no arranca como combo.
-    [...new Set(PRODUCTOS.map(x=>x.rub))].filter(r => r && r !== "COMBO").sort().concat(["COMBO"]).map(r=>'<option>'+r+'</option>').join("");
+  // COMBO al final: un artículo nuevo no arranca como combo. V.0.12.75: con
+  // los de siempre, los de los artículos y "+ Crear un rubro nuevo…".
+  pintarRubSel("", "aRubro", "aRubNuevo");
 
   for(const id of G_T) document.getElementById(id).value = "";
   document.getElementById("armaTit").hidden = true;
@@ -8035,7 +8051,7 @@ function abrirAlta(p){
     // Los descuentos guardados del artículo; si no tiene, los del proveedor.
     ALTA.seis = (p.seis || cadenaDe(p.prov)).slice(0,N_DTOS);
     ALTA.recs = Array.isArray(p.recs) ? p.recs.slice() : [];
-    V("aMarca", p.prov); V("aRubro", p.rub); V("aTit", p.tit); V("aDesc", p.desc || "");
+    V("aMarca", p.prov); ponerRub(p.rub); V("aTit", p.tit); V("aDesc", p.desc || "");
     V("aSku", p.cod); V("aIva", ivaDe(p));
     V("aMoneda", p.mon === "USD" ? "USD" : "ARS");
     V("aDolar", p.mon === "USD" && p.dolar ? plata2(p.dolar) : (DOLAR ? plata2(DOLAR) : ""));
@@ -8122,6 +8138,43 @@ function pintarProvSel(actual, selId, inpId){
   if(!v){ sel.value = ""; inp.value = ""; inp.hidden = true; }
   else if(igual){ sel.value = igual; inp.value = ""; inp.hidden = true; }
   else { sel.value = "__nuevo"; inp.value = v; inp.hidden = false; }
+}
+/** V.0.12.75 (Damián: "acá debería permitir agregar más rubros"): los
+    rubros de siempre, los que ya tienen los artículos y uno nuevo, que se
+    escribe. Un rubro nuevo queda en cuanto un artículo lo tiene. COMBO no
+    va en la lista: lo pone el combo (va al final del selector de la ficha). */
+const RUBROS_BASE = ["ACCESORIOS","GRIFERÍA","REPUESTOS","SANITARIOS","VARIOS"];
+function limpiarRub(n){ return String(n || "").replace(/[<>]/g, "").replace(/ +/g, " ").trim().toUpperCase().slice(0, 40); }
+function rubrosConocidos(){
+  const nom = new Map();
+  const poner = n => { n = limpiarRub(n); if(n && n !== "COMBO" && n !== "A MANO" && !nom.has(plano(n))) nom.set(plano(n), n); };
+  RUBROS_BASE.forEach(poner); PRODUCTOS.forEach(p => poner(p.rub));
+  return [...nom.values()].sort((a, b) => COLL_ES.compare(a, b));
+}
+function pintarRubSel(actual, selId, inpId){
+  const sel = document.getElementById(selId), inp = document.getElementById(inpId);
+  if(!sel || !inp) return;
+  const ls = rubrosConocidos().concat(["COMBO"]);
+  sel.innerHTML = ls.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") +
+    '<option value="__nuevo">+ Crear un rubro nuevo…</option>';
+  const v = limpiarRub(actual);
+  const igual = v ? ls.find(r => plano(r) === plano(v)) : null;
+  if(igual){ sel.value = igual; inp.value = ""; inp.hidden = true; }
+  else if(v){ sel.value = "__nuevo"; inp.value = v; inp.hidden = false; }
+  else { sel.value = ls[0] || ""; inp.value = ""; inp.hidden = true; }
+}
+function rubElegido(selId, inpId){
+  const sel = document.getElementById(selId); if(!sel) return "";
+  return sel.value === "__nuevo" ? limpiarRub(document.getElementById(inpId).value) : sel.value;
+}
+function ponerRub(v){ pintarRubSel(v, "aRubro", "aRubNuevo"); }
+for(const [s1, i1] of [["aRubro", "aRubNuevo"], ["xRub", "xRubNuevo"]]){
+  const sel = document.getElementById(s1);
+  if(sel) sel.addEventListener("change", () => {
+    const inp = document.getElementById(i1); if(!inp) return;
+    inp.hidden = sel.value !== "__nuevo";
+    if(!inp.hidden) inp.focus();
+  });
 }
 /** V.0.11.207: los subrubros (Damián: "son categorías LAVATORIO, DUCHA,
     BIDET, etc."): los de siempre y los que ya tienen los artículos. */
@@ -8238,7 +8291,7 @@ function fotoFormaAlta(){
   const g = id => document.getElementById(id);
   return { seis: ALTA.seis.slice(), recs: (ALTA.recs || []).slice(), cont: g("aCont").value, dias: g("aContDias").value,
     l1: g("aL1").value, l2: g("aL2").value, iva: g("aIva").value, mon: g("aMoneda").value, dolar: g("aDolar").value, dtipo: g("aDolarTipo").value,
-    may: g("aMay").checked, mayPct: g("aMayPct").value, mayDesde: g("aMayDesde").value, rub: g("aRubro").value,
+    may: g("aMay").checked, mayPct: g("aMayPct").value, mayDesde: g("aMayDesde").value, rub: rubElegido("aRubro", "aRubNuevo"),
     cat: provElegido(), fletePct: ALTA.fletePct };
 }
 function volverFormaAlta(f){
@@ -8246,7 +8299,7 @@ function volverFormaAlta(f){
   ALTA.seis = f.seis.slice(); ALTA.recs = f.recs.slice();
   V("aCont", f.cont); V("aContDias", f.dias); V("aL1", f.l1); V("aL2", f.l2); V("aIva", f.iva); V("aMoneda", f.mon); V("aDolar", f.dolar);
   if(f.dtipo){ V("aDolarTipo", f.dtipo); pintarDolarTipo(); }
-  document.getElementById("aMay").checked = f.may; V("aMayPct", f.mayPct); V("aMayDesde", f.mayDesde); V("aRubro", f.rub);
+  document.getElementById("aMay").checked = f.may; V("aMayPct", f.mayPct); V("aMayDesde", f.mayDesde); ponerRub(f.rub);
   if(provElegido() !== f.cat) pintarProvSel(f.cat);
   ALTA.fletePct = f.fletePct;
   pintarAltaSeis(); pintarMoneda(); pintarMay(); altaCuenta();
@@ -8274,7 +8327,7 @@ function ofrecerFormaAlta(){
   if(g("aIva").value === "21" && p.iva && String(p.iva) !== "21" && [...g("aIva").options].some(o => o.value === String(p.iva))) V("aIva", String(p.iva));
   if(g("aMoneda").value === "ARS" && p.mon === "USD"){ V("aMoneda", "USD"); if(+p.dolar > 0 && !dolarAlta()) V("aDolar", plata2(+p.dolar)); }
   if(!g("aMay").checked && p.may){ g("aMay").checked = true; V("aMayPct", +p.mayPct || 0); V("aMayDesde", Math.max(1, +p.mayDesde || 1)); }
-  if(p.rub && !g("aEsCombo").checked && [...g("aRubro").options].some(o => o.value === p.rub)) V("aRubro", p.rub);
+  if(p.rub && !g("aEsCombo").checked && [...g("aRubro").options].some(o => o.value === p.rub)) ponerRub(p.rub);
   if(!provElegido() && p.cat){
     pintarProvSel(p.cat);
     if(!(aNum(g("aFlete").value) > 0)) ALTA.fletePct = fletePctDe(provElegido());
@@ -8328,6 +8381,7 @@ document.getElementById("aEsCombo").addEventListener("change", e => {
   const ru = document.getElementById("aRubro");
   if(e.target.checked){ if(ru.value !== "COMBO"){ ALTA.rubAntes = ru.value; ru.value = "COMBO"; } }
   else if(ru.value === "COMBO") ru.value = ALTA.rubAntes && [...ru.options].some(o => o.value === ALTA.rubAntes) ? ALTA.rubAntes : (ru.options[0] ? ru.options[0].value : "");
+  document.getElementById("aRubNuevo").hidden = ru.value !== "__nuevo";
   pintarCombo();
   if(e.target.checked) document.getElementById("aComboCod").focus();
 });
@@ -8756,7 +8810,8 @@ document.getElementById("aGuardar").addEventListener("click",()=>{
   let cod = document.getElementById("aSku").value.trim();
   const tit = document.getElementById("aTit").value.trim().toUpperCase();
   const prov = document.getElementById("aMarca").value.trim().toUpperCase();
-  const rub = document.getElementById("aRubro").value;
+  const rub = rubElegido("aRubro", "aRubNuevo");
+  if(!rub){ toast("Escribí el nombre del rubro nuevo (o elegí uno de la lista)."); document.getElementById("aRubNuevo").focus(); return; }
   const usd = enDolares();
   const dol = dolarAlta();
   const puesto = aNum(document.getElementById("aLista").value);
@@ -8789,7 +8844,7 @@ document.getElementById("aGuardar").addEventListener("click",()=>{
   const costoProd = costoDe(lista * factorRecs(ALTA.recs), ALTA.seis, null, iva, limD(document.getElementById("aCont").value));
   const fleteFijoA = cent(aNum(document.getElementById("aFlete").value));
   // El flete que va al costo: el fijo, o el % del proveedor (ver altaCuenta).
-  const flete = fleteFijoA > 0 ? fleteFijoA : (ALTA.fletePct > 0 ? cent(costoProd * ALTA.fletePct / 100) : 0);
+  const flete = fleteFijoA > 0 ? fleteConIva(fleteFijoA) : (ALTA.fletePct > 0 ? cent(costoProd * ALTA.fletePct / 100) : 0);
   const otro = cent(aNum(document.getElementById("aOtro").value));
   const otroNom = document.getElementById("aOtroNom").value.replace(/[<>]/g, "").trim().slice(0, 40);
   const costo = cent(costoProd + flete + otro);
@@ -9716,7 +9771,7 @@ function textoDtosFac(){
 
 /* V.0.12.55: el flete por unidad de cada renglón (PRECONS: "35000 por
    tanque el flete y 10.000 por bulto de los otros"). Es el "Flete $" de la
-   lista de Artículos: pesos por unidad, con IVA; se suma al costo y las
+   lista de Artículos: pesos por unidad, sin IVA (+21 %, V.0.12.75); se suma al costo y las
    listas suben en la misma proporción. Lo escrito en la tabla; si no se
    escribió nada, el que ya tiene el artículo (no se toca). */
 function fleteAdj(r){
@@ -9962,7 +10017,7 @@ function pintarAdjTabla(){
         '<small style="display:block;color:var(--ink-3);font-weight:500;margin-top:3px">'+
         (ADJ.cab[i] ? txt(String(ADJ.cab[i]).slice(0,22)) : "columna "+(i+1))+'</small></th>').join("")+
       // V.0.12.55: el flete por unidad (el "Flete $" de Artículos).
-      '<th class="num adj-fl" title="Pesos por unidad, con IVA, como el Flete $ de Artículos. Se suma al costo y las listas suben en la misma proporción. Vacío: no se toca.">Flete x u. $'+
+      '<th class="num adj-fl" title="Pesos por unidad, sin IVA (Punto le suma el 21 %), como el Flete $ de Artículos. Se suma al costo y las listas suben en la misma proporción. Vacío: no se toca.">Flete x u. $'+
         '<small style="display:block;color:var(--ink-3);font-weight:500;margin-top:3px">al costo</small></th>'+
     '</tr></thead><tbody>'+
     verse.map((f, n)=>{
@@ -10344,11 +10399,8 @@ function marcarFueraAdj(){
     con las mismas listas de Crear uno. Lo elegido queda para el próximo
     archivo. */
 function pintarAdjElegir(){
-  const rs = adjG("xRub"), antes = rs.value;
-  const rubs = [...new Set(PRODUCTOS.map(p => p.rub).filter(Boolean))].sort((a, b) => COLL_ES.compare(a, b));
-  { const i = rubs.indexOf("COMBO"); if(i >= 0) rubs.splice(i, 1); rubs.push("COMBO"); }
-  rs.innerHTML = rubs.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("");
-  rs.value = rubs.indexOf(antes) >= 0 ? antes : (rubs.indexOf("SANITARIOS") >= 0 ? "SANITARIOS" : (rubs[0] || ""));
+  // V.0.12.75: con los rubros de siempre y "+ Crear un rubro nuevo…".
+  pintarRubSel(rubElegido("xRub", "xRubNuevo") || "SANITARIOS", "xRub", "xRubNuevo");
   const pv = provElegido("xProvSel", "xProvNuevo");
   pintarProvSel(pv, "xProvSel", "xProvNuevo");
   pintarMarcaSel("xMarcaSel", "xProv", provElegido("xProvSel", "xProvNuevo"));
@@ -10379,14 +10431,14 @@ adjG("xMarcaSel").addEventListener("change", e => {
    Crear uno (ver ofrecerFormaAlta). */
 function fotoFormaAdj(){
   return { seis: ADJ.seis.slice(), cont: adjG("xCont").value, dias: adjG("xContDias").value, l1: adjG("xL1").value, l2: adjG("xL2").value,
-    iva: adjG("xIva").value, mon: adjG("xMoneda").value, rub: adjG("xRub").value, cat: provElegido("xProvSel", "xProvNuevo") };
+    iva: adjG("xIva").value, mon: adjG("xMoneda").value, rub: rubElegido("xRub", "xRubNuevo"), cat: provElegido("xProvSel", "xProvNuevo") };
 }
 function volverFormaAdj(f){
   if(!f) return;
   ADJ.seis = f.seis.slice();
   adjG("xCont").value = f.cont; adjG("xContDias").value = f.dias; adjG("xL1").value = f.l1; adjG("xL2").value = f.l2;
   marcarDias("xContDias");
-  adjG("xIva").value = f.iva; adjG("xRub").value = f.rub;
+  adjG("xIva").value = f.iva; if(f.rub) pintarRubSel(f.rub, "xRub", "xRubNuevo");
   if(adjG("xMoneda").value !== f.mon){ adjG("xMoneda").value = f.mon; adjG("xMoneda").dispatchEvent(new Event("change")); }
   if(provElegido("xProvSel", "xProvNuevo") !== f.cat) pintarProvSel(f.cat, "xProvSel", "xProvNuevo");
   pintarAdjSeis(); avisoAdjSeis();
@@ -10410,7 +10462,7 @@ function ofrecerFormaAdj(){
   }
   if(adjG("xIva").value === "21" && p.iva && [...adjG("xIva").options].some(o => o.value === String(p.iva))) adjG("xIva").value = String(p.iva);
   if(adjG("xMoneda").value === "ARS" && p.mon === "USD"){ adjG("xMoneda").value = "USD"; adjG("xMoneda").dispatchEvent(new Event("change")); }
-  if(p.rub && [...adjG("xRub").options].some(o => o.value === p.rub)) adjG("xRub").value = p.rub;
+  if(p.rub) pintarRubSel(p.rub, "xRub", "xRubNuevo");
   if(!provElegido("xProvSel", "xProvNuevo") && p.cat) pintarProvSel(p.cat, "xProvSel", "xProvNuevo");
   FORMA.adj = { de: marca, antes };
   pintarAdjSeis(); avisoAdjSeis();
@@ -10598,7 +10650,7 @@ async function cargarAdjuntos(){
   const l1 = +adjG("xL1").value || 0, l2 = +adjG("xL2").value || 0;
   if(l1 <= 0){ toast("Falta la Lista 1: poné el porcentaje que le cargás al costo."); adjG("xL1").focus(); return; }
   const provBase = adjG("xProv").value.trim().toUpperCase();
-  const rubBase  = adjG("xRub").value.trim().toUpperCase() || "SANITARIOS";
+  const rubBase  = rubElegido("xRub", "xRubNuevo") || "SANITARIOS";
   const ivaBase  = +adjG("xIva").value || 21;
   const cont     = limD(adjG("xCont").value);
   const plazo = leerPlazo(adjG("xContDias").value), contDias = plazo.dias, contCheques = plazo.cheques;
@@ -10670,7 +10722,7 @@ async function cargarAdjuntos(){
     // V.0.12.55: el flete por unidad de la tabla se suma al costo, como en
     // Crear uno (y queda como "Flete $" del artículo).
     const costoProd = costoDe(lista, seisR, null, iva, cont);
-    const flete = Math.max(0, cent(+fleteAdj(r) || 0));
+    const fleteSin = Math.max(0, cent(+fleteAdj(r) || 0)), flete = fleteConIva(fleteSin);
     const costo = cent(costoProd + flete);
     const pr = preciosDeLista(costo, l1, l2);
     const cod = skuSugerido();
@@ -10682,7 +10734,7 @@ async function cargarAdjuntos(){
       may: false, mayPct: 0, mayDesde: 1, mayPrecio: null,
       markup: costo > 0 ? Math.round((pr.contado/costo - 1) * 1000)/10 : 0,
       costo, contado: pr.contado, unPago: pr.lista2, costoBase: costo, cargado: true,
-      costoProducto: costoProd, flete, fleteFijo: flete, fletePct: 0,
+      costoProducto: costoProd, flete, fleteFijo: fleteSin, fletePct: 0,
       // La lista es la del proveedor de ESTA sucursal: la mercaderia entra
       // en su deposito. Antes iba siempre a Traslasierra, asi que al que
       // cargaba desde Buenos Aires le quedaba todo en cero.
@@ -11119,8 +11171,8 @@ function pintarProd(){
       '<td class="r">'+(esComboArt(p) ? '<span style="color:var(--ink-3)" title="El flete va en cada pieza del combo">—</span>'
         : '<input class="ed" type="text" inputmode="decimal" data-flete-art="'+p.cod+'" value="'+(+p.fleteFijo > 0 ? plata2(p.fleteFijo) : "")+'"'+
           ' placeholder="'+(+p.fleteFijo > 0 ? "0" : +p.fletePct > 0 ? pTxt(+p.fletePct)+"% prov." : "0")+'"'+
-          (puede("productos") ? '' : ' disabled')+' aria-label="flete por unidad, en pesos con IVA"'+
-          ' title="Flete por unidad, en pesos con IVA. Vacío: va el flete % del proveedor, si tiene.">')+'</td>'+
+          (puede("productos") ? '' : ' disabled')+' aria-label="flete por unidad, en pesos sin IVA"'+
+          ' title="Flete por unidad, en pesos sin IVA: Punto le suma el 21 %. Vacío: va el flete % del proveedor, si tiene.">')+'</td>'+
       '<td class="r" style="white-space:nowrap;color:var(--ink-2)">'+fmt2(lista1De(p))+'</td>'+
       '<td class="r" style="font-weight:700;white-space:nowrap">'+fmt2(p.unPago)+'</td>'+
       '<td class="r" style="font-weight:600;color:'+(m<0?"var(--bad)":(m<S.objetivo?"var(--warn)":"var(--ok)"))+'">'+pct(m)+'</td>'+
@@ -11460,7 +11512,7 @@ function pintarComparar(){
   const ccP = ej ? costoDe(ej.lista * factorRecs(ej.recs), ds, null, ivaDe(ej), ej.dctoCont) : null;
   // Con el flete y el otro costo del artículo, como el simulador.
   const cc = ccP == null ? null
-    : cent(ccP + (+ej.fleteFijo > 0 ? +ej.fleteFijo : ccP * (+ej.fletePct || 0) / 100) + (+ej.otroCosto || 0));
+    : cent(ccP + (+ej.fleteFijo > 0 ? fleteConIva(ej.fleteFijo) : ccP * (+ej.fletePct || 0) / 100) + (+ej.otroCosto || 0));
 
   document.getElementById("compararDesc").innerHTML =
     '<div class="c elegido">'+
@@ -11501,7 +11553,7 @@ function pintarCadena(){
   const costoP = Math.round(neto * facIva(ivaDe(p)));
   // V.0.99.82: el flete (fijo, o el % del proveedor) y el otro costo van
   // encima del producto: el markup se aplica sobre todo eso.
-  const fl = +p.fleteFijo > 0 ? +p.fleteFijo : Math.round(costoP * (+p.fletePct || 0) / 100);
+  const fl = +p.fleteFijo > 0 ? fleteConIva(p.fleteFijo) : Math.round(costoP * (+p.fletePct || 0) / 100);
   const otroC = +p.otroCosto > 0 ? +p.otroCosto : 0;
   const costo = costoP + fl + otroC;
   const mk = markupDe(p);
@@ -11516,7 +11568,7 @@ function pintarCadena(){
     r("IVA "+ivaTxt(ivaDe(p)), "+"+fmt(costoP-neto))+
     (fl > 0 || otroC > 0
       ? r("El producto, con IVA", fmt(costoP), "sub")+
-        (fl > 0 ? r(+p.fleteFijo > 0 ? "Más el flete, fijo" : "Más el flete, "+pTxt(+p.fletePct)+"% del proveedor", "+"+fmt(fl)) : "")+
+        (fl > 0 ? r(+p.fleteFijo > 0 ? "Más el flete, fijo (" + fmt(p.fleteFijo) + " + 21 % IVA)" : "Más el flete, "+pTxt(+p.fletePct)+"% del proveedor", "+"+fmt(fl)) : "")+
         (otroC > 0 ? r("Más "+txt(p.otroNombre || "otro costo"), "+"+fmt(otroC)) : "")+
         r("<b>Lo que te cuesta puesto acá</b>", fmt(costo), "total")
       : r("<b>Lo que te cuesta, con IVA</b>", fmt(costo), "total"))+
@@ -11545,7 +11597,7 @@ document.getElementById("btnSim").addEventListener("click",()=>{
     if(PF.modo === "mk")   mk = +document.getElementById("sMk").value || 0;
     // Con los recargos de GBP del artículo (sin ellos, ACQUA SYSTEM con +300% salía a la cuarta parte).
     const nuevoProd = costoDe(lista * factorRecs(p.recs), ds, null, ivaDe(p), p.dctoCont);
-    const nuevo = cent(nuevoProd + (p.fleteFijo > 0 ? p.fleteFijo : nuevoProd * (p.fletePct || 0) / 100) + (p.otroCosto || 0));
+    const nuevo = cent(nuevoProd + (p.fleteFijo > 0 ? fleteConIva(p.fleteFijo) : nuevoProd * (p.fletePct || 0) / 100) + (p.otroCosto || 0));
     const sugerido = precioDe(nuevo, mk);
     return {
       p, lista, ds, mk, nuevo, sugerido,
@@ -13905,7 +13957,7 @@ const COLS_ART = [{ k:"cod", t:"Código", w:12 }, { k:"fab", t:"Cód. fabricante
   { k:"marca", t:"Marca", w:16 }, { k:"prov", t:"Proveedor", w:26 }, { k:"rub", t:"Rubro", w:14 }, { k:"sub", t:"Subrubro", w:16 },
   { k:"lista", t:"Lista prov. s/IVA", w:17, plata:true }, { k:"desc", t:"Descuentos", w:22 }, { k:"rec", t:"Recargos", w:12 },
   { k:"cpct", t:"Pago contado %", w:15, num:true }, { k:"cdias", t:"Pago contado días", w:17 },
-  { k:"csin", t:"Costo s/IVA", w:16, plata:true }, { k:"iva", t:"IVA %", w:8, num:true }, { k:"flete", t:"Flete $ c/IVA", w:14, plata:true },
+  { k:"csin", t:"Costo s/IVA", w:16, plata:true }, { k:"iva", t:"IVA %", w:8, num:true }, { k:"flete", t:"Flete $ s/IVA", w:14, plata:true },
   { k:"ccon", t:"Costo c/IVA", w:16, plata:true },
   { k:"mk1", t:"Markup L1 %", w:13, num:true }, { k:"l1", t:"Lista 1", w:16, plata:true },
   { k:"mk2", t:"Markup L2 %", w:13, num:true }, { k:"l2", t:"Lista 2", w:16, plata:true },
@@ -19702,7 +19754,7 @@ function cxAplicar(a, d){
   }
   for(const k of ["lista1", "lista2", "iva", "tit"]) if(d[k] !== undefined) n[k] = d[k];
   // V.0.11.282: los de los cambios masivos; null lo saca.
-  for(const k of ["subrubro", "flete", "contado", "bulto", "vende"]) if(d[k] !== undefined){ if(d[k] === null) delete n[k]; else n[k] = d[k]; }
+  for(const k of ["subrubro", "flete", "contado", "bulto", "vende", "rubro"]) if(d[k] !== undefined){ if(d[k] === null) delete n[k]; else n[k] = d[k]; }
   // V.0.11.299: el proveedor propio; null vuelve al de GBP.
   if(d.proveedor !== undefined){
     if(d.proveedor === null){ delete n.proveedor; if(n.catGbp != null) n.cat = n.catGbp; }
@@ -19761,7 +19813,7 @@ function cxColsPunto(cab){
     l2: ix("lista 2") >= 0 ? ix("lista 2") : ix("lista 2 (1 pago)"), csin: ix("costo s/iva"), ccon: ix("costo c/iva"),
     cont: ix("contado"), marg: ix("margen %"), mk1: ix("markup l1 %"), mk2: ix("markup l2 %"),
     // V.0.11.284: lo que se setea en cada artículo.
-    sub: ix("subrubro"), cpct: ix("pago contado %"), cdias: ix("pago contado dias"), flete: ix("flete $ c/iva"),
+    sub: ix("subrubro"), cpct: ix("pago contado %"), cdias: ix("pago contado dias"), flete: ix("flete $ s/iva") >= 0 ? ix("flete $ s/iva") : ix("flete $ c/iva"),
     bulto: ix("se compra de a"), vende: ix("se vende"), sba: ix("stock bs. as."), sts: ix("stock traslasierra"), desc: [], rec: [] };
   h.forEach((x, i) => {
     let m = /^desc\\.? ?(\\d+)$/.exec(x); if(m) col.desc[+m[1] - 1] = i;
@@ -21297,8 +21349,11 @@ const MS_MODOS = [
     ayuda:"Se aplica sobre lo que queda después de los descuentos, si se le paga en esos días. 0 % lo saca." },
   { k:"iva", g:"Costo", t:"IVA del artículo", en:"iva", acomp:true,
     ayuda:"El IVA de la compra: cambia el costo con IVA." },
-  { k:"flete", g:"Costo", t:"Flete por unidad ($ con IVA)", en:"plata", ph:"0 = sin flete",
-    ayuda:"Lo que te cobran por traerlo, por unidad y con IVA. Se suma al costo y las dos listas suben en la misma proporción (el margen queda). 0 lo saca: vuelve el flete % del proveedor, si tiene." },
+  { k:"flete", g:"Costo", t:"Flete por unidad ($ sin IVA)", en:"plata", ph:"0 = sin flete",
+    ayuda:"Lo que te cobran por traerlo, por unidad y sin IVA: Punto le suma el 21 %. Se suma al costo y las dos listas suben en la misma proporción (el margen queda). 0 lo saca: vuelve el flete % del proveedor, si tiene." },
+  // V.0.12.75. Damián: "acá no me aparece para cambiar el rubro".
+  { k:"rubro", g:"Otros", t:"Rubro", en:"rubro",
+    ayuda:"El rubro de Punto (SANITARIOS, GRIFERÍA… o uno nuevo, que se escribe). «Volver al que sale de GBP» lo saca. Los combos quedan en COMBO." },
   { k:"subrubro", g:"Otros", t:"Subrubro", en:"subrubro",
     ayuda:"El subrubro de Punto (LAVATORIO, DUCHA, BIDET…). Sin subrubro lo saca." },
   { k:"bulto", g:"Otros", t:"Se compra de a (unidades)", en:"entero", ph:"1 = suelto",
@@ -21344,6 +21399,12 @@ function msLeer(){
     if(Math.floor(v) !== v || v < 1 || v > 10000) return { error:"Va de 1 a 10.000 unidades." };
     return { v: v > 1 ? v : null };
   }
+  if(md.en === "rubro"){
+    if(MS.sel === "__") return { falta:true };
+    if(MS.sel === "__gbp") return { v: null };
+    if(MS.sel === "__nuevo"){ const n = limpiarRub(s); return n ? { v: n } : { falta:true }; }
+    return { v: MS.sel };
+  }
   if(md.en === "subrubro"){
     if(MS.sel === "__") return { falta:true };
     if(MS.sel === "__nuevo"){ const n = s.toUpperCase().replace(/[<>]/g, "").slice(0, 40); return n ? { v: n } : { falta:true }; }
@@ -21372,6 +21433,7 @@ function msPrvReal(nom){
 function msTxtDe(k, a){
   if(k === "proveedor") return cxT(a.cat || "") || "sin proveedor";
   if(k === "subrubro") return cxT(a.subrubro || "") || "sin subrubro";
+  if(k === "rubro") return rubroDelCrudo(a);
   if(k === "bulto") return +a.bulto > 1 ? "de a " + Math.floor(+a.bulto) : "suelto (de a 1)";
   if(k === "vende"){
     const s = !(a.vende && a.vende.suelto === false), c = !(a.vende && a.vende.combo === false);
@@ -21428,6 +21490,10 @@ function msCalcular(){
     } else if(k === "flete"){
       const h = +a.flete > 0 ? cent(+a.flete) : 0;
       if(!cxIgual(h, v, 0.005)) d.flete = v > 0 ? v : null;
+    } else if(k === "rubro"){
+      if(combo){ no("es un combo: su rubro es COMBO"); continue; }
+      if(v === null){ if(a.rubro) d.rubro = null; }
+      else if(rubroDelCrudo(a) !== v) d.rubro = v;
     } else if(k === "subrubro"){
       if(cxT(a.subrubro || "").toUpperCase() !== (v || "")) d.subrubro = v;
     } else if(k === "bulto"){
@@ -21514,6 +21580,10 @@ function msEntradaHtml(md){
     '<input type="checkbox" id="msGbp"' + (MS.sel === "__gbp" ? ' checked' : '') + '> Volver al de GBP (sacarles el proveedor elegido)</label>';
   if(md.en === "vende") return '<label for="msSel">Se vende</label><select id="msSel">' + opc("__", "Elegí…") +
     opc("ambos", "Suelto y en combo") + opc("suelto", "Solo suelto") + opc("combo", "Solo en combo") + '</select>';
+  if(md.en === "rubro") return '<label for="msSel">Rubro</label><select id="msSel">' + opc("__", "Elegí…") +
+    rubrosConocidos().map(n => opc(n, n)).join("") + opc("__nuevo", "+ Uno nuevo…") + opc("__gbp", "Volver al que sale de GBP") + '</select>' +
+    '<input id="msVal" type="text" maxlength="40" autocomplete="off" placeholder="Escribí el rubro nuevo" value="' + atrib(MS.val) + '"' +
+    (MS.sel === "__nuevo" ? '' : ' hidden') + ' style="margin-top:6px">';
   if(md.en === "subrubro"){
     const nom = new Map(), poner = n => { n = cxT(n).toUpperCase(); if(n && !nom.has(plano(n))) nom.set(plano(n), n); };
     SUBRUBROS_BASE.forEach(poner); PRODUCTOS.forEach(p => poner(p.subrubro));
@@ -21607,7 +21677,7 @@ function msCambio(e){
   }
   if(t.id === "msSel"){
     MS.sel = t.value; MS.tilde = {};
-    const i = document.getElementById("msVal"); if(i && MS.modo === "subrubro"){ i.hidden = MS.sel !== "__nuevo"; if(!i.hidden) i.focus(); }
+    const i = document.getElementById("msVal"); if(i && (MS.modo === "subrubro" || MS.modo === "rubro")){ i.hidden = MS.sel !== "__nuevo"; if(!i.hidden) i.focus(); }
     msCalcular(); msPintarTabla(); return;
   }
   if(t.id === "msAcomp"){ MS.acomp = t.checked; MS.tilde = {}; msCalcular(); msPintarTabla(); return; }
@@ -21639,7 +21709,7 @@ function msQueTxt(){
   if(k === "desc") return "Descuentos del proveedor: " + (v && v.length ? v.map(pTxt).join(" + ") + " %" : "sin descuentos");
   if(k === "contado") return v ? "Contado " + pTxt(v.pct) + " % a " + v.dias + " días" : "Sin descuento por pago contado";
   if(k === "iva") return "IVA " + pTxt(v) + " %";
-  if(k === "flete") return v > 0 ? "Flete " + fmt2(v) + " por unidad" : "Sin flete fijo";
+  if(k === "flete") return v > 0 ? "Flete " + fmt2(v) + " por unidad, sin IVA (+21 %)" : "Sin flete fijo";
   if(k === "subrubro") return "Subrubro: " + (v || "sin subrubro");
   if(k === "bulto") return v ? "Se compra de a " + v : "Se compra suelto";
   if(k === "vende") return "Se vende " + (!v ? "suelto y en combo" : v.suelto ? "solo suelto" : "solo en combo");
@@ -21766,7 +21836,7 @@ document.getElementById("selArtBarra").addEventListener("click", e => {
   if(e.target.closest("[data-sel-masivo]")){ abrirMasivo(); return; }
   if(e.target.closest("[data-sel-etiq]")){ imprimirEtiquetas(PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod)); return; }
   if(e.target.closest("[data-sel-nada]")){ SEL_ART.clear(); pintarProd(); }
-  if(e.target.closest("[data-sel-elim]")){ eliminarArts(PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod)); }
+  if(e.target.closest("[data-sel-elim]")){ eliminarArts(PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod), true); }
 });
 
 /* V.0.11.300: eliminar artículos. Damián: "si querés eliminar un artículo
@@ -21782,7 +21852,7 @@ function sacarArtsDePantalla(cods){
   try{ llenarSelects(); }catch(e){}
   try{ pintarProd(); }catch(e){}
 }
-async function eliminarArts(cods){
+async function eliminarArts(cods, tildados){
   if(!puedeElimArt()){ toast("Eliminar artículos lo hace el que tiene Importar o Eliminar."); return false; }
   const ps = cods.map(c => PRODUCTOS.find(p => p.cod === c)).filter(p => p && p.gbp);
   if(!ps.length){ toast("Ninguno de esos está guardado en el servidor."); return false; }
@@ -21794,17 +21864,52 @@ async function eliminarArts(cods){
     (conStock.length ? "\\n\\nOJO: " + conStock.length + (conStock.length === 1 ? " tiene" : " tienen") + " stock." : "") +
     (combos.length ? "\\n\\nOJO: " + (combos.length === 1 ? "es pieza del combo " : "son piezas de " + combos.length + " combos: ") + combos.slice(0, 3).map(c => c.cod).join(", ") + "." : "") +
     "\\n\\nNo se borran: dejan de aparecer en Artículos y en la venta, y los recuperás desde «Ver los eliminados».")) return false;
+  // V.0.12.75 (Damián: "debería preguntar 2 o 3 veces si estás seguro"): una
+  // segunda pregunta y, con los tildados, escribir ELIMINAR.
+  const cuantos = ps.length === 1 ? "1 artículo" : ps.length.toLocaleString("es-AR") + " artículos";
+  if(!confirm("Segunda pregunta: ¿seguro que eliminás " + cuantos + "? Si tenés dudas, tocá Cancelar.")) return false;
+  if(tildados){
+    const t = prompt("Última pregunta: para eliminar " + cuantos + ", escribí ELIMINAR.");
+    if(t == null) return false;
+    if(String(t).trim().toUpperCase() !== "ELIMINAR"){ toast("No se eliminó nada: no escribiste ELIMINAR."); return false; }
+  }
   const r = await pedirJson("PATCH", GBP_URL, { cods: ps.map(p => p.cod), eliminar: true, yo: soyYo() });
   if(r.error){ toast("No se eliminó: " + r.error); return false; }
   sacarArtsDePantalla(ps.map(p => p.cod));
-  toast((r.cambiados === 1 ? "Eliminado." : r.cambiados + " artículos eliminados.") + " Los recuperás desde «Ver los eliminados».");
+  avisoDeshacerElim(ps.map(p => p.cod), r.cambiados);
   return true;
+}
+/** V.0.12.75 (Damián: "que tenga un deshacer por las dudas"): lo recién
+    eliminado vuelve con un toque. El aviso queda hasta cerrarlo; después,
+    «Ver los eliminados» los recupera todos juntos. */
+function avisoDeshacerElim(cods, n){
+  const viejo = document.getElementById("elimDeshacer"); if(viejo) viejo.remove();
+  const b = document.createElement("div");
+  b.id = "elimDeshacer"; b.className = "elim-deshacer"; b.setAttribute("role", "status");
+  b.innerHTML = '<span>' + (n === 1 ? "Eliminaste 1 artículo." : "Eliminaste " + n + " artículos.") + '</span>' +
+    '<button class="b2" type="button" data-ed-si>Deshacer</button>' +
+    '<button class="x" type="button" data-ed-no aria-label="cerrar el aviso">×</button>';
+  document.body.appendChild(b);
+  b.addEventListener("click", async e => {
+    if(e.target.closest("[data-ed-no]")){ b.remove(); return; }
+    const bt = e.target.closest("[data-ed-si]"); if(!bt || bt.disabled) return;
+    bt.disabled = true; bt.textContent = "Recuperando…";
+    const r = await pedirJson("PATCH", GBP_URL, { cods, eliminar: false, yo: soyYo() });
+    if(r.error){ bt.disabled = false; bt.textContent = "Deshacer"; toast("No se recuperaron: " + r.error); return; }
+    b.remove();
+    try{ await traerDeGbp(); }catch(e2){}
+    for(const c of cods) if(PRODUCTOS.some(p => p.cod === c)) SEL_ART.add(c);
+    try{ llenarSelects(); }catch(e2){}
+    try{ pintarProd(); }catch(e2){}
+    toast(r.cambiados === 1 ? "Recuperado: vuelve a Artículos como estaba." : r.cambiados + " artículos recuperados: vuelven a Artículos como estaban.");
+  });
 }
 document.getElementById("aEliminar").addEventListener("click", async () => {
   const cod = ALTA.editando; if(!cod) return;
   if(await eliminarArts([cod])) cerrarAlta();
 });
 /** Los eliminados, para recuperarlos. */
+let ELIM_ULT = [];
 async function abrirEliminados(){
   const viejo = document.getElementById("elimModal"); if(viejo) viejo.remove();
   const fondo = document.createElement("div");
@@ -21820,20 +21925,34 @@ async function abrirEliminados(){
     const c = fondo.querySelector("#elCuerpo"); if(!c) return;
     if(d.error){ c.innerHTML = '<p class="cx-res mal">' + txt(d.error) + '</p>'; return; }
     const ls = (d.articulos || []).slice().sort((a, b) => String((b.eliminado || {}).en || "").localeCompare(String((a.eliminado || {}).en || "")));
+    // V.0.12.75: los que se eliminaron juntos (misma hora) se recuperan juntos.
+    const enDe = a => String((a.eliminado || {}).en || ""), juntos = new Map();
+    for(const a of ls) juntos.set(enDe(a), (juntos.get(enDe(a)) || 0) + 1);
+    ELIM_ULT = ls;
+    const grupo = (a, i) => {
+      const en = enDe(a), n = juntos.get(en) || 0;
+      if(!en || n < 2 || (i > 0 && enDe(ls[i - 1]) === en)) return "";
+      return '<tr><td colspan="5" style="background:var(--surface-2);font-size:12.5px">Eliminados juntos el ' + fechaAR(en) + ' a las ' + horaAR(en) +
+        (a.eliminado.por ? ' (' + txt(a.eliminado.por) + ')' : '') + ': ' + n + ' artículos ' +
+        '<button class="b2" type="button" data-el-grupo="' + atrib(en) + '" style="padding:3px 10px;margin-left:8px">Recuperar los ' + n + '</button></td></tr>';
+    };
     c.innerHTML = '<p class="cx-nota" style="margin-top:12px">' + (ls.length ? ls.length + (ls.length === 1 ? " artículo eliminado." : " artículos eliminados.") + ' «Recuperar» lo vuelve a Artículos y a la venta, como estaba.' : 'No hay artículos eliminados.') + '</p>' +
       (ls.length ? '<div class="tabla-wrap" style="max-height:56vh;overflow:auto"><table class="densa"><thead><tr><th>Código</th><th>Artículo</th><th>Proveedor</th><th>Eliminado</th><th></th></tr></thead><tbody>' +
-        ls.map(a => '<tr><td class="num">' + txt(a.cod) + '</td><td>' + txt(a.tit || "") + '</td><td style="font-size:12.5px">' + txt(a.cat || "") + '</td>' +
+        ls.map((a, i) => grupo(a, i) + '<tr><td class="num">' + txt(a.cod) + '</td><td>' + txt(a.tit || "") + '</td><td style="font-size:12.5px">' + txt(a.cat || "") + '</td>' +
           '<td style="font-size:12.5px;white-space:nowrap">' + (a.eliminado ? fechaAR(a.eliminado.en) + ' ' + horaAR(a.eliminado.en) + '<small>' + txt(a.eliminado.por) + '</small>' : '') + '</td>' +
           '<td class="r"><button class="b2" type="button" data-el-rec="' + atrib(a.cod) + '" style="padding:3px 10px">Recuperar</button></td></tr>').join("") +
         '</tbody></table></div>' : '');
   };
   fondo.addEventListener("click", async e => {
     if(e.target.closest("[data-el-no]")){ fondo.remove(); return; }
-    const b = e.target.closest("[data-el-rec]"); if(!b) return;
+    const gb = e.target.closest("[data-el-grupo]");
+    const b = gb || e.target.closest("[data-el-rec]"); if(!b) return;
+    const cods = gb ? ELIM_ULT.filter(a => String((a.eliminado || {}).en || "") === gb.dataset.elGrupo).map(a => a.cod) : [b.dataset.elRec];
+    if(!cods.length) return;
     b.disabled = true;
-    const r = await pedirJson("PATCH", GBP_URL, { cods: [b.dataset.elRec], eliminar: false, yo: soyYo() });
+    const r = await pedirJson("PATCH", GBP_URL, { cods, eliminar: false, yo: soyYo() });
     if(r.error){ b.disabled = false; toast("No se recuperó: " + r.error); return; }
-    toast("Recuperado: vuelve a Artículos.");
+    toast(cods.length === 1 ? "Recuperado: vuelve a Artículos." : (r.cambiados || cods.length) + " artículos recuperados: vuelven a Artículos.");
     try{ await traerDeGbp(); }catch(e2){}
     try{ pintarProd(); }catch(e2){}
     pintar();
@@ -23008,6 +23127,15 @@ const factorRecs = rs => (Array.isArray(rs) ? rs : []).reduce((f, r) => f * (1 +
 const recsTxt = rs => (Array.isArray(rs) ? rs : []).filter(r => +r > 0).map(r => pTxt(+r) + "%").join(" + ");
 
 /** Un artículo guardado, armado como los demás de Punto. */
+/** El rubro de un artículo del servidor. Un combo es COMBO (V.0.11.215); si
+    no, el que se eligió en Punto (V.0.12.75) y, si no hay, el que sale del
+    subrubro de GBP. */
+function rubroDelCrudo(a, tit){
+  if(tit == null) tit = sinEtiquetas(a.tit);
+  if((a.combo && Array.isArray(a.combo.piezas) && a.combo.piezas.length) || /\\bCOMBOS?\\b/i.test(tit) ||
+     plano(String(a.subrub || "")).trim() === "combo") return "COMBO";
+  return a.rubro ? limpiarRub(sinEtiquetas(a.rubro)) : rubroDeGbp(a.subrub, tit);
+}
 function productoDeGbp(a){
   const iva = +a.iva || 21;
   // Con el Excel de descuentos (V.0.99.85) el costo sale como lo arma GBP:
@@ -23044,7 +23172,7 @@ function productoDeGbp(a){
   const costoProd = gd ? cent(listaArs * gd.factor * facCont * facIva(iva)) : cent(L1 / 1.25);
   const fleteFijo = +a.flete > 0 ? cent(+a.flete) : 0;
   const fletePct = fleteFijo ? 0 : fletePctDe(a.cat);
-  const flete = fleteFijo || cent(costoProd * fletePct / 100);
+  const flete = fleteFijo ? fleteConIva(fleteFijo) : cent(costoProd * fletePct / 100);
   const otroCosto = +a.otroCosto > 0 ? cent(+a.otroCosto) : 0;
   const costo = cent(costoProd + flete + otroCosto);
   const factor = (flete > 0 || otroCosto > 0) && costoProd > 0 ? costo / costoProd : 1;
@@ -23069,8 +23197,7 @@ function productoDeGbp(a){
   const p = {
     // V.0.11.215: un combo es del rubro COMBO ("para que se sepa que ya es un combo").
     cod: sinEtiquetas(a.cod), tit, prov: sinEtiquetas(a.prov) || "VARIOS",
-    rub: (a.combo && Array.isArray(a.combo.piezas) && a.combo.piezas.length) || /\\bCOMBOS?\\b/i.test(tit) ||
-         plano(String(a.subrub || "")).trim() === "combo" ? "COMBO" : rubroDeGbp(a.subrub, tit),
+    rub: rubroDelCrudo(a, tit),
     subrubro: sinEtiquetas(a.subrubro || ""), creado: typeof a.creado === "string" ? a.creado : "",
     dctoCont: contPct, contDias: a.contado && Number.isFinite(+a.contado.dias) ? Math.floor(+a.contado.dias) : 60,
     contCheques: a.contado && Array.isArray(a.contado.cheques) && a.contado.cheques.length > 1 ? a.contado.cheques.map(n => Math.floor(+n)) : null,
@@ -23104,6 +23231,11 @@ function productoDeGbp(a){
   return ponerStock(p);
 }
 
+/** V.0.12.75 (Damián: "los 35000 son sin IVA, a eso hay que sumarle el
+    21%"): el flete fijo se carga sin IVA y al costo va con el 21 %, sea
+    cual sea el IVA del artículo. El flete % del proveedor no: es un % del
+    costo, que ya tiene el IVA. Igual en el servidor (punto-precio-reglas). */
+function fleteConIva(f){ return +f > 0 ? cent(+f * 1.21) : 0; }
 /** El flete fijo de un artículo de GBP, guardado en el servidor. */
 async function guardarFleteServidor(cod, extras){
   try{

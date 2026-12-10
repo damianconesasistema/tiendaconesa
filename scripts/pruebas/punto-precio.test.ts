@@ -23,7 +23,9 @@ test("el flete % del proveedor sube la Lista 2 en la misma proporción", () => {
   const a = { cod: "F", cat: "Genebre  S.A.", lista1: 100000, lista2: 125000, iva: 21 };
   assert.equal(listaDosDePunto({ ...a, cat: "GENEBRE SA" }, ctx), 137500);
   // Flete fijo: le gana al %.
-  assert.equal(listaDosDePunto({ ...a, cat: "GENEBRE SA", flete: 4000 }, ctx), 131250);
+  // V.0.12.75 (Damián: "los 35000 son sin IVA, a eso hay que sumarle el
+  // 21 %"): el flete fijo se carga sin IVA; 4.000 + 21 % = 4.840.
+  assert.equal(listaDosDePunto({ ...a, cat: "GENEBRE SA", flete: 4000 }, ctx), 132562.5);
 });
 
 test("con los descuentos de GBP el costo sale de la lista", () => {
@@ -58,4 +60,12 @@ test("la web: cruza por código de sistema, SKU o código del sitio, en pesos en
   assert.equal(r.sinPrecio, 1);
   assert.equal(r.conOferta, 1);
   assert.equal(r.conCandado, 1);
+});
+
+test("el flete fijo es sin IVA: se le suma el 21 % (V.0.12.75)", () => {
+  // Costo 80.000 con IVA; flete 35.000 sin IVA = 42.350 con IVA.
+  const a = { cod: "P", lista1: 100000, lista2: 125000, iva: 21, flete: 35000 };
+  assert.equal(listaDosDePunto(a, ctx), 191171.88);
+  // Con IVA 10,5 en el artículo, el flete igual lleva 21 %.
+  assert.equal(listaDosDePunto({ ...a, iva: 10.5 }, ctx), 191171.88);
 });

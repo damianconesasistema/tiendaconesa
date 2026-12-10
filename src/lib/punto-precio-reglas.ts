@@ -17,10 +17,16 @@
 // - El flete (fijo del articulo, o el % de su proveedor) y el otro costo se
 //   suman al costo y la Lista 2 sube en la misma proporcion: el margen queda
 //   igual y el flete lo paga el precio.
+// - V.0.12.75: el flete FIJO se carga sin IVA y se le suma el 21 % (Damian:
+//   "los 35000 son sin IVA, a eso hay que sumarle el 21%"). El % del
+//   proveedor no: es un % del costo, que ya tiene el IVA.
 
 /** El dolar con que se importaron de GBP las listas en dolares, antes de que
  *  existiera dolarRef (23/11/2026, BNA venta de ese dia). */
 export const DOLAR_REF_INICIAL = 1600;
+/** El IVA del flete fijo (V.0.12.75): siempre 21 %, sea cual sea el IVA
+ *  del articulo. */
+export const IVA_FLETE = 1.21;
 /** Cuantos descuentos entran en la cadena (como en la pantalla). */
 export const N_DTOS = 8;
 
@@ -116,7 +122,7 @@ export function listaDosDePunto(a: ArticuloPrecio, ctx: ContextoPrecio): number 
   const gd = listaArs > 0 ? fGbp : null;
   const contPct = a.contado && num(a.contado.pct) > 0 && num(a.contado.pct) < 100 ? num(a.contado.pct) : 0;
   const costoProd = gd ? cent(listaArs * gd * (1 - contPct / 100) * facIva(iva)) : cent(L1 / 1.25);
-  const fleteFijo = num(a.flete) > 0 ? cent(num(a.flete)) : 0;
+  const fleteFijo = num(a.flete) > 0 ? cent(num(a.flete) * IVA_FLETE) : 0;
   const fletePct = fleteFijo ? 0 : ctx.fletePct(String(a.cat ?? ""));
   const flete = fleteFijo || cent((costoProd * fletePct) / 100);
   const otro = num(a.otroCosto) > 0 ? cent(num(a.otroCosto)) : 0;

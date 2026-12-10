@@ -117,6 +117,12 @@ export type ArticuloPunto = {
    *  ducha, bidet". No es el "subrub" de GBP (que es la linea del
    *  proveedor). De Punto: el import no lo toca; null lo saca. */
   subrubro?: string | null;
+  /** V.0.12.75: el rubro de Punto (SANITARIOS, GRIFERIA... o uno nuevo).
+   *  Damian: "aca deberia permitir agregar mas rubros". Sin esto el rubro sale
+   *  del subrubro de GBP y el que se elegia en la ficha no quedaba. Solo se
+   *  guarda si no es el que sale de GBP. De Punto: el import no lo toca; null
+   *  lo saca. */
+  rubro?: string | null;
   /** V.0.11.209: el descuento por pago contado del proveedor y a cuántos
    *  días (Damián: "en qué cantidad de días es esa promoción, por default
    *  60 días"). Va en el costo. Antes no se guardaba y al recargar el costo
@@ -318,6 +324,8 @@ export function limpiarArticulo(x: unknown): ArticuloPunto | null {
   const combo = limpiarCombo(o.combo, cod);
   const mayor = limpiarMayor(o.mayor);
   const subrubro = limpiarSubrubro(o.subrubro);
+  // El rubro se limpia igual que el subrubro: hasta 40 letras, en mayuscula.
+  const rubro = limpiarSubrubro(o.rubro);
   const contado = limpiarContado(o.contado);
   const minimo = limpiarMinimo(o.minimo);
   const vende = limpiarVende(o.vende);
@@ -348,6 +356,7 @@ export function limpiarArticulo(x: unknown): ArticuloPunto | null {
     ...(combo !== undefined ? { combo } : {}),
     ...(mayor !== undefined ? { mayor } : {}),
     ...(subrubro !== undefined ? { subrubro } : {}),
+    ...(rubro !== undefined ? { rubro } : {}),
     ...(contado !== undefined ? { contado } : {}),
     ...(minimo !== undefined ? { minimo } : {}),
     ...(vende !== undefined ? { vende } : {}),
@@ -543,6 +552,9 @@ export async function guardarArticulos(
       // El subrubro (V.0.11.207), igual: de Punto.
       if (a.subrubro === undefined && ya?.subrubro) nuevo.subrubro = ya.subrubro;
       if (nuevo.subrubro === null) delete nuevo.subrubro;
+      // El rubro (V.0.12.75), igual: de Punto.
+      if (a.rubro === undefined && ya?.rubro) nuevo.rubro = ya.rubro;
+      if (nuevo.rubro === null) delete nuevo.rubro;
       // El pago contado (V.0.11.209), igual: de Punto.
       if (a.contado === undefined && ya?.contado) nuevo.contado = ya.contado;
       if (nuevo.contado === null) delete nuevo.contado;

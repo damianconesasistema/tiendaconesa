@@ -139,3 +139,25 @@ test("una foto de antes (sin los masivos) igual se puede deshacer", () => {
   assert.equal(v.flete, 500);
   assert.equal(v.lista, 90);
 });
+
+// V.0.12.75 (Damián: "acá no me aparece para cambiar el rubro"): el rubro de
+// Punto también se cambia en masa, con deshacer. Vacío lo saca (vuelve al
+// que sale de GBP).
+test("el rubro se cambia en masa y se deshace", () => {
+  const c = limpiarCambioExcel({ cod: "A1", antes: {}, despues: { rubro: " tanques " } });
+  if (typeof c === "string") throw new Error(c);
+  assert.deepEqual(c.despues, { rubro: "TANQUES" });
+  const s = limpiarCambioExcel({ cod: "A1", antes: {}, despues: { rubro: "" } });
+  if (typeof s === "string") throw new Error(s);
+  assert.deepEqual(s.despues, { rubro: null });
+  const a = { cod: "A1", lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "X", rubro: "VARIOS" };
+  const n = aplicarAlArticulo(a, { rubro: "TANQUES" });
+  if (typeof n === "string") throw new Error(n);
+  assert.equal(n.rubro, "TANQUES");
+  assert.equal(mismaFoto(fotoDe(a), fotoDe(n)), false);
+  assert.equal(fotoDe(n).rubro, "TANQUES");
+  assert.deepEqual(volverAFoto(n, fotoDe(a)), a);
+  const sin = aplicarAlArticulo(a, { rubro: null });
+  if (typeof sin === "string") throw new Error(sin);
+  assert.equal("rubro" in sin, false);
+});

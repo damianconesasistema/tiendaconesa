@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.74";
+export const APP_VERSION = "V.0.12.75";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.75",
+    date: "2026-12-10",
+    changes: [
+      "Artículos → ficha: el Rubro tiene \"+ Crear un rubro nuevo…\" (TANQUES, BOMBAS…). El rubro elegido ahora queda guardado: antes se volvía a calcular del subrubro de GBP y el cambio se perdía. También en Adjuntar.",
+      "Cambios masivos: nueva opción \"Rubro\" (uno de la lista, uno nuevo o \"Volver al que sale de GBP\"), con deshacer.",
+      "Flete fijo por unidad: se carga SIN IVA y Punto le suma el 21 % (35.000 → 42.350 en el costo). Vale para los fletes ya cargados, en Punto, en la tienda web y en las etiquetas QR. El flete % del proveedor no cambia.",
+      "Ficha del artículo: el renglón \"Más IVA\" mostraba también el flete; ahora es solo el IVA del producto y el flete muestra su propio 21 %.",
+      "\"Eliminar los tildados\" pasó al final de la barra y pregunta tres veces (la última: escribir ELIMINAR). Después aparece \"Deshacer\", y en \"Ver los eliminados\" los que se eliminaron juntos se recuperan con un solo botón.",
+    ],
+  },
   {
     version: "V.0.12.74",
     date: "2026-12-10",
