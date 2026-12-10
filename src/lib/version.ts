@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.82";
+export const APP_VERSION = "V.0.12.83";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.83",
+    date: "2026-12-10",
+    changes: [
+      "Lista de precios del proveedor: el PDF de ROTAR (sin códigos, en grilla) se lee entero con la IA y cada artículo se encuentra por lo que es y sus litros (tanque bicapa 550, cámara séptica 500…). La marca se reconoce sola.",
+      "Regla de ROTAR: los tanques bicapa y tricapa de 550, 850 y 1100 vienen 11 por cada 10, así que su precio de lista va × 10 ÷ 11. Se aplica sola cada vez que se sube la lista y se avisa en el resumen.",
+      "Las cámaras sépticas de Punto toman el precio «C/TAPA ROSCA» de la lista.",
+    ],
+  },
   {
     version: "V.0.12.82",
     date: "2026-12-10",

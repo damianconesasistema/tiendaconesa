@@ -74,6 +74,32 @@ Reglas, y son estrictas:
 - Si hay varias hojas, todos los renglones juntos y en orden.
 - Si no hay ninguna lista de artículos, devolvé {"columnas":[],"filas":[]}.`;
 
+/** V.0.12.83: Punto → Lista de precios del proveedor, cuando el PDF no se
+ *  puede leer de otra forma. Hay listas sin códigos y en grilla (ROTAR:
+ *  capacidad por renglón y bicapa / tricapa / cuatricapa por columna, en
+ *  varias tablas por hoja). Para cruzarlas por la descripción, cada precio
+ *  tiene que salir en su propio renglón con la tabla, la columna y la medida
+ *  escritas. La regla de no inventar es la misma. */
+const INSTRUCCIONES_LISTA = `Sos el que carga listas de precios de proveedores en una casa de sanitarios en Argentina.
+
+En el archivo hay una lista de precios de un proveedor. Puede venir con códigos o sin códigos, y puede venir en varias tablas por hoja, a veces en grilla: la medida o capacidad en los renglones y las variantes (por ejemplo BICAPA, TRICAPA, CUATRICAPA) en las columnas.
+
+Devolvé SOLO un JSON con esta forma, sin texto alrededor y sin markdown:
+
+{"columnas":["Código","Descripción","Precio"],"filas":[["","TANQUES VERTICALES BICAPA 550 LTS","61775"],["AB-12","INODORO LARGO BLANCO","118450.00"]]}
+
+Reglas, y son estrictas:
+- Un renglón por cada PRECIO que haya en la lista. Si una grilla tiene 3 columnas de precio, cada renglón de la grilla da 3 renglones.
+- "Descripción": el título de la tabla, la variante (el título de la columna del precio, si la grilla tiene varias) y la medida o capacidad del renglón, en ese orden y como están escritos. Por ejemplo "TANQUES VERTICALES TRICAPA 1100 LTS", "CAMARAS SEPTICAS C/TAPA ROSCA 500 LTS", "BIODIGESTORES 800 LTS". Si el renglón ya trae un nombre ("Tapa plástica para tanque"), ese nombre.
+- Las medidas y capacidades sin separador de miles: 1100, no 1.100.
+- "Código": el del renglón si la lista lo trae; si no, "".
+- "Precio": el número solo, sin el signo $ y sin separador de miles, con punto para los decimales. Si el papel dice 1.234,56 poné 1234.56.
+- Una celda de precio vacía en el papel no es un renglón: no la pongas.
+- PROHIBIDO inventar. Si un precio está borroso o cortado y no lo podés leer con seguridad, no lo pongas.
+- NO incluyas totales, notas al pie, datos de contacto ni títulos sueltos como si fueran artículos.
+- Si hay varias hojas, todos los renglones juntos y en orden.
+- Si no hay ninguna lista de precios, devolvé {"columnas":[],"filas":[]}.`;
+
 /** Lo que vuelve de Google, antes de creerle nada. */
 type Crudo = { columnas?: unknown; filas?: unknown; factura?: unknown };
 
@@ -279,9 +305,10 @@ async function pedirAGemini(
 export async function leerComprobante(
   base64: string,
   mime: string,
-  /** "renglones" (Punto: codigo, descripcion, cantidad, precio) o "tabla"
-   *  (el simulador de costo: la tabla con sus titulos). */
-  modo: "renglones" | "tabla" = "renglones",
+  /** "renglones" (Punto: codigo, descripcion, cantidad, precio), "tabla"
+   *  (el simulador de costo: la tabla con sus titulos) o "lista" (Punto,
+   *  lista de precios del proveedor: un renglón por precio, V.0.12.83). */
+  modo: "renglones" | "tabla" | "lista" = "renglones",
 ): Promise<Leido> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) {
@@ -297,17 +324,17 @@ export async function leerComprobante(
     key,
     [
       { inline_data: { mime_type: mime, data: base64 } },
-      { text: modo === "tabla" ? INSTRUCCIONES_TABLA : INSTRUCCIONES },
+      { text: modo === "tabla" ? INSTRUCCIONES_TABLA : modo === "lista" ? INSTRUCCIONES_LISTA : INSTRUCCIONES },
     ],
     {
       // La tabla entera tarda mas en escribirse que unos renglones. Igual queda
       // debajo de los 120 s que nginx espera al servidor.
       // Y debajo de los 100 s de Cloudflare, que si no corta con su propio error.
-      limiteTotal: modo === "tabla" ? 90_000 : 75_000,
-      limiteIntento: modo === "tabla" ? 80_000 : 40_000,
+      limiteTotal: modo !== "renglones" ? 90_000 : 75_000,
+      limiteIntento: modo !== "renglones" ? 80_000 : 40_000,
       // Una lista entera de proveedor, con todas sus columnas, no entra
       // en 8192: el JSON quedaba cortado y no se podia leer.
-      maxTokens: modo === "tabla" ? 32768 : 8192,
+      maxTokens: modo !== "renglones" ? 32768 : 8192,
       sinRespuesta: "Google no devolvió nada. Probá de nuevo, o cargá los artículos a mano.",
       tardo:
         "Google tardo demasiado y corte la espera. No es problema del " +

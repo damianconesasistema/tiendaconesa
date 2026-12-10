@@ -10592,7 +10592,7 @@ async function leerConIA(file, turno){
  * y vuelve con los renglones (y, de una factura, su número, los CUIT y los
  * descuentos de toda la factura: V.0.12.55).
  */
-async function filasConIA(file){
+async function filasConIA(file, modo){
   const { base64, mime } = await encogerParaLaIA(file);
   // El servidor acepta hasta 12 MB ya convertido. Conviene medirlo acá: si
   // sale igual, el usuario espera la subida entera para que le digan que no.
@@ -10612,7 +10612,7 @@ async function filasConIA(file){
     r = await fetch("/sistema/leer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ base64: base64, mime: mime }),
+      body: JSON.stringify(modo ? { base64: base64, mime: mime, modo: modo } : { base64: base64, mime: mime }),
       signal: AbortSignal.timeout(95000),
     });
   } catch(e){
@@ -20075,6 +20075,85 @@ function cxRevisarPunto(m){
 }
 
 /* ---- leer: la lista de un proveedor */
+/* V.0.12.83 (Damián, 10/12/2026, con la lista N° 67 de ROTAR: "cada vez que
+   subis el pdf de la lista de precios tenes que hacer asi con los modelos que
+   te marque"). Reglas propias de una marca, por el nombre del proveedor en
+   minúsculas y sin acentos:
+   - cruzar: la lista no trae códigos (ROTAR viene en grilla: litros por
+     renglón, bicapa / tricapa / cuatricapa por columna). Cada artículo de
+     Punto se busca en la lista por lo que es (tanque, cámara, tapa…), sus
+     variantes (bicapa, chato…) y sus medidas (550 lts).
+   - preferir: si un artículo encaja en dos precios, el que dice esto (las
+     cámaras sépticas de Punto son las "C/TAPA ROSCA", no las "para tapa H°").
+   - factor: lo que se multiplica al precio de la lista. Los tanques bicapa y
+     tricapa de 550, 850 y 1100 se compran siempre de a 10 y viene 1 de
+     regalo: el costo de 10 se reparte en 11. */
+const CX_COSAS = ["desgrasadora", "ramal", "oring", "tapa", "biodigestor", "cisterna", "camara", "tanque"];
+const CX_VARIANTES = ["bicapa", "tricapa", "cuatricapa", "chato", "horizontal"];
+/** Qué es un artículo o un renglón de la lista: la cosa (la primera que
+    nombra: "Tapa plástica para tanque" es una tapa), las variantes y los
+    números (litros, medidas). */
+function cxClave(t){
+  const s = " " + plano(cxT(t))
+    .replace(/(\\d)\\.(?=\\d{3}(\\D|$))/g, "$1")
+    .replace(/\\bo\\s*[´'\`’]?\\s*ring/g, "oring")
+    .replace(/\\bcamaras?\\s+desgrasadoras?/g, "desgrasadora")
+    .replace(/[^a-z0-9]+/g, " ") + " ";
+  let cosa = "", pos = Infinity;
+  for(const c of CX_COSAS){ const i = s.indexOf(" " + c); if(i >= 0 && i < pos){ pos = i; cosa = c; } }
+  return { cosa, vars: CX_VARIANTES.filter(v => s.indexOf(" " + v) >= 0), nums: (s.match(/\\d+/g) || []).map(Number) };
+}
+const cxMismaCosa = (a, b) => !!a.cosa && a.cosa === b.cosa && a.vars.length === b.vars.length &&
+  a.vars.every(v => b.vars.includes(v)) && a.nums.every(n => b.nums.includes(n));
+const CX_REGLAS = {
+  rotar: {
+    cruzar: true,
+    preferir: /rosca/,
+    factor: a => {
+      const k = cxClave(a.tit);
+      return k.cosa === "tanque" && k.vars.length === 1 && (k.vars[0] === "bicapa" || k.vars[0] === "tricapa") &&
+        k.nums.some(n => n === 550 || n === 850 || n === 1100) ? 10 / 11 : 1;
+    },
+    aviso: "vienen 11 por cada 10: el precio de la lista va × 10 ÷ 11 (regla de ROTAR)",
+  },
+};
+/** La lista sin códigos, pasada a renglones con el código de Punto. Los
+    renglones de la lista que no son de ningún artículo quedan como "no
+    cargados"; un artículo que encaja en más de un renglón no se toca. */
+function cxCruzarPorDescr(filas, col, arts, regla){
+  const fila = col.fila || 1, pIx = col.precio;
+  const renglones = [];
+  for(const f of filas.slice(fila)){
+    const v = cxN(f[pIx]); if(v == null || !(v > 0)) continue;
+    const desc = (f || []).filter((c, i) => i !== pIx).map(cxT).filter(Boolean).join(" ");
+    if(desc) renglones.push({ desc, precio: f[pIx], k: cxClave(desc) });
+  }
+  const usados = new Set(), salida = [["Código", "Descripción", "Precio"]], dudosos = [];
+  for(const a of arts){
+    const ka = cxClave(a.tit);
+    let cand = renglones.filter(x => cxMismaCosa(ka, x.k));
+    if(cand.length > 1 && regla.preferir){ const p = cand.filter(x => regla.preferir.test(plano(x.desc))); if(p.length) cand = p; }
+    if(cand.length !== 1){ if(cand.length > 1) dudosos.push(a.cod); continue; }
+    usados.add(cand[0]);
+    salida.push([a.cod, cand[0].desc, cand[0].precio]);
+  }
+  for(const x of renglones) if(!usados.has(x)) salida.push(["(sin código)", x.desc, x.precio]);
+  return { filas: salida, col: { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: !!col.conIva }, dudosos, cruzados: usados.size };
+}
+/** La lista sin códigos tampoco dice la marca (ROTAR la pone en el logo, que
+    es una imagen). Si los artículos de una marca con regla de cruce
+    aparecen casi todos en la lista, es esa. */
+function cxMarcaPorDescr(filas){
+  const g = cxAdivinar(filas);
+  for(const [mk] of cxMarcas()){
+    const k = plano(mk).trim(), regla = CX_REGLAS[k];
+    if(!regla || !regla.cruzar) continue;
+    const arts = Object.values(GBP_CRUDO).filter(a => a && plano(a.prov || "").trim() === k);
+    if(arts.length < 3) continue;
+    if(cxCruzarPorDescr(filas, g, arts, regla).cruzados >= Math.max(3, arts.length * 0.6)) return mk;
+  }
+  return "";
+}
 /** Hay un renglón que parece el encabezado de una lista (código y precio).
     Un PDF con texto pero sin eso es un catálogo armado a mano: a la IA. */
 function cxHayCabecera(filas){
@@ -20129,7 +20208,8 @@ function cxAdivinarMarca(filas, archivo){
 }
 
 function cxRevisarProveedor(m){
-  const out = [], col = m.col;
+  const out = [];
+  let col = m.col;
   if(!m.marca) return out;
   const mk = plano(m.marca).trim();
   const deMarca = new Map();
@@ -20139,8 +20219,15 @@ function cxRevisarProveedor(m){
   const nFab = s => cxT(s).toUpperCase().replace(/\\s+/g, "");
   const porFab = new Map(), fabRep = new Set();
   for(const a of deMarca.values()){ const k = nFab(a.fab); if(!k) continue; if(porFab.has(k)) fabRep.add(k); else porFab.set(k, a); }
-  const descrIx = col.descr != null ? col.descr : cxAdivinarCols(m.filas, col.fila).descr;
-  const filas = m.filas.slice(col.fila), cab = plano(cxT((m.filas[col.fila - 1] || [])[col.cod]));
+  // V.0.12.83: la marca con una regla propia (CX_REGLAS). Si su lista no trae
+  // códigos, cada artículo de Punto se busca en la lista por la descripción.
+  const regla = CX_REGLAS[mk] || null;
+  let F = m.filas;
+  m.porDescr = null;
+  const conCodigos = m.filas.slice(col.fila).some(f => deMarca.has(cxT(f[col.cod]).toUpperCase()) || porFab.has(nFab(f[col.cod])));
+  if(regla && regla.cruzar && !conCodigos){ const x =cxCruzarPorDescr(m.filas, col, [...deMarca.values()], regla); F = x.filas; col = x.col; m.porDescr = x; }
+  const descrIx = col.descr != null ? col.descr : cxAdivinarCols(F, col.fila).descr;
+  const filas = F.slice(col.fila), cab = plano(cxT((F[col.fila - 1] || [])[col.cod]));
   const veces = new Map();
   for(const f of filas){ const c = cxT(f[col.cod]).toUpperCase(); if(c) veces.set(c, (veces.get(c) || 0) + 1); }
   const vistos = new Set();
@@ -20184,9 +20271,14 @@ function cxRevisarProveedor(m){
         if(!m.cajaNo[a.cod]) lista = lista / nC;
       }
     }
+    // V.0.12.83: la regla de la marca (ROTAR: los tanques que vienen 11 por
+    // cada 10 van prorrateados). Se avisa solo cuando el precio cambia.
+    const fx = regla && regla.factor ? regla.factor(a) : 1;
+    if(fx !== 1) lista = lista * fx;
     lista = cent(lista);
     // Un par de centavos de diferencia (redondeos de cada sistema) no es un cambio.
     if(!cxIgual(lista, +a.lista, Math.max(0.05, Math.abs(+a.lista) * 0.0001))) r.d.lista = lista;
+    if(fx !== 1 && r.d.lista !== undefined) r.avisos.push(regla.aviso);
     // V.0.11.283: sin columnas de descuento (la de TST no trae), cada
     // artículo se queda con los suyos. Antes se los sacaba.
     if(col.descuentos.length){
@@ -20366,7 +20458,7 @@ async function cxLeer(file){
       filas = await filasPdf(await file.arrayBuffer());
       if(!cxHayCabecera(filas)){
         CX.leyendo = true; cxPintar();
-        try{ filas = (await filasConIA(file)).filas; } finally { CX.leyendo = false; }
+        try{ filas = (await filasConIA(file, "lista")).filas; } finally { CX.leyendo = false; }
       }
       if(!filas || filas.length < 2) throw new Error("no encontré ninguna lista de precios adentro. Si es un catálogo largo, mandá solo las hojas con los precios.");
     } else filas = await filasXlsx(await file.arrayBuffer(), true);
@@ -20377,7 +20469,7 @@ async function cxLeer(file){
   if(m.colP){ m.modo = "excel"; m.filtro = "cambia"; }
   else {
     m.modo = "proveedor";
-    m.marca = cxAdivinarMarca(filas, file.name);
+    m.marca = cxAdivinarMarca(filas, file.name) || cxMarcaPorDescr(filas);
     const g = cxAdivinar(filas);
     const guardada = m.marca && CX.columnas[m.marca];
     m.col = guardada && guardada.fila <= filas.length &&
@@ -20435,6 +20527,11 @@ function cxResumenHtml(m){
   const li = [];
   if(s.saltos) li.push('<li class="mal">' + n(s.saltos, "tiene", "tienen") + ' un salto de costo de más del ' + CX_SALTO + ' %: fijate antes de aplicar (no van tildados).' +
     ' <button class="link-chico" type="button" data-cx-f="sintilde">ver cuáles</button></li>');
+  // V.0.12.83: la lista sin códigos (ROTAR), cruzada por la descripción.
+  if(m.porDescr) li.push('<li>La lista no trae códigos: ' + n(m.porDescr.cruzados, "artículo se encontró", "artículos se encontraron") + ' por lo que es y sus litros.' +
+    (m.porDescr.dudosos.length ? ' <b>' + txt(m.porDescr.dudosos.join(", ")) + '</b> ' + (m.porDescr.dudosos.length === 1 ? 'encaja' : 'encajan') + ' en más de un precio: no se ' + (m.porDescr.dudosos.length === 1 ? 'toca' : 'tocan') + '.' : '') + '</li>');
+  const prorr = (m.renglones || []).filter(r => r.estado === "cambia" && (r.avisos || []).some(t => /11 por cada 10/.test(t))).length;
+  if(prorr) li.push('<li>' + n(prorr, "tanque va", "tanques van") + ' × 10 ÷ 11: vienen 11 por cada 10 (regla de ROTAR).</li>');
   if(s.cajas) li.push('<li>' + n(s.cajas, "viene", "vienen") + ' por caja en la lista y acá está por unidad: se divide por la cantidad de la caja.</li>');
   if(s.bolsas) li.push('<li>' + n(s.bolsas, "viene", "vienen") + ' por unidad y acá está por bolsa: se multiplica por la cantidad.</li>');
   if(s.errores) li.push('<li class="mal">' + n(s.errores, "renglón con errores", "renglones con errores") + ': mirá la pestaña «Con errores».</li>');

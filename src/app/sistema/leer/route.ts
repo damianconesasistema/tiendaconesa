@@ -59,7 +59,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!puedePunto(yo.permisos, "listas") && !puedePunto(yo.permisos, "productos"))
     return json({ error: "Tu usuario no carga listas ni artículos. Pedíselo a quien administra los usuarios." }, 403);
 
-  let cuerpo: { base64?: unknown; mime?: unknown };
+  let cuerpo: { base64?: unknown; mime?: unknown; modo?: unknown };
   try {
     cuerpo = (await req.json()) as typeof cuerpo;
   } catch {
@@ -85,7 +85,9 @@ export async function POST(req: Request): Promise<Response> {
     return json({ error: "Ese tipo de archivo no lo puedo leer con la IA." }, 400);
   }
 
-  const r = await leerComprobante(base64, mime);
+  // V.0.12.83: la lista de precios del proveedor pide "lista" (un renglón por
+  // precio, también de las grillas sin códigos). Lo demás, como siempre.
+  const r = await leerComprobante(base64, mime, cuerpo.modo === "lista" ? "lista" : "renglones");
   // Con 200 y {error}: un 5xx lo tapa Cloudflare con su propia pagina y la
   // pantalla no podria decir que contesto la IA (la pagina mira d.error).
   if (r.error) return json({ error: r.error });
