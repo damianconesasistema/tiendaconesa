@@ -19,8 +19,22 @@ export type FormaPago = (typeof FORMAS_PAGO)[number] | "";
 /** V.0.12.66: qué se agenda. Un pago a proveedor (la mercadería: no es gasto)
  *  o un gasto con su rubro (alquiler, luz, impuestos, sueldos). Al pagarlo se
  *  anota en la cuenta con ese tipo. */
-export const TIPOS_AGENDA = ["pago-proveedor", "gasto"] as const;
+// V.0.12.68 (Damián, por voz: separar proveedores, gastos del negocio y
+// gastos personales): un gasto personal no es del negocio; al pagarlo va
+// como retiro, así no cambia el resultado del mes. Lo ve solo Gerencia.
+export const TIPOS_AGENDA = ["pago-proveedor", "gasto", "personal"] as const;
 export type TipoAgenda = (typeof TIPOS_AGENDA)[number];
+/** Con qué tipo se anota en la cuenta al pagarlo. */
+export function tipoMovimientoDe(t: TipoAgenda): "pago-proveedor" | "gasto" | "retiro" {
+  return t === "gasto" ? "gasto" : t === "personal" ? "retiro" : "pago-proveedor";
+}
+/** V.0.12.68: el mismo dia del mes siguiente (o el ultimo, si no lo tiene). */
+export function mesSiguiente(dia: string): string {
+  const [a, m, d] = dia.split("-").map(Number);
+  const anio = m === 12 ? a + 1 : a, mes = m === 12 ? 1 : m + 1;
+  const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
 export type EstadoPago = "pendiente" | "pagado" | "anulado";
 
 export const MONTO_MAXIMO = 1e10;
@@ -48,6 +62,8 @@ export type Pago = {
   /** V.0.12.66: pago a proveedor o gasto; el rubro, solo en un gasto. */
   tipo: TipoAgenda;
   rubro: string;
+  /** V.0.12.68: se repite todos los meses (al pagarlo se agenda el siguiente). */
+  repetir: boolean;
   /** Cuantos dias antes empieza a avisar. */
   avisar: number;
   nota: string;
@@ -83,6 +99,7 @@ export type PedidoPago = {
   forma: FormaPago;
   tipo: TipoAgenda;
   rubro: string;
+  repetir: boolean;
   avisar: number;
   nota: string;
   cuotas: number;
@@ -103,6 +120,7 @@ export type CambioPago = {
   forma: FormaPago;
   tipo: TipoAgenda;
   rubro: string;
+  repetir: boolean;
   avisar: number;
   nota: string;
 };
@@ -177,11 +195,11 @@ const enteroDe = (x: unknown, def: number): number => {
 /** Lo comun a cargar y a cambiar. String = el error. */
 function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "version"> | string {
   const tipo = o.tipo == null || o.tipo === "" ? "pago-proveedor" : String(o.tipo);
-  if (!(TIPOS_AGENDA as readonly string[]).includes(tipo)) return "Elegí qué es: un pago a proveedor o un gasto.";
+  if (!(TIPOS_AGENDA as readonly string[]).includes(tipo)) return "Elegí qué es: un pago a proveedor, un gasto o un gasto personal.";
   const rubro = tipo === "gasto" ? texto(o.rubro, 40) : "";
   if (tipo === "gasto" && !rubro) return "Elegí el rubro del gasto.";
   const proveedor = texto(o.proveedor, 120);
-  if (!proveedor) return tipo === "gasto" ? "Decí a quién hay que pagarle." : "Decí a qué proveedor hay que pagarle.";
+  if (!proveedor) return tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle.";
   const proveedorId = o.proveedorId == null || o.proveedorId === "" ? null : idDe(o.proveedorId);
   if (o.proveedorId != null && o.proveedorId !== "" && !proveedorId) return "No reconozco ese proveedor: elegilo de nuevo.";
   const sucursal = String(o.sucursal ?? "");
@@ -198,7 +216,7 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
     return `Los días de aviso van de 0 (el mismo día) a ${AVISAR_MAXIMO}.`;
   return {
     proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, vence, forma,
-    tipo: tipo as TipoAgenda, rubro, avisar, nota: texto(o.nota, 300),
+    tipo: tipo as TipoAgenda, rubro, repetir: o.repetir === true || o.repetir === "true", avisar, nota: texto(o.nota, 300),
   };
 }
 
@@ -215,6 +233,7 @@ export function limpiarPedidoPago(x: unknown): PedidoPago | string {
   const cada = enteroDe(o.cada, 30);
   if (cuotas > 1 && (!Number.isInteger(cada) || cada < 1 || cada > 366)) return "Decí cada cuántos días vence la siguiente cuota (de 1 a 366).";
   if (aCentavos(d.monto) < cuotas) return "El monto no alcanza para tantas cuotas.";
+  if (d.repetir && cuotas > 1) return "Un pago que se repite todos los meses va en una sola cuota.";
   return { idLocal, ...d, cuotas, cada: cuotas > 1 ? cada : 30 };
 }
 

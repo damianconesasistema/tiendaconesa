@@ -843,6 +843,8 @@ model PuntoPago {
   tipo          String    @default("pago-proveedor")
   /// El rubro, solo en un gasto.
   rubro         String    @default("")
+  /// V.0.12.68: se repite todos los meses (al pagarlo se agenda el siguiente).
+  repetir       Boolean   @default(false)
   /// Cuantos dias antes del vencimiento empieza a avisar.
   avisar        Int       @default(3)
   nota          String    @default("")

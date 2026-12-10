@@ -3047,6 +3047,7 @@ footer{
         <option value="">Proveedores y gastos</option>
         <option value="pago-proveedor">Solo proveedores</option>
         <option value="gasto">Solo gastos</option>
+        <option value="personal" id="pgTipoPers" hidden>Solo gastos personales</option>
       </select>
       <select id="pgVer" aria-label="qué pagos ver">
         <option value="pend">Lo que hay que pagar</option>
@@ -21633,6 +21634,12 @@ setTimeout(() => { for(const id of ["fMasivo", "fSelTodos"]){ const b = document
    src/lib/punto-pagos-reglas.ts y src/app/sistema/pagos/route.ts. */
 const PG_URL = "/sistema/pagos";
 const PG = { d:null, error:"", ver:"pend", suc:"", sit:"", busca:"", tipo:"" };
+/** V.0.12.68: el mismo día del mes siguiente (o el último, si no lo tiene). */
+function pgMesSig(dia){
+  const a = +dia.slice(0, 4), m = +dia.slice(5, 7), d = +dia.slice(8, 10);
+  const an = m === 12 ? a + 1 : a, me = m === 12 ? 1 : m + 1, ult = new Date(Date.UTC(an, me, 0)).getUTCDate();
+  return an + "-" + String(me).padStart(2, "0") + "-" + String(Math.min(d, ult)).padStart(2, "0");
+}
 /** V.0.12.66: la agenda es una sola y se ve en Proveedores y en Cuentas y gastos. */
 function pgPonerEn(slotId){
   const slot = document.getElementById(slotId), card = document.getElementById("pgCard");
@@ -21798,7 +21805,8 @@ function pintarListaPg(){
     return '<tr' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' class="pg-' + s + '"' : '') + '>' +
       '<td>' + pgDia(p.vence) + '</td>' +
       '<td class="nom">' + txt(p.proveedor) + '<small>' + det + '</small></td>' +
-      '<td>' + txt(p.concepto || "—") + (p.cuotas > 1 ? ' <span class="pill p-n">cuota ' + p.cuota + '/' + p.cuotas + '</span>' : '') + '</td>' +
+      '<td>' + txt(p.concepto || "—") + (p.cuotas > 1 ? ' <span class="pill p-n">cuota ' + p.cuota + '/' + p.cuotas + '</span>' : '') +
+        (p.repetir && p.estado === "pendiente" ? ' <span class="pill p-n" title="Al pagarlo se agenda solo el del mes que viene">todos los meses</span>' : '') + '</td>' +
       '<td>' + txt(sucDe(p.sucursal).n) + '</td>' +
       '<td>' + txt(PG_FORMAS[p.forma] || "—") + '</td>' +
       '<td class="r">' + fmt2(montoDe(p)) + (pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + fmt2(p.monto) + '</small>' : '') + '</td>' +
@@ -21810,14 +21818,16 @@ function pintarListaPg(){
   // gasto, cada uno con su título y su total.
   const grupos = new Map();
   for(const p of lista){
-    const k = p.tipo === "gasto" ? "g:" + (p.rubro || "Sin rubro") : "p";
+    const k = p.tipo === "gasto" ? "g:" + (p.rubro || "Sin rubro") : p.tipo === "personal" ? "z" : "p";
     if(!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(p);
   }
-  const claves = [...grupos.keys()].sort((a, b) => a === "p" ? -1 : b === "p" ? 1 : COLL_ES.compare(a, b));
+  const orden = k => k === "p" ? 0 : k === "z" ? 2 : 1;
+  const claves = [...grupos.keys()].sort((a, b) => orden(a) - orden(b) || COLL_ES.compare(a, b));
+  const op = document.getElementById("pgTipoPers"); if(op) op.hidden = !(PG.d && PG.d.puedeTodo);
   tb.innerHTML = claves.map(k => {
     const l = grupos.get(k), tot = l.reduce((x, p) => x + Math.round(montoDe(p) * 100), 0) / 100;
-    return '<tr class="pg-grupo"><td colspan="8"><b>' + (k === "p" ? "Pagos a proveedores" : "Gastos · " + txt(k.slice(2))) + '</b>' +
+    return '<tr class="pg-grupo"><td colspan="8"><b>' + (k === "p" ? "Pagos a proveedores" : k === "z" ? "Gastos personales · no son del negocio" : "Gastos · " + txt(k.slice(2))) + '</b>' +
       '<span>' + l.length + (l.length === 1 ? " pago" : " pagos") + ' · ' + fmt2(tot) + '</span></td></tr>' + l.map(fila).join("");
   }).join("");
 }
@@ -21848,7 +21858,10 @@ async function abrirFormPg(p){
       // V.0.11.284: la lista se abre acá adentro (listaEnVentana), no la del navegador.
       '<div class="campo"><label for="pgfTipo">Qué es *</label><select id="pgfTipo">' +
         '<option value="pago-proveedor"' + (tipoIni === "gasto" ? '' : ' selected') + '>Pago a proveedor</option>' +
-        '<option value="gasto"' + (tipoIni === "gasto" ? ' selected' : '') + '>Gasto (alquiler, servicios, impuestos…)</option></select></div>' +
+        '<option value="gasto"' + (tipoIni === "gasto" ? ' selected' : '') + '>Gasto del negocio (alquiler, servicios, impuestos…)</option>' +
+        // V.0.12.68: lo personal, solo Gerencia. Al pagarlo va como retiro.
+        ((PG.d && PG.d.puedeTodo) || tipoIni === "personal" ? '<option value="personal"' + (tipoIni === "personal" ? ' selected' : '') + '>Gasto personal (no es del negocio)</option>' : '') +
+        '</select></div>' +
       '<div class="campo" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"><option value="">Elegí el rubro…</option>' +
         rubros.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") + '</select></div>' +
       '<div class="campo ancho"><label for="pgfPrv" id="pgfPrvEt">Proveedor *</label><input id="pgfPrv" type="text" maxlength="120" autocomplete="off" placeholder="Escribí y elegilo de la lista (o uno que no esté)"></div>' +
@@ -21863,6 +21876,9 @@ async function abrirFormPg(p){
       '<div class="campo"><label for="pgfVence">' + (nuevo ? "Vence (la primera) *" : "Vence *") + '</label><input id="pgfVence" type="date"></div>' +
       (nuevo ? '<div class="campo"><label for="pgfCuotas">Cuotas</label><input id="pgfCuotas" type="number" min="1" max="36" step="1" value="1"></div>' +
         '<div class="campo"><label for="pgfCada">Cada cuántos días</label><input id="pgfCada" type="number" min="1" max="366" step="1" value="30"></div>' : '') +
+      // V.0.12.68: los servicios y gastos fijos se agendan solos cada mes.
+      '<div class="campo"><label for="pgfRep">Se repite</label><select id="pgfRep"><option value="">No, es una vez</option>' +
+        '<option value="1">Todos los meses</option></select></div>' +
       '<div class="campo"><label for="pgfAvisar">Avisar (días antes)</label><input id="pgfAvisar" type="number" min="0" max="60" step="1" value="3"></div>' +
       // V.0.11.285: el descuento por pago en término de la factura.
       (nuevo ? '<div class="campo"><label for="pgfDto">Desc. por pago en término %</label><input id="pgfDto" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>' : '') +
@@ -21905,12 +21921,21 @@ async function abrirFormPg(p){
     }
   });
   const pintarTipo = () => {
-    const g = $("pgfTipo").value === "gasto";
+    const t = $("pgfTipo").value, g = t === "gasto", prv = t === "pago-proveedor";
     $("pgfRubroC").style.display = g ? "" : "none";
-    $("pgfPrvEt").textContent = g ? "A quién se paga *" : "Proveedor *";
-    $("pgfPrv").placeholder = g ? "EPEC, ARCA, la municipalidad, el dueño del local…" : "Escribí y elegilo de la lista (o uno que no esté)";
-    if($("pgfDto")) $("pgfDto").closest(".campo").style.display = g ? "none" : "";
+    $("pgfPrvEt").textContent = prv ? "Proveedor *" : "A quién se paga *";
+    $("pgfPrv").placeholder = g ? "EPEC, ARCA, la municipalidad, el dueño del local…" : prv ? "Escribí y elegilo de la lista (o uno que no esté)" : "El colegio, la prepaga, la tarjeta personal…";
+    if($("pgfDto")) $("pgfDto").closest(".campo").style.display = prv ? "" : "none";
   };
+  // Todos los meses va en una sola cuota.
+  const pintarRep = () => {
+    if(!nuevo) return;
+    const rep = $("pgfRep").value === "1";
+    if(rep) $("pgfCuotas").value = "1";
+    $("pgfCuotas").disabled = rep;
+    $("pgfCuotas").closest(".campo").style.opacity = rep ? ".45" : "";
+  };
+  $("pgfRep").addEventListener("change", () => { pintarRep(); ver(); });
   $("pgfTipo").addEventListener("change", pintarTipo);
   // La forma de pago que se propone según quién paga (se puede cambiar).
   let formaTocada = !nuevo;
@@ -21919,6 +21944,7 @@ async function abrirFormPg(p){
   if(nuevo) $("pgfForma").value = pgFormaDe(sucIni);
   if(p){
     $("pgfRubro").value = p.rubro || "";
+    $("pgfRep").value = p.repetir ? "1" : "";
     $("pgfPrv").value = p.proveedor; $("pgfForma").value = p.forma || ""; $("pgfConc").value = p.concepto || "";
     $("pgfMonto").value = plata2(p.monto); $("pgfVence").value = p.vence; $("pgfAvisar").value = p.avisar; $("pgfNota").value = p.nota || "";
   }
@@ -21951,9 +21977,9 @@ async function abrirFormPg(p){
     const cuerpo = { yo: soyYo(), proveedor: elegido ? elegido.razonSocial : nombre, proveedorId: elegido ? elegido.id : null,
       sucursal: $("pgfSuc").value, forma: $("pgfForma").value, concepto: $("pgfConc").value, monto: aNum($("pgfMonto").value) || 0,
       vence: $("pgfVence").value, avisar: $("pgfAvisar").value === "" ? 3 : +$("pgfAvisar").value, nota: $("pgfNota").value,
-      tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "gasto" ? $("pgfRubro").value : "" };
+      tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "gasto" ? $("pgfRubro").value : "", repetir: $("pgfRep").value === "1" };
     if(cuerpo.tipo === "gasto" && !cuerpo.rubro){ toast("Elegí el rubro del gasto."); $("pgfRubro").focus(); return; }
-    if(!cuerpo.proveedor){ toast(cuerpo.tipo === "gasto" ? "Decí a quién hay que pagarle." : "Decí a qué proveedor hay que pagarle."); $("pgfPrv").focus(); return; }
+    if(!cuerpo.proveedor){ toast(cuerpo.tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle."); $("pgfPrv").focus(); return; }
     if(!(cuerpo.monto > 0)){ toast("Poné el monto."); $("pgfMonto").focus(); return; }
     if(!cuerpo.vence){ toast("Poné la fecha en que vence."); $("pgfVence").focus(); return; }
     if(nuevo){ cuerpo.accion = "cargar"; cuerpo.idLocal = idLocal; cuerpo.cuotas = +$("pgfCuotas").value || 1; cuerpo.cada = +$("pgfCada").value || 30; }
@@ -21963,7 +21989,7 @@ async function abrirFormPg(p){
     const nroEsc = nuevo ? nroFactTxt(cuerpo.concepto) : "";
     if(nroEsc) cuerpo.concepto = String(cuerpo.concepto).replace(/(\\d{1,5})\\s*-\\s*(\\d{1,8})(?!\\d)/, nroEsc);
     // V.0.11.285: con descuento por pago en término.
-    const total = cuerpo.monto, dto = cuerpo.tipo === "gasto" ? 0 : dtoDe();
+    const total = cuerpo.monto, dto = cuerpo.tipo === "pago-proveedor" ? dtoDe() : 0;
     if(nuevo && dto && total > 0){
       cuerpo.monto = conDto(total, dto);
       cuerpo.nota = ("Total de la factura " + fmt2(total) + " con " + pTxt(dto) + " % de descuento por pago en término" + (cuerpo.nota ? " · " + cuerpo.nota : "")).slice(0, 300);
@@ -21974,17 +22000,18 @@ async function abrirFormPg(p){
     fin();
     // V.0.11.285: el número de factura del concepto queda cargado en el proveedor.
     let factNueva = false;
-    const nroC = nuevo && cuerpo.tipo !== "gasto" ? nroFactTxt(cuerpo.concepto) : "";
+    const nroC = nuevo && cuerpo.tipo === "pago-proveedor" ? nroFactTxt(cuerpo.concepto) : "";
     if(nroC && !FX.lista.some(f => f.nro === nroC)){
       const rf = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"cargar", proveedor: cuerpo.proveedor, proveedorId: cuerpo.proveedorId,
         tipo: tipoFactTxt(cuerpo.concepto), nro: nroC, monto: total, dtoPago: dto, vence: cuerpo.vence, fecha: "" });
       factNueva = !rf.error && !rf.yaEstaba;
     }
     toast((nuevo ? (r.pagos.length > 1 ? "Agendadas " + r.pagos.length + " cuotas: la primera vence el " + pgDia(r.pagos[0].vence) + "." :
-      (cuerpo.tipo === "gasto" ? "Gasto agendado" : "Pago agendado") + ": vence el " + pgDia(r.pagos[0].vence) + ".") : "Pago cambiado.") + (factNueva ? " La factura quedó cargada en el proveedor." : ""));
+      (cuerpo.tipo === "pago-proveedor" ? "Pago agendado" : "Gasto agendado") + ": vence el " + pgDia(r.pagos[0].vence) + (cuerpo.repetir ? " y se repite todos los meses" : "") + ".") : "Pago cambiado.") + (factNueva ? " La factura quedó cargada en el proveedor." : ""));
     pintarPagos();
   });
   pintarTipo();
+  pintarRep();
   ver();
   setTimeout(() => $(p ? "pgfVence" : "pgfPrv").focus(), 30);
 }
@@ -22027,7 +22054,8 @@ function abrirPagarPg(p){
         cuentas.map(c => '<option value="' + atrib(c.id) + '"' + (prefer && prefer.id === c.id ? ' selected' : '') + '>' + txt(c.nombre) + ' · ' +
           txt(sucDe(c.sucursal).n) + ' (' + (PG_TIPO_CTA[c.tipo] || txt(c.tipo)) + ')</option>').join("") +
         '<option value="__no"' + (cuentas.length ? '' : ' selected') + '>No anotarlo en una cuenta</option></select>' +
-        '<span class="por">' + (cuentas.length ? (p.tipo === "gasto" ? 'Se anota como gasto de ' + txt(p.rubro || "") : 'Se anota como «pago a proveedor»') + ' en esa cuenta (Gerencia → Cuentas y gastos). Si sale del efectivo, la caja lo descuenta.' :
+        '<span class="por">' + (cuentas.length ? (p.tipo === "gasto" ? 'Se anota como gasto de ' + txt(p.rubro || "") : p.tipo === "personal" ? 'Se anota como retiro (gasto personal: no cuenta como gasto del negocio)' : 'Se anota como «pago a proveedor»') + ' en esa cuenta (Gerencia → Cuentas y gastos). Si sale del efectivo, la caja lo descuenta.' +
+          (p.repetir ? ' Se repite todos los meses: queda agendado el del ' + pgDia(pgMesSig(p.vence)) + '.' : '') :
           todas.length ? 'No hay cuentas cargadas de ' + txt(sucDe(p.sucursal).n) + ': queda marcado pagado y nada más (se cargan en Gerencia → Cuentas y gastos).'
           : 'Tu usuario no anota en las cuentas: queda marcado pagado y nada más.') + '</span></div>' +
       '<div class="campo"><label for="pgpMonto">Monto pagado *</label><input id="pgpMonto" type="text" inputmode="decimal" autocomplete="off"></div>' +
@@ -22164,6 +22192,7 @@ function abrirPagarPg(p){
     // La caja de efectivo se vuelve a leer la próxima vez (pudo salir de ahí).
     try{ EFE.en = 0; }catch(e){}
     toast("Pago marcado: " + fmt2(monto) + " a " + p.proveedor + (adj ? ", con el comprobante" : "") + (r.resto ? ". Quedan " + fmt2(r.resto.monto) + " pendientes." : ".") +
+      (r.siguiente ? " Quedó agendado el del mes que viene (vence el " + pgDia(r.siguiente.vence) + ")." : "") +
       (cobro && cobro > dia ? " Sale de la cuenta el " + pgDia(cobro) + ", cuando se debita." : ""));
     pintarPagos();
   });
@@ -22172,6 +22201,7 @@ function abrirPagarPg(p){
 }
 
 async function anularPg(p){
+  if(p.repetir && !confirm("Este pago se repite todos los meses. Si lo anulás, NO se agenda el del mes que viene (se corta). Para saltear solo este mes, mejor cambiale la fecha. ¿Lo anulo igual?")) return;
   const motivo = (prompt("¿Por qué se anula este pago? (queda en la agenda como anulado, no se paga)\\n\\n" + p.proveedor + " · " + fmt2(p.monto)) || "").trim();
   if(!motivo) return;
   const r = await pedirJson("POST", PG_URL, { accion:"anular", yo: soyYo(), id: p.id, version: p.version, motivo });

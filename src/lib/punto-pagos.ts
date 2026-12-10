@@ -13,8 +13,10 @@ import {
   armarCuotas,
   detalleMovimiento,
   hoyAR,
+  mesSiguiente,
   pesosTxt,
   restoDe,
+  tipoMovimientoDe,
 } from "@/lib/punto-pagos-reglas";
 
 // La agenda de pagos a proveedores en la base (migracion 60, V.0.11.257).
@@ -41,8 +43,9 @@ const pagoDe = (p: PuntoPago): Pago => ({
   monto: p.monto,
   vence: p.vence,
   forma: p.forma as FormaPago,
-  tipo: p.tipo === "gasto" ? "gasto" : "pago-proveedor",
+  tipo: p.tipo === "gasto" || p.tipo === "personal" ? p.tipo : "pago-proveedor",
   rubro: p.rubro,
+  repetir: p.repetir,
   avisar: p.avisar,
   nota: p.nota,
   estado: p.estado as EstadoPago,
@@ -143,6 +146,7 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
             forma: p.forma,
             tipo: p.tipo,
             rubro: p.rubro,
+            repetir: p.repetir,
             avisar: p.avisar,
             nota: p.nota,
             creadoPor: quien,
@@ -184,6 +188,7 @@ export async function cambiarPago(c: CambioPago): Promise<Pago | string> {
       forma: c.forma,
       tipo: c.tipo,
       rubro: c.rubro,
+      repetir: c.repetir,
       avisar: c.avisar,
       nota: c.nota,
       version: { increment: 1 },
@@ -214,7 +219,7 @@ export async function pagarPago(
   quien: string,
   /** V.0.12.65: el comprobante, guardado con el movimiento (solo si va a una cuenta). */
   adjunto: { tipo: string; nombre: string; datos: Buffer } | null = null,
-): Promise<{ pago: Pago; resto: Pago | null; yaEstaba: boolean } | string> {
+): Promise<{ pago: Pago; resto: Pago | null; siguiente?: Pago | null; yaEstaba: boolean } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: pp.id } });
   if (!antes) return "Ese pago ya no está.";
   const grupoResto = "r-" + pp.idLocal;
@@ -254,7 +259,8 @@ export async function pagarPago(
             usuario: quien,
             sucursal: cuenta.sucursal,
             // V.0.12.66: un gasto agendado entra como gasto, con su rubro y el IVA.
-            tipo: antes.tipo === "gasto" ? "gasto" : "pago-proveedor",
+            // V.0.12.68: un gasto personal va como retiro (no es gasto del negocio).
+            tipo: tipoMovimientoDe(antes.tipo === "gasto" || antes.tipo === "personal" ? antes.tipo : "pago-proveedor"),
             rubro: antes.tipo === "gasto" ? antes.rubro : "",
             iva: antes.tipo === "gasto" ? pp.iva : 0,
             cuentaId: cuenta.id,
@@ -282,13 +288,38 @@ export async function pagarPago(
             forma: antes.forma,
             tipo: antes.tipo,
             rubro: antes.rubro,
+            // El resto no se repite: el del mes siguiente sale del pago entero.
+            repetir: false,
             avisar: antes.avisar,
             nota: (`Resto: de ${pesosTxt(antes.monto)} se pagaron ${pesosTxt(pp.monto)} el ${dia.split("-").reverse().join("/")}. ` + antes.nota).slice(0, 300),
             creadoPor: quien,
           },
         });
+      // V.0.12.68: si se repite todos los meses, queda agendado el siguiente.
+      let siguiente: PuntoPago | null = null;
+      if (antes.repetir)
+        siguiente = await tx.puntoPago.create({
+          data: {
+            grupo: "m-" + pp.idLocal,
+            cuota: 1,
+            cuotas: 1,
+            proveedorId: antes.proveedorId,
+            proveedor: antes.proveedor,
+            sucursal: antes.sucursal,
+            concepto: antes.concepto,
+            monto: antes.monto,
+            vence: mesSiguiente(antes.vence),
+            forma: antes.forma,
+            tipo: antes.tipo,
+            rubro: antes.rubro,
+            repetir: true,
+            avisar: antes.avisar,
+            nota: antes.nota.startsWith("Resto:") ? "" : antes.nota,
+            creadoPor: quien,
+          },
+        });
       const ahora = await tx.puntoPago.findUniqueOrThrow({ where: { id: pp.id } });
-      return { pago: pagoDe(ahora), resto: nuevo ? pagoDe(nuevo) : null, yaEstaba: false };
+      return { pago: pagoDe(ahora), resto: nuevo ? pagoDe(nuevo) : null, siguiente: siguiente ? pagoDe(siguiente) : null, yaEstaba: false };
     });
   } catch (e) {
     if (e instanceof NoSePudo) return e.message;
@@ -321,6 +352,15 @@ export async function deshacerPago(id: string, version: number, quien: string, m
           await tx.puntoPago.update({
             where: { id: resto.id },
             data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Se deshizo el pago del que era el resto.", version: { increment: 1 } },
+          });
+        // V.0.12.68: el del mes siguiente que se había agendado solo.
+        const sig = await tx.puntoPago.findFirst({ where: { grupo: "m-" + marca } });
+        if (sig && sig.estado === "pagado")
+          throw new NoSePudo("El del mes siguiente ya se pagó: deshacé primero ese pago.");
+        if (sig && sig.estado === "pendiente")
+          await tx.puntoPago.update({
+            where: { id: sig.id },
+            data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Se deshizo el pago del mes anterior.", version: { increment: 1 } },
           });
         await tx.puntoMovimiento.updateMany({
           where: { grupo: marca, anuladoEn: null },

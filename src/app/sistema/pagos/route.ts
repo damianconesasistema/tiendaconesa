@@ -18,6 +18,7 @@ import {
   limpiarCambioPago,
   limpiarPedidoPagar,
   limpiarPedidoPago,
+  tipoMovimientoDe,
   pesosTxt,
   quienesAviso,
   resumenAgenda,
@@ -84,8 +85,9 @@ const otraSucursal = (yo: YoPunto, suc: string): string | null =>
     : null;
 /** V.0.12.66: un gasto de un rubro de Gerencia (sueldos, alquiler...) no lo
  *  ve el que no es Gerencia, igual que en Cuentas y gastos. */
+// V.0.12.68: un gasto personal lo ve y lo toca solo Gerencia.
 const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) =>
-  !puedeTodo(yo) && p.tipo === "gasto" && esRubroDeGerencia(p.rubro);
+  !puedeTodo(yo) && (p.tipo === "personal" || (p.tipo === "gasto" && esRubroDeGerencia(p.rubro)));
 const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 /** El rubro de un gasto agendado: uno de la lista (como está escrito ahí). */
 async function rubroValido(yo: YoPunto, rubro: string): Promise<string | { error: string }> {
@@ -94,7 +96,8 @@ async function rubroValido(yo: YoPunto, rubro: string): Promise<string | { error
   if (!puedeTodo(yo) && esRubroDeGerencia(r)) return { error: `Un gasto de ${r} lo agenda Gerencia.` };
   return r;
 }
-const queEs = (p: Pick<Pago, "tipo" | "rubro">) => (p.tipo === "gasto" ? `un gasto (${p.rubro})` : "un pago a proveedor");
+const queEs = (p: Pick<Pago, "tipo" | "rubro">) =>
+  p.tipo === "gasto" ? `un gasto (${p.rubro})` : p.tipo === "personal" ? "un gasto personal" : "un pago a proveedor";
 const quePago = (p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas" | "vence">) =>
   `${p.proveedor}${p.concepto ? ` · ${p.concepto}` : ""}${p.cuotas > 1 ? ` · cuota ${p.cuota}/${p.cuotas}` : ""} · vence ${p.vence.split("-").reverse().join("/")}`;
 const motivoDe = (x: unknown) =>
@@ -173,6 +176,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof p === "string") return json({ error: p });
       const mal = otraSucursal(yo, p.sucursal);
       if (mal) return json({ error: mal });
+      if (oculto(yo, p)) return json({ error: "Un gasto personal lo agenda Gerencia." });
       if (p.tipo === "gasto") {
         const rb = await rubroValido(yo, p.rubro);
         if (typeof rb !== "string") return json(rb);
@@ -183,7 +187,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!r.yaEstaba)
         await registrar(
           `Punto: agendó ${queEs(p)}`,
-          `${p.proveedor} · ${pesosTxt(p.monto)}${p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
+          `${p.proveedor} · ${pesosTxt(p.monto)}${p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
             ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}`,
           quien,
         );
@@ -197,7 +201,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!antes) return json({ error: "Ese pago ya no está." });
       const mal = otraSucursal(yo, antes.sucursal) || otraSucursal(yo, c.sucursal);
       if (mal) return json({ error: mal });
-      if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
+      if (oculto(yo, antes) || oculto(yo, c)) return json({ error: "Ese pago lo maneja Gerencia." });
       if (c.tipo === "gasto") {
         const rb = await rubroValido(yo, c.rubro);
         if (typeof rb !== "string") return json(rb);
@@ -249,7 +253,8 @@ export async function POST(req: Request): Promise<Response> {
         const mov: PedidoMovimiento = {
           idLocal: pp.idLocal,
           // V.0.12.66: un gasto agendado entra como gasto, con su rubro.
-          tipo: pago.tipo,
+          // V.0.12.68: un gasto personal, como retiro.
+          tipo: tipoMovimientoDe(pago.tipo),
           cuentaId: cuenta.id,
           cuentaDestinoId: null,
           monto: pp.monto,
@@ -276,13 +281,14 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
-          pago.tipo === "gasto" ? `Punto: pagó un gasto agendado (${pago.rubro})` : "Punto: pagó a un proveedor",
+          pago.tipo === "gasto" ? `Punto: pagó un gasto agendado (${pago.rubro})` : pago.tipo === "personal" ? "Punto: pagó un gasto personal agendado" : "Punto: pagó a un proveedor",
           `${quePago(pago)} · ${pesosTxt(pp.monto)}` +
             `${cuenta ? ` · de ${cuenta.nombre} (${cuenta.sucursal})` : " · sin anotarlo en una cuenta"}` +
             `${pp.dia ? ` · con fecha ${pp.dia.split("-").reverse().join("/")}` : ""}` +
             `${pp.cobro ? ` · se debita el ${pp.cobro.split("-").reverse().join("/")}` : ""}` +
             `${a ? ` · con comprobante (${a.nombre}, ${Math.round(a.bytes / 1024)} KB)` : ""}` +
-            `${r.resto ? ` · quedan ${pesosTxt(r.resto.monto)} pendientes` : ""}`,
+            `${r.resto ? ` · quedan ${pesosTxt(r.resto.monto)} pendientes` : ""}` +
+            `${r.siguiente ? ` · agendado el del mes siguiente (vence ${r.siguiente.vence.split("-").reverse().join("/")})` : ""}`,
           quien,
         );
       return json({ ok: true, ...r });

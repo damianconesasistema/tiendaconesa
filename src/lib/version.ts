@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.67";
+export const APP_VERSION = "V.0.12.68";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.68",
+    date: "2026-12-10",
+    changes: [
+      "Agenda de pagos: gastos personales aparte y pagos que se repiten todos los meses (lo charlado con Damián: separar proveedores, gastos del negocio y gastos personales; los servicios y gastos fijos, que se agenden solos). En Qué es hay \"Gasto personal (no es del negocio)\", solo para Gerencia: va en su propio grupo al final de la lista y, al pagarlo, se anota como retiro, así no cambia el resultado del mes. Nadie más lo ve. Nuevo campo Se repite: Todos los meses (va en una sola cuota). Al pagarlo queda agendado solo el del mes siguiente, mismo día y mismo monto (se puede cambiar). Deshacer el pago saca también el del mes siguiente. Anular uno mensual corta la serie, y avisa antes.",
+    ],
+  },
   {
     version: "V.0.12.67",
     date: "2026-12-10",

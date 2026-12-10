@@ -9,7 +9,9 @@ import {
   limpiarCambioPago,
   limpiarPedidoPagar,
   limpiarPedidoPago,
+  mesSiguiente,
   restoDe,
+  tipoMovimientoDe,
   quienesAviso,
   resumenAgenda,
   situacion,
@@ -229,4 +231,28 @@ test("marcar pagado con eCheq: el día que se debita", () => {
   assert.match(String(limpiarPedidoPagar({ ...base, cobro: "2028-01-01" }, hoy)), /año/);
   assert.match(String(limpiarPedidoPagar({ ...base, cobro: "9/1/2027" }, hoy)), /no se entiende/);
   assert.match(String(limpiarPedidoPagar({ ...base, cuentaId: "", cobro: "2027-01-09" }, hoy)), /cuenta/);
+});
+
+// V.0.12.68 (Damián, por voz: separar proveedores, gastos del negocio y
+// gastos personales; los servicios se repiten solos todos los meses).
+test("un gasto personal: sin rubro, y al pagarlo va como retiro (no es gasto del negocio)", () => {
+  const p = limpiarPedidoPago({ idLocal: "carga-123456", tipo: "personal", proveedor: "Colegio (prueba)", sucursal: "tsl", monto: 100, vence: "2026-12-20" });
+  assert.ok(typeof p === "object" && p.tipo === "personal" && p.rubro === "");
+  assert.equal(tipoMovimientoDe("personal"), "retiro");
+  assert.equal(tipoMovimientoDe("gasto"), "gasto");
+  assert.equal(tipoMovimientoDe("pago-proveedor"), "pago-proveedor");
+});
+
+test("se repite todos los meses: va en una sola cuota y el que sigue vence el mes que viene", () => {
+  const base = { idLocal: "carga-123456", tipo: "gasto", rubro: "Servicios", proveedor: "Luz (prueba)", sucursal: "srl", monto: 100, vence: "2026-12-15" };
+  const p = limpiarPedidoPago({ ...base, repetir: true });
+  assert.ok(typeof p === "object" && p.repetir === true);
+  const sin = limpiarPedidoPago(base);
+  assert.ok(typeof sin === "object" && sin.repetir === false);
+  assert.match(String(limpiarPedidoPago({ ...base, repetir: true, cuotas: 3 })), /una sola cuota/);
+  const cambio = limpiarCambioPago({ ...base, id: "p1", version: 1, repetir: true });
+  assert.ok(typeof cambio === "object" && cambio.repetir === true);
+  assert.equal(mesSiguiente("2026-12-15"), "2027-01-15");
+  assert.equal(mesSiguiente("2027-01-31"), "2027-02-28");
+  assert.equal(mesSiguiente("2028-01-31"), "2028-02-29");
 });
