@@ -14030,10 +14030,10 @@ const COLS_ART = [{ k:"cod", t:"Código", w:12 }, { k:"fab", t:"Cód. fabricante
   { k:"bulto", t:"Se compra de a", w:15, num:true }, { k:"vende", t:"Se vende", w:18 },
   { k:"sba", t:"Stock Bs. As.", w:13, num:true }, { k:"sts", t:"Stock Traslasierra", w:17, num:true },
   // V.0.12.76 (Damián: "todos los ítems deberían aparecer en el Excel y si
-  // cambio algo que suba los cambios"): el mínimo, y el stock como estaba al
-  // bajarlo, para saber qué cambiaste vos y qué se vendió.
-  { k:"mba", t:"Mínimo Bs. As.", w:14, num:true }, { k:"mts", t:"Mínimo Traslasierra", w:19, num:true },
-  { k:"sba0", t:"Stock Bs. As. al bajar", w:20, num:true }, { k:"sts0", t:"Stock Traslasierra al bajar", w:25, num:true }];
+  // cambio algo que suba los cambios"): el mínimo. V.0.12.80: sin las
+  // columnas «al bajar» (Damián: "si en stock dice 1 y le pongo 5 debería
+  // cambiarlo, pero sin esas columnas").
+  { k:"mba", t:"Mínimo Bs. As.", w:14, num:true }, { k:"mts", t:"Mínimo Traslasierra", w:19, num:true }];
 const ixArt = k => COLS_ART.findIndex(c => c.k === k);
 const vendeTxtArt = p => p.vendeSuelto !== false && p.vendeCombo !== false ? "suelto y en combo" : p.vendeSuelto !== false ? "solo suelto" : "solo en combo";
 function filasArtExport(lista){
@@ -14047,7 +14047,7 @@ function filasArtExport(lista){
       p.dtoGbp ? r2(p.l1) : "", lista1De(p), r2(p.l2), cent(+p.unPago || 0),
       cent(+p.contado || 0), Math.round(margen(p) * 10) / 10,
       +p.bulto > 1 ? +p.bulto : 1, vendeTxtArt(p), +p.dep.BA || 0, +p.dep.TS || 0,
-      Math.floor(+p.minBA || 0), Math.floor(+p.minTS || 0), +p.dep.BA || 0, +p.dep.TS || 0];
+      Math.floor(+p.minBA || 0), Math.floor(+p.minTS || 0)];
   });
 }
 function nombreArt(ext){
@@ -19905,9 +19905,8 @@ function cxColsPunto(cab){
     // V.0.11.284: lo que se setea en cada artículo.
     sub: ix("subrubro"), cpct: ix("pago contado %"), cdias: ix("pago contado dias"), flete: ix("flete $ s/iva") >= 0 ? ix("flete $ s/iva") : ix("flete $ c/iva"),
     bulto: ix("se compra de a"), vende: ix("se vende"), sba: ix("stock bs. as."), sts: ix("stock traslasierra"), desc: [], rec: [],
-    // V.0.12.76: el rubro, el proveedor, el mínimo y el stock al bajarlo.
-    rubC: ix("rubro"), prvC: ix("proveedor"), mba: ix("minimo bs. as."), mts: ix("minimo traslasierra"),
-    sba0: ix("stock bs. as. al bajar"), sts0: ix("stock traslasierra al bajar") };
+    // V.0.12.76: el rubro, el proveedor y el mínimo.
+    rubC: ix("rubro"), prvC: ix("proveedor"), mba: ix("minimo bs. as."), mts: ix("minimo traslasierra") };
   h.forEach((x, i) => {
     let m = /^desc\\.? ?(\\d+)$/.exec(x); if(m) col.desc[+m[1] - 1] = i;
     m = /^rec\\.? ?(\\d+)$/.exec(x); if(m) col.rec[+m[1] - 1] = i;
@@ -20032,19 +20031,17 @@ function cxRevisarPunto(m){
         else r.avisos.push("«" + x + "» no está en la lista de Proveedores: el proveedor no se cambia");
       }
     }
-    // El stock: solo si lo cambiaste vos (distinto de «al bajar»). Si se
-    // vendió desde que bajaste el Excel, queda lo que escribiste y se avisa.
-    for(const [dep, ci, c0] of [["BA", col.sba, col.sba0], ["TS", col.sts, col.sts0]]){
+    // V.0.12.80 (Damián: "si en stock dice 1 y yo le pongo 5 debería
+    // cambiarlo"): el stock del Excel, si es distinto del que tiene Punto, es
+    // el nuevo. Se compara con lo mismo que baja el Excel (sin negativos), así
+    // un stock negativo que no tocaste no se pisa con 0.
+    for(const [dep, ci] of [["BA", col.sba], ["TS", col.sts]]){
       if(ci < 0) continue;
       const v = cxN(f[ci]); if(v == null) continue;
-      const hoy = Math.round(+a["stock" + dep] || 0);
-      if(c0 < 0){ if(v !== hoy) r.avisos.push("el stock de " + nombreDep(dep) + " no se usa: este Excel no tiene la columna «al bajar» (bajá uno nuevo)"); continue; }
-      const alBajar = cxN(f[c0]);
-      if(alBajar != null && v === alBajar) continue;
+      if(v === (+p.dep[dep] || 0)) continue;
       if(Math.floor(v) !== v || v < 0){ mal("el stock de " + nombreDep(dep) + " va en unidades enteras, de 0 en adelante"); continue; }
       if(esComboArt(p)){ r.avisos.push("es un combo: su stock sale de sus piezas (no se usa)"); continue; }
-      if(alBajar != null && hoy !== alBajar) r.avisos.push("el stock de " + nombreDep(dep) + " cambió desde que bajaste el Excel (era " + alBajar + ", hoy " + hoy + "): queda en " + v);
-      if(v !== hoy) d["stock" + dep] = v;
+      if(v !== Math.round(+a["stock" + dep] || 0)) d["stock" + dep] = v;
     }
     if(col.mba >= 0 || col.mts >= 0){
       const h = minimoDe(a);
