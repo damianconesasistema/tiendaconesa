@@ -696,6 +696,23 @@ tr.mov-eliminado td:last-child{opacity:1}
 #tbPg tr.pg-grupo td{background:var(--surface-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase; padding-top:10px; padding-bottom:8px; border-top:2px solid var(--line)}
 #tbPg tr.pg-grupo td span{float:right; text-transform:none; letter-spacing:0; color:var(--ink-2); font-weight:600}
 @media (max-width:700px){ #tbPg tr.pg-grupo td span{float:none; display:block; margin-top:2px} }
+/* V.0.12.86: la ventana Lista de precios. */
+.lp-cuerpo{padding:4px 16px 0}
+.lp-b{padding:11px 0; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:13.5px}
+.lp-b > b{flex:1 0 100%; font-size:12.5px}
+.lp-ts{display:flex; flex-wrap:wrap; gap:7px 16px}
+.lp-t{display:inline-flex; align-items:center; gap:6px; cursor:pointer}
+.lp-t[hidden]{display:none}
+.lp-t input{margin:0}
+#lpDto{width:54px; text-align:right; padding:4px 8px; font:inherit; border:1px solid var(--line-2); border-radius:8px; background:var(--surface); color:var(--ink)}
+#lpVent .lp-ojo{color:var(--warn); font-weight:600}
+.lp-fil{flex:1 0 100%; display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; align-items:end}
+.lp-b.lp-fil{flex:none}
+.lp-fil.campos{padding:0}
+.lp-b.lp-fil.campos{padding:11px 0}
+#lpVent .envio-acc{position:sticky; bottom:0; background:var(--surface); border-top:1px solid var(--line); padding-top:12px; padding-bottom:12px}
+.lp-fil .campo select, .lp-fil .campo input{width:100%; min-width:0; text-align:left; font-family:inherit}
+.lp-res{margin:12px 0 0; font-size:13px; color:var(--ink-2); line-height:1.55}
 /* V.0.12.85: la revisión del Excel de la agenda. */
 .pgx-cuerpo{padding:12px 16px 0}
 .pgx-res{margin:0 0 10px; font-size:13px; color:var(--ink-2)}
@@ -2941,6 +2958,9 @@ footer{
       <!-- V.0.11.282: en rojo (Damián: "ponelo en rojo eso así se lee"). -->
       <button class="b1" id="fXlsx" type="button" style="padding:5px 14px">Excel</button>
       <button class="b1" id="fPdf" type="button" style="padding:5px 14px">PDF</button>
+      <!-- V.0.12.86 (Damián: "exportar lista mayorista, lista 2, todo eso, y ver
+           por proveedor, por artículo, código, markup", "ambas"). -->
+      <button class="b1" id="fPrecios" type="button" style="padding:5px 14px" title="Una lista de precios en Excel o PDF: para mandar a un cliente (sin costos) o para uso interno">Lista de precios</button>
       <!-- V.0.12.59: etiquetas con QR para la góndola (el cliente lo escanea y ve el precio). -->
       <button class="b1" id="fEtiq" type="button" style="padding:5px 14px" title="Etiquetas con QR para imprimir: las de los tildados o, si no tildaste ninguno, las de los que ves (hasta 300)">Etiquetas QR</button>
       <button class="b1" id="fSubir" type="button" style="padding:5px 14px" title="El Excel de acá, editado, o la lista de un proveedor: te muestro qué cambia antes de aplicar" hidden>Subir Excel</button>
@@ -2971,6 +2991,7 @@ footer{
       <b data-sel-n></b>
       <button class="b1" type="button" data-sel-masivo>Cambios masivos a los tildados</button>
       <button class="b3" type="button" data-sel-etiq>Etiquetas QR de los tildados</button>
+      <button class="b3" type="button" data-sel-precios>Lista de precios de los tildados</button>
       <button class="b3" type="button" data-sel-nada>Destildar todos</button>
       <span class="por">Siguen tildados aunque cambies el filtro.</span>
       <button class="b-elim" type="button" data-sel-elim style="margin-left:auto" title="Pregunta una vez. No se borran: se recuperan desde «Ver los eliminados»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>Eliminar los tildados</button>
@@ -4102,6 +4123,11 @@ const MAYOR_BASE = 12;
 const nombreListaVta = () => S.lista === 0 ? "Lista Mayorista" : S.lista === 1 ? "Lista 1" : "Lista 2";
 /** La lista guardada en una venta o un borrador (0 = Mayorista). */
 const listaGuardada = v => (v === 0 || v === "0") ? 0 : (+v === 1 ? 1 : 2);
+/** El % por mayor de ese artículo y su precio en la Lista Mayorista (0 sin
+    costo). La misma cuenta en la venta y en la lista de precios. */
+const pctMayor = p => p.may ? (+p.mayPct || 0) : MAYOR_BASE;
+const precioMayor = p => +p.costo > 0
+  ? cent(cent(+p.costo * (1 + pctMayor(p) / 100)) * (1 + (isFinite(+p.l2) ? +p.l2 : 25) / 100)) : 0;
 /** El precio de un renglón de la venta con esa cantidad. */
 function precioLinea(p, cant){
   if(!p) return { contado: 0, unPago: 0, may: false };
@@ -4128,9 +4154,7 @@ function precioLinea(p, cant){
   // (12 % si no tiene uno propio, como el simulador) y encima el % de Lista 2
   // del artículo. Es la misma cuenta de listasMayor().
   if(S.lista === 0 && +p.costo > 0){
-    const pct = p.may ? (+p.mayPct || 0) : MAYOR_BASE;
-    const l2 = isFinite(+p.l2) ? +p.l2 : 25;
-    const un = cent(cent(+p.costo * (1 + pct / 100)) * (1 + l2 / 100));
+    const un = precioMayor(p);
     return { contado: un, unPago: un, may: true };
   }
   const un = conL1 ? lista1De(p) : cent(+p.unPago || 0);
@@ -14238,22 +14262,25 @@ function bajarXlsx(nombre, hoja, cols, filas, fijas){
   toast("Bajó " + nombre + " (" + filas.length + " renglones).");
 }
 /** Una hoja para imprimir o guardar como PDF, en una ventana nueva. Una fila
-    {g, t} es el título de un grupo, con su total a la derecha. */
-function imprimirLista(titulo, sub, cols, filas){
+    {g, t} es el título de un grupo, con su total a la derecha. Opciones:
+    vertical (la hoja parada), chica (letra chica) y logo. */
+function imprimirLista(titulo, sub, cols, filas, op){
+  op = op || {};
   const w = window.open("", "_blank");
   if(!w){ toast("El navegador no dejó abrir la hoja: permití las ventanas emergentes de este sitio y probá de nuevo."); return; }
   const der = c => c.plata || c.num;
   const th = cols.map(c => '<th' + (der(c) ? ' class="r"' : '') + '>' + txt(c.t) + '</th>').join("");
   const tr = filas.map(f => f.g ? '<tr class="g"><td colspan="' + cols.length + '"><span>' + txt(f.t || "") + '</span>' + txt(f.g) + '</td></tr>' : '<tr>' + f.map((v, i) => '<td' + (der(cols[i]) ? ' class="r"' : '') + '>' +
-    (cols[i].plata && typeof v === "number" ? fmt2(v) : txt(v == null ? "" : v)) + '</td>').join("") + '</tr>').join("");
+    (cols[i].plata && typeof v === "number" ? fmt2(v) : cols[i].num && typeof v === "number" ? pTxt(v) : txt(v == null ? "" : v)) + '</td>').join("") + '</tr>').join("");
   w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>' + txt(titulo) + '</title><style>' +
-    '@page{size:A4 landscape;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:10px;margin:0}' +
+    '@page{size:A4' + (op.vertical ? '' : ' landscape') + ';margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:' + (op.chica ? 8 : 10) + 'px;margin:0}' +
+    '.logo{float:right;height:34px;margin:0 0 6px 12px}' + (op.chica ? 'th{font-size:7px!important}th.r{white-space:normal!important}' : '') +
     'h1{font-size:16px;margin:0 0 2px}p{margin:0 0 8px;color:#555}table{width:100%;border-collapse:collapse}' +
     'th,td{border-bottom:1px solid #ddd;padding:3px 4px;text-align:left;vertical-align:top}' +
     'th{font-size:8.5px;text-transform:uppercase;color:#444;background:#f2f2f2}thead{display:table-header-group}' +
     'tr{page-break-inside:avoid}.r{text-align:right;white-space:nowrap}' +
     '.g td{font-weight:bold;font-size:11px;padding-top:9px;border-bottom:1px solid #888}.g span{float:right}.g{page-break-after:avoid}' +
-    '</style></head><body><h1>' + txt(titulo) + '</h1><p>' + txt(sub) + '</p><table><thead><tr>' + th + '</tr></thead><tbody>' + tr +
+    '</style></head><body>' + (op.logo ? '<img class="logo" alt="" src="' + atrib(op.logo) + '">' : '') + '<h1>' + txt(titulo) + '</h1><p>' + txt(sub) + '</p><table><thead><tr>' + th + '</tr></thead><tbody>' + tr +
     '</tbody></table><script>window.onload=function(){setTimeout(function(){window.print()},300)}<\\/script></body></html>');
   w.document.close();
 }
@@ -14362,6 +14389,169 @@ document.getElementById("fPdf").addEventListener("click", () => {
     "Sanitarios Conesa · " + f.length + " artículos · " + new Date().toLocaleDateString("es-AR"),
     cols.map(i => COLS_ART[i]), f.map(r => cols.map(i => r[i])));
 });
+
+/* ---- Lista de precios (V.0.12.86)
+   Damián: "cuando yo quiero exportar lista mayorista, lista 2, todo eso. Y ver
+   por proveedor, por artículo, código, markup", en Excel o PDF. Son dos:
+   "Para clientes", que NUNCA lleva costo, markup, margen, stock ni proveedor
+   (ni en el título ni en el nombre del archivo: esas columnas no están en
+   LP_MAS.cliente y lpCols solo mira las de su modo), y "Uso interno", con
+   todo. Va con los tildados o con lo que dejan los filtros de Artículos. */
+const LP_PRE = { may:"Lista Mayorista", l1:"Lista 1", l2:"Lista 2", cont:"Contado" };
+const LP_MAS = {
+  cliente: { fab:"Código de fabricante", marca:"Marca", rub:"Rubro" },
+  interno: { fab:"Código de fabricante", marca:"Marca", prov:"Proveedor", rub:"Rubro", costo:"Costo", mk:"Markup", marg:"Margen", stock:"Stock" }
+};
+const LP_GRUPO = { cliente: { marca:"Marca", rub:"Rubro", "":"Sin separar" }, interno: { prov:"Proveedor", marca:"Marca", rub:"Rubro", "":"Sin separar" } };
+/** Lo elegido en cada modo (queda mientras no se recargue la página). */
+const LP = { modo:"cliente", orden:"tit", dto:12, hasta:"", conStock:false,
+  cliente: { pre:["l2"], mas:["marca"], grupo:"marca" },
+  interno: { pre:["may", "l1", "l2", "cont"], mas:["fab", "marca", "costo", "mk", "marg", "stock"], grupo:"prov" } };
+const lpPrecio = { may: precioMayor, l1: p => lista1De(p), l2: p => cent(+p.unPago || 0), cont: p => cent((+p.unPago || 0) * (1 - LP.dto / 100)) };
+const lpGrupoDe = { marca: p => p.prov || "Sin marca", rub: p => p.rub || "Sin rubro", prov: p => String(p.cat || "").trim() || "Sin proveedor" };
+/** Las columnas de la lista: {t, w, plata|num, v: artículo -> valor}. */
+function lpCols(){
+  const st = LP[LP.modo], mas = k => !!LP_MAS[LP.modo][k] && st.mas.indexOf(k) >= 0, pre = k => st.pre.indexOf(k) >= 0;
+  const r2 = n => Math.round(n * 100) / 100, plata = k => p => lpPrecio[k](p) || "";
+  const cols = [{ t:"Código", w:12, v:p => p.cod.split("+")[0] }];
+  const va = (si, t, w, v, x) => { if(si) cols.push(Object.assign({ t, w, v }, x || {})); };
+  va(mas("fab"), "Cód. fabricante", 16, p => p.codProv || "");
+  va(true, "Artículo", 56, p => p.tit || "");
+  va(mas("marca"), "Marca", 18, p => p.prov || "", { de:"marca" });
+  va(mas("prov"), "Proveedor", 26, p => String(p.cat || "").trim(), { de:"prov" });
+  va(mas("rub"), "Rubro", 18, p => p.rub || "", { de:"rub" });
+  va(mas("costo"), "Costo c/IVA", 16, p => cent(+p.costo || 0) || "", { plata:true });
+  va(mas("mk") && pre("may"), "Markup mayor. %", 15, p => +p.costo > 0 ? r2(pctMayor(p)) : "", { num:true });
+  va(pre("may"), LP_PRE.may, 16, plata("may"), { plata:true });
+  va(mas("mk") && pre("l1"), "Markup L1 %", 13, p => +p.costo > 0 && lista1De(p) > 0 ? (p.dtoGbp && isFinite(+p.l1) ? r2(+p.l1) : r2((lista1De(p) / +p.costo - 1) * 100)) : "", { num:true });
+  va(pre("l1"), LP_PRE.l1, 16, plata("l1"), { plata:true });
+  va(mas("mk") && pre("l2"), "Markup L2 %", 13, p => +p.unPago > 0 ? r2(isFinite(+p.l2) ? +p.l2 : 25) : "", { num:true });
+  va(pre("l2"), LP_PRE.l2, 16, plata("l2"), { plata:true });
+  va(pre("cont"), "Contado (−" + pTxt(LP.dto) + " %)", 16, plata("cont"), { plata:true });
+  va(mas("marg"), "Margen contado %", 15, p => +p.costo > 0 && +p.unPago > 0 ? Math.round((lpPrecio.cont(p) / +p.costo - 1) * 1000) / 10 : "", { num:true });
+  va(mas("stock") && veDep("BA"), "Stock Bs. As.", 13, p => +p.dep.BA || 0, { num:true });
+  va(mas("stock") && veDep("TS"), "Stock Traslasierra", 17, p => +p.dep.TS || 0, { num:true });
+  // Al cliente, con un solo precio, no le dice nada "Lista 2": va "Precio".
+  if(LP.modo === "cliente" && st.pre.length === 1 && st.pre[0] !== "cont"){ const x = cols.find(q => q.plata); if(x) x.t = "Precio"; }
+  return cols;
+}
+/** Los artículos que van, ordenados, y los que quedan afuera y por qué. */
+function lpArts(tildados){
+  const st = LP[LP.modo], cli = LP.modo === "cliente", afuera = { precio:0, combo:0, stock:0 };
+  const hay = p => (veDep("BA") ? +p.dep.BA || 0 : 0) + (veDep("TS") ? +p.dep.TS || 0 : 0) > 0;
+  const base = tildados ? PRODUCTOS.filter(p => SEL_ART.has(p.cod)) : (PROD_VER.todos || []);
+  const arts = base.filter(p => {
+    if(cli && !p.combo && p.vendeSuelto === false){ afuera.combo++; return false; }
+    if(cli && !st.pre.some(k => lpPrecio[k](p) > 0)){ afuera.precio++; return false; }
+    if(LP.conStock && !hay(p)){ afuera.stock++; return false; }
+    return true;
+  });
+  const g = lpGrupoDe[st.grupo] || (() => ""), o = LP.orden === "cod" ? p => p.cod : p => p.tit || "";
+  const con = arts.map(p => ({ p, g:g(p), o:String(o(p)) }));
+  con.sort((a, b) => COLL_ES.compare(a.g, b.g) || COLL_ES.compare(a.o, b.o));
+  return { arts: con, afuera };
+}
+function abrirListaPrecios(){
+  const viejo = document.getElementById("lpVent"); if(viejo) viejo.remove();
+  const vivos = new Set(PRODUCTOS.map(p => p.cod)), nTild = [...SEL_ART].filter(k => vivos.has(k)).length;
+  let tildados = nTild > 0, t = 0;
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "lpVent";
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id), G = id => document.getElementById(id);
+  const fin = () => { clearTimeout(t); fondo.remove(); document.removeEventListener("keydown", tecla, true); };
+  const tecla = e => { if(e.key === "Escape"){ e.stopPropagation(); fin(); } };
+  document.addEventListener("keydown", tecla, true);
+  const modo = (attr, ops, v) => '<div class="modo">' + ops.map(([k, n]) => '<button type="button" ' + attr + '="' + k + '" aria-pressed="' + (k === v) + '">' + txt(n) + '</button>').join("") + '</div>';
+  const tildes = (attr, ops, puestos) => Object.keys(ops).map(k => '<label class="lp-t"><input type="checkbox" ' + attr + '="' + k + '"' + (puestos.indexOf(k) >= 0 ? ' checked' : '') + '> ' + txt(ops[k]) + '</label>').join("");
+  const pintar = () => {
+    const st = LP[LP.modo], cli = LP.modo === "cliente";
+    const sel = (id, et, de) => '<div class="campo"><label for="' + id + '">' + et + '</label><select id="' + id + '">' + G(de).innerHTML + '</select></div>';
+    fondo.innerHTML = '<div class="envio-caja" style="width:min(760px,100%)" role="dialog" aria-label="Lista de precios">' +
+      '<div class="envio-h"><h3>Lista de precios</h3><button class="x" type="button" data-lp-no aria-label="cerrar">×</button></div>' +
+      '<div class="lp-cuerpo">' +
+        '<div class="lp-b"><b>Para quién es</b>' + modo("data-lp-modo", [["cliente", "Para clientes"], ["interno", "Uso interno"]], LP.modo) +
+          '<span class="por' + (cli ? '' : ' lp-ojo') + '">' + (cli ? "No lleva costo, markup, margen, stock ni proveedor." : "Lleva costos y márgenes: no la mandes a un cliente.") + '</span></div>' +
+        '<div class="lp-b"><b>Qué artículos</b>' +
+          (nTild ? modo("data-lp-de", [["tild", nTild === 1 ? "El tildado" : "Los " + nTild.toLocaleString("es-AR") + " tildados"], ["filtro", "Elegir con filtros"]], tildados ? "tild" : "filtro") : '') +
+          (tildados ? '' : '<div class="campos lp-fil">' + sel("lpCat", "Proveedor", "fCat") + sel("lpProv", "Marca", "fProv") + sel("lpRub", "Rubro", "fRub") +
+            '<div class="campo"><label for="lpBusca">Artículo o código</label><input id="lpBusca" type="search" autocomplete="off" placeholder="inodoro, 3495…"></div></div>') +
+          '<label class="lp-t"><input type="checkbox" id="lpStock"' + (LP.conStock ? ' checked' : '') + '> Solo los que tienen stock</label></div>' +
+        '<div class="lp-b"><b>Qué precios</b><div class="lp-ts">' + tildes("data-lp-pre", LP_PRE, st.pre) + '</div>' +
+          '<label class="lp-t" id="lpDtoC">Contado: Lista 2 menos <input id="lpDto" type="text" inputmode="decimal" value="' + pTxt(LP.dto) + '" aria-label="descuento de contado"> %</label></div>' +
+        '<div class="lp-b"><b>Qué más muestra</b><div class="lp-ts">' + tildes("data-lp-mas", LP_MAS[LP.modo], st.mas) + '</div></div>' +
+        '<div class="lp-b campos lp-fil">' +
+          '<div class="campo"><label for="lpGrupo">Separada por</label><select id="lpGrupo">' + Object.keys(LP_GRUPO[LP.modo]).map(k => '<option value="' + k + '">' + LP_GRUPO[LP.modo][k] + '</option>').join("") + '</select></div>' +
+          '<div class="campo"><label for="lpOrden">Ordenada por</label><select id="lpOrden"><option value="tit">Artículo</option><option value="cod">Código</option></select></div>' +
+          (cli ? '<div class="campo"><label for="lpHasta">Precios válidos hasta</label><input id="lpHasta" type="date"></div>' : '') + '</div>' +
+        '<p class="lp-res" id="lpRes" aria-live="polite"></p>' +
+      '</div><div class="envio-acc"><button class="b3" type="button" data-lp-no>Cerrar</button>' +
+        '<button class="b1" type="button" id="lpXlsx">Excel</button><button class="b1" type="button" id="lpPdf">PDF</button></div></div>';
+    if(!tildados) for(const [a, b] of [["lpCat", "fCat"], ["lpProv", "fProv"], ["lpRub", "fRub"], ["lpBusca", "fBusca"]]) $(a).value = G(b).value;
+    $("lpGrupo").value = st.grupo; $("lpOrden").value = LP.orden; if(cli) $("lpHasta").value = LP.hasta;
+    contar();
+  };
+  const contar = () => {
+    const st = LP[LP.modo], r = lpArts(tildados), a = r.afuera, n = r.arts.length;
+    const fuera = [a.precio ? a.precio + " sin precio" : "", a.combo ? a.combo + " solo en combo" : "", a.stock ? a.stock + " sin stock" : ""].filter(Boolean);
+    // Los filtros de Artículos que esta ventana no muestra.
+    const otros = tildados ? [] : [G("fCombos").checked ? "«Solo combos»" : "", G("fUsd").checked ? "«En dólares»" : "", REV.sel ? "un filtro de «Revisar»" : ""].filter(Boolean);
+    $("lpDtoC").hidden = st.pre.indexOf("cont") < 0 && !(LP.modo === "interno" && st.mas.indexOf("marg") >= 0);
+    $("lpRes").innerHTML = !st.pre.length ? "Elegí por lo menos un precio." :
+      '<b>' + n.toLocaleString("es-AR") + (n === 1 ? " artículo" : " artículos") + '</b>' + (fuera.length ? ' · afuera: ' + fuera.join(", ") : "") + (otros.length ? '<br><span class="lp-ojo">En Artículos está puesto ' + txt(otros.join(" y ")) + ': van solo esos.</span>' : "") + '<br>Columnas: ' + txt(lpCols().map(x => x.t).join(" · "));
+    $("lpXlsx").disabled = $("lpPdf").disabled = !n || !st.pre.length;
+  };
+  const armar = () => {
+    const cols = lpCols(), st = LP[LP.modo], cli = LP.modo === "cliente", arts = lpArts(tildados).arts;
+    // Para un cliente, el proveedor no se nombra: ni acá ni en el archivo.
+    const de = tildados ? [] : [cli ? "" : G("fCat").value, G("fProv").value, G("fRub").value].filter(Boolean);
+    const nota = (cli ? "Precios con IVA incluido, al " : "Al ") + new Date().toLocaleDateString("es-AR") + (cli ? (LP.hasta ? ". Válidos hasta el " + fechaCorta(LP.hasta) : ". Sujetos a cambios sin aviso") + "." : "");
+    return { cols, st, cli, arts, nota, titulo: (cli ? "Lista de precios" : "Lista de precios interna") + (de.length ? " · " + de.join(" · ") : ""),
+      archivo: (cli ? "Lista-de-precios-Conesa-" : "Lista-interna-Conesa-") + (de.length ? nombreArchivo(de.join(" ")) + "-" : "") + hoyArchivo() };
+  };
+  fondo.addEventListener("click", e => {
+    if(e.target.closest("[data-lp-no]")){ fin(); return; }
+    const m = e.target.closest("[data-lp-modo]"); if(m){ LP.modo = m.dataset.lpModo; pintar(); return; }
+    const d = e.target.closest("[data-lp-de]"); if(d){ tildados = d.dataset.lpDe === "tild"; pintar(); return; }
+    if(e.target.closest("#lpXlsx")){
+      const x = armar(), filas = x.arts.map(q => x.cols.map(k => k.v(q.p)));
+      if(x.cli) filas.push([], x.cols.map(k => k.t === "Artículo" ? "Sanitarios Conesa. " + x.nota : ""));
+      bajarXlsx(x.archivo + ".xlsx", x.cli ? "Lista de precios" : "Lista interna", x.cols, filas);
+      toast("Bajó la lista con " + x.arts.length.toLocaleString("es-AR") + (x.arts.length === 1 ? " artículo." : " artículos."));
+    } else if(e.target.closest("#lpPdf")){
+      const x = armar(), n = x.arts.length;
+      if(n > 1500 && !confirm("Son " + n.toLocaleString("es-AR") + " artículos: el PDF va a tener unas " + Math.ceil(n / 45) + " hojas. ¿Lo armo igual?")) return;
+      // Lo que ya dice el título de cada grupo no va también en una columna.
+      // Tampoco una columna que queda toda vacía (el código de fabricante).
+      const cols = x.cols.filter(k => (!k.de || k.de !== x.st.grupo) && x.arts.some(q => k.v(q.p) !== "")), filas = []; let g = null;
+      for(const q of x.arts){
+        if(x.st.grupo && q.g !== g){ g = q.g; filas.push({ g }); }
+        filas.push(cols.map(k => k.v(q.p)));
+      }
+      const logo = document.querySelector("img.marca");
+      imprimirLista(x.titulo, "Sanitarios Conesa · " + x.nota, cols, filas, { vertical: cols.length <= 6, chica: cols.length > 11, logo: logo ? logo.src : "" });
+    }
+  });
+  fondo.addEventListener("change", e => {
+    const el = e.target, st = LP[LP.modo];
+    const poner = (l, k) => { const i = l.indexOf(k); if(el.checked){ if(i < 0) l.push(k); } else if(i >= 0) l.splice(i, 1); };
+    if(el.dataset.lpPre) poner(st.pre, el.dataset.lpPre);
+    else if(el.dataset.lpMas) poner(st.mas, el.dataset.lpMas);
+    else if(el.id === "lpStock") LP.conStock = el.checked;
+    else if(el.id === "lpGrupo") st.grupo = el.value;
+    else if(el.id === "lpOrden") LP.orden = el.value;
+    else if(el.id === "lpHasta") LP.hasta = el.value;
+    else if(el.id === "lpDto"){ const n = aNum(el.value); LP.dto = isFinite(n) && n >= 0 && n < 100 ? Math.round(n * 100) / 100 : 12; el.value = pTxt(LP.dto); }
+    else { const b = { lpCat:"fCat", lpProv:"fProv", lpRub:"fRub" }[el.id]; if(!b) return; G(b).value = el.value; pintarProd(); }
+    contar();
+  });
+  fondo.addEventListener("input", e => {
+    if(e.target.id !== "lpBusca") return;
+    clearTimeout(t); t = setTimeout(() => { G("fBusca").value = e.target.value; pintarProd(); contar(); }, 250);
+  });
+  pintar();
+}
+document.getElementById("fPrecios").addEventListener("click", abrirListaPrecios);
 
 /* ------------------------------------------------- los archivos ----- */
 /** Un numero como lo espera el Excel en castellano: coma decimal. */
@@ -22408,6 +22598,7 @@ document.getElementById("fEtiq").addEventListener("click", () => {
 document.getElementById("selArtBarra").addEventListener("click", e => {
   if(e.target.closest("[data-sel-masivo]")){ abrirMasivo(); return; }
   if(e.target.closest("[data-sel-etiq]")){ imprimirEtiquetas(PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod)); return; }
+  if(e.target.closest("[data-sel-precios]")){ abrirListaPrecios(); return; }
   if(e.target.closest("[data-sel-nada]")){ SEL_ART.clear(); pintarProd(); }
   if(e.target.closest("[data-sel-elim]")){ eliminarArts(PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod), true); }
 });

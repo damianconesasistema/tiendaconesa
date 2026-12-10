@@ -284,6 +284,22 @@ export const AYUDA: TemaAyuda[] = [
     capturas: [cap("articulos.jpg", "Artículos: el buscador, los filtros y Exportar lo que ves.")],
   },
   {
+    id: "articulos-lista-precios",
+    grupo: "Artículos",
+    titulo: "Sacar una lista de precios en Excel o PDF",
+    resumen: "Para mandar a un cliente, sin costos, o para uso interno con costo y markup.",
+    palabras: ["lista de precios", "lista mayorista", "mayorista", "lista 1", "lista 2", "contado", "exportar", "excel", "pdf", "markup", "margen", "mandar precios"],
+    permisos: ["productos"],
+    pasos: [
+      "En **Artículos**, tocá **Lista de precios**.",
+      "Elegí **Para clientes** (no lleva costo, markup, margen, stock ni proveedor) o **Uso interno** (lleva todo).",
+      "Elegí qué artículos van: por proveedor, marca, rubro o escribiendo el nombre o el código. Si antes tildaste algunos, van esos.",
+      "Tildá los precios: Lista Mayorista, Lista 1, Lista 2 o Contado. El descuento de contado se puede cambiar.",
+      "Tocá **Excel** o **PDF**. La que es para clientes puede llevar la fecha hasta la que valen los precios.",
+    ],
+    capturas: [],
+  },
+  {
     id: "articulos-revisar",
     grupo: "Artículos",
     titulo: "Revisar artículos con problemas",
