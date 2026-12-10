@@ -1,6 +1,8 @@
 import { Prisma, type PuntoCuenta, type PuntoMovimiento } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { leerCuentaCC } from "@/lib/punto-cc";
+import { cambiaElArmado } from "@/lib/punto-cajas-reglas";
+import { cajasEfeDe, estadosDeCajas } from "@/lib/punto-cierres";
 import { avisoAnularACuenta, saldoCCDe } from "@/lib/punto-cobranzas-reglas";
 import {
   type Cuenta,
@@ -74,7 +76,7 @@ export async function listarCuentas(): Promise<Cuenta[]> {
 /** Crea (id null) o cambia una cuenta. String = el error para la pantalla. */
 export async function guardarCuenta(id: string | null, datos: Omit<Cuenta, "id">, quien: string): Promise<Cuenta | string> {
   try {
-    // V.0.12.74: una sola caja activa de facturas y una de Recibo X por
+    // V.0.12.76: una sola caja activa de facturas y una de Recibo X por
     // razón social (con dos de la misma, no se sabría a cuál va la plata).
     if (datos.comprobantes && datos.activa) {
       const otra = await prisma.puntoCuenta.findFirst({
@@ -85,6 +87,14 @@ export async function guardarCuenta(id: string | null, datos: Omit<Cuenta, "id">
         return "Ya hay una caja de efectivo para " + (datos.comprobantes === "arca" ? "facturas" : "Recibo X") +
           " en esa razón social (" + otra.nombre + "): dala de baja o cambiale la marca.";
     }
+    // V.0.12.76: partir o juntar la razón social, solo con sus cajas cerradas:
+    // lo ya cobrado sin caja anotada saltaría a la otra o quedaría afuera de
+    // todo cierre (el plan lo pedía; ahora lo controla el servidor).
+    const cuenta = { id: id ?? "(nueva)", sucursal: datos.sucursal, tipo: datos.tipo, activa: datos.activa, nombre: datos.nombre, comprobantes: datos.comprobantes };
+    if (cambiaElArmado(await cajasEfeDe(prisma, datos.sucursal), cuenta, datos.sucursal) &&
+        (await estadosDeCajas(datos.sucursal)).some((k) => k.abierta))
+      return "La caja de efectivo de esa razón social está abierta: cerrala en Caja antes de partirla en dos o juntarla " +
+        "(lo cobrado hoy quedaría en la caja equivocada). No se guardó nada.";
     if (id) {
       const ya = await prisma.puntoCuenta.findUnique({ where: { id } });
       if (!ya) return "Esa cuenta ya no está.";

@@ -225,7 +225,7 @@ export async function cobrar(
           },
         });
         if (cuenta) {
-          // V.0.12.74 (Damián: "el recibo que se emite, uno que cuente una y
+          // V.0.12.76 (Damián: "el recibo que se emite, uno que cuente una y
           // otra lo otro"): en efectivo, con dos cajas, lo que cancela de
           // facturas entra en la de facturas y lo de Recibo X o pedidos en la
           // otra. Un movimiento por caja, del mismo grupo (se anulan juntos).

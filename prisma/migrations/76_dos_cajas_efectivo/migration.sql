@@ -1,4 +1,4 @@
--- V.0.12.74: dos cajas de efectivo por razón social.
+-- V.0.12.76: dos cajas de efectivo por razón social.
 --
 -- Damián, 10/12/2026: "la de efectivo una sea para comprobantes de ARCA y la
 -- otra cuenta Efectivo 2 para los comprobantes", con conteo separado. Solo

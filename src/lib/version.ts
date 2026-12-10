@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.75";
+export const APP_VERSION = "V.0.12.76";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,18 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.76",
+    date: "2026-12-10",
+    changes: [
+      "Dos cajas de efectivo por razón social: en Gerencia → Cuentas y gastos, cada caja de efectivo dice para qué comprobantes es (\"Todos\", \"Solo facturas y sus notas (ARCA)\" o \"Solo Recibo X y pedidos internos\"). Hasta marcar una de facturas y otra de Recibo X, todo sigue igual que antes.",
+      "Con las dos marcadas, la factura en efectivo y sus notas entran solas a la caja de facturas, y el Recibo X y el pedido interno a la otra, aunque se elija otra caja al cobrar.",
+      "En Caja se elige cuál caja mirar: cada una se abre y se cierra con su propio conteo y su historial. Gerencia → Cierres muestra los de las dos, cada uno con el nombre de su caja.",
+      "El recibo de cuenta corriente en efectivo reparte la plata según lo que cancela: lo de facturas a una caja y lo de Recibo X a la otra (un movimiento en cada una; anular el recibo anula los dos). El cobro avisa a dónde va.",
+      "Al anotar un gasto o un retiro, cada caja dice para qué es; por defecto, la que se está mirando en Caja.",
+      "Para partir o juntar las cajas de una razón social hay que tenerlas cerradas.",
+    ],
+  },
   {
     version: "V.0.12.75",
     date: "2026-12-10",

@@ -1,4 +1,4 @@
-// Dos cajas de efectivo por razón social (V.0.12.74): las reglas, sin base.
+// Dos cajas de efectivo por razón social (V.0.12.76): las reglas, sin base.
 //
 // Damián, 10/12/2026: "con respecto a las cajas necesito que la de efectivo
 // una sea para comprobantes de ARCA y la otra cuenta Efectivo 2 para los
@@ -67,6 +67,25 @@ export function cajaDeVentaEfectivo(forma: string, tipoDoc: string, p: { arca: C
 /** Una caja que se abre y se cierra. cuentaId null = no hay cuenta de
  *  efectivo cargada (la caja de la sucursal, como antes). */
 export type CajaDeCierre = { cuentaId: string | null; clase: "todo" | ClaseCaja; nombre: string };
+
+/** V.0.12.76: de qué caja es el historial que se pide. La pantalla de Caja
+ *  pide una (la que se está mirando); Gerencia no pide ninguna y ve las dos.
+ *  null = todos los de la sucursal. */
+export function historialDeCaja(pedida: string | null, caja: CajaDeCierre): string | null {
+  return pedida && caja.clase !== "todo" ? caja.cuentaId : null;
+}
+
+/** V.0.12.76: si guardar esta cuenta parte la razón social, la junta o cambia
+ *  cuál caja es de facturas o de Recibo X. Con la caja abierta no se puede: lo
+ *  ya cobrado (sin caja anotada) saltaría a la otra o quedaría afuera de todo
+ *  cierre. Una cuenta nueva viene con un id que no está en `antes`. */
+export function cambiaElArmado(antes: readonly CajaEfe[], cuenta: CajaEfe, sucursal: string): boolean {
+  const clave = (cs: readonly CajaEfe[]) => {
+    const p = cajasPartidas(cs, sucursal);
+    return p ? p.arca.id + "|" + p.x.id : "";
+  };
+  return clave(antes) !== clave([...antes.filter((c) => c.id !== cuenta.id), cuenta]);
+}
 
 export function cajasDeCierre(cuentas: readonly CajaEfe[], sucursal: string): CajaDeCierre[] {
   const p = cajasPartidas(cuentas, sucursal);

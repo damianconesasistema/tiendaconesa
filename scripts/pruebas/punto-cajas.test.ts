@@ -1,5 +1,5 @@
 // node --test scripts/pruebas/punto-cajas.test.ts
-// Dos cajas de efectivo por razón social (V.0.12.74): las facturas y sus
+// Dos cajas de efectivo por razón social (V.0.12.76): las facturas y sus
 // notas a una, el Recibo X y los pedidos internos a la otra.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,9 +9,11 @@ import {
   cajaDelDoc,
   cajaDeVentaEfectivo,
   cajaPrincipal,
+  cambiaElArmado,
   cajasDeCierre,
   cajasPartidas,
   claseDeDoc,
+  historialDeCaja,
   limpiarComprobantes,
   partidasDeCaja,
   plataDeCaja,
@@ -127,4 +129,29 @@ test("la venta en efectivo va sola a la caja de su comprobante", () => {
   // Presupuesto, remito o pedido interno no son cobros: sin caja.
   assert.equal(cajaDeVentaEfectivo("01-Efectivo", "pedido-interno", P), null);
   assert.equal(cajaDeVentaEfectivo("01-Efectivo", "presupuesto", P), null);
+});
+
+test("el historial de una caja partida es suyo solo si se pidió esa caja (Gerencia ve las dos)", () => {
+  const deA = { cuentaId: "A", clase: "arca" as const, nombre: "Caja A" };
+  assert.equal(historialDeCaja("A", deA), "A");
+  assert.equal(historialDeCaja(null, deA), null);
+  assert.equal(historialDeCaja("", deA), null);
+  assert.equal(historialDeCaja("A", { cuentaId: "A", clase: "todo", nombre: "Caja A" }), null);
+});
+
+test("partir, juntar o cambiar una caja de la razón social cambia el armado; renombrar no", () => {
+  const sola = caja("A", "");
+  // Marcar la caja actual sola todavía no parte; crear la segunda, sí.
+  assert.equal(cambiaElArmado([sola], caja("A", "arca"), "tsl"), false);
+  assert.equal(cambiaElArmado([A], caja("(nueva)", "x"), "tsl"), true);
+  // Partida: renombrar o tocar otra razón social no cambia nada.
+  assert.equal(cambiaElArmado([A, X], caja("X", "x", { nombre: "EFECTIVO 2" }), "tsl"), false);
+  assert.equal(cambiaElArmado([A, X], caja("(nueva)", "x", { sucursal: "cnc" }), "tsl"), false);
+  // Desmarcar, dar de baja o pasarla a banco junta la razón social.
+  assert.equal(cambiaElArmado([A, X], caja("X", ""), "tsl"), true);
+  assert.equal(cambiaElArmado([A, X], caja("X", "x", { activa: false }), "tsl"), true);
+  assert.equal(cambiaElArmado([A, X], caja("X", "x", { tipo: "banco" }), "tsl"), true);
+  // Cambiar cuál es la de facturas también.
+  assert.equal(cambiaElArmado([A, X, caja("B", "")], caja("B", "arca"), "tsl"), false);
+  assert.equal(cambiaElArmado([caja("A", "arca", { activa: false }), X, caja("B", "")], caja("B", "arca"), "tsl"), true);
 });

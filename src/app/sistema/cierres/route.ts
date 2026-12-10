@@ -1,6 +1,7 @@
 import { registrar } from "@/lib/actividad";
 import { cerrarCaja, detalleCierre, eliminarCierre, estadoCaja, estadosDeCajas, listarCierres, resetearCaja } from "@/lib/punto-cierres";
 import { generarCierrePdf, nombreArchivoCierre } from "@/lib/punto-cierre-pdf";
+import { historialDeCaja } from "@/lib/punto-cajas-reglas";
 import { emisorDe } from "@/lib/punto-emisor";
 import { prisma } from "@/lib/db";
 import { esSucursalPunto, fueraDeSucursal, nombreSucursalPunto, puedePunto } from "@/lib/punto-permisos";
@@ -11,7 +12,7 @@ import { quienEntra } from "../clave";
 //   GET  ?suc=tsl          -> { estado, cierres } como esta esa caja ahora
 //                             (con cuanto abrio, cuanto tendria que haber) y
 //                             sus ultimos cierres
-//        &caja=ID          -> V.0.12.74: con dos cajas de efectivo, cual
+//        &caja=ID          -> V.0.12.76: con dos cajas de efectivo, cual
 //                             (sin ella, la de facturas); devuelve tambien
 //                             { cajas } las de la sucursal, abiertas o no
 //   GET                    -> { cierres } los ultimos de las que puede ver
@@ -76,7 +77,7 @@ export async function GET(req: Request): Promise<Response> {
       const u2 = await prisma.adminUser.findUnique({ where: { username: c.usuario }, select: { nombre: true } }).catch(() => null);
       const datos = {
         ...c,
-        // V.0.12.74: con dos cajas, el PDF dice cuál.
+        // V.0.12.76: con dos cajas, el PDF dice cuál.
         sucursalNombre: nombreSucursalPunto(c.sucursal) + (c.caja ? ` · ${c.caja}` : ""),
         billetes: c.billetes as Record<string, number>,
         cerro: (u2?.nombre || c.usuario).replace(/[<>]/g, ""),
@@ -99,10 +100,12 @@ export async function GET(req: Request): Promise<Response> {
     if (!esSucursalPunto(suc)) return json({ error: "Esa sucursal no existe." }, 400);
     if (!esGerencia(yo) && fueraDeSucursal(yo.sucursales, suc))
       return json({ error: `Tu usuario no ve la caja de ${nombreSucursalPunto(suc)}.` }, 403);
-    const estado = await estadoCaja(suc, u.searchParams.get("caja"));
-    // V.0.12.74: partida, el historial de esa caja.
+    const pedida = u.searchParams.get("caja");
+    const estado = await estadoCaja(suc, pedida);
+    // V.0.12.76: partida, la Caja ve el historial de la caja que mira;
+    // Gerencia (sin pedir una) ve el de las dos.
     const [cierres, cajas] = await Promise.all([
-      listarCierres([suc], historial, estado.caja.clase === "todo" ? null : estado.caja.cuentaId),
+      listarCierres([suc], historial, historialDeCaja(pedida, estado.caja)),
       estadosDeCajas(suc),
     ]);
     return json({ estado, cierres, cajas });

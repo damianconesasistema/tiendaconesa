@@ -29,7 +29,7 @@ import {
   ccEnSucursal,
 } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, hoyAR, listarCuentas } from "@/lib/punto-cuentas";
-import { type Cuenta, type PedidoMovimiento, diaAR, puedeMover } from "@/lib/punto-cuentas-reglas";
+import { type Cuenta, type PedidoMovimiento, cuentaParaElegir, diaAR, puedeMover } from "@/lib/punto-cuentas-reglas";
 import { emisorDe } from "@/lib/punto-emisor";
 import { esSucursalPunto, fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
 import { generarReciboPdf, nombreArchivoRecibo } from "@/lib/punto-recibo-pdf";
@@ -247,7 +247,7 @@ export async function GET(req: Request): Promise<Response> {
       // Solo lo que hace falta para elegir (sin saldos).
       cuentas: cuentasPara(yo, cuentas)
         .filter((c) => deLaSuc(c.sucursal))
-        .map(({ id, sucursal, tipo, nombre, banco }) => ({ id, sucursal, tipo, nombre, banco })),
+        .map(cuentaParaElegir),
     };
     const clave = (u.searchParams.get("clave") ?? "").slice(0, 80);
     const id = (u.searchParams.get("id") ?? "").slice(0, 40);

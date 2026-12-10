@@ -743,7 +743,7 @@ table.cx-t td:last-child{min-width:0}
 .cx-tabs button[aria-pressed="true"]{background:var(--ink); color:#fff; border-color:var(--ink)}
 .cx-tabs button.mal{border-color:var(--bad); color:var(--bad)}
 .cx-tabs button.mal[aria-pressed="true"]{background:var(--bad); color:#fff}
-/* V.0.12.74: con dos cajas de efectivo, cuál se abre o se cierra. */
+/* V.0.12.76: con dos cajas de efectivo, cuál se abre o se cierra. */
 #efeCajas{margin:0; padding:12px 16px 0}
 #efeCajas[hidden]{display:none}
 .cx-opc{display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; font-size:13.5px; margin:6px 0}
@@ -7038,7 +7038,7 @@ async function cerrar(conComp){
   const esCobro = !(conComp && (esPresu(comp) || /pedido interno/i.test(comp)));
   // V.0.12.18: en qué caja entra la plata. Si la sucursal tiene cuentas
   // cargadas, hay que elegirla (el efectivo se elige solo).
-  // V.0.12.74: con dos cajas de efectivo, la de este comprobante (factura →
+  // V.0.12.76: con dos cajas de efectivo, la de este comprobante (factura →
   // la de facturas; sin comprobante, el Recibo X → la otra).
   const pvta = partidasVta(S.suc), claseVta = conComp ? "arca" : "x";
   if(esCobro && !formaEsCC(S.forma)){
@@ -7097,7 +7097,7 @@ function cajasPara(suc, forma){
   const ef = esEfectivoVta(forma);
   return (CAJAS_VTA.lista || []).filter(c => c.sucursal === suc && (ef ? c.tipo === "efectivo" : c.tipo !== "efectivo"));
 }
-/** V.0.12.74: las dos cajas de efectivo de la sucursal si está partida (una
+/** V.0.12.76: las dos cajas de efectivo de la sucursal si está partida (una
     para facturas y sus notas, otra para Recibo X), o null. */
 function partidasVta(suc){
   const ef = (CAJAS_VTA.lista || []).filter(c => c.sucursal === suc && c.tipo === "efectivo");
@@ -7126,7 +7126,7 @@ function pintarCajaVta(){
   if(!CAJAS_VTA.lista){ poner('<option value="">Buscando…</option>', true, ""); traerCajasVta(); return; }
   const cs = cajasPara(S.suc, S.forma);
   if(!cs.length){ poner('<option value="">Sin cajas cargadas</option>', true, "se cargan en Gerencia → Cuentas y gastos"); return; }
-  // V.0.12.74: con dos cajas de efectivo, la factura y el Recibo X van solos a la suya.
+  // V.0.12.76: con dos cajas de efectivo, la factura y el Recibo X van solos a la suya.
   const pv = esEfectivoVta(S.forma) && partidasVta(S.suc);
   if(pv){ poner('<option value="">Va sola</option>', true, "factura → " + nombreCajaVta(pv.arca) + " · Recibo X → " + nombreCajaVta(pv.x)); return; }
   const elegida = cajaVta();
@@ -11739,7 +11739,7 @@ const puedeElimCierre = () => puede("gerencia") || puede("cuentas");
 /** Las últimas (una por sucursal) de una lista ordenada de la más nueva. */
 function ultimosCierres(cs){
   const vistas = new Set(), ids = new Set();
-  // V.0.12.74: con dos cajas, la última de cada una.
+  // V.0.12.76: con dos cajas, la última de cada una.
   for(const c of cs){ const k = c.sucursal + "|" + (c.cuentaId || ""); if(!vistas.has(k)){ vistas.add(k); ids.add(c.id); } }
   return ids;
 }
@@ -11804,7 +11804,7 @@ async function pintarEfectivo(forzar){
   const card = document.getElementById("efeCard"); if(!card) return;
   const suc = S.cajaSuc || "";
   if(!forzar && EFE.suc === suc && EFE.d && Date.now() - EFE.en < 20000){ dibujarEfectivo(); return; }
-  // V.0.12.74: con dos cajas, la elegida (al cambiar de sucursal, la primera).
+  // V.0.12.76: con dos cajas, la elegida (al cambiar de sucursal, la primera).
   if(EFE.suc !== suc) EFE.caja = "";
   const este = ++EFE.pidiendo;
   const d = await pedirJson("GET", CIE_URL + (suc ? "?suc=" + encodeURIComponent(suc) + (EFE.caja ? "&caja=" + encodeURIComponent(EFE.caja) : "") : ""));
@@ -11814,7 +11814,7 @@ async function pintarEfectivo(forzar){
   else { EFE.d = d; EFE.error = ""; EFE.caja = (d.estado && d.estado.caja && d.estado.caja.cuentaId) || ""; }
   dibujarEfectivo();
 }
-/** V.0.12.74 (Damián: "la de efectivo una sea para comprobantes de ARCA y la
+/** V.0.12.76 (Damián: "la de efectivo una sea para comprobantes de ARCA y la
     otra cuenta Efectivo 2"): con dos cajas, se elige cuál abrir o cerrar.
     Cada una cuenta lo suyo y se cierra con su conteo. */
 function pintarCajasEfe(){
@@ -12282,7 +12282,7 @@ async function anularMov(id, luego){
     : "Anulado. Queda a la vista, tachado.");
   if(luego) luego();
 }
-/** El formulario de un movimiento. op: { sucursal, soloEfectivo, luego } */
+/** El formulario de un movimiento. op: { sucursal, soloEfectivo, caja, luego } */
 function abrirMovimiento(op){
   if(document.getElementById("movFondo") || !PLATA.d) return;
   const todo = !!PLATA.d.puedeTodo;
@@ -12300,9 +12300,16 @@ function abrirMovimiento(op){
   // desde Gerencia. Para anotar en otra razón social se cambia la sucursal.
   const origenes = activas.filter(c => (!op.sucursal || c.sucursal === op.sucursal) && (!op.soloEfectivo || todo || c.tipo === "efectivo"));
   if(!origenes.length){ toast(todo ? "No hay cuentas cargadas de " + nomSuc(op.sucursal) + ": cargalas en Gerencia → Cuentas y gastos → Nueva cuenta." : "Todavía no hay caja cargada: pedile a gerencia que la cargue."); return; }
-  const pre = origenes.find(c => c.tipo === "efectivo" && c.sucursal === op.sucursal) || origenes[0];
+  // V.0.12.76: partida, cada caja de efectivo dice para qué es; por defecto
+  // la que se está mirando en Caja y si no, la de facturas.
+  const efe = (c, s) => c.tipo === "efectivo" && c.sucursal === s;
+  const partida = s => activas.some(c => efe(c, s) && c.comprobantes === "arca") && activas.some(c => efe(c, s) && c.comprobantes === "x");
+  const para = c => c.tipo === "efectivo" && partida(c.sucursal) ? (c.comprobantes === "arca" ? " (facturas y notas)" : c.comprobantes === "x" ? " (Recibo X)" : "") : "";
+  const pre = origenes.find(c => op.caja && c.id === op.caja && efe(c, op.sucursal))
+    || origenes.find(c => efe(c, op.sucursal) && c.comprobantes === "arca" && partida(op.sucursal))
+    || origenes.find(c => efe(c, op.sucursal)) || origenes[0];
   const idLocal = idNuevo();
-  const opc = (l, sel) => l.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === sel ? " selected" : "") + '>' + txt(nomSuc(c.sucursal) + " · " + nombreCuenta(c)) + '</option>').join("");
+  const opc = (l, sel) => l.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === sel ? " selected" : "") + '>' + txt(nomSuc(c.sucursal) + " · " + nombreCuenta(c) + para(c)) + '</option>').join("");
   const tipos = ["gasto","pago-proveedor","retiro","cobranza","sena","transferencia"].concat(todo ? ["ajuste"] : []);
   const hoy = PLATA.d.hoy;
   document.body.insertAdjacentHTML("beforeend",
@@ -12548,7 +12555,7 @@ async function pintarPlataCaja(forzar){
 document.getElementById("btnAnotarMov").addEventListener("click", async () => {
   await traerPlata();
   if(PLATA.error){ toast(PLATA.error); return; }
-  abrirMovimiento({ sucursal: S.cajaSuc || PLATA.d.sucursal || S.suc, soloEfectivo: true, luego: () => pintarPlataCaja(true) });
+  abrirMovimiento({ sucursal: S.cajaSuc || PLATA.d.sucursal || S.suc, soloEfectivo: true, caja: EFE.caja, luego: () => pintarPlataCaja(true) });
 });
 document.getElementById("tbPlataCaja").addEventListener("click", e => clicMov(e, () => pintarPlataCaja(true)));
 
@@ -12625,7 +12632,7 @@ async function pintarCuentas(){
     const cs = d.cuentas.filter(c => c.sucursal === x.id);
     return '<div class="cta-grupo">' + txt(x.n) + '</div>' + (cs.length ? cs.map(c =>
       '<div class="cta-fila"><div><b>' + txt(c.nombre) + '</b>' + (c.activa ? '' : ' <span class="pill p-n">dada de baja</span>') +
-        // V.0.12.74: para qué comprobantes es la caja de efectivo.
+        // V.0.12.76: para qué comprobantes es la caja de efectivo.
         (c.tipo === "efectivo" && c.comprobantes ? ' <span class="pill p-n">' + (c.comprobantes === "arca" ? "facturas y notas" : "Recibo X") + '</span>' : '') +
         '<small>' + txt(TIPO_CTA[c.tipo] || c.tipo) + (c.tipo === "banco" ? ' · ' + txt(c.banco) + (c.clase === "cc" ? ' · cuenta corriente' : ' · caja de ahorro') : '') +
         ' · desde el ' + fechaCorta(c.desde) + '</small>' +
@@ -12747,7 +12754,7 @@ function abrirCuenta(c){
       '<label class="ancho">Nombre<input id="ctaNombre" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: Caja del mostrador, Mercado Pago, Galicia CA" value="' + atrib(c ? c.nombre : "") + '"></label>' +
       '<label id="ctaBancoEt">Banco<input id="ctaBanco" type="text" maxlength="60" autocomplete="off" value="' + atrib(c ? c.banco : "") + '"></label>' +
       '<label id="ctaClaseEt">Tipo de cuenta<select id="ctaClase"><option value="ca"' + (c && c.clase === "ca" ? " selected" : "") + '>Caja de ahorro</option><option value="cc"' + (c && c.clase === "cc" ? " selected" : "") + '>Cuenta corriente</option></select></label>' +
-      // V.0.12.74: con una caja de facturas y otra de Recibo X, la plata va sola a la suya.
+      // V.0.12.76: con una caja de facturas y otra de Recibo X, la plata va sola a la suya.
       '<label id="ctaParaEt" class="ancho">Para qué comprobantes (solo efectivo)<select id="ctaPara">' +
         [["", "Todos: es la única caja de efectivo"], ["arca", "Solo facturas y sus notas (ARCA)"], ["x", "Solo Recibo X y pedidos internos"]].map(o =>
           '<option value="' + o[0] + '"' + (((c && c.comprobantes) || "") === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join("") +
@@ -24050,7 +24057,7 @@ function cbPintarCliente(){
 }
 const cbMarcadas = () => ((CB.d && CB.d.pendientes) || []).filter(p => CB.marc[p.docId] != null);
 const cbSucsMarcadas = () => [...new Set(cbMarcadas().map(p => p.sucursal))];
-/** V.0.12.74: las dos cajas de efectivo de esa razón social, si está partida. */
+/** V.0.12.76: las dos cajas de efectivo de esa razón social, si está partida. */
 function cbPartidas(suc){
   const ef = ((CB.d && CB.d.cuentas) || []).filter(c => c.sucursal === suc && c.tipo === "efectivo" && c.activa !== false);
   const arca = ef.find(c => c.comprobantes === "arca"), x = ef.find(c => c.comprobantes === "x");
@@ -24078,7 +24085,7 @@ function cbPintarForm(){
         ? '<select id="cbCuenta">' + cuentas.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === CB.cuenta ? ' selected' : '') + '>' + nomCta(c) + '</option>').join("") +
           (enCartera ? '<option value=""' + (CB.cuenta === "" ? ' selected' : '') + '>Todavía no se depositó (en cartera)</option>' : '') + '</select>'
         : '<span class="por" style="color:var(--bad)">' + cbSinCuentaTxt(suc) + '</span>') + '</div>' +
-    // V.0.12.74 (Damián: "el recibo que se emite, uno que cuente una y otra lo otro").
+    // V.0.12.76 (Damián: "el recibo que se emite, uno que cuente una y otra lo otro").
     (CB.forma === "efectivo" && !aC && cbPartidas(suc)
       ? '<div class="campo ancho"><p class="cx-nota" style="margin:0">Con dos cajas de efectivo la plata se reparte sola: lo que cancela de facturas entra en <b>' +
           txt(cbPartidas(suc).arca.nombre) + '</b> y lo de Recibo X o pedidos en <b>' + txt(cbPartidas(suc).x.nombre) + '</b>.</p></div>'

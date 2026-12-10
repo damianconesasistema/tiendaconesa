@@ -9,6 +9,7 @@ import {
   mesAR,
   repartir,
   limpiarPedidoMovimiento,
+  cuentaParaElegir,
   limpiarCuenta,
   saldoDe,
   resumenGastos,
@@ -220,7 +221,7 @@ test("cajaParaCobro: en qué caja entra la plata de una venta", () => {
   assert.match(String(cajaParaCobro(mpSrl, "srl", "08-Cuenta corriente 30 días")), /cuenta corriente/);
 });
 
-test("limpiarCuenta: la caja de efectivo dice para qué comprobantes es (V.0.12.74)", () => {
+test("limpiarCuenta: la caja de efectivo dice para qué comprobantes es (V.0.12.76)", () => {
   const base = { sucursal: "tsl", tipo: "efectivo", nombre: "EFECTIVO 2", saldoInicial: 0, desde: "2026-12-10" };
   const x = limpiarCuenta({ ...base, comprobantes: "x" });
   assert.ok(typeof x !== "string" && x.comprobantes === "x");
@@ -233,4 +234,12 @@ test("limpiarCuenta: la caja de efectivo dice para qué comprobantes es (V.0.12.
   // Solo el efectivo se parte: un banco no lleva la marca.
   const banco = limpiarCuenta({ ...base, tipo: "banco", banco: "Banco Inventado", clase: "ca", comprobantes: "x" });
   assert.ok(typeof banco !== "string" && banco.comprobantes === "");
+});
+
+test("cuentaParaElegir: lo que hace falta para elegir, con para qué es la caja y sin saldos", () => {
+  const c = {
+    id: "c1", sucursal: "tsl", tipo: "efectivo" as const, nombre: "EFECTIVO 2", banco: "", clase: null,
+    saldoInicial: 1234, desde: "2026-12-01", activa: true, comprobantes: "x" as const,
+  };
+  assert.deepEqual(cuentaParaElegir(c), { id: "c1", sucursal: "tsl", tipo: "efectivo", nombre: "EFECTIVO 2", banco: "", comprobantes: "x" });
 });

@@ -29,7 +29,7 @@ import {
 // - Los movimientos salen de las cuentas de efectivo de esa sucursal
 //   (PuntoMovimiento, Gerencia parte 1): gastos, retiros, depositos.
 // - Un cierre a la vez por sucursal (lock de Postgres hasta el COMMIT).
-// - V.0.12.74: con dos cajas de efectivo en la razón social (una "arca" para
+// - V.0.12.76: con dos cajas de efectivo en la razón social (una "arca" para
 //   facturas y sus notas, otra "x" para el Recibo X; punto-cajas-reglas.ts),
 //   cada una se abre y se cierra con su conteo: cuenta lo que entró en ella y
 //   los movimientos de esa cuenta. Sin partir, todo como antes.
@@ -57,7 +57,7 @@ export type CierreGuardado = {
   /** V.0.11.297: si se dio de baja (reset o eliminado), cuando y quien. Solo
    *  viene en el historial: la caja no la cuenta. */
   baja: { en: string; por: string } | null;
-  /** V.0.12.74: la caja (cuenta de efectivo) y su nombre si estaba partida
+  /** V.0.12.76: la caja (cuenta de efectivo) y su nombre si estaba partida
    *  ("" si era la única de la sucursal). */
   cuentaId: string | null;
   caja: string;
@@ -81,11 +81,11 @@ export type EstadoCaja = {
   abierta: boolean;
   /** Abierta desde un dia anterior: hay que cerrarla y volver a abrirla. */
   vieja: boolean;
-  /** V.0.12.74: cuál de las cajas de la sucursal es. */
+  /** V.0.12.76: cuál de las cajas de la sucursal es. */
   caja: CajaDeCierre;
 };
 
-/** V.0.12.74: cada caja de la sucursal, abierta o cerrada (para elegirla). */
+/** V.0.12.76: cada caja de la sucursal, abierta o cerrada (para elegirla). */
 export type ResumenCaja = CajaDeCierre & { abierta: boolean; vieja: boolean };
 
 const MAX_HISTORIAL = 60;
@@ -142,7 +142,7 @@ const PESOS_DE = Prisma.sql`CASE WHEN "datos"->'dolares' IS NOT NULL
   ELSE ${SIGNO} END`;
 const USD_DE = Prisma.sql`COALESCE(("datos"->'dolares'->>'usd')::float8, 0)`;
 
-/** V.0.12.74: las cuentas de efectivo de esa razón social, de la primera que
+/** V.0.12.76: las cuentas de efectivo de esa razón social, de la primera que
  *  se cargó a la última (el orden que usan las reglas de las cajas). */
 export async function cajasEfeDe(db: Db, sucursal: string): Promise<CajaEfe[]> {
   const filas = await db.puntoCuenta.findMany({
@@ -189,7 +189,7 @@ function docsEfectivo(db: Db, sucursal: string, cuando: Prisma.Sql): Promise<Fil
 /** Lo cobrado en efectivo y los movimientos del efectivo entre (desde, hasta]. */
 async function efectivoEntre(db: Db, sucursal: string, cp: CajaYPartidas, desde: Date, hasta: Date): Promise<{ ventas: number; movimientos: number; usd: number }> {
   const { caja, partidas } = cp;
-  // V.0.12.74: partida, lo de esta caja (ver punto-cajas-reglas.ts).
+  // V.0.12.76: partida, lo de esta caja (ver punto-cajas-reglas.ts).
   if (partidas && caja.cuentaId) {
     const cobrados = await docsEfectivo(db, sucursal, Prisma.sql`d."eliminadoEn" IS NULL AND d."createdAt" > ${desde} AND d."createdAt" <= ${hasta}`);
     const devueltos = await docsEfectivo(db, sucursal, Prisma.sql`d."createdAt" <= ${desde} AND d."eliminadoEn" > ${desde} AND d."eliminadoEn" <= ${hasta}`);
@@ -259,7 +259,7 @@ export async function estadoCaja(sucursal: string, cuentaId?: string | null): Pr
   };
 }
 
-/** V.0.12.74: las cajas de la sucursal (una, o dos si está partida), con si
+/** V.0.12.76: las cajas de la sucursal (una, o dos si está partida), con si
  *  están abiertas. */
 export async function estadosDeCajas(sucursal: string): Promise<ResumenCaja[]> {
   const cp = (await cajaDe(prisma, sucursal, null, false)) as CajaYPartidas;
@@ -277,7 +277,7 @@ export async function estadosDeCajas(sucursal: string): Promise<ResumenCaja[]> {
  *  cobrar" / "a la hora de cierre que tiene que cerrar caja"): por que no se
  *  puede cobrar en esa caja, o null si se puede. */
 export async function porQueNoCobra(sucursal: string, nombre: string, tipoDoc: string): Promise<string | null> {
-  // V.0.12.74: partida, la caja donde va a entrar ESTE comprobante.
+  // V.0.12.76: partida, la caja donde va a entrar ESTE comprobante.
   const cuentas = await cajasEfeDe(prisma, sucursal);
   const p = cajasPartidas(cuentas, sucursal);
   const clase: ClaseCaja = claseDeDoc(tipoDoc);
@@ -302,7 +302,7 @@ export async function listarCierres(sucursales: string[] | null, historial = fal
     where: {
       ...(historial ? {} : { reseteadoEn: null }),
       ...(sucursales ? { sucursal: { in: sucursales } } : {}),
-      // V.0.12.74: partida, los de esa caja.
+      // V.0.12.76: partida, los de esa caja.
       ...(cuentaId ? { cuentaId } : {}),
     },
     orderBy: [{ hasta: "desc" }, { creadoEn: "desc" }],
@@ -322,7 +322,7 @@ export async function eliminarCierre(id: string, usuario: string): Promise<Cierr
   if (!c || c.reseteadoEn) return "Esa apertura o cierre ya no está: recargá la página.";
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${"punto-cierre:" + c.sucursal}))`;
-    // V.0.12.74: partida, la última de su caja (la otra lleva las suyas).
+    // V.0.12.76: partida, la última de su caja (la otra lleva las suyas).
     const cp = (await cajaDe(tx, c.sucursal, c.cuentaId, false)) as CajaYPartidas;
     const suya = cp.todas.find((k) => k.cuentaId === c.cuentaId) ?? cp.caja;
     const ult = await tx.puntoCierre.findFirst({
@@ -342,7 +342,7 @@ export async function eliminarCierre(id: string, usuario: string): Promise<Cierr
 export async function resetearCaja(sucursal: string, usuario: string, cuentaId: string | null = null): Promise<number> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${"punto-cierre:" + sucursal}))`;
-    // V.0.12.74: partida y con una caja pedida, solo esa; si no, la sucursal entera.
+    // V.0.12.76: partida y con una caja pedida, solo esa; si no, la sucursal entera.
     const cp = cuentaId ? await cajaDe(tx, sucursal, cuentaId, true) : null;
     const where = cp && cp.caja.clase !== "todo" ? filtroCaja(sucursal, cp.caja) : { sucursal };
     const r = await tx.puntoCierre.updateMany({
@@ -367,7 +367,7 @@ export async function cerrarCaja(p: {
   /** V.0.12.25: los dólares contados y los que se retiran al cerrar. */
   usdContado?: unknown;
   usdRetiro?: unknown;
-  /** V.0.12.74: cuál caja (la cuenta de efectivo). Sin ella, la primera. */
+  /** V.0.12.76: cuál caja (la cuenta de efectivo). Sin ella, la primera. */
   cuentaId?: unknown;
 }): Promise<{ cierre: CierreGuardado; repetido: boolean } | { error: string }> {
   const idLocal = typeof p.idLocal === "string" ? p.idLocal.trim() : "";
@@ -487,7 +487,7 @@ export async function detalleCierre(
      WHERE d."sucursal" = ${c.sucursal} AND d."tipo" IN ${TIPOS_PLATA}
        AND COALESCE(d."datos"->>'forma', '') LIKE '01-Efectivo%' AND ${cuando}
      ORDER BY ${orden}`;
-  // V.0.12.74: un cierre de caja partida lista lo que entró en ESA caja (la
+  // V.0.12.76: un cierre de caja partida lista lo que entró en ESA caja (la
   // otra, la de hoy si sigue; si no, igual queda afuera lo anotado en ella).
   const clase = c.clase === "arca" || c.clase === "x" ? c.clase : null;
   let deEsta: (d: Doc) => boolean = () => true;

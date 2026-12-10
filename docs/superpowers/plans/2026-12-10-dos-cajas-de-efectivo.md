@@ -150,7 +150,7 @@
 
 ### Task 7: Versión, memoria, publicar
 
-- [ ] **Step 1:** V.0.12.74 con su entrada (qué cambia y que hasta marcar las cajas todo sigue igual).
+- [ ] **Step 1:** V.0.12.76 con su entrada (qué cambia y que hasta marcar las cajas todo sigue igual).
 - [ ] **Step 2:** Memoria: nueva `conesa_dos_cajas_efectivo.md` + línea en MEMORY.md.
-- [ ] **Step 3:** Push a main; esperar `/sistema/version` = V.0.12.74.
+- [ ] **Step 3:** Push a main; esperar `/sistema/version` = V.0.12.76.
 - [ ] **Step 4:** Pedir a Damián el OK para armar las cajas (marcar EFECTIVO/CAJA MOSTRADOR "Solo facturas" y crear "EFECTIVO 2" "Solo Recibo X" en las tres, con la caja cerrada).

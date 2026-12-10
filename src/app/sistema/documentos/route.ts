@@ -194,7 +194,7 @@ export async function POST(req: Request): Promise<Response> {
   // sucursal cerrada (o abierta desde otro día), no se emiten.
   if (limpio.doc.tipo === "factura" || limpio.doc.tipo === "sin-comprobante") {
     try {
-      // V.0.12.74: con dos cajas, mira la de este comprobante.
+      // V.0.12.76: con dos cajas, mira la de este comprobante.
       const no = await porQueNoCobra(limpio.doc.sucursal, nombreSucursalPunto(limpio.doc.sucursal), limpio.doc.tipo);
       if (no) return json({ error: no });
     } catch {

@@ -106,10 +106,17 @@ export type Cuenta = {
   /** YYYY-MM-DD: desde que dia cuentan los movimientos. */
   desde: string;
   activa: boolean;
-  /** V.0.12.74, solo efectivo: "" todos los comprobantes, "arca" facturas y
+  /** V.0.12.76, solo efectivo: "" todos los comprobantes, "arca" facturas y
    *  sus notas, "x" Recibo X y pedidos internos (ver punto-cajas-reglas.ts). */
   comprobantes: "" | "arca" | "x";
 };
+
+/** Lo que hace falta para elegir una cuenta en el cobro o el pago, sin
+ *  saldos. V.0.12.76: con para qué es la caja de efectivo (el aviso del cobro
+ *  de cuenta corriente lo necesita para saber si la razón social está partida). */
+export function cuentaParaElegir(c: Cuenta): Pick<Cuenta, "id" | "sucursal" | "tipo" | "nombre" | "banco" | "comprobantes"> {
+  return { id: c.id, sucursal: c.sucursal, tipo: c.tipo, nombre: c.nombre, banco: c.banco, comprobantes: c.comprobantes };
+}
 
 export type Movimiento = {
   id: string;
@@ -191,7 +198,7 @@ export function limpiarCuenta(x: unknown): Omit<Cuenta, "id"> | string {
   if (!Number.isFinite(saldo) || Math.abs(saldo) > MONTO_MAXIMO) return "El saldo con el que arranca no es un número válido.";
   const desde = o.desde;
   if (!esDia(desde)) return "Poné desde qué día cuenta el saldo.";
-  // V.0.12.74: solo una caja de efectivo se parte por comprobante.
+  // V.0.12.76: solo una caja de efectivo se parte por comprobante.
   const comprobantes = tipo === "efectivo" && (o.comprobantes === "arca" || o.comprobantes === "x") ? o.comprobantes : "";
   return { sucursal, tipo, nombre, banco, clase, saldoInicial: dePesos(aCentavos(saldo)), desde, activa: o.activa !== false, comprobantes };
 }

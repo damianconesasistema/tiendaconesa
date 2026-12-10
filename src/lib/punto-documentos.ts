@@ -551,7 +551,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
   // V.0.12.18: la caja donde entra la plata. Tiene que ser de esta sucursal,
   // estar activa y ser del tipo de la forma de pago; si no, no se emite nada.
   let caja: { id: string; nombre: string; tipo: string } | null = null;
-  // V.0.12.74: con dos cajas de efectivo, la factura va a la de facturas y el
+  // V.0.12.76: con dos cajas de efectivo, la factura va a la de facturas y el
   // Recibo X a la otra, sola (Damián: "uno que cuente una y otra lo otro").
   const sola =
     d.tipo === "factura" || d.tipo === "sin-comprobante"

@@ -703,7 +703,7 @@ model PuntoCuenta {
   desde         String
   /// No se borra: se da de baja.
   activa        Boolean           @default(true)
-  /// V.0.12.74 (migracion 76), solo efectivo: para que comprobantes es la
+  /// V.0.12.76 (migracion 76), solo efectivo: para que comprobantes es la
   /// caja. "" todos (como antes) | arca (facturas y sus notas) | x (Recibo X
   /// y pedidos internos). Con una "arca" y una "x" activas, la razon social
   /// tiene dos cajas, cada una con su apertura y su cierre.
@@ -817,7 +817,7 @@ model PuntoCierre {
   /// completar a modo de ejemplo".
   reseteadoEn  DateTime?
   reseteadoPor String?
-  /// V.0.12.74 (migracion 76): la caja de efectivo (PuntoCuenta) que se abrio
+  /// V.0.12.76 (migracion 76): la caja de efectivo (PuntoCuenta) que se abrio
   /// o cerro. Con dos cajas en la razon social, cada una lleva sus cierres.
   /// null = sin cuenta de efectivo cargada (la caja de la sucursal).
   cuentaId     String?
