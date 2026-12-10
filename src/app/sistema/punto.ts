@@ -815,6 +815,17 @@ input.sel-art{width:16px; height:16px; margin:0 8px 0 0; vertical-align:-3px; ac
 .pf-fnueva label.d2{grid-column:span 2}
 .pf-fnueva input, .pf-fnueva select{width:100%; min-width:0}
 .pf-fnueva button{height:40px}
+/* V.0.12.74: la factura subida con su archivo y cuánto está pagada. */
+.fp-cab{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:4px}
+.fp-sub{display:block; color:var(--ink-3); font-size:11.5px}
+.fp-nota{margin:6px 0 0; font-size:12.5px; color:var(--ink-2)}
+.pf-facts td{white-space:normal}
+.fp-rev-prev{text-align:center}
+.fp-rev-prev img{max-width:100%; max-height:280px; object-fit:contain; border:1px solid var(--line); border-radius:8px}
+.fp-avisos{margin-top:10px}
+.fp-avisos p{margin:0 0 6px}
+.fp-pagos{margin-top:12px; display:flex; flex-direction:column; gap:6px; font-size:13px}
+.fp-pagos label{display:flex; align-items:center; gap:8px; cursor:pointer}
 /* V.0.11.286: el resumen de la lista, como un aviso, arriba de todo. */
 .cx-resumen{margin:10px 0 12px; padding:12px 16px; border:2px solid var(--accent); border-radius:10px; background:var(--accent-soft); font-size:14.5px; line-height:1.5}
 .cx-resumen .t{font-family:var(--font-d); font-weight:800; font-size:15.5px; margin-bottom:2px}
@@ -16344,7 +16355,7 @@ prvG("prvAsociar").addEventListener("click", abrirAsociar);
    Se cargan acá o solas al agendar un pago con el número en el concepto; al
    agendar se eligen de la lista. */
 const FPRV_URL = "/sistema/proveedores/facturas";
-const FP = { prv: null, lista: [], en: 0 };
+const FP = { prv: null, lista: [], en: 0, sinFactura: [], aFavor: [] };
 const conceptoFact = f => "Factura " + (f.tipo ? f.tipo + " " : "") + f.nro;
 /** El número de factura que hay en un texto ("Factura A 0001-00001234"). */
 function nroFactTxt(t){
@@ -16352,34 +16363,44 @@ function nroFactTxt(t){
   return m ? m[1].padStart(m[1].length > 4 ? 5 : 4, "0") + "-" + m[2].padStart(8, "0") : "";
 }
 const tipoFactTxt = t => { const m = /\\b(?:factura|fact|fc|f)\\.?\\s*([ABCMEX])\\b/i.exec(String(t || "")); return m ? m[1].toUpperCase() : ""; };
-async function traerFactsPrv(nombre){
-  if(!nombre || !(puede("pagos") || puede("proveedores"))) return [];
+/** V.0.12.74: las facturas, los pagos ya hechos sin factura y lo que quedó a favor. */
+async function traerFactsPrvTodo(nombre){
+  const nada = { facturas: [], sinFactura: [], aFavor: [] };
+  if(!nombre || !(puede("pagos") || puede("proveedores"))) return nada;
   const d = await pedirJson("GET", FPRV_URL + "?proveedor=" + encodeURIComponent(nombre));
   if(d.error) throw new Error(d.error);
-  return d.facturas || [];
+  return { facturas: d.facturas || [], sinFactura: d.sinFactura || [], aFavor: d.aFavor || [] };
 }
+async function traerFactsPrv(nombre){ return (await traerFactsPrvTodo(nombre)).facturas; }
 async function pintarFactsPrv(p){
   const c = prvG("pfFacturas"); if(!c) return;
   const en = ++FP.en;
-  FP.prv = p; FP.lista = [];
+  FP.prv = p; FP.lista = []; FP.sinFactura = []; FP.aFavor = [];
   if(!p || !(puede("pagos") || puede("proveedores"))){ c.hidden = true; c.innerHTML = ""; return; }
   c.hidden = false;
   c.innerHTML = '<div class="pf-facts"><h4>Facturas del proveedor</h4><p class="por">Trayendo las facturas…</p></div>';
   let error = "";
-  try{ FP.lista = await traerFactsPrv(p.razonSocial); }catch(e){ error = String(e.message || e); }
+  let d = null;
+  try{ d = await traerFactsPrvTodo(p.razonSocial); }catch(e){ error = String(e.message || e); }
   if(en !== FP.en) return;
+  if(d){ FP.lista = d.facturas; FP.sinFactura = d.sinFactura; FP.aFavor = d.aFavor; }
   pintarFactsPrvLista(error);
 }
 function pintarFactsPrvLista(error){
   const c = prvG("pfFacturas"), p = FP.prv; if(!c || !p) return;
   const cel = (t, h, cl) => '<label' + (cl ? ' class="' + cl + '"' : '') + '><span>' + t + '</span>' + h + '</label>';
-  const fila = f => '<tr><td>' + txt(conceptoFact(f)) + (f.origen === "compra" ? '<small style="display:block;color:var(--ink-3)">subida en Adjuntar</small>' : '') + '</td>' +
+  const ingresa = puede("productos") || puede("listas");
+  const fila = f => '<tr><td>' + txt(conceptoFact(f)) +
+    (f.archivo ? ' <a class="link-chico" href="' + atrib(FPRV_URL + "?archivo=" + encodeURIComponent(f.id)) + '" target="_blank" rel="noopener" title="' + atrib(f.archivo) + '">📎 Ver</a>' : '') +
+    (f.origen === "compra" ? '<small class="fp-sub">subida en Adjuntar</small>' : f.mercaderia ? '<small class="fp-sub">✓ mercadería ingresada</small>' : '') + '</td>' +
     '<td>' + (f.fecha ? pgDia(f.fecha) : '') + '</td><td class="r">' + (f.monto ? fmt2(f.monto) : '—') + '</td>' +
-    '<td>' + (f.dtoPago ? pTxt(f.dtoPago) + ' %' : '') + '</td><td>' + (f.vence ? pgDia(f.vence) : '') + '</td>' +
-    '<td>' + (f.agenda === "pagado" ? '<span class="pill p-ok">pagada</span>' : f.agenda === "pendiente" ? '<span class="pill p-warn">agendada</span>' : '<span class="pill p-n">sin agendar</span>') + '</td>' +
-    '<td class="r">' + (f.origen === "compra" ? '' : '<button class="link-chico" type="button" data-fp-borrar="' + atrib(f.id) + '">Sacar</button>') + '</td></tr>';
-  c.innerHTML = '<div class="pf-facts"><h4>Facturas del proveedor</h4>' +
-    '<p class="por" style="margin:0">Las que cargues acá se eligen al agendar un pago (en Concepto): traen el total, el vencimiento y el descuento por pago en término.</p>' +
+    '<td>' + (f.vence ? pgDia(f.vence) : '') + (f.dtoPago ? '<small class="fp-sub">' + pTxt(f.dtoPago) + ' % por pago en término</small>' : '') + '</td>' +
+    '<td>' + pagosDeFact(f) + '</td>' +
+    '<td class="r">' + (f.archivo && !f.mercaderia && ingresa ? '<button class="link-chico" type="button" data-fp-ingresar="' + atrib(f.id) + '">Ingresar la mercadería</button> ' : '') +
+      (f.origen === "compra" ? '' : '<button class="link-chico" type="button" data-fp-borrar="' + atrib(f.id) + '">Sacar</button>') + '</td></tr>';
+  c.innerHTML = '<div class="pf-facts"><div class="fp-cab"><h4>Facturas del proveedor</h4>' +
+      '<button class="b2" type="button" id="fpSubir">📎 Subir factura</button><input id="fpArch" type="file" accept="application/pdf,image/*" hidden></div>' +
+    '<p class="por" style="margin:0">Subí la factura (PDF o foto): la IA lee sus datos y queda guardada con el archivo. También se puede cargar a mano acá abajo. Se eligen al agendar un pago (en Concepto) y en la agenda con «Facturas».</p>' +
     (error ? '<p class="cx-res mal">' + txt(error) + '</p>' : '') +
     '<div class="pf-fnueva">' +
       cel("Tipo", '<select id="fpTipo"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="M">M</option><option value="X">X</option><option value="">—</option></select>') +
@@ -16389,8 +16410,126 @@ function pintarFactsPrvLista(error){
       cel("Desc. por pago en término %", '<input id="fpDto" type="text" inputmode="decimal" placeholder="0" autocomplete="off">', "d2") +
       cel("Vence", '<input id="fpVence" type="date">') +
       '<button class="b1" type="button" id="fpCargar">Cargar la factura</button></div>' +
-    (FP.lista.length ? '<div class="tabla-wrap" style="max-height:230px;overflow:auto"><table class="densa"><thead><tr><th>Factura</th><th>Fecha</th><th class="r">Total</th><th>Desc. pago</th><th>Vence</th><th>Agenda</th><th></th></tr></thead><tbody>' +
+    (FP.sinFactura.length ? '<p class="fp-nota"><b>Pagos sin factura:</b> ' + FP.sinFactura.map(x => txt(pagoCorto(x))).join(" · ") + '</p>' : '') +
+    (FP.aFavor.length ? '<p class="fp-nota"><b>A favor:</b> ' + FP.aFavor.map(x => fmt2(x.monto) + ' ' + txt("(sobró de " + pagoCorto(x) + ")")).join(" · ") + '</p>' : '') +
+    (FP.lista.length ? '<div class="tabla-wrap" style="max-height:260px;overflow-y:auto;overflow-x:hidden"><table class="densa"><thead><tr><th>Factura</th><th>Fecha</th><th class="r">Total</th><th>Vence</th><th>Pagos</th><th></th></tr></thead><tbody>' +
       FP.lista.map(fila).join("") + '</tbody></table></div>' : '<p class="por" style="margin:0">Todavía no tiene facturas cargadas.</p>') + '</div>';
+}
+/** "eCheq $ 500.000,00 el 05/12/2026". */
+const pagoCorto = x => (x.forma && PG_FORMAS[x.forma] ? PG_FORMAS[x.forma] : "Pago") + " " + fmt2(x.monto) + (x.dia ? " el " + pgDia(x.dia) : "");
+/** Cuánto está pagada (V.0.12.74, el reparto lo hace el servidor). */
+function pagosDeFact(f){
+  const r = f.reparto || { pagado: 0, agendado: 0, falta: null, pagos: [] };
+  const sub = t => '<small class="fp-sub">' + txt(t) + '</small>';
+  const ag = r.agendado > 0 ? sub("agendado " + fmt2(r.agendado)) : "";
+  let h;
+  if(r.falta === null || r.falta === undefined) h = r.pagado > 0 ? '<span class="pill p-n">sin total</span>' + sub("pagado " + fmt2(r.pagado)) : r.agendado > 0 ? "" : '<span class="pill p-n">sin pagos</span>';
+  else if(r.falta === 0) h = '<span class="pill p-ok">pagada</span>';
+  else if(!r.pagado && !r.agendado) h = '<span class="pill p-n">sin pagos</span>';
+  else h = '<span class="pill p-warn">falta ' + fmt2(r.falta) + '</span>';
+  const tit = (r.pagos || []).map(x => (x.estado === "pagado" ? "Pagado: " : "Agendado: ") + pagoCorto(x)).join(" · ");
+  return '<span' + (tit ? ' title="' + atrib(tit) + '"' : '') + '>' + h + (r.falta === 0 ? "" : ag) + '</span>';
+}
+function blobDeBase64(b64, tipo){
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Blob([u8], { type: tipo });
+}
+/** V.0.12.74: sube la factura (PDF o foto), la lee la IA y se revisa antes de guardarla. */
+async function subirFactPrv(file){
+  const p = FP.prv; if(!p || !file) return;
+  const b = prvG("fpSubir");
+  const listo = () => { const x = prvG("fpSubir"); if(x){ x.disabled = false; x.textContent = "📎 Subir factura"; } };
+  if(b){ b.disabled = true; b.textContent = "Leyendo la factura…"; }
+  let enc;
+  try{ enc = await encogerParaLaIA(file); }catch(e){ listo(); toast("No pude abrir ese archivo."); return; }
+  const n0 = String(file.name || "factura"), pto = n0.lastIndexOf(".");
+  const nombre = enc.mime === "image/jpeg" && !esPdf(file) ? (pto > 0 ? n0.slice(0, pto) : n0) + ".jpg" : n0;
+  const d = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"leer", tipo: enc.mime, nombre, datos: enc.base64 });
+  listo();
+  if(FP.prv !== p) return;
+  if(d.error){
+    if(!confirm("No pude leer la factura: " + d.error + " ¿La cargás a mano, con el archivo?")) return;
+    abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, {}, []);
+    return;
+  }
+  abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, d.factura || {}, d.filas || []);
+}
+function abrirRevFact(p, arch, fac, filas){
+  const viejo = document.getElementById("fpRev"); if(viejo) viejo.remove();
+  const url = URL.createObjectURL(blobDeBase64(arch.base64, arch.tipo));
+  const esImg = arch.tipo.indexOf("image/") === 0;
+  const num = v => v ? pTxt(v) : "";
+  const pagos = puede("pagos") ? FP.sinFactura.slice() : [];
+  const campo = (et, id, v, extra) => '<label>' + et + '<input id="' + id + '" ' + (extra || 'type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"') + ' value="' + atrib(v) + '"></label>';
+  document.body.insertAdjacentHTML("beforeend",
+    '<div id="fpRev" class="envio" style="z-index:2000">' +
+    '<div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="fpRevTit">' +
+    '<div class="envio-h"><h3 id="fpRevTit">Factura de ' + txt(p.razonSocial) + '</h3>' +
+      '<button type="button" id="fpRevX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
+    '<div class="mov-cuerpo">' +
+    '<div class="fp-rev-prev">' + (esImg ? '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="La factura subida"></a>'
+      : '<a class="b2" href="' + url + '" target="_blank" rel="noopener">📎 Ver el PDF (' + txt(arch.nombre) + ')</a>') + '</div>' +
+    '<p class="por" style="margin:8px 0 10px">' + (fac.numero || fac.total ? 'Revisá lo que leyó la IA y corregí lo que haga falta.' : 'Completá los datos de la factura.') + '</p>' +
+    '<div class="mov-form">' +
+      '<label>Tipo<select id="frTipo">' + ["A","B","C","M","E","X",""].map(t => '<option value="' + t + '"' + ((fac.tipo || "") === t ? " selected" : "") + '>' + (t || "—") + '</option>').join("") + '</select></label>' +
+      campo("Número *", "frNro", fac.numero || "", 'type="text" maxlength="20" autocomplete="off" placeholder="0001-00001234"') +
+      campo("Fecha", "frFecha", fac.fecha || "", 'type="date"') +
+      campo("Vence", "frVence", fac.vence || "", 'type="date"') +
+      campo("Neto $", "frNeto", num(fac.neto)) +
+      campo("IVA $", "frIva", num(fac.iva)) +
+      campo("Total $", "frTotal", num(fac.total)) +
+      campo("Desc. por pago en término %", "frDto", num(fac.dtoPago), 'type="text" inputmode="decimal" autocomplete="off" placeholder="0"') +
+    '</div>' +
+    '<div class="fp-avisos" id="frAvisos"></div>' +
+    (pagos.length ? '<div class="fp-pagos"><b>¿Es de alguno de estos pagos ya hechos sin factura?</b>' +
+      pagos.map(x => '<label><input type="checkbox" data-fr-pago="' + atrib(x.id) + '"> ' + txt(pagoCorto(x)) + (SUCURSALES.length > 1 ? ' · ' + txt(nomSuc(x.sucursal)) : '') + '</label>').join("") + '</div>' : '') +
+    '</div>' +
+    '<div class="envio-acc"><button class="b2" type="button" id="frNo">Cancelar</button><button class="b1" type="button" id="frSi">Guardar la factura</button></div>' +
+    '</div></div>');
+  const fondo = document.getElementById("fpRev"), g = id => document.getElementById(id);
+  const cuitPrv = String(p.cuit || "").replace(/[^0-9]/g, "");
+  const avisos = () => {
+    const l = [];
+    if(fac.cuitEmisor && cuitPrv && fac.cuitEmisor !== cuitPrv)
+      l.push("El CUIT de la factura (" + cuitTxt(fac.cuitEmisor) + ") no es el de " + p.razonSocial + " (" + cuitTxt(cuitPrv) + "): fijate que sea de este proveedor.");
+    if(fac.cuitCliente && !SUC_DE_CUIT[fac.cuitCliente])
+      l.push("La factura está hecha a otro CUIT (" + cuitTxt(fac.cuitCliente) + "), no a una razón social de Conesa.");
+    const neto = aNum(g("frNeto").value) || 0, iva = aNum(g("frIva").value) || 0, total = aNum(g("frTotal").value) || 0;
+    if(neto && total && Math.abs(neto + iva - total) > 1)
+      l.push("Neto + IVA da " + fmt2(neto + iva) + " y el total dice " + fmt2(total) + ": revisá los números (puede tener percepciones u otros impuestos aparte).");
+    g("frAvisos").innerHTML = l.map(t => '<p class="cx-res mal">' + txt(t) + '</p>').join("") +
+      (fac.cuitCliente && SUC_DE_CUIT[fac.cuitCliente] ? '<p class="por" style="margin:0">Hecha a ' + txt(nomSuc(SUC_DE_CUIT[fac.cuitCliente])) + '.</p>' : '');
+  };
+  avisos();
+  fondo.addEventListener("input", e => { if(e.target.closest("#frNeto,#frIva,#frTotal")) avisos(); });
+  let cerrado = false;
+  const tecla = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } };
+  const cerrar = () => { if(cerrado) return; cerrado = true; fondo.remove(); URL.revokeObjectURL(url); document.removeEventListener("keydown", tecla, true); };
+  document.addEventListener("keydown", tecla, true);
+  g("fpRevX").addEventListener("click", cerrar);
+  g("frNo").addEventListener("click", cerrar);
+  g("frSi").addEventListener("click", async () => {
+    const nro = g("frNro").value.trim();
+    if(!nro){ toast("Poné el número de la factura."); g("frNro").focus(); return; }
+    const b = g("frSi"); b.disabled = true; b.textContent = "Guardando…";
+    const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"subir", proveedor: p.razonSocial, proveedorId: p.id || null,
+      tipo: g("frTipo").value, nro, fecha: g("frFecha").value, vence: g("frVence").value,
+      monto: aNum(g("frTotal").value) || 0, neto: aNum(g("frNeto").value) || 0, iva: aNum(g("frIva").value) || 0,
+      dtoPago: aNum(g("frDto").value) || 0, cuitEmisor: fac.cuitEmisor || "", cuitCliente: fac.cuitCliente || "",
+      adjunto: { tipo: arch.tipo, nombre: arch.nombre, datos: arch.base64 }, lectura: { filas, factura: fac } });
+    if(r.error){ b.disabled = false; b.textContent = "Guardar la factura"; toast("No se guardó: " + r.error); return; }
+    const elegidos = [...fondo.querySelectorAll("[data-fr-pago]:checked")].map(x => pagos.find(y => y.id === x.dataset.frPago)).filter(Boolean);
+    let unidos = 0, mal = "";
+    for(const x of elegidos){
+      const u = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: x.id, version: x.version, facturas: [r.factura.nro] });
+      if(u.error) mal = u.error; else unidos++;
+    }
+    cerrar();
+    toast((r.yaEstaba ? "Esa factura ya estaba: le guardé el archivo y los datos revisados." : "Factura guardada con su archivo.") +
+      (unidos ? " Unida a " + (unidos === 1 ? "1 pago" : unidos + " pagos") + "." : "") + (mal ? " Un pago no se unió: " + mal : ""));
+    if(FP.prv === p) pintarFactsPrv(p);
+  });
 }
 async function cargarFactPrv(){
   const p = FP.prv; if(!p) return;
@@ -16406,13 +16545,22 @@ async function cargarFactPrv(){
 }
 prvG("pfFacturas").addEventListener("click", async e => {
   if(e.target.closest("#fpCargar")){ cargarFactPrv(); return; }
+  if(e.target.closest("#fpSubir")){ prvG("fpArch").click(); return; }
+  const bi = e.target.closest("[data-fp-ingresar]");
+  if(bi){ const f = FP.lista.find(x => x.id === bi.dataset.fpIngresar); if(f) ingresarMercaderia(f); return; }
   const b = e.target.closest("[data-fp-borrar]"); if(!b) return;
   const f = FP.lista.find(x => x.id === b.dataset.fpBorrar); if(!f) return;
-  if(!confirm("¿Saco la " + conceptoFact(f) + " de " + (FP.prv ? FP.prv.razonSocial : "este proveedor") + "?\\n\\nLos pagos que ya agendaste con ella quedan como están.")) return;
+  if(!confirm("¿Saco la " + conceptoFact(f) + " de " + (FP.prv ? FP.prv.razonSocial : "este proveedor") + "?\\n\\nLos pagos que ya agendaste con ella quedan como están." + (f.archivo ? " El archivo de la factura también se borra." : ""))) return;
   const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"borrar", id: f.id });
   if(r.error){ toast("No se sacó: " + r.error); return; }
   toast("Factura sacada.");
   pintarFactsPrv(FP.prv);
+});
+prvG("pfFacturas").addEventListener("change", e => {
+  if(e.target.id !== "fpArch") return;
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if(f) subirFactPrv(f);
 });
 // Enter en la carga de la factura la carga (y no guarda el proveedor).
 prvG("pfFacturas").addEventListener("keydown", e => {
