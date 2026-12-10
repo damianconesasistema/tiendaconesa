@@ -1,0 +1,129 @@
+// Dos cajas de efectivo por razón social (V.0.12.74): las reglas, sin base.
+//
+// Damián, 10/12/2026: "con respecto a las cajas necesito que la de efectivo
+// una sea para comprobantes de ARCA y la otra cuenta Efectivo 2 para los
+// comprobantes" y "el recibo que se emite, uno que cuente una y otra lo
+// otro". Cada caja se abre y se cierra con su propio conteo ("Sí, conteo
+// separado") y la S.R.L. se parte igual ("No, partila igual"): se decide por
+// el tipo de comprobante, no por el CAE (la S.R.L. no factura por ARCA desde
+// Punto). Diseño: docs/superpowers/specs/2026-12-10-dos-cajas-de-efectivo-design.md
+//
+// - La factura (con CAE o interna) y sus notas van a la caja marcada "arca";
+//   el Recibo X ("sin-comprobante") y el pedido interno, a la marcada "x".
+// - Una razón social está "partida" cuando tiene las dos cajas de efectivo
+//   activas. Sin partir, todo sigue como antes: una caja y un cierre.
+//
+// Sin ningún import a propósito: lo usan el servidor y las pruebas con node solo.
+
+export type ClaseCaja = "arca" | "x";
+/** Para qué comprobantes es una caja de efectivo: "" todos (como antes). */
+export type ParaComprobantes = "" | "arca" | "x";
+
+export type CajaEfe = {
+  id: string;
+  sucursal: string;
+  tipo: string;
+  activa: boolean;
+  nombre: string;
+  comprobantes: ParaComprobantes;
+};
+
+export function limpiarComprobantes(x: unknown): ParaComprobantes {
+  return x === "arca" || x === "x" ? x : "";
+}
+
+const deEfectivo = (c: CajaEfe, sucursal: string) => c.activa && c.tipo === "efectivo" && c.sucursal === sucursal;
+
+/** Las dos cajas de una razón social partida (la primera de cada marca, en el
+ *  orden dado), o null si le falta alguna. */
+export function cajasPartidas(cuentas: readonly CajaEfe[], sucursal: string): { arca: CajaEfe; x: CajaEfe } | null {
+  const arca = cuentas.find((c) => deEfectivo(c, sucursal) && c.comprobantes === "arca");
+  const x = cuentas.find((c) => deEfectivo(c, sucursal) && c.comprobantes === "x");
+  return arca && x ? { arca, x } : null;
+}
+
+/** La caja de efectivo de una razón social sin partir: la primera activa. */
+export function cajaPrincipal(cuentas: readonly CajaEfe[], sucursal: string): CajaEfe | null {
+  return cuentas.find((c) => deEfectivo(c, sucursal)) ?? null;
+}
+
+/** De qué caja es un comprobante. Una nota, la de su factura. */
+export function claseDeDoc(tipo: string, tipoDeSuFactura?: string | null): ClaseCaja {
+  if (tipo === "nota-credito" || tipo === "nota-debito") return tipoDeSuFactura === "sin-comprobante" ? "x" : "arca";
+  return tipo === "sin-comprobante" || tipo === "pedido-interno" ? "x" : "arca";
+}
+
+/** Una caja que se abre y se cierra. cuentaId null = no hay cuenta de
+ *  efectivo cargada (la caja de la sucursal, como antes). */
+export type CajaDeCierre = { cuentaId: string | null; clase: "todo" | ClaseCaja; nombre: string };
+
+export function cajasDeCierre(cuentas: readonly CajaEfe[], sucursal: string): CajaDeCierre[] {
+  const p = cajasPartidas(cuentas, sucursal);
+  if (p)
+    return [
+      { cuentaId: p.arca.id, clase: "arca", nombre: p.arca.nombre },
+      { cuentaId: p.x.id, clase: "x", nombre: p.x.nombre },
+    ];
+  const pr = cajaPrincipal(cuentas, sucursal);
+  return [{ cuentaId: pr ? pr.id : null, clase: "todo", nombre: pr ? pr.nombre : "Efectivo" }];
+}
+
+/** Un comprobante cobrado en efectivo, con lo que hace falta para saber en
+ *  qué caja entró. En las notas, facturaTipo y facturaCajaId son los de su
+ *  factura. */
+export type DocPlata = {
+  tipo: string;
+  total: number;
+  cajaId: string | null;
+  facturaTipo: string | null;
+  facturaCajaId: string | null;
+  dolares: { pesos?: number; vuelto?: number; usd?: number } | null;
+};
+
+type Partidas = { arca: { id: string }; x: { id: string } };
+
+/** La caja donde entró la plata de ese comprobante: la que quedó anotada si
+ *  es una de las dos (lo cobrado antes de partir entró en la caja vieja, que
+ *  pasó a ser una de ellas); si no, la de su clase. */
+export function cajaDelDoc(d: DocPlata, p: Partidas): string {
+  const nota = d.tipo === "nota-credito" || d.tipo === "nota-debito";
+  const id = nota ? d.facturaCajaId : d.cajaId;
+  if (id && (id === p.arca.id || id === p.x.id)) return id;
+  return p[claseDeDoc(d.tipo, d.facturaTipo)].id;
+}
+
+const cent = (n: number) => Math.round((Number(n) || 0) * 100);
+
+/** Lo que movió esa caja: pagada en dólares, en pesos cuenta lo que dio menos
+ *  el vuelto (los dólares aparte); la nota de crédito resta. */
+export function plataDeCaja(docs: readonly DocPlata[], cajaId: string, p: Partidas): { pesos: number; usd: number } {
+  let pesos = 0, usd = 0;
+  for (const d of docs) {
+    if (cajaDelDoc(d, p) !== cajaId) continue;
+    if (d.dolares) {
+      pesos += cent(d.dolares.pesos ?? 0) - cent(d.dolares.vuelto ?? 0);
+      usd += cent(d.dolares.usd ?? 0);
+    } else pesos += d.tipo === "nota-credito" ? -cent(d.total) : cent(d.total);
+  }
+  return { pesos: pesos / 100, usd: usd / 100 };
+}
+
+/** En qué cajas entra el efectivo de un recibo de cuenta corriente: lo que
+ *  cancela de cada clase, a su caja; lo que queda a favor, a la elegida. */
+export function repartirCobranza(
+  imputs: readonly { monto: number; tipo: string }[],
+  total: number,
+  p: Partidas,
+  elegidaId: string,
+): { cuentaId: string; monto: number }[] {
+  const por = new Map<string, number>([[p.arca.id, 0], [p.x.id, 0]]);
+  let imputado = 0;
+  for (const i of imputs) {
+    const id = p[claseDeDoc(i.tipo)].id;
+    por.set(id, (por.get(id) ?? 0) + cent(i.monto));
+    imputado += cent(i.monto);
+  }
+  const resto = cent(total) - imputado;
+  if (resto > 0) por.set(elegidaId, (por.get(elegidaId) ?? 0) + resto);
+  return [...por].filter(([, c]) => c > 0).map(([cuentaId, c]) => ({ cuentaId, monto: c / 100 }));
+}
