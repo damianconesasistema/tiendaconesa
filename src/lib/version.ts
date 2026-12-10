@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.69";
+export const APP_VERSION = "V.0.12.70";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.70",
+    date: "2026-12-10",
+    changes: [
+      "Agenda de pagos (Damián: \"esto no está filtrando\"): con la lista vacía no aparecían la lista \"Avisar ... días antes\" ni la opción \"Solo gastos personales\" (la pantalla cortaba antes). Ahora están siempre para Gerencia. Además, la agenda vacía explica qué muestra: lo que hay que pagar, con vencimiento. Los gastos ya pagados y anotados están en Cuentas y gastos (Gastos por día y por rubro), no en la agenda.",
+    ],
+  },
   {
     version: "V.0.12.69",
     date: "2026-12-10",

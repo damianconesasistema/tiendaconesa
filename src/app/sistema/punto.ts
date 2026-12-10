@@ -21772,6 +21772,11 @@ function pintarListaPg(){
   if(PG.error && !PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">' + txt(PG.error) + '</td></tr>'; cnt.textContent = ""; tiles.innerHTML = ""; return; }
   if(!PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">Cargando la agenda…</td></tr>'; cnt.textContent = ""; return; }
   const hoy = PG.d.hoy || pgHoy();
+  // V.0.12.70: lo de Gerencia (cuándo avisa y los personales) también con la
+  // lista vacía (antes cortaba antes y no aparecía).
+  const op = document.getElementById("pgTipoPers"); if(op) op.hidden = !PG.d.puedeTodo;
+  const ag = document.getElementById("pgAvisarGen");
+  if(ag){ ag.hidden = !PG.d.puedeTodo; if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
   const todos = (PG.d.pagos || []).filter(p => (!PG.suc || p.sucursal === PG.suc) && (!PG.tipo || (p.tipo || "pago-proveedor") === PG.tipo));
   const r = { vencido:{ n:0, c:0 }, hoy:{ n:0, c:0 }, pronto:{ n:0, c:0 }, despues:{ n:0, c:0 } };
   for(const p of todos) if(p.estado === "pendiente"){ const s = pgSituacion(p, hoy); r[s].n++; r[s].c += Math.round(p.monto * 100); }
@@ -21797,8 +21802,12 @@ function pintarListaPg(){
     (quiere === "pendiente" && PG.sit ? " · " + PG_SIT[PG.sit].toLowerCase() : "") + (PG.d.truncado ? " · hay más, no entran todos" : "");
   if(!lista.length){
     const hay = todos.some(p => p.estado === "pendiente");
+    const que = PG.tipo === "gasto" ? "gastos" : PG.tipo === "personal" ? "gastos personales" : PG.tipo === "pago-proveedor" ? "pagos a proveedores" : "pagos";
+    const de = PG.suc ? " de " + txt(sucDe(PG.suc).n) : "";
     tb.innerHTML = '<tr><td colspan="8" class="vacio">' + (quiere !== "pendiente" ? "Nada en los últimos 120 días." :
-      hay ? "Ninguno con ese filtro." : "No hay pagos agendados. Tocá <b>Nuevo pago</b> para cargar el primero.") + '</td></tr>';
+      hay ? "Ninguno con ese filtro." : "No hay " + que + " agendados" + de + ". La agenda muestra lo que <b>hay que pagar</b> (con su vencimiento), para que avise." +
+        (PG.tipo !== "pago-proveedor" ? " Los gastos ya pagados y anotados están en Gerencia → Cuentas y gastos (Gastos por día y por rubro)." : "") +
+        " Tocá <b>Nuevo pago</b> para agendar uno.") + '</td></tr>';
     return;
   }
   const cuentaN = id => { const c = (PG.d.cuentas || []).find(x => x.id === id); return c ? c.nombre : ""; };
@@ -21835,9 +21844,7 @@ function pintarListaPg(){
   }
   const orden = k => k === "p" ? 0 : k === "z" ? 2 : 1;
   const claves = [...grupos.keys()].sort((a, b) => orden(a) - orden(b) || COLL_ES.compare(a, b));
-  const op = document.getElementById("pgTipoPers"); if(op) op.hidden = !(PG.d && PG.d.puedeTodo);
-  const ag = document.getElementById("pgAvisarGen");
-  if(ag){ ag.hidden = !(PG.d && PG.d.puedeTodo); if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
+
   tb.innerHTML = claves.map(k => {
     const l = grupos.get(k), tot = l.reduce((x, p) => x + Math.round(montoDe(p) * 100), 0) / 100;
     return '<tr class="pg-grupo"><td colspan="8"><b>' + (k === "p" ? "Pagos a proveedores" : k === "z" ? "Gastos personales · no son del negocio" : "Gastos · " + txt(k.slice(2))) + '</b>' +
