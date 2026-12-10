@@ -80,7 +80,15 @@ export type DocPlata = {
   dolares: { pesos?: number; vuelto?: number; usd?: number } | null;
 };
 
-type Partidas = { arca: { id: string }; x: { id: string } };
+export type Partidas = { arca: { id: string }; x: { id: string } };
+
+/** Las dos cajas vistas desde una: la otra puede no saberse (el detalle de un
+ *  cierre viejo, si después se dio de baja): con una marca que no es ninguna
+ *  cuenta, lo que entró en la otra igual queda afuera de esta. */
+export function partidasDeCaja(cuentaId: string, clase: ClaseCaja, otraId: string | null): Partidas {
+  const otra = { id: otraId || "(la otra caja)" };
+  return clase === "arca" ? { arca: { id: cuentaId }, x: otra } : { arca: otra, x: { id: cuentaId } };
+}
 
 /** La caja donde entró la plata de ese comprobante: la que quedó anotada si
  *  es una de las dos (lo cobrado antes de partir entró en la caja vieja, que

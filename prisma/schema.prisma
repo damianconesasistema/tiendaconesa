@@ -821,6 +821,9 @@ model PuntoCierre {
   /// o cerro. Con dos cajas en la razon social, cada una lleva sus cierres.
   /// null = sin cuenta de efectivo cargada (la caja de la sucursal).
   cuentaId     String?
+  /// "" la unica caja de la sucursal | arca (facturas) | x (Recibo X): como
+  /// estaba partida al abrir o cerrar, para que su detalle no cambie despues.
+  clase        String    @default("")
 
   @@index([sucursal, hasta])
   @@index([cuentaId, hasta])

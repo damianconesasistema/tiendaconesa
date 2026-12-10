@@ -12,6 +12,7 @@ import {
   cajasPartidas,
   claseDeDoc,
   limpiarComprobantes,
+  partidasDeCaja,
   plataDeCaja,
   repartirCobranza,
 } from "../../src/lib/punto-cajas-reglas.ts";
@@ -99,4 +100,18 @@ test("la marca de la caja: arca, x o nada", () => {
   assert.equal(limpiarComprobantes("x"), "x");
   assert.equal(limpiarComprobantes("X"), "");
   assert.equal(limpiarComprobantes(undefined), "");
+});
+
+test("el detalle de un cierre sabe qué es suyo aunque no se sepa cuál es la otra caja", () => {
+  const deA = partidasDeCaja("A", "arca", null);
+  const deX = partidasDeCaja("X", "x", null);
+  assert.equal(cajaDelDoc(doc({ tipo: "sin-comprobante", cajaId: "A" }), deA), "A");
+  assert.notEqual(cajaDelDoc(doc({ tipo: "sin-comprobante", cajaId: "X" }), deA), "A");
+  assert.notEqual(cajaDelDoc(doc({ tipo: "sin-comprobante", cajaId: null }), deA), "A");
+  assert.equal(cajaDelDoc(doc({ tipo: "factura", cajaId: null }), deA), "A");
+  assert.equal(cajaDelDoc(doc({ tipo: "sin-comprobante", cajaId: null }), deX), "X");
+  // Desde X, lo anotado en A solo se distingue si se sabe que A es la otra.
+  assert.equal(cajaDelDoc(doc({ tipo: "sin-comprobante", cajaId: "A" }), partidasDeCaja("X", "x", "A")), "A");
+  // Con la otra conocida, es lo mismo que las dos cajas.
+  assert.deepEqual(partidasDeCaja("X", "x", "A"), { arca: { id: "A" }, x: { id: "X" } });
 });

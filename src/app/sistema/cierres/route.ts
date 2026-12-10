@@ -1,5 +1,5 @@
 import { registrar } from "@/lib/actividad";
-import { cerrarCaja, detalleCierre, eliminarCierre, estadoCaja, listarCierres, resetearCaja } from "@/lib/punto-cierres";
+import { cerrarCaja, detalleCierre, eliminarCierre, estadoCaja, estadosDeCajas, listarCierres, resetearCaja } from "@/lib/punto-cierres";
 import { generarCierrePdf, nombreArchivoCierre } from "@/lib/punto-cierre-pdf";
 import { emisorDe } from "@/lib/punto-emisor";
 import { prisma } from "@/lib/db";
@@ -11,8 +11,11 @@ import { quienEntra } from "../clave";
 //   GET  ?suc=tsl          -> { estado, cierres } como esta esa caja ahora
 //                             (con cuanto abrio, cuanto tendria que haber) y
 //                             sus ultimos cierres
+//        &caja=ID          -> V.0.12.74: con dos cajas de efectivo, cual
+//                             (sin ella, la de facturas); devuelve tambien
+//                             { cajas } las de la sucursal, abiertas o no
 //   GET                    -> { cierres } los ultimos de las que puede ver
-//   POST {accion:"abrir"|"cerrar", sucursal, idLocal, billetes, retiro,
+//   POST {accion:"abrir"|"cerrar", sucursal, caja?, idLocal, billetes, retiro,
 //         destino, nota, yo?} -> { ok, cierre }
 //   POST {accion:"resetear", sucursal, yo?} -> { ok, reseteados } solo
 //         gerencia ("gerencia" o "cuentas"): los cierres dejan de contar
@@ -73,7 +76,8 @@ export async function GET(req: Request): Promise<Response> {
       const u2 = await prisma.adminUser.findUnique({ where: { username: c.usuario }, select: { nombre: true } }).catch(() => null);
       const datos = {
         ...c,
-        sucursalNombre: nombreSucursalPunto(c.sucursal),
+        // V.0.12.74: con dos cajas, el PDF dice cuál.
+        sucursalNombre: nombreSucursalPunto(c.sucursal) + (c.caja ? ` · ${c.caja}` : ""),
         billetes: c.billetes as Record<string, number>,
         cerro: (u2?.nombre || c.usuario).replace(/[<>]/g, ""),
         anulado: !!c.baja,
@@ -95,8 +99,13 @@ export async function GET(req: Request): Promise<Response> {
     if (!esSucursalPunto(suc)) return json({ error: "Esa sucursal no existe." }, 400);
     if (!esGerencia(yo) && fueraDeSucursal(yo.sucursales, suc))
       return json({ error: `Tu usuario no ve la caja de ${nombreSucursalPunto(suc)}.` }, 403);
-    const [estado, cierres] = await Promise.all([estadoCaja(suc), listarCierres([suc], historial)]);
-    return json({ estado, cierres });
+    const estado = await estadoCaja(suc, u.searchParams.get("caja"));
+    // V.0.12.74: partida, el historial de esa caja.
+    const [cierres, cajas] = await Promise.all([
+      listarCierres([suc], historial, estado.caja.clase === "todo" ? null : estado.caja.cuentaId),
+      estadosDeCajas(suc),
+    ]);
+    return json({ estado, cierres, cajas });
   } catch {
     return json({ error: "No pude leer la caja: probá de nuevo en un momento." });
   }
@@ -120,9 +129,11 @@ export async function POST(req: Request): Promise<Response> {
     const sr = typeof c.sucursal === "string" ? c.sucursal : "";
     if (!esSucursalPunto(sr)) return json({ error: "Elegí de qué sucursal es la caja." }, 400);
     try {
-      const n = await resetearCaja(sr, yo.usuario);
+      const cajaId = typeof c.caja === "string" && c.caja ? c.caja.slice(0, 40) : null;
+      const n = await resetearCaja(sr, yo.usuario, cajaId);
+      const cual = cajaId ? (await estadoCaja(sr, cajaId)).caja : null;
       await registrar(
-        `Punto: reseteó la caja de efectivo de ${nombreSucursalPunto(sr)}`,
+        `Punto: reseteó la caja de efectivo ${cual && cual.clase !== "todo" ? cual.nombre + " " : ""}de ${nombreSucursalPunto(sr)}`,
         `${n} ${n === 1 ? "cierre queda" : "cierres quedan"} sin contar (no se borran); la caja vuelve a abrirse de cero.`,
         yo.usuario,
       );
@@ -140,7 +151,7 @@ export async function POST(req: Request): Promise<Response> {
       const r = await eliminarCierre(id, yo.usuario);
       if (typeof r === "string") return json({ error: r });
       await registrar(
-        `Punto: eliminó ${r.tipo === "apertura" ? "una apertura" : "un cierre"} de la caja de ${nombreSucursalPunto(r.sucursal)}`,
+        `Punto: eliminó ${r.tipo === "apertura" ? "una apertura" : "un cierre"} de la caja ${r.caja ? r.caja + " " : ""}de ${nombreSucursalPunto(r.sucursal)}`,
         `del ${new Date(r.hasta).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })} · contado $ ${r.contado.toLocaleString("es-AR", { minimumFractionDigits: 2 })} · hecho por ${r.usuario} (no se borra: deja de contar)`,
         yo.usuario,
       );
@@ -170,12 +181,13 @@ export async function POST(req: Request): Promise<Response> {
       usuario: yo.usuario,
       usdContado: c.usdContado,
       usdRetiro: c.usdRetiro,
+      cuentaId: c.caja,
     });
     if ("error" in r) return json({ error: r.error });
     const k = r.cierre;
     if (!r.repetido)
       await registrar(
-        accion === "abrir" ? `Punto: abrió la caja de ${nombreSucursalPunto(suc)}` : `Punto: cerró la caja de ${nombreSucursalPunto(suc)}`,
+        `Punto: ${accion === "abrir" ? "abrió" : "cerró"} la caja ${k.caja ? k.caja + " " : ""}de ${nombreSucursalPunto(suc)}`,
         accion === "abrir"
           ? `Con ${pesos(k.contado)}`
           : `Contado ${pesos(k.contado)} · tendría que haber ${pesos(k.esperado)} · ` +
