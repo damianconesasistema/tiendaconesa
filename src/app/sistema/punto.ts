@@ -20075,6 +20075,15 @@ function cxRevisarPunto(m){
 }
 
 /* ---- leer: la lista de un proveedor */
+/** Hay un renglón que parece el encabezado de una lista (código y precio).
+    Un PDF con texto pero sin eso es un catálogo armado a mano: a la IA. */
+function cxHayCabecera(filas){
+  for(let i = 0; i < Math.min(40, (filas || []).length); i++){
+    const h = (filas[i] || []).map(c => plano(cxT(c)));
+    if(h.filter(Boolean).length >= 3 && h.some(x => /^cod|codigo|sku|^articulo$/.test(x)) && h.some(x => /precio|lista|costo|neto|distribuidor/.test(x))) return true;
+  }
+  return false;
+}
 function cxAdivinar(filas){
   let fila = 0;
   for(let i = 0; i < Math.min(40, filas.length); i++){
@@ -20343,10 +20352,26 @@ async function cxDeshacer(id){
 
 async function cxLeer(file){
   const m = CX.m; if(!m) return;
-  if(!/\\.xlsx$/i.test(file.name)){ toast("Tiene que ser un Excel .xlsx (si es .xls, abrilo y guardalo como .xlsx)."); return; }
+  // V.0.12.82 (Damián: "porque no me toma pdf si quiero actualizar?"): la
+  // lista del proveedor también puede venir en PDF. Si el PDF trae texto se
+  // lee acá, como en "Por adjunto"; si es escaneado, o el texto no deja ver
+  // una tabla con código y precio, lo lee la IA. Después sigue igual que un
+  // Excel: se eligen las columnas y se revisa antes de cambiar nada.
+  const pdf = esPdf(file);
+  if(!pdf && !/\\.xlsx$/i.test(file.name)){ toast("Tiene que ser un Excel .xlsx o un PDF (si es .xls, abrilo y guardalo como .xlsx)."); return; }
+  if(CX.leyendo) return;
   let filas;
-  try{ filas = await filasXlsx(await file.arrayBuffer(), true); }
-  catch(e){ toast("No pude leer " + file.name + ": " + (e && e.message ? e.message : "¿es un Excel?")); return; }
+  try{
+    if(pdf){
+      filas = await filasPdf(await file.arrayBuffer());
+      if(!cxHayCabecera(filas)){
+        CX.leyendo = true; cxPintar();
+        try{ filas = (await filasConIA(file)).filas; } finally { CX.leyendo = false; }
+      }
+      if(!filas || filas.length < 2) throw new Error("no encontré ninguna lista de precios adentro. Si es un catálogo largo, mandá solo las hojas con los precios.");
+    } else filas = await filasXlsx(await file.arrayBuffer(), true);
+  }
+  catch(e){ cxPintar(); toast("No pude leer " + file.name + ": " + (e && e.message ? e.message : (pdf ? "¿es un PDF?" : "¿es un Excel?"))); return; }
   m.filas = filas; m.archivo = file.name; m.tilde = {}; m.mk = {}; m.bolsaNo = {}; m.cajaNo = {}; m.resultado = null; m.hecho = false; m.avisado = false;
   m.colP = cxColsPunto(filas[0] || []);
   if(m.colP){ m.modo = "excel"; m.filtro = "cambia"; }
@@ -20431,10 +20456,16 @@ function cxResumenHtml(m){
 function cxPintar(){
   const m = CX.m, cuerpo = document.getElementById("cxCuerpo"), pie = document.getElementById("cxPie");
   if(!m || !cuerpo) return;
-  const zona = '<div class="soltar" id="cxZona" style="margin:12px 0"><input type="file" id="cxFile" accept=".xlsx" hidden>' +
-    '<div class="st"><b>' + (m.filas ? "Soltá otro Excel acá" : "Soltá el Excel acá") + '</b> o <button class="b2" type="button" data-cx-elegir>elegilo</button></div>' +
+  if(CX.leyendo){
+    cuerpo.innerHTML = '<div class="soltar" style="margin:12px 0"><div class="st"><b>La IA está leyendo el PDF…</b></div>' +
+      '<span class="por">Puede tardar hasta un minuto y medio. Después elegís las columnas y revisás antes de cambiar nada.</span></div>';
+    if(pie) pie.innerHTML = "";
+    return;
+  }
+  const zona = '<div class="soltar" id="cxZona" style="margin:12px 0"><input type="file" id="cxFile" accept=".xlsx,.pdf,application/pdf" hidden>' +
+    '<div class="st"><b>' + (m.filas ? "Soltá otro Excel o PDF acá" : "Soltá el Excel o el PDF acá") + '</b> o <button class="b2" type="button" data-cx-elegir>elegilo</button></div>' +
     '<span class="por">' + (m.desde === "proveedor"
-      ? "La lista del proveedor como la manda (el Excel de FV, por ejemplo): elegís qué columna es el código, el precio de lista y los descuentos, y la próxima vez se acuerda."
+      ? "La lista del proveedor como la manda (el Excel o el PDF de FV, por ejemplo): elegís qué columna es el código, el precio de lista y los descuentos, y la próxima vez se acuerda. El PDF escaneado lo lee la IA."
       : "El Excel que bajaste de Artículos (botón Excel), con tus cambios: lista del proveedor, descuentos (Desc. 1, 2…), recargos, pago contado, IVA, flete, markup, Lista 1, Lista 2, rubro, subrubro, proveedor, stock y stock mínimo, de a cuántos se compra, cómo se vende, descripción. También sirve la lista de un proveedor.") +
     ' Solo se cambian artículos que ya están: no se crea ninguno.</span></div>';
   if(!m.filas){
