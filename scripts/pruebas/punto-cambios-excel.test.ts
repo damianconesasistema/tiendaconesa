@@ -161,3 +161,54 @@ test("el rubro se cambia en masa y se deshace", () => {
   if (typeof sin === "string") throw new Error(sin);
   assert.equal("rubro" in sin, false);
 });
+
+// V.0.12.76 (Damián: "que permita los cambios masivos cambiar stock y stock
+// mínimo"; "todos los ítems deberían aparecer en el Excel y subir los
+// cambios"). El stock va en la foto solo si el cambio lo toca: si no, una
+// venta trabaría el deshacer de un cambio de precios.
+test("stock y stock mínimo: se limpian, se aplican y se deshacen", () => {
+  const c = limpiarCambioExcel({ cod: "A1", antes: { lista: 0, lista1: 0, lista2: 0, stockBA: 2 }, despues: { stockBA: 5, minimo: { BA: 2, TS: 0 } } });
+  if (typeof c === "string") throw new Error(c);
+  assert.deepEqual(c.despues, { stockBA: 5, minimo: { BA: 2, TS: 0 } });
+  assert.equal(c.antes.stockBA, 2);
+  const m0 = limpiarCambioExcel({ cod: "A1", antes: {}, despues: { minimo: { BA: 0, TS: 0 }, stockTS: 0 } });
+  if (typeof m0 === "string") throw new Error(m0);
+  assert.deepEqual(m0.despues, { minimo: null, stockTS: 0 });
+  // Entero, como lo guarda el servidor.
+  assert.equal(typeof limpiarCambioExcel({ cod: "A1", antes: {}, despues: { stockTS: 0.5 } }), "string");
+  assert.equal(typeof limpiarCambioExcel({ cod: "A1", antes: {}, despues: { stockBA: -1 } }), "string");
+  assert.equal(typeof limpiarCambioExcel({ cod: "A1", antes: {}, despues: { stockTS: "x" } }), "string");
+  assert.equal(typeof limpiarCambioExcel({ cod: "A1", antes: {}, despues: { minimo: { BA: 1.5, TS: 0 } } }), "string");
+
+  const a = { cod: "A1", lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "X", stockBA: 2, stockTS: 1, minimo: { BA: 1, TS: 1 } };
+  const n = aplicarAlArticulo(a, { stockBA: 5, minimo: null });
+  if (typeof n === "string") throw new Error(n);
+  assert.equal(n.stockBA, 5);
+  assert.equal(n.stockTS, 1);
+  assert.equal("minimo" in n, false);
+  const antes = fotoDe(a, true), despues = fotoDe(n, true);
+  assert.equal(antes.stockBA, 2);
+  assert.equal(mismaFoto(antes, despues), false);
+  assert.deepEqual(volverAFoto(n, antes), a);
+  // Una venta después: ya no es la misma foto (no se deshace a ciegas).
+  assert.equal(mismaFoto(fotoDe({ ...n, stockBA: 4 }, true), despues), false);
+  // Solo el mínimo: igual es un cambio.
+  const mm = aplicarAlArticulo(a, { minimo: { BA: 3, TS: 1 } });
+  if (typeof mm === "string") throw new Error(mm);
+  assert.equal(mismaFoto(fotoDe(a), fotoDe(mm)), false);
+  assert.deepEqual(volverAFoto(mm, fotoDe(a)), a);
+  // Un cambio de precios: la foto no lleva el stock; una venta no lo traba
+  // y deshacerlo no toca el stock.
+  const p = aplicarAlArticulo(a, { lista1: 130 });
+  if (typeof p === "string") throw new Error(p);
+  assert.equal(fotoDe(p).stockBA, undefined);
+  assert.equal(mismaFoto(fotoDe({ ...p, stockBA: 1 }), fotoDe(p)), true);
+  assert.equal(volverAFoto({ ...p, stockBA: 1 }, fotoDe(a)).stockBA, 1);
+});
+
+test("una foto de antes del mínimo (x: 1) no toca el mínimo", () => {
+  const vieja = { lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "X", x: 1 as const };
+  const a = { cod: "A1", lista: 100, lista1: 130, lista2: 150, iva: 21, tit: "X", minimo: { BA: 2, TS: 0 } };
+  assert.equal(mismaFoto(fotoDe(a), { ...vieja, lista1: 130 }), true);
+  assert.deepEqual(volverAFoto(a, vieja).minimo, { BA: 2, TS: 0 });
+});

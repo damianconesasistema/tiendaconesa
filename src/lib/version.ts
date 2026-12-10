@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.76";
+export const APP_VERSION = "V.0.12.77";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.77",
+    date: "2026-12-10",
+    changes: [
+      "Cambios masivos: nuevas opciones Stock (dejarlo en una cantidad, o sumar y restar, por depósito) y Stock mínimo (por depósito o los dos). Los combos no: su stock sale de sus piezas. Si un artículo se vende mientras tanto, no se pisa.",
+      "El Excel de Artículos trae también el stock mínimo de cada depósito y el stock como estaba al bajarlo. Al subirlo cambian el rubro, el proveedor, el stock y el stock mínimo, además de lo de antes.",
+      "El stock del Excel solo se usa si lo cambiaste vos (distinto de «al bajar»); si se vendió desde que lo bajaste, avisa y queda lo que escribiste.",
+      "La revisión del Excel muestra en Aviso qué cambia en cada artículo (rubro, subrubro, proveedor, stock, mínimo…).",
+      "Todo se puede deshacer en Últimas subidas; el stock se deshace solo si no se movió después.",
+    ],
+  },
   {
     version: "V.0.12.76",
     date: "2026-12-10",

@@ -151,6 +151,18 @@ export async function POST(req: Request): Promise<Response> {
         if (typeof c === "string") return json({ error: c + " No se cambió nada." });
         cambios.push(c);
       }
+      // V.0.12.76: el stock, solo en los depositos de sus sucursales (como al
+      // cargar una factura de compra).
+      const suyas = yo.sucursales;
+      if (suyas) {
+        const puedeDep = (dep: "BA" | "TS") => suyas.some((s) => (dep === "TS" ? s === "tsl" : s === "srl" || s === "cnc"));
+        for (const c of cambios)
+          for (const dep of ["BA", "TS"] as const)
+            if (c.despues[dep === "BA" ? "stockBA" : "stockTS"] !== undefined && !puedeDep(dep))
+              return json({
+                error: `Tu usuario no es de una sucursal del depósito de ${dep === "TS" ? "Córdoba" : "Buenos Aires"}: no puede cambiarle el stock. No se cambió nada.`,
+              });
+      }
       const columnas = origen === "proveedor" ? limpiarColumnas(cuerpo.columnas) : null;
       const r = await aplicarCambiosExcel(cambios, { origen, marca, archivo, columnas }, quien);
       if (r.actualizados)

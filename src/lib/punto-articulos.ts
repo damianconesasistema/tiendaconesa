@@ -1035,6 +1035,22 @@ export async function aplicarCambiosExcel(
         r.malos.push({ cod: cb.cod, motivo: "es un combo: el costo sale de sus piezas" });
         continue;
       }
+      // V.0.12.76: el stock. Un combo no tiene stock propio (sale de sus
+      // piezas). Si se vendio o se movio desde que se armo la revision, no se
+      // pisa: va a "cambiaron en el medio".
+      const tocaStock = "stockBA" in cb.despues || "stockTS" in cb.despues;
+      if (tocaStock && a.combo && Array.isArray(a.combo.piezas) && a.combo.piezas.length) {
+        r.malos.push({ cod: cb.cod, motivo: "es un combo: su stock sale de sus piezas" });
+        continue;
+      }
+      if (
+        tocaStock &&
+        ((cb.antes.stockBA !== undefined && !igualPlata(a.stockBA ?? 0, cb.antes.stockBA)) ||
+          (cb.antes.stockTS !== undefined && !igualPlata(a.stockTS ?? 0, cb.antes.stockTS)))
+      ) {
+        r.cambiados.push(cb.cod);
+        continue;
+      }
       if (!igualPlata(a.lista, cb.antes.lista) || !igualPlata(a.lista1, cb.antes.lista1) || !igualPlata(a.lista2, cb.antes.lista2)) {
         r.cambiados.push(cb.cod);
         continue;
@@ -1044,8 +1060,8 @@ export async function aplicarCambiosExcel(
         r.malos.push({ cod: cb.cod, motivo: nuevo });
         continue;
       }
-      const antes = fotoDe(a as unknown as Record<string, unknown>);
-      const despues = fotoDe(nuevo);
+      const antes = fotoDe(a as unknown as Record<string, unknown>, tocaStock);
+      const despues = fotoDe(nuevo, tocaStock);
       if (mismaFoto(antes, despues)) continue;
       articulos[i] = nuevo as unknown as ArticuloPunto;
       renglones.push({ cod: cb.cod, antes, despues });
@@ -1094,7 +1110,7 @@ export async function deshacerCambiosExcel(
         continue;
       }
       const a = articulos[i] as unknown as Record<string, unknown>;
-      if (!mismaFoto(fotoDe(a), rg.despues)) {
+      if (!mismaFoto(fotoDe(a, !!rg.despues.st), rg.despues)) {
         tocadosDespues.push(rg.cod);
         continue;
       }

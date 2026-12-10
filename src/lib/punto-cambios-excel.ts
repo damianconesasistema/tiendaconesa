@@ -50,11 +50,24 @@ export type DespuesExcel = {
   /** V.0.12.75: el rubro de Punto (SANITARIOS, GRIFERIA, o uno nuevo). null
    *  vuelve al que sale de GBP. */
   rubro?: string | null;
+  /** V.0.12.76: el stock mínimo por depósito; null lo saca. */
+  minimo?: MinimoArticulo | null;
+  /** V.0.12.76: el stock de cada depósito (Damián: "que permita los cambios
+   *  masivos cambiar stock y stock mínimo"). */
+  stockBA?: number;
+  stockTS?: number;
 };
+export type MinimoArticulo = { BA: number; TS: number };
 export type ContadoArticulo = { pct: number; dias: number; cheques?: number[] };
 export type VendeArticulo = { suelto: boolean; combo: boolean };
 /** Los campos de los cambios masivos (V.0.11.282), en el orden de la foto. */
 export const CAMPOS_MASIVOS = ["subrubro", "flete", "contado", "bulto", "vende", "proveedor", "rubro"] as const;
+/** V.0.12.76: los que entran con las fotos x: 2 (las de antes no los traen:
+ *  si no estan, no quiere decir que no tenia). */
+export const CAMPOS_MASIVOS_2 = ["minimo"] as const;
+/** V.0.12.76: el stock va en la foto solo si el cambio lo toca (st: 1): si
+ *  no, una venta trabaria el deshacer de un cambio de precios. */
+export const CAMPOS_STOCK = ["stockBA", "stockTS"] as const;
 /** Los de siempre (los del Excel). */
 export const CAMPOS_FOTO = ["lista", "dtos", "recs", "lista1", "lista2", "iva", "tit", "fab"] as const;
 
@@ -62,7 +75,7 @@ export type CambioExcel = {
   cod: string;
   /** Lo que se vio al armar la revision: si el servidor tiene otra cosa, no
    *  se pisa. */
-  antes: { lista: number; lista1: number; lista2: number };
+  antes: { lista: number; lista1: number; lista2: number; stockBA?: number; stockTS?: number };
   despues: DespuesExcel;
 };
 
@@ -78,7 +91,12 @@ export type FotoArticulo = {
   fab?: string;
   /** V.0.11.282: 1 = la foto trae tambien los campos masivos. Las de antes
    *  no los traen: para esas no se miran (si no, ninguna se podria deshacer). */
-  x?: 1;
+  x?: 1 | 2;
+  /** V.0.12.76: 1 = la foto trae el stock (el cambio lo tocaba). */
+  st?: 1;
+  minimo?: MinimoArticulo;
+  stockBA?: number;
+  stockTS?: number;
   subrubro?: string;
   flete?: number;
   contado?: ContadoArticulo;
@@ -151,7 +169,9 @@ export function limpiarCambioExcel(x: unknown): CambioExcel | string {
   if (!cod) return "Un renglón no tiene código.";
   const a = (o.antes ?? {}) as Record<string, unknown>;
   const num0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
-  const antes = { lista: num0(a.lista), lista1: num0(a.lista1), lista2: num0(a.lista2) };
+  const antes: CambioExcel["antes"] = { lista: num0(a.lista), lista1: num0(a.lista1), lista2: num0(a.lista2) };
+  // V.0.12.76: el stock que se vio, para no pisar una venta del medio.
+  for (const k of CAMPOS_STOCK) if (typeof a[k] === "number" && Number.isFinite(a[k])) antes[k] = num0(a[k]);
   const d = (o.despues ?? {}) as Record<string, unknown>;
   if (!d || typeof d !== "object") return `${cod}: no dice qué cambiar.`;
   const despues: DespuesExcel = {};
@@ -190,6 +210,24 @@ export function limpiarCambioExcel(x: unknown): CambioExcel | string {
   // V.0.11.282: los de los cambios masivos.
   if (d.subrubro !== undefined) despues.subrubro = d.subrubro === null ? null : texto(d.subrubro, 40).toUpperCase() || null;
   if (d.proveedor !== undefined) despues.proveedor = d.proveedor === null ? null : texto(d.proveedor, 80) || null;
+  for (const k of CAMPOS_STOCK) {
+    if (d[k] === undefined) continue;
+    const v = d[k];
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 1_000_000)
+      return `${cod}: el stock tiene que ser un número entero de 0 a 1.000.000.`;
+    despues[k] = v;
+  }
+  if (d.minimo !== undefined) {
+    if (d.minimo === null) despues.minimo = null;
+    else {
+      const m = d.minimo as Record<string, unknown>;
+      const ok = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1_000_000;
+      if (!m || typeof m !== "object" || !ok(m.BA ?? 0) || !ok(m.TS ?? 0))
+        return `${cod}: el stock mínimo tiene que ser un número entero de 0 en adelante.`;
+      const BA = Number(m.BA ?? 0), TS = Number(m.TS ?? 0);
+      despues.minimo = BA || TS ? { BA, TS } : null;
+    }
+  }
   if (d.rubro !== undefined) despues.rubro = d.rubro === null ? null : texto(d.rubro, 40).replace(/[<>]/g, "").toUpperCase() || null;
   if (d.flete !== undefined) {
     if (d.flete === null || d.flete === 0) despues.flete = null;
@@ -256,13 +294,13 @@ const igualLista = (a: unknown, b: unknown): boolean => {
 };
 
 /** Lo de un articulo que cambia un Excel, para guardarlo y poder volver. */
-export function fotoDe(a: Record<string, unknown>): FotoArticulo {
+export function fotoDe(a: Record<string, unknown>, conStock = false): FotoArticulo {
   const f: FotoArticulo = {};
   for (const k of ["lista", "lista1", "lista2", "iva"] as const) if (typeof a[k] === "number") f[k] = a[k] as number;
   for (const k of ["dtos", "recs"] as const) if (Array.isArray(a[k])) f[k] = (a[k] as number[]).slice();
   for (const k of ["tit", "fab"] as const) if (typeof a[k] === "string") f[k] = a[k] as string;
   // V.0.11.282: los campos masivos.
-  f.x = 1;
+  f.x = 2;
   if (typeof a.subrubro === "string" && a.subrubro) f.subrubro = a.subrubro;
   if (typeof a.flete === "number" && a.flete > 0) f.flete = a.flete;
   const c = a.contado as ContadoArticulo | null | undefined;
@@ -273,18 +311,31 @@ export function fotoDe(a: Record<string, unknown>): FotoArticulo {
   if (v && typeof v === "object") f.vende = { suelto: v.suelto !== false, combo: v.combo !== false };
   if (typeof a.proveedor === "string" && a.proveedor) f.proveedor = a.proveedor;
   if (typeof a.rubro === "string" && a.rubro) f.rubro = a.rubro;
+  const m = a.minimo as MinimoArticulo | null | undefined;
+  if (m && typeof m === "object" && ((Number(m.BA) || 0) > 0 || (Number(m.TS) || 0) > 0))
+    f.minimo = { BA: Number(m.BA) || 0, TS: Number(m.TS) || 0 };
+  if (conStock) {
+    f.st = 1;
+    for (const k of CAMPOS_STOCK) f[k] = typeof a[k] === "number" ? (a[k] as number) : 0;
+  }
   return f;
 }
 
 const igualContado = (a?: ContadoArticulo, b?: ContadoArticulo): boolean =>
   (!a && !b) || (!!a && !!b && igualPlata(a.pct, b.pct) && a.dias === b.dias && igualLista(a.cheques, b.cheques));
+const minimoTxt = (m?: MinimoArticulo): string => (m ? `${m.BA || 0}|${m.TS || 0}` : "0|0");
 const vendeTxt = (v?: VendeArticulo): string => (v ? `${v.suelto !== false}|${v.combo !== false}` : "true|true");
 
 /** Un articulo vuelto a como estaba en la foto (para deshacer). Con una foto
  *  de antes de V.0.11.282 (sin x), solo los campos del Excel. */
 export function volverAFoto<T extends Record<string, unknown>>(a: T, antes: FotoArticulo): T {
   const n: Record<string, unknown> = { ...a };
-  const ks: readonly string[] = antes.x ? [...CAMPOS_FOTO, ...CAMPOS_MASIVOS] : CAMPOS_FOTO;
+  const ks: readonly string[] = [
+    ...CAMPOS_FOTO,
+    ...(antes.x ? CAMPOS_MASIVOS : []),
+    ...(antes.x === 2 ? CAMPOS_MASIVOS_2 : []),
+    ...(antes.st ? CAMPOS_STOCK : []),
+  ];
   for (const k of ks) {
     const v = (antes as Record<string, unknown>)[k];
     if (v === undefined) delete n[k];
@@ -313,7 +364,11 @@ export function mismaFoto(a: FotoArticulo, b: FotoArticulo): boolean {
         (a.bulto ?? 0) === (b.bulto ?? 0) &&
         vendeTxt(a.vende) === vendeTxt(b.vende) &&
         (a.proveedor ?? "") === (b.proveedor ?? "") &&
-        (a.rubro ?? "") === (b.rubro ?? "")))
+        (a.rubro ?? "") === (b.rubro ?? ""))) &&
+    // V.0.12.76: el minimo, si las dos fotos lo traen (x: 2); el stock, si
+    // las dos lo llevan (st).
+    (!(a.x === 2 && b.x === 2) || minimoTxt(a.minimo) === minimoTxt(b.minimo)) &&
+    (!(a.st && b.st) || (igualPlata(a.stockBA, b.stockBA) && igualPlata(a.stockTS, b.stockTS)))
   );
 }
 
@@ -337,12 +392,13 @@ export function aplicarAlArticulo<T extends Record<string, unknown>>(a: T, d: De
     else delete n.fab;
   }
   // V.0.11.282: null lo saca.
-  for (const k of CAMPOS_MASIVOS) {
+  for (const k of [...CAMPOS_MASIVOS, ...CAMPOS_MASIVOS_2]) {
     const v = d[k];
     if (v === undefined) continue;
     if (v === null) delete n[k];
     else n[k] = typeof v === "object" ? { ...v } : v;
   }
+  for (const k of CAMPOS_STOCK) if (d[k] !== undefined) n[k] = d[k];
   return n as T;
 }
 

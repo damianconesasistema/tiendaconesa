@@ -14016,7 +14016,12 @@ const COLS_ART = [{ k:"cod", t:"Código", w:12 }, { k:"fab", t:"Cód. fabricante
   { k:"mk2", t:"Markup L2 %", w:13, num:true }, { k:"l2", t:"Lista 2", w:16, plata:true },
   { k:"cont", t:"Contado", w:16, plata:true }, { k:"marg", t:"Margen %", w:10, num:true },
   { k:"bulto", t:"Se compra de a", w:15, num:true }, { k:"vende", t:"Se vende", w:18 },
-  { k:"sba", t:"Stock Bs. As.", w:13, num:true }, { k:"sts", t:"Stock Traslasierra", w:17, num:true }];
+  { k:"sba", t:"Stock Bs. As.", w:13, num:true }, { k:"sts", t:"Stock Traslasierra", w:17, num:true },
+  // V.0.12.76 (Damián: "todos los ítems deberían aparecer en el Excel y si
+  // cambio algo que suba los cambios"): el mínimo, y el stock como estaba al
+  // bajarlo, para saber qué cambiaste vos y qué se vendió.
+  { k:"mba", t:"Mínimo Bs. As.", w:14, num:true }, { k:"mts", t:"Mínimo Traslasierra", w:19, num:true },
+  { k:"sba0", t:"Stock Bs. As. al bajar", w:20, num:true }, { k:"sts0", t:"Stock Traslasierra al bajar", w:25, num:true }];
 const ixArt = k => COLS_ART.findIndex(c => c.k === k);
 const vendeTxtArt = p => p.vendeSuelto !== false && p.vendeCombo !== false ? "suelto y en combo" : p.vendeSuelto !== false ? "solo suelto" : "solo en combo";
 function filasArtExport(lista){
@@ -14029,7 +14034,8 @@ function filasArtExport(lista){
       cent(netoProdDe(p)), ivaDe(p), +p.fleteFijo > 0 ? cent(+p.fleteFijo) : "", cent(+p.costo || 0),
       p.dtoGbp ? r2(p.l1) : "", lista1De(p), r2(p.l2), cent(+p.unPago || 0),
       cent(+p.contado || 0), Math.round(margen(p) * 10) / 10,
-      +p.bulto > 1 ? +p.bulto : 1, vendeTxtArt(p), +p.dep.BA || 0, +p.dep.TS || 0];
+      +p.bulto > 1 ? +p.bulto : 1, vendeTxtArt(p), +p.dep.BA || 0, +p.dep.TS || 0,
+      Math.floor(+p.minBA || 0), Math.floor(+p.minTS || 0), +p.dep.BA || 0, +p.dep.TS || 0];
   });
 }
 function nombreArt(ext){
@@ -19807,7 +19813,7 @@ function cxAplicar(a, d){
   }
   for(const k of ["lista1", "lista2", "iva", "tit"]) if(d[k] !== undefined) n[k] = d[k];
   // V.0.11.282: los de los cambios masivos; null lo saca.
-  for(const k of ["subrubro", "flete", "contado", "bulto", "vende", "rubro"]) if(d[k] !== undefined){ if(d[k] === null) delete n[k]; else n[k] = d[k]; }
+  for(const k of ["subrubro", "flete", "contado", "bulto", "vende", "rubro", "minimo", "stockBA", "stockTS"]) if(d[k] !== undefined){ if(d[k] === null) delete n[k]; else n[k] = d[k]; }
   // V.0.11.299: el proveedor propio; null vuelve al de GBP.
   if(d.proveedor !== undefined){
     if(d.proveedor === null){ delete n.proveedor; if(n.catGbp != null) n.cat = n.catGbp; }
@@ -19821,6 +19827,25 @@ function cxAplicar(a, d){
 const cxFacFlete = p => (p.flete > 0 || p.otroCosto > 0) && p.costoProducto > 0 ? p.costo / p.costoProducto : 1;
 /** Arma un renglón: lo de hoy, lo nuevo y, si las listas acompañan al
     costo, la Lista 1 y la 2 en la misma proporción (mismo margen). */
+/** Lo que se vio de un artículo al armar la revisión. V.0.12.76: con el
+    stock si el cambio lo toca (si se vende en el medio, no se pisa). */
+function cxAntesDe(a, d){
+  const o = { lista: +a.lista || 0, lista1: +a.lista1 || 0, lista2: +a.lista2 || 0 };
+  for(const k of ["stockBA", "stockTS"]) if(d[k] !== undefined) o[k] = Math.round(+a[k] || 0);
+  return o;
+}
+/** V.0.12.76: lo que cambia y no es precio, en palabras (para la revisión). */
+function cxOtrosTxt(a, d){
+  const t = [], m = minimoDe(a);
+  if(d.rubro !== undefined) t.push("rubro: " + rubroDelCrudo(a) + " → " + (d.rubro || "el de GBP"));
+  if(d.subrubro !== undefined) t.push("subrubro: " + (cxT(a.subrubro || "") || "sin") + " → " + (d.subrubro || "sin"));
+  if(d.proveedor !== undefined) t.push("proveedor: " + (cxT(a.cat || "") || "sin") + " → " + (d.proveedor || "el de GBP"));
+  for(const dep of ["BA", "TS"]) if(d["stock" + dep] !== undefined) t.push("stock " + depCorto(dep) + ": " + Math.round(+a["stock" + dep] || 0) + " → " + d["stock" + dep]);
+  if(d.minimo !== undefined){ const n = d.minimo || { BA:0, TS:0 }; t.push("mínimo: " + m.BA + "/" + m.TS + " → " + n.BA + "/" + n.TS + " (Bs. As./Traslasierra)"); }
+  if(d.bulto !== undefined) t.push("se compra de a " + (d.bulto || 1));
+  if(d.vende !== undefined) t.push("se vende " + (!d.vende ? "suelto y en combo" : d.vende.suelto ? "solo suelto" : "solo en combo"));
+  return t;
+}
 function cxArmar(a, d, acompanar){
   const p = productoDeGbp(a);
   // Sin los descuentos de GBP el costo sale de la Lista 1: con una lista
@@ -19867,7 +19892,10 @@ function cxColsPunto(cab){
     cont: ix("contado"), marg: ix("margen %"), mk1: ix("markup l1 %"), mk2: ix("markup l2 %"),
     // V.0.11.284: lo que se setea en cada artículo.
     sub: ix("subrubro"), cpct: ix("pago contado %"), cdias: ix("pago contado dias"), flete: ix("flete $ s/iva") >= 0 ? ix("flete $ s/iva") : ix("flete $ c/iva"),
-    bulto: ix("se compra de a"), vende: ix("se vende"), sba: ix("stock bs. as."), sts: ix("stock traslasierra"), desc: [], rec: [] };
+    bulto: ix("se compra de a"), vende: ix("se vende"), sba: ix("stock bs. as."), sts: ix("stock traslasierra"), desc: [], rec: [],
+    // V.0.12.76: el rubro, el proveedor, el mínimo y el stock al bajarlo.
+    rubC: ix("rubro"), prvC: ix("proveedor"), mba: ix("minimo bs. as."), mts: ix("minimo traslasierra"),
+    sba0: ix("stock bs. as. al bajar"), sts0: ix("stock traslasierra al bajar") };
   h.forEach((x, i) => {
     let m = /^desc\\.? ?(\\d+)$/.exec(x); if(m) col.desc[+m[1] - 1] = i;
     m = /^rec\\.? ?(\\d+)$/.exec(x); if(m) col.rec[+m[1] - 1] = i;
@@ -19975,9 +20003,44 @@ function cxRevisarPunto(m){
       if(i < 0) continue; const v = cxN(f[i]);
       if(v != null && !cxIgual(v, hoy, tol)) r.avisos.push("cambiaste «" + n + "», que se calcula solo: no se usa (cambiá la lista o los descuentos)");
     }
-    if((col.sba >= 0 && cxN(f[col.sba]) != null && cxN(f[col.sba]) !== (+p.dep.BA || 0)) ||
-       (col.sts >= 0 && cxN(f[col.sts]) != null && cxN(f[col.sts]) !== (+p.dep.TS || 0)))
-      r.avisos.push("el stock no se cambia por Excel (se mueve con las ventas): no se usa");
+    // V.0.12.76: el rubro, el proveedor, el stock y el mínimo también suben.
+    if(col.rubC >= 0){
+      const x = limpiarRub(cxT(f[col.rubC]));
+      if(x && x !== p.rub){
+        if(esComboArt(p)) r.avisos.push("es un combo: su rubro es COMBO (el rubro del Excel no se usa)");
+        else if(x === "COMBO") r.avisos.push("COMBO lo pone el combo: el rubro del Excel no se usa");
+        else d.rubro = x;
+      }
+    }
+    if(col.prvC >= 0){
+      const x = cxT(f[col.prvC]);
+      if(x && claveAs(x) !== claveAs(a.cat || "")){
+        const real = msPrvReal(x);
+        if(real) d.proveedor = real;
+        else r.avisos.push("«" + x + "» no está en la lista de Proveedores: el proveedor no se cambia");
+      }
+    }
+    // El stock: solo si lo cambiaste vos (distinto de «al bajar»). Si se
+    // vendió desde que bajaste el Excel, queda lo que escribiste y se avisa.
+    for(const [dep, ci, c0] of [["BA", col.sba, col.sba0], ["TS", col.sts, col.sts0]]){
+      if(ci < 0) continue;
+      const v = cxN(f[ci]); if(v == null) continue;
+      const hoy = Math.round(+a["stock" + dep] || 0);
+      if(c0 < 0){ if(v !== hoy) r.avisos.push("el stock de " + nombreDep(dep) + " no se usa: este Excel no tiene la columna «al bajar» (bajá uno nuevo)"); continue; }
+      const alBajar = cxN(f[c0]);
+      if(alBajar != null && v === alBajar) continue;
+      if(Math.floor(v) !== v || v < 0){ mal("el stock de " + nombreDep(dep) + " va en unidades enteras, de 0 en adelante"); continue; }
+      if(esComboArt(p)){ r.avisos.push("es un combo: su stock sale de sus piezas (no se usa)"); continue; }
+      if(alBajar != null && hoy !== alBajar) r.avisos.push("el stock de " + nombreDep(dep) + " cambió desde que bajaste el Excel (era " + alBajar + ", hoy " + hoy + "): queda en " + v);
+      if(v !== hoy) d["stock" + dep] = v;
+    }
+    if(col.mba >= 0 || col.mts >= 0){
+      const h = minimoDe(a);
+      const leerMin = (ci, hv) => { if(ci < 0) return hv; const v = cxN(f[ci]); return v == null ? 0 : v; };
+      const nv = { BA: leerMin(col.mba, h.BA), TS: leerMin(col.mts, h.TS) };
+      if([nv.BA, nv.TS].some(x => Math.floor(x) !== x || x < 0)) mal("el stock mínimo va en unidades enteras, de 0 en adelante");
+      else if(nv.BA !== h.BA || nv.TS !== h.TS) d.minimo = nv.BA || nv.TS ? nv : null;
+    }
     if(r.estado === "error") continue;
     if(usd && ["lista", "cadena", "recargos", "lista1", "lista2", "iva", "contado"].some(k => d[k] !== undefined)){
       mal("tiene el costo en dólares: cambialo en la ficha"); continue;
@@ -20300,7 +20363,7 @@ function cxResumen(m){
   const orden = [...grupos].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
   const txtG = ([k, n]) => k > 0 ? n + (n === 1 ? " sube " : " suben ") + pTxt(k) + " %"
     : k < 0 ? n + (n === 1 ? " baja " : " bajan ") + pTxt(-k) + " %"
-    : n + (n === 1 ? " queda con el mismo costo (cambian descuentos o listas)" : " quedan con el mismo costo (cambian descuentos o listas)");
+    : n + (n === 1 ? " queda con el mismo costo" : " quedan con el mismo costo") + " (cambian otros datos: listas, rubro, stock…)";
   const tope = 6, partes = orden.slice(0, tope).map(txtG);
   if(orden.length > tope){ const resto = orden.slice(tope).reduce((s, g) => s + g[1], 0); partes.push(resto + " con otros porcentajes"); }
   return { n: camb.length, partes,
@@ -20348,7 +20411,7 @@ function cxPintar(){
     '<div class="st"><b>' + (m.filas ? "Soltá otro Excel acá" : "Soltá el Excel acá") + '</b> o <button class="b2" type="button" data-cx-elegir>elegilo</button></div>' +
     '<span class="por">' + (m.desde === "proveedor"
       ? "La lista del proveedor como la manda (el Excel de FV, por ejemplo): elegís qué columna es el código, el precio de lista y los descuentos, y la próxima vez se acuerda."
-      : "El Excel que bajaste de Artículos (botón Excel), con tus cambios: lista del proveedor, descuentos (Desc. 1, 2…), recargos, pago contado, IVA, flete, markup, Lista 1, Lista 2, subrubro, de a cuántos se compra, cómo se vende, descripción. También sirve la lista de un proveedor.") +
+      : "El Excel que bajaste de Artículos (botón Excel), con tus cambios: lista del proveedor, descuentos (Desc. 1, 2…), recargos, pago contado, IVA, flete, markup, Lista 1, Lista 2, rubro, subrubro, proveedor, stock y stock mínimo, de a cuántos se compra, cómo se vende, descripción. También sirve la lista de un proveedor.") +
     ' Solo se cambian artículos que ya están: no se crea ninguno.</span></div>';
   if(!m.filas){
     cuerpo.innerHTML = zona + '<div class="cx-hist" style="margin:4px 0 10px">' + cxHistHtml() + '</div>';
@@ -20471,7 +20534,8 @@ function cxTablaHtml(){
       '<td class="r">' + flecha(cent(p.costo), cent(p2.costo), fmt2) + (cambia ? '<small class="' + (v > 0.05 ? 'cx-sube' : v < -0.05 ? 'cx-baja' : '') + '">' + vt + '</small>' : '') + '</td>' +
       '<td>' + cxMkHtml(r) + '</td>' +
       '<td class="r">' + flecha(cent(p.unPago), cent(p2.unPago), fmt2) + '</td>' +
-      '<td>' + r.avisos.map(t => '<span class="cx-av' + (r.salto ? ' mal' : '') + '">' + txt(t) + '</span>').join("") +
+      '<td>' + (cambia ? cxOtrosTxt(a, r.d || {}).map(t => '<span class="cx-av">' + txt(t) + '</span>').join("") : '') +
+        r.avisos.map(t => '<span class="cx-av' + (r.salto ? ' mal' : '') + '">' + txt(t) + '</span>').join("") +
         (r.cambiaDesc && !r.avisos.length ? '<span class="cx-av">cambian los descuentos</span>' : '') + bolsa + '</td></tr>';
   }).join("");
   const conTilde = f === "cambia" || f === "revisar" || f === "sintilde";
@@ -20617,7 +20681,7 @@ async function cxAplicarYa(){
       (m.acompanar ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo margen)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el margen).") +
       "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
   m.aplicando = true; cxPintarPie();
-  const cambios = van.map(r => ({ cod: r.a.cod, antes: { lista: +r.a.lista || 0, lista1: +r.a.lista1 || 0, lista2: +r.a.lista2 || 0 }, despues: r.d }));
+  const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
   const cuerpo = { accion:"aplicar", yo: soyYo(), origen: m.modo, marca: m.marca, archivo: m.archivo, cambios };
   if(m.modo === "proveedor") cuerpo.columnas = Object.assign({}, m.col, { titulos: cxTitulos(m.filas, m.col.fila) });
   const r = await pedirJson("POST", CX_URL, cuerpo);
@@ -21414,6 +21478,11 @@ const MS_MODOS = [
   { k:"vende", g:"Otros", t:"Cómo se vende (suelto o en combo)", en:"vende",
     ayuda:"Solo en combo: en la venta no se puede sumar suelto. Solo suelto: no se puede usar como pieza de un combo." },
   // V.0.11.299. Damián: "si yo acá le quiero cambiar a los 5 el proveedor".
+  // V.0.12.76. Damián: "que permita los cambios masivos cambiar stock y stock mínimo".
+  { k:"stock", g:"Stock", t:"Stock (dejarlo en, o sumar y restar)", en:"stock",
+    ayuda:"El stock del depósito que elijas. «Dejarlo en» pone esa cantidad; «Sumar o restar» le suma lo que escribas (con un menos adelante, resta). Los combos no: su stock sale de sus piezas. Si alguno se vende mientras tanto, ese no se pisa." },
+  { k:"minimo", g:"Stock", t:"Stock mínimo", en:"minimo",
+    ayuda:"Desde cuánto avisa que hay que pedirlo, en el depósito que elijas. 0 lo saca." },
   { k:"proveedor", g:"Otros", t:"Proveedor (de tu lista)", en:"proveedor",
     ayuda:"El proveedor de tu lista de Proveedores para estos artículos: le gana al que trae GBP y a las asociaciones, y un import de GBP nuevo no lo pisa. Cuenta para el filtro Proveedor, su flete % y los pedidos. «Volver al de GBP» lo saca." }
 ];
@@ -21452,6 +21521,20 @@ function msLeer(){
     if(Math.floor(v) !== v || v < 1 || v > 10000) return { error:"Va de 1 a 10.000 unidades." };
     return { v: v > 1 ? v : null };
   }
+  if(md.en === "stock"){
+    if(MS.sel === "__") return { falta:true };
+    const v = cxN(s); if(v == null) return { falta:true };
+    if(Math.floor(v) !== v || Math.abs(v) > 1000000) return { error:"El stock va en unidades enteras." };
+    const op = MS.sel.slice(2);
+    if(op === "=" && v < 0) return { error:"El stock no puede quedar negativo." };
+    return { v: { dep: MS.sel.slice(0, 2), op, n: v } };
+  }
+  if(md.en === "minimo"){
+    if(MS.sel === "__") return { falta:true };
+    const v = cxN(s); if(v == null) return { falta:true };
+    if(Math.floor(v) !== v || v < 0 || v > 1000000) return { error:"El stock mínimo va en unidades enteras, de 0 en adelante." };
+    return { v: { dep: MS.sel, n: v } };
+  }
   if(md.en === "rubro"){
     if(MS.sel === "__") return { falta:true };
     if(MS.sel === "__gbp") return { v: null };
@@ -21482,11 +21565,22 @@ function msPrvReal(nom){
   const k = claveAs(nom); if(!k) return "";
   return msPrvNombres().find(n => claveAs(n) === k) || "";
 }
+/** V.0.12.76: el stock y el mínimo de un artículo del servidor, en palabras
+    (solo los depósitos que ve el usuario). */
+const depCorto = d => d === "TS" ? "Traslasierra" : "Bs. As.";
+function stockTxtDe(a){ return ["BA", "TS"].filter(veDep).map(d => depCorto(d) + " " + Math.round(+a["stock" + d] || 0)).join(" · "); }
+function minimoDe(a){ const m = a && a.minimo; return { BA: m ? Math.floor(+m.BA || 0) : 0, TS: m ? Math.floor(+m.TS || 0) : 0 }; }
+function minimoTxtDe(a){
+  const m = minimoDe(a);
+  return m.BA || m.TS ? "mínimo " + ["BA", "TS"].filter(veDep).map(d => depCorto(d) + " " + m[d]).join(" · ") : "sin mínimo";
+}
 /** Cómo está (o queda) un artículo en lo que no es precio. */
 function msTxtDe(k, a){
   if(k === "proveedor") return cxT(a.cat || "") || "sin proveedor";
   if(k === "subrubro") return cxT(a.subrubro || "") || "sin subrubro";
   if(k === "rubro") return rubroDelCrudo(a);
+  if(k === "stock") return stockTxtDe(a);
+  if(k === "minimo") return minimoTxtDe(a);
   if(k === "bulto") return +a.bulto > 1 ? "de a " + Math.floor(+a.bulto) : "suelto (de a 1)";
   if(k === "vende"){
     const s = !(a.vende && a.vende.suelto === false), c = !(a.vende && a.vende.combo === false);
@@ -21543,6 +21637,14 @@ function msCalcular(){
     } else if(k === "flete"){
       const h = +a.flete > 0 ? cent(+a.flete) : 0;
       if(!cxIgual(h, v, 0.005)) d.flete = v > 0 ? v : null;
+    } else if(k === "stock"){
+      if(combo){ no("es un combo: su stock sale de sus piezas"); continue; }
+      const kk = "stock" + v.dep, h = Math.round(+a[kk] || 0), nv = v.op === "=" ? v.n : h + v.n;
+      if(nv < 0){ no("quedaría con stock negativo (hoy hay " + h + ")"); continue; }
+      if(nv !== h) d[kk] = nv;
+    } else if(k === "minimo"){
+      const h = minimoDe(a), nv = { BA: v.dep === "TS" ? h.BA : v.n, TS: v.dep === "BA" ? h.TS : v.n };
+      if(nv.BA !== h.BA || nv.TS !== h.TS) d.minimo = nv.BA || nv.TS ? nv : null;
     } else if(k === "rubro"){
       if(combo){ no("es un combo: su rubro es COMBO"); continue; }
       if(v === null){ if(a.rubro) d.rubro = null; }
@@ -21633,6 +21735,12 @@ function msEntradaHtml(md){
     '<input type="checkbox" id="msGbp"' + (MS.sel === "__gbp" ? ' checked' : '') + '> Volver al de GBP (sacarles el proveedor elegido)</label>';
   if(md.en === "vende") return '<label for="msSel">Se vende</label><select id="msSel">' + opc("__", "Elegí…") +
     opc("ambos", "Suelto y en combo") + opc("suelto", "Solo suelto") + opc("combo", "Solo en combo") + '</select>';
+  if(md.en === "stock") return '<label for="msSel">Depósito y qué hacer</label><select id="msSel">' + opc("__", "Elegí…") +
+    ["BA", "TS"].filter(veDep).map(d => opc(d + "=", nombreDep(d) + ": dejarlo en…") + opc(d + "+", nombreDep(d) + ": sumar o restar…")).join("") + '</select>' +
+    '<input id="msVal" type="text" inputmode="numeric" autocomplete="off" placeholder="Cantidad (con un menos adelante, resta)" value="' + atrib(MS.val) + '" style="margin-top:6px">';
+  if(md.en === "minimo") return '<label for="msSel">Depósito</label><select id="msSel">' + opc("__", "Elegí…") +
+    ["BA", "TS"].filter(veDep).map(d => opc(d, nombreDep(d))).join("") + (veDep("BA") && veDep("TS") ? opc("ambos", "Los dos depósitos") : "") + '</select>' +
+    '<input id="msVal" type="text" inputmode="numeric" autocomplete="off" placeholder="Stock mínimo (0 lo saca)" value="' + atrib(MS.val) + '" style="margin-top:6px">';
   if(md.en === "rubro") return '<label for="msSel">Rubro</label><select id="msSel">' + opc("__", "Elegí…") +
     rubrosConocidos().map(n => opc(n, n)).join("") + opc("__nuevo", "+ Uno nuevo…") + opc("__gbp", "Volver al que sale de GBP") + '</select>' +
     '<input id="msVal" type="text" maxlength="40" autocomplete="off" placeholder="Escribí el rubro nuevo" value="' + atrib(MS.val) + '"' +
@@ -21767,6 +21875,9 @@ function msQueTxt(){
   if(k === "bulto") return v ? "Se compra de a " + v : "Se compra suelto";
   if(k === "vende") return "Se vende " + (!v ? "suelto y en combo" : v.suelto ? "solo suelto" : "solo en combo");
   if(k === "proveedor") return v ? "Proveedor: " + v : "Proveedor: el de GBP";
+  if(k === "rubro") return v ? "Rubro: " + v : "Rubro: el que sale de GBP";
+  if(k === "stock" && v) return "Stock de " + nombreDep(v.dep) + (v.op === "=" ? " en " + v.n : (v.n >= 0 ? " +" : " ") + v.n);
+  if(k === "minimo" && v) return "Stock mínimo " + (v.dep === "ambos" ? "de los dos depósitos" : "de " + nombreDep(v.dep)) + (v.n ? " en " + v.n : ": sin mínimo");
   return "Cambio masivo";
 }
 async function msAplicar(){
@@ -21779,7 +21890,7 @@ async function msAplicar(){
       (md.acomp ? (MS.acomp ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo margen)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el margen).") : "") +
       (pierden ? "\\n\\nOJO: " + pierden + " quedan perdiendo plata." : "") + "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
   MS.aplicando = true; msPintarTabla();
-  const cambios = van.map(r => ({ cod: r.a.cod, antes: { lista: +r.a.lista || 0, lista1: +r.a.lista1 || 0, lista2: +r.a.lista2 || 0 }, despues: r.d }));
+  const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
   const r = await pedirJson("POST", CX_URL, { accion:"aplicar", yo: soyYo(), origen:"masivo", marca: MS.filtros.slice(0, 60), archivo: que.slice(0, 120), cambios });
   MS.aplicando = false;
   if(r.error){ MS.resultado = '<p class="cx-res mal">No se aplicó: ' + txt(r.error) + '</p>'; msPintar(); return; }
