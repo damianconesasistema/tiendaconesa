@@ -826,6 +826,13 @@ input.sel-art{width:16px; height:16px; margin:0 8px 0 0; vertical-align:-3px; ac
 .fp-avisos p{margin:0 0 6px}
 .fp-pagos{margin-top:12px; display:flex; flex-direction:column; gap:6px; font-size:13px}
 .fp-pagos label{display:flex; align-items:center; gap:8px; cursor:pointer}
+@media (max-width:700px){
+  .pf-facts table.fp-tabla, .pf-facts table.fp-tabla tbody, .pf-facts table.fp-tabla tr, .pf-facts table.fp-tabla td{display:block; width:auto}
+  .pf-facts table.fp-tabla thead{display:none}
+  .pf-facts table.fp-tabla tr{padding:8px 0; border-bottom:1px solid var(--line)}
+  .pf-facts table.fp-tabla td{padding:2px 0; text-align:left; border:0}
+  .pf-facts table.fp-tabla td[data-et]:not(:empty)::before{content:attr(data-et) ": "; font-weight:700; color:var(--ink-3)}
+}
 /* V.0.11.286: el resumen de la lista, como un aviso, arriba de todo. */
 .cx-resumen{margin:10px 0 12px; padding:12px 16px; border:2px solid var(--accent); border-radius:10px; background:var(--accent-soft); font-size:14.5px; line-height:1.5}
 .cx-resumen .t{font-family:var(--font-d); font-weight:800; font-size:15.5px; margin-bottom:2px}
@@ -16436,8 +16443,8 @@ function pintarFactsPrvLista(error){
   const fila = f => '<tr><td>' + txt(conceptoFact(f)) +
     (f.archivo ? ' <a class="link-chico" href="' + atrib(FPRV_URL + "?archivo=" + encodeURIComponent(f.id)) + '" target="_blank" rel="noopener" title="' + atrib(f.archivo) + '">📎 Ver</a>' : '') +
     (f.origen === "compra" ? '<small class="fp-sub">subida en Adjuntar</small>' : f.mercaderia ? '<small class="fp-sub">✓ mercadería ingresada</small>' : '') + '</td>' +
-    '<td>' + (f.fecha ? pgDia(f.fecha) : '') + '</td><td class="r">' + (f.monto ? fmt2(f.monto) : '—') + '</td>' +
-    '<td>' + (f.vence ? pgDia(f.vence) : '') + (f.dtoPago ? '<small class="fp-sub">' + pTxt(f.dtoPago) + ' % por pago en término</small>' : '') + '</td>' +
+    '<td data-et="Fecha">' + (f.fecha ? pgDia(f.fecha) : '') + '</td><td class="r" data-et="Total">' + (f.monto ? fmt2(f.monto) : '—') + '</td>' +
+    '<td data-et="Vence">' + (f.vence ? pgDia(f.vence) : '') + (f.dtoPago ? '<small class="fp-sub">' + pTxt(f.dtoPago) + ' % por pago en término</small>' : '') + '</td>' +
     '<td>' + pagosDeFact(f) + '</td>' +
     '<td class="r">' + (f.archivo && !f.mercaderia && ingresa ? '<button class="link-chico" type="button" data-fp-ingresar="' + atrib(f.id) + '">Ingresar la mercadería</button> ' : '') +
       (f.origen === "compra" ? '' : '<button class="link-chico" type="button" data-fp-borrar="' + atrib(f.id) + '">Sacar</button>') + '</td></tr>';
@@ -16454,8 +16461,8 @@ function pintarFactsPrvLista(error){
       cel("Vence", '<input id="fpVence" type="date">') +
       '<button class="b1" type="button" id="fpCargar">Cargar la factura</button></div>' +
     (FP.sinFactura.length ? '<p class="fp-nota"><b>Pagos sin factura:</b> ' + FP.sinFactura.map(x => txt(pagoCorto(x))).join(" · ") + '</p>' : '') +
-    (FP.aFavor.length ? '<p class="fp-nota"><b>A favor:</b> ' + FP.aFavor.map(x => fmt2(x.monto) + ' ' + txt("(sobró de " + pagoCorto(x) + ")")).join(" · ") + '</p>' : '') +
-    (FP.lista.length ? '<div class="tabla-wrap" style="max-height:260px;overflow-y:auto;overflow-x:hidden"><table class="densa"><thead><tr><th>Factura</th><th>Fecha</th><th class="r">Total</th><th>Vence</th><th>Pagos</th><th></th></tr></thead><tbody>' +
+    (FP.aFavor.length ? '<p class="fp-nota"><b>A favor:</b> ' + FP.aFavor.map(x => fmt2(x.monto) + ' ' + txt("(sobró " + (x.forma && PG_FORMAS[x.forma] ? "del " + PG_FORMAS[x.forma] : "de un pago") + (x.dia ? " del " + pgDia(x.dia) : "") + ")")).join(" · ") + '</p>' : '') +
+    (FP.lista.length ? '<div class="tabla-wrap" style="max-height:260px;overflow-y:auto;overflow-x:hidden"><table class="densa fp-tabla"><thead><tr><th>Factura</th><th>Fecha</th><th class="r">Total</th><th>Vence</th><th>Pagos</th><th></th></tr></thead><tbody>' +
       FP.lista.map(fila).join("") + '</tbody></table></div>' : '<p class="por" style="margin:0">Todavía no tiene facturas cargadas.</p>') + '</div>';
 }
 /** "eCheq $ 500.000,00 el 05/12/2026". */
@@ -22031,6 +22038,10 @@ function pintarListaPg(){
         (p.estado === "pagado" && p.comprobantes && p.comprobantes.length ? p.comprobantes.map(g =>
           '<a class="b3" href="/sistema/cuentas?adjunto=' + encodeURIComponent(g) + '" target="_blank" rel="noopener" title="Comprobante del eCheq ' + g.slice(g.lastIndexOf("-e") + 2) + '">📎 eCheq ' + g.slice(g.lastIndexOf("-e") + 2) + '</a> ').join("") : '') +
         (p.estado === "pagado" && pgPuedeDeshacer(p, hoy) ? '<button class="b3" type="button" data-pg-desh="' + id + '" title="Vuelve a pendiente y anula el movimiento en la cuenta">Deshacer</button>' : '');
+    // V.0.12.74: las facturas del proveedor que paga (también el eCheq que se pagó antes de que llegue la factura).
+    const factBt = p.tipo === "pago-proveedor" && (p.estado === "pendiente" || p.estado === "pagado")
+      ? ' <button class="b3" type="button" data-pg-fact="' + id + '" title="Las facturas del proveedor que paga">Facturas</button>' : '';
+    const factExtra = (p.facturas || []).filter(n => String(p.concepto || "").indexOf(n) < 0);
     const pagoDistinto = p.estado === "pagado" && p.montoPagado != null && Math.round(p.montoPagado * 100) !== Math.round(p.monto * 100);
     const det = p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : " · sin anotar en una cuenta")
       : p.estado === "anulado" ? "Anuló " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
@@ -22039,12 +22050,13 @@ function pintarListaPg(){
       '<td>' + pgDia(p.vence) + '</td>' +
       '<td class="nom">' + txt(p.proveedor) + '<small>' + det + '</small></td>' +
       '<td>' + txt(p.concepto || "—") + (p.cuotas > 1 ? ' <span class="pill p-n">cuota ' + p.cuota + '/' + p.cuotas + '</span>' : '') +
-        (p.repetir && p.estado === "pendiente" ? ' <span class="pill p-n" title="Al pagarlo se agenda solo el del mes que viene">todos los meses</span>' : '') + '</td>' +
+        (p.repetir && p.estado === "pendiente" ? ' <span class="pill p-n" title="Al pagarlo se agenda solo el del mes que viene">todos los meses</span>' : '') +
+        (factExtra.length ? '<small class="fp-sub">' + txt(factExtra.map(n => "Fact. " + n).join(" · ")) + '</small>' : '') + '</td>' +
       '<td>' + txt(sucDe(p.sucursal).n) + '</td>' +
       '<td>' + txt(PG_FORMAS[p.forma] || "—") + '</td>' +
       '<td class="r">' + fmt2(montoDe(p)) + (pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + fmt2(p.monto) + '</small>' : '') + '</td>' +
       '<td>' + pgSitTxt(p, hoy) + '</td>' +
-      '<td class="pg-acc">' + acc + '</td></tr>';
+      '<td class="pg-acc">' + acc + factBt + '</td></tr>';
   };
   // V.0.12.66 (Damián: "que esté por rubro... si vos ves todo junto no
   // entendés mucho"): primero los pagos a proveedores y después cada rubro de
@@ -22570,6 +22582,56 @@ function abrirPagarPg(p){
   setTimeout(() => $("pgpMonto").focus(), 30);
 }
 
+/** V.0.12.74: qué facturas del proveedor paga este pago. No mueve plata:
+    solo los une (y la factura muestra cuánto le falta). */
+async function abrirFactsPg(p){
+  let d;
+  try{ d = await traerFactsPrvTodo(p.proveedor); }catch(e){ toast("No pude traer las facturas: " + (e.message || e)); return; }
+  const delConc = nroFactTxt(p.concepto);
+  const elegidas = new Set(p.facturas || []);
+  const lista = d.facturas || [];
+  const sueltas = (p.facturas || []).filter(n => !lista.some(f => f.nro === n));
+  const est = f => { const r = f.reparto || {}; return r.falta === 0 ? "pagada" : r.falta === null || r.falta === undefined ? "sin total" : "falta " + fmt2(r.falta); };
+  const otraRs = f => f.cuitCliente && SUC_DE_CUIT[f.cuitCliente] && SUC_DE_CUIT[f.cuitCliente] !== p.sucursal ? " · hecha a " + nomSuc(SUC_DE_CUIT[f.cuitCliente]) : "";
+  const caja = (nro, marcada, bloq, texto) => '<label><input type="checkbox" data-pgf="' + atrib(nro) + '"' + (marcada ? " checked" : "") + (bloq ? " disabled" : "") + '> <span>' + texto + '</span></label>';
+  const viejo = document.getElementById("pgFact"); if(viejo) viejo.remove();
+  const hay = lista.length || sueltas.length;
+  document.body.insertAdjacentHTML("beforeend",
+    '<div id="pgFact" class="envio" style="z-index:2000">' +
+    '<div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="pgFactTit">' +
+    '<div class="envio-h"><h3 id="pgFactTit">Facturas que paga este pago</h3>' +
+      '<button type="button" id="pgFactX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
+    '<div class="mov-cuerpo">' +
+    '<p class="por" style="margin:0 0 10px">' + txt(p.proveedor) + ' · ' + txt(PG_FORMAS[p.forma] || "Pago") + ' ' + fmt2(p.estado === "pagado" && p.montoPagado != null ? p.montoPagado : p.monto) +
+      ' · ' + (p.estado === "pagado" ? "pagado el " + pgDia(p.pagadoDia) : "vence el " + pgDia(p.vence)) + '. Tildá las facturas que cubre: no mueve plata, solo las une.</p>' +
+    (hay ? '<div class="fp-pagos">' +
+      lista.map(f => caja(f.nro, elegidas.has(f.nro) || f.nro === delConc, f.nro === delConc,
+        '<b>' + txt(conceptoFact(f)) + '</b> ' + txt([f.fecha ? pgDia(f.fecha) : "", f.monto ? fmt2(f.monto) : "", est(f)].filter(Boolean).join(" · ") + otraRs(f) +
+          (f.nro === delConc ? " · está en el concepto" : "")))).join("") +
+      sueltas.map(n => caja(n, true, false, '<b>Factura ' + txt(n) + '</b> ' + txt("· no está cargada en el proveedor"))).join("") + '</div>'
+      : '<p class="por">Este proveedor no tiene facturas cargadas: subila en Proveedores → la ficha del proveedor (📎 Subir factura).</p>') +
+    '</div>' +
+    '<div class="envio-acc"><button class="b2" type="button" id="pgFactNo">' + (hay ? "Cancelar" : "Cerrar") + '</button>' +
+      (hay ? '<button class="b1" type="button" id="pgFactSi">Guardar</button>' : '') + '</div>' +
+    '</div></div>');
+  const fondo = document.getElementById("pgFact"), g = id => document.getElementById(id);
+  let cerrado = false;
+  const tecla = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } };
+  const cerrar = () => { if(cerrado) return; cerrado = true; fondo.remove(); document.removeEventListener("keydown", tecla, true); };
+  document.addEventListener("keydown", tecla, true);
+  g("pgFactX").addEventListener("click", cerrar);
+  g("pgFactNo").addEventListener("click", cerrar);
+  if(!hay) return;
+  g("pgFactSi").addEventListener("click", async () => {
+    const nros = [...fondo.querySelectorAll("[data-pgf]:checked:not(:disabled)")].map(x => x.dataset.pgf);
+    const b = g("pgFactSi"); b.disabled = true; b.textContent = "Guardando…";
+    const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: p.id, version: p.version, facturas: nros });
+    if(r.error){ b.disabled = false; b.textContent = "Guardar"; toast("No se guardó: " + r.error); return; }
+    cerrar();
+    toast(nros.length ? "Listo: el pago quedó unido a " + (nros.length === 1 ? "1 factura" : nros.length + " facturas") + "." : "Listo: el pago quedó sin facturas elegidas.");
+    pintarPagos();
+  });
+}
 async function anularPg(p){
   if(p.repetir && !confirm("Este pago se repite todos los meses. Si lo anulás, NO se agenda el del mes que viene (se corta). Para saltear solo este mes, mejor cambiale la fecha. ¿Lo anulo igual?")) return;
   const motivo = (prompt("¿Por qué se anula este pago? (queda en la agenda como anulado, no se paga)\\n\\n" + p.proveedor + " · " + fmt2(p.monto)) || "").trim();
@@ -22786,12 +22848,13 @@ document.getElementById("pgTiles").addEventListener("keydown", e => {
   const t = e.target.closest("[data-pg-sit]"); if(t && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); elegirSitPg(t); }
 });
 document.getElementById("tbPg").addEventListener("click", e => {
-  const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh]"); if(!b || !PG.d) return;
-  const id = b.dataset.pgPagar || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh;
+  const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-fact]"); if(!b || !PG.d) return;
+  const id = b.dataset.pgPagar || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
   const p = (PG.d.pagos || []).find(x => x.id === id); if(!p) return;
   if(b.dataset.pgPagar) abrirPagarPg(p);
   else if(b.dataset.pgEd) abrirFormPg(p);
   else if(b.dataset.pgAnu) anularPg(p);
+  else if(b.dataset.pgFact) abrirFactsPg(p);
   else deshacerPg(p);
 });
 // Al entrar (cuando ya arrancó la página) y cada 15 minutos.

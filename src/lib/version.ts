@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.73";
+export const APP_VERSION = "V.0.12.74";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.74",
+    date: "2026-12-10",
+    changes: [
+      "Proveedores → ficha → Facturas del proveedor: \"📎 Subir factura\" (PDF o foto). La IA lee el tipo, el número, la fecha, el vencimiento, el neto, el IVA, el total y el descuento por pago en término; se revisa antes de guardar y avisa si el CUIT no es el del proveedor, si está hecha a otro CUIT o si neto + IVA no da el total. Queda guardada con el archivo (\"📎 Ver\").",
+      "Desde la factura subida, \"Ingresar la mercadería\" la pasa a Artículos → Adjuntar sin subirla de nuevo (de una foto van los renglones que ya leyó la IA) y queda marcada \"mercadería ingresada\".",
+      "Agenda de pagos: botón \"Facturas\" en cada pago a proveedor, pendiente o pagado, para unirlo a una o varias facturas (también el eCheq que se pagó antes de que llegue la factura). No mueve plata. Al subir una factura ofrece los pagos ya hechos sin factura de ese proveedor.",
+      "Cada factura muestra si está pagada, cuánto falta y cuánto hay agendado; arriba, los pagos sin factura y lo que quedó a favor.",
+    ],
+  },
   {
     version: "V.0.12.73",
     date: "2026-12-10",
