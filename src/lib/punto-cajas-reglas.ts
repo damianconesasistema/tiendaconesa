@@ -53,6 +53,17 @@ export function claseDeDoc(tipo: string, tipoDeSuFactura?: string | null): Clase
   return tipo === "sin-comprobante" || tipo === "pedido-interno" ? "x" : "arca";
 }
 
+/** En una razón social partida, la caja de una venta cobrada en efectivo es
+ *  la de su comprobante, venga lo que venga de la pantalla (una vieja puede
+ *  mandar la otra). null = dejar la que eligió el que cobró (sin partir, otra
+ *  forma de pago, o algo que no es un cobro). */
+export function cajaDeVentaEfectivo(forma: string, tipoDoc: string, p: { arca: CajaEfe; x: CajaEfe } | null): CajaEfe | null {
+  if (!p || (tipoDoc !== "factura" && tipoDoc !== "sin-comprobante")) return null;
+  const f = String(forma || "");
+  if (!(/^\s*01\s*[-.]/.test(f) || /efectivo/i.test(f))) return null;
+  return p[claseDeDoc(tipoDoc)];
+}
+
 /** Una caja que se abre y se cierra. cuentaId null = no hay cuenta de
  *  efectivo cargada (la caja de la sucursal, como antes). */
 export type CajaDeCierre = { cuentaId: string | null; clase: "todo" | ClaseCaja; nombre: string };

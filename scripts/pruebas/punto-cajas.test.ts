@@ -7,6 +7,7 @@ import {
   type CajaEfe,
   type DocPlata,
   cajaDelDoc,
+  cajaDeVentaEfectivo,
   cajaPrincipal,
   cajasDeCierre,
   cajasPartidas,
@@ -114,4 +115,16 @@ test("el detalle de un cierre sabe qué es suyo aunque no se sepa cuál es la ot
   assert.equal(cajaDelDoc(doc({ tipo: "sin-comprobante", cajaId: "A" }), partidasDeCaja("X", "x", "A")), "A");
   // Con la otra conocida, es lo mismo que las dos cajas.
   assert.deepEqual(partidasDeCaja("X", "x", "A"), { arca: { id: "A" }, x: { id: "X" } });
+});
+
+test("la venta en efectivo va sola a la caja de su comprobante", () => {
+  assert.equal(cajaDeVentaEfectivo("01-Efectivo", "factura", P), A);
+  assert.equal(cajaDeVentaEfectivo("01-Efectivo", "sin-comprobante", P), X);
+  assert.equal(cajaDeVentaEfectivo("Efectivo", "sin-comprobante", P), X);
+  // Lo que no es efectivo, o sin partir, queda la caja que eligió el que cobró.
+  assert.equal(cajaDeVentaEfectivo("05-Mercado Pago", "factura", P), null);
+  assert.equal(cajaDeVentaEfectivo("01-Efectivo", "factura", null), null);
+  // Presupuesto, remito o pedido interno no son cobros: sin caja.
+  assert.equal(cajaDeVentaEfectivo("01-Efectivo", "pedido-interno", P), null);
+  assert.equal(cajaDeVentaEfectivo("01-Efectivo", "presupuesto", P), null);
 });

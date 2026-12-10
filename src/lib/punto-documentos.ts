@@ -6,6 +6,8 @@ import { arcaDe, caeParaPunto, olvidarIntento, vaPorArca, type ArcaPunto } from 
 import { esCuentaCorriente, revisarFacturaDePedido, TIPOS_DEUDA } from "@/lib/punto-cobranzas-reglas";
 import { controlarVentaCC } from "@/lib/punto-cc";
 import { cajaParaCobro, type Cuenta } from "@/lib/punto-cuentas-reglas";
+import { cajaDeVentaEfectivo, cajasPartidas } from "@/lib/punto-cajas-reglas";
+import { cajasEfeDe } from "@/lib/punto-cierres";
 import { limpiarPagoDolares, type PagoDolares } from "@/lib/punto-dolares";
 import { cantidadDe } from "@/lib/punto-cantidad";
 import { limpiarRedondeo } from "@/lib/punto-redondeo";
@@ -549,7 +551,14 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
   // V.0.12.18: la caja donde entra la plata. Tiene que ser de esta sucursal,
   // estar activa y ser del tipo de la forma de pago; si no, no se emite nada.
   let caja: { id: string; nombre: string; tipo: string } | null = null;
-  if (d.cuentaId) {
+  // V.0.12.74: con dos cajas de efectivo, la factura va a la de facturas y el
+  // Recibo X a la otra, sola (Damián: "uno que cuente una y otra lo otro").
+  const sola =
+    d.tipo === "factura" || d.tipo === "sin-comprobante"
+      ? cajaDeVentaEfectivo(d.forma, d.tipo, cajasPartidas(await cajasEfeDe(prisma, d.sucursal), d.sucursal))
+      : null;
+  if (sola) caja = { id: sola.id, nombre: sola.nombre, tipo: "efectivo" };
+  else if (d.cuentaId) {
     const k = await prisma.puntoCuenta.findUnique({ where: { id: d.cuentaId } });
     const mal = cajaParaCobro(k ? { sucursal: k.sucursal, tipo: k.tipo as Cuenta["tipo"], activa: k.activa } : null, d.sucursal, d.forma);
     if (mal || !k) return { error: mal ?? "Esa caja ya no está." };
