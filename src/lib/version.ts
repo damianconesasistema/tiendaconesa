@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.77";
+export const APP_VERSION = "V.0.12.78";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.78",
+    date: "2026-12-10",
+    changes: [
+      "Artículos: el botón «Eliminar los tildados» (en la barra de los tildados, junto a Cambios masivos) y el «Eliminar el artículo» de la ficha ahora son rojos, más grandes y con un tachito, para que se vean bien.",
+      "La barra de los tildados tiene los botones alineados en una fila, todos del mismo alto, con Eliminar al final; la nota va abajo.",
+    ],
+  },
   {
     version: "V.0.12.77",
     date: "2026-12-10",

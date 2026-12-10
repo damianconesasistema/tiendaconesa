@@ -552,6 +552,14 @@ section[hidden]{display:none}
 .b3{background:none; color:var(--ink-2); border-color:var(--line); font-weight:500; font-size:13px; padding:8px}
 .b3:hover{color:var(--ink); border-color:var(--line-2)}
 .b1:disabled,.b2:disabled{opacity:.42; cursor:not-allowed; filter:none}
+/* V.0.12.78. Damián: "el botón eliminar de los artículos que sea en rojo y
+   más visible". Rojo de aviso (más oscuro que el de la marca, para que no se
+   confunda con el botón principal) y con un tachito. */
+.b-elim{display:inline-flex; align-items:center; gap:7px; border-radius:8px; padding:8px 16px; font-weight:700; font-size:13.5px;
+  background:var(--bad); color:#fff; border:1px solid var(--bad); box-shadow:0 1px 3px rgba(143,29,18,.35)}
+.b-elim:hover{filter:brightness(1.18)}
+.b-elim[hidden]{display:none}
+.b-elim svg{width:16px; height:16px; flex:none}
 .nota{font-size:11.5px; color:var(--ink-3); padding:0 14px 13px; line-height:1.45}
 
 /* --------------------------------------------------------- tablas */
@@ -796,6 +804,10 @@ input.sel-art{width:16px; height:16px; margin:0 8px 0 0; vertical-align:-3px; ac
   border:1.5px solid var(--accent); border-radius:10px; background:var(--accent-soft); font-size:14px}
 .sel-barra[hidden]{display:none}
 .sel-barra .por{font-size:12.5px}
+/* V.0.12.78 (Damián: "alineá bien los botones"): todos del mismo alto en
+   una fila, Eliminar al final de esa fila y la nota abajo. */
+.sel-barra > button{height:36px; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; gap:7px; font-size:13.5px}
+.sel-barra > .por{flex-basis:100%; order:9; margin-top:-2px}
 /* V.0.11.282: el aviso del combo tenía display:block a mano y se veía
    siempre, también en los que no son combo. */
 #aListaCombo[hidden]{display:none !important}
@@ -2894,7 +2906,7 @@ footer{
           <div class="envio-acc" style="padding:14px 0 0">
             <button class="b1" id="aGuardar">Guardar el artículo</button>
             <button class="b3" id="aCancelar">Cancelar</button>
-            <button class="b3" type="button" id="aEliminar" hidden style="margin-left:auto;color:var(--bad)" title="No se borra: se puede recuperar desde «Ver los eliminados»">Eliminar el artículo</button>
+            <button class="b-elim" type="button" id="aEliminar" hidden style="margin-left:auto" title="No se borra: se puede recuperar desde «Ver los eliminados»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>Eliminar el artículo</button>
           </div>
         </div>
       </div>
@@ -2942,11 +2954,11 @@ footer{
     <div class="usd-barra" id="usdBarra" hidden></div>
     <div class="sel-barra" id="selArtBarra" hidden>
       <b data-sel-n></b>
-      <button class="b1" type="button" data-sel-masivo style="padding:6px 16px">Cambios masivos a los tildados</button>
-      <button class="b3" type="button" data-sel-etiq style="padding:6px 14px">Etiquetas QR de los tildados</button>
-      <button class="b3" type="button" data-sel-nada style="padding:6px 14px">Destildar todos</button>
+      <button class="b1" type="button" data-sel-masivo>Cambios masivos a los tildados</button>
+      <button class="b3" type="button" data-sel-etiq>Etiquetas QR de los tildados</button>
+      <button class="b3" type="button" data-sel-nada>Destildar todos</button>
       <span class="por">Siguen tildados aunque cambies el filtro.</span>
-      <button class="b3" type="button" data-sel-elim style="padding:6px 14px;color:var(--bad);margin-left:auto" title="Pregunta tres veces. No se borran: se recuperan desde «Ver los eliminados»">Eliminar los tildados</button>
+      <button class="b-elim" type="button" data-sel-elim style="margin-left:auto" title="Pregunta tres veces. No se borran: se recuperan desde «Ver los eliminados»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>Eliminar los tildados</button>
     </div>
     <div class="tabla-wrap">
       <table>
