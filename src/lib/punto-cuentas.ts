@@ -39,6 +39,7 @@ const cuentaDe = (c: PuntoCuenta): Cuenta => ({
   saldoInicial: c.saldoInicial,
   desde: c.desde,
   activa: c.activa,
+  comprobantes: c.comprobantes === "arca" || c.comprobantes === "x" ? c.comprobantes : "",
 });
 
 const repartoDe = (x: Prisma.JsonValue | null): Record<string, number> | null => {
@@ -73,6 +74,17 @@ export async function listarCuentas(): Promise<Cuenta[]> {
 /** Crea (id null) o cambia una cuenta. String = el error para la pantalla. */
 export async function guardarCuenta(id: string | null, datos: Omit<Cuenta, "id">, quien: string): Promise<Cuenta | string> {
   try {
+    // V.0.12.74: una sola caja activa de facturas y una de Recibo X por
+    // razón social (con dos de la misma, no se sabría a cuál va la plata).
+    if (datos.comprobantes && datos.activa) {
+      const otra = await prisma.puntoCuenta.findFirst({
+        where: { sucursal: datos.sucursal, tipo: "efectivo", activa: true, comprobantes: datos.comprobantes, ...(id ? { NOT: { id } } : {}) },
+        select: { nombre: true },
+      });
+      if (otra)
+        return "Ya hay una caja de efectivo para " + (datos.comprobantes === "arca" ? "facturas" : "Recibo X") +
+          " en esa razón social (" + otra.nombre + "): dala de baja o cambiale la marca.";
+    }
     if (id) {
       const ya = await prisma.puntoCuenta.findUnique({ where: { id } });
       if (!ya) return "Esa cuenta ya no está.";
@@ -81,7 +93,7 @@ export async function guardarCuenta(id: string | null, datos: Omit<Cuenta, "id">
       const c = await prisma.puntoCuenta.update({
         where: { id },
         data: { tipo: datos.tipo, nombre: datos.nombre, banco: datos.banco, clase: datos.clase,
-          saldoInicial: datos.saldoInicial, desde: datos.desde, activa: datos.activa },
+          saldoInicial: datos.saldoInicial, desde: datos.desde, activa: datos.activa, comprobantes: datos.comprobantes },
       });
       return cuentaDe(c);
     }

@@ -9,6 +9,7 @@ import {
   mesAR,
   repartir,
   limpiarPedidoMovimiento,
+  limpiarCuenta,
   saldoDe,
   resumenGastos,
   puedeMover,
@@ -217,4 +218,19 @@ test("cajaParaCobro: en qué caja entra la plata de una venta", () => {
   assert.match(String(cajaParaCobro(santander, "srl", "01-Efectivo")), /efectivo/);
   assert.match(String(cajaParaCobro(efSrl, "srl", "02-Transferencia")), /no en la caja de efectivo/);
   assert.match(String(cajaParaCobro(mpSrl, "srl", "08-Cuenta corriente 30 días")), /cuenta corriente/);
+});
+
+test("limpiarCuenta: la caja de efectivo dice para qué comprobantes es (V.0.12.74)", () => {
+  const base = { sucursal: "tsl", tipo: "efectivo", nombre: "EFECTIVO 2", saldoInicial: 0, desde: "2026-12-10" };
+  const x = limpiarCuenta({ ...base, comprobantes: "x" });
+  assert.ok(typeof x !== "string" && x.comprobantes === "x");
+  const a = limpiarCuenta({ ...base, comprobantes: "arca" });
+  assert.ok(typeof a !== "string" && a.comprobantes === "arca");
+  const sin = limpiarCuenta(base);
+  assert.ok(typeof sin !== "string" && sin.comprobantes === "");
+  const raro = limpiarCuenta({ ...base, comprobantes: "todo" });
+  assert.ok(typeof raro !== "string" && raro.comprobantes === "");
+  // Solo el efectivo se parte: un banco no lleva la marca.
+  const banco = limpiarCuenta({ ...base, tipo: "banco", banco: "Banco Inventado", clase: "ca", comprobantes: "x" });
+  assert.ok(typeof banco !== "string" && banco.comprobantes === "");
 });

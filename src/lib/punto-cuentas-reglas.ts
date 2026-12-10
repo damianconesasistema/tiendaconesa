@@ -106,6 +106,9 @@ export type Cuenta = {
   /** YYYY-MM-DD: desde que dia cuentan los movimientos. */
   desde: string;
   activa: boolean;
+  /** V.0.12.74, solo efectivo: "" todos los comprobantes, "arca" facturas y
+   *  sus notas, "x" Recibo X y pedidos internos (ver punto-cajas-reglas.ts). */
+  comprobantes: "" | "arca" | "x";
 };
 
 export type Movimiento = {
@@ -188,7 +191,9 @@ export function limpiarCuenta(x: unknown): Omit<Cuenta, "id"> | string {
   if (!Number.isFinite(saldo) || Math.abs(saldo) > MONTO_MAXIMO) return "El saldo con el que arranca no es un número válido.";
   const desde = o.desde;
   if (!esDia(desde)) return "Poné desde qué día cuenta el saldo.";
-  return { sucursal, tipo, nombre, banco, clase, saldoInicial: dePesos(aCentavos(saldo)), desde, activa: o.activa !== false };
+  // V.0.12.74: solo una caja de efectivo se parte por comprobante.
+  const comprobantes = tipo === "efectivo" && (o.comprobantes === "arca" || o.comprobantes === "x") ? o.comprobantes : "";
+  return { sucursal, tipo, nombre, banco, clase, saldoInicial: dePesos(aCentavos(saldo)), desde, activa: o.activa !== false, comprobantes };
 }
 
 /** Lo que viene de la pagina para un movimiento. String = el error. */
