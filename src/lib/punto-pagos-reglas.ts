@@ -461,3 +461,246 @@ export function detalleMovimiento(p: Pick<Pago, "proveedor" | "concepto" | "cuot
     .join(" · ")
     .slice(0, 200);
 }
+
+// ---------------------------------------------------------------- por Excel
+// V.0.12.85 (Damián, 10/12/2026: "que la agenda de pago de proveedores y de
+// todo de gastos también se pueda exportar por Excel y PDF y poder subir si
+// modifico algo también"). La página baja la agenda (un renglón por pago, con
+// su Código), y al subirla manda los renglones tal cual: acá se compara con lo
+// que hay AHORA en la agenda y se arma la revisión. Nada se guarda hasta que
+// se aplica lo tildado. Solo toca pendientes: uno ya pagado movió plata y se
+// cambia con Deshacer. Un renglón sin Código es un pago nuevo. Los que no
+// están en el Excel quedan como están (nunca se borra por faltar).
+
+export const EXCEL_MAXIMO = 500;
+const FILAS_MAXIMO = 5000;
+
+/** El día de una celda: el número de la planilla o escrito como acá (15/12/2026). */
+export function fechaDeExcel(v: unknown): string | null {
+  const s = typeof v === "number" ? String(v) : typeof v === "string" ? v.trim() : "";
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    // Excel cuenta los días desde el 30/12/1899.
+    const d = new Date((Math.floor(Number(s)) - 25569) * UN_DIA).toISOString().slice(0, 10);
+    return d >= "2020-01-01" && d <= "2099-12-31" ? d : null;
+  }
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  const aca = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})$/.exec(s);
+  const [a, m, d] = iso ? [iso[1], iso[2], iso[3]] : aca ? [aca[3].length === 2 ? "20" + aca[3] : aca[3], aca[2], aca[1]] : ["", "", ""];
+  if (!a || Number(m) < 1 || Number(m) > 12 || Number(d) < 1 || Number(d) > 31) return null;
+  const dia = `${a}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  return esDia(dia) ? dia : null;
+}
+
+/** El número de una celda: de la planilla, o escrito como acá ("$ 1.234,50"). */
+export function numeroDeExcel(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  let s = typeof v === "string" ? v.replace(/[\s$]/g, "") : "";
+  if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return null;
+  // Con coma, la coma es el decimal. Sin coma, 250.000 y 1.250.000 son miles.
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Para comparar textos: sin tildes, mayúsculas, espacios ni signos. */
+const pelado = (v: unknown): string =>
+  String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const QUE_EXCEL: Record<TipoAgenda, string> = { "pago-proveedor": "Proveedor", gasto: "Gasto", personal: "Personal" };
+const FORMA_EXCEL: Record<FormaPago, string> = {
+  "": "Sin decir", transferencia: "Transferencia", efectivo: "Efectivo", mercadopago: "Mercado Pago", cheque: "Cheque", echeq: "eCheq", otro: "Otro",
+};
+const PAGA_EXCEL: Record<string, string> = { srl: "CONESA SRL", cnc: "SANITARIOS CNC", tsl: "TRASLASIERRA" };
+
+function tipoDeExcel(v: unknown): TipoAgenda | null {
+  const s = pelado(v);
+  if (s.includes("personal")) return "personal";
+  if (s.startsWith("gasto")) return "gasto";
+  return s.startsWith("prov") || s.startsWith("pagoaprov") || s === "pagoproveedor" ? "pago-proveedor" : null;
+}
+function formaDeExcel(v: unknown): FormaPago | null {
+  const s = pelado(v);
+  if (!s || s === "sindecir") return "";
+  if (s === "mp") return "mercadopago";
+  return (Object.keys(FORMA_EXCEL) as FormaPago[]).find((k) => k && (k === s || pelado(FORMA_EXCEL[k]) === s)) ?? null;
+}
+const sucursalDeExcel = (v: unknown): string | null => {
+  const s = pelado(v);
+  return SUCURSALES_PAGO.find((k) => k === s || pelado(PAGA_EXCEL[k]) === s) ?? null;
+};
+function siNoDeExcel(v: unknown): boolean | null {
+  const s = pelado(v);
+  if (!s || s === "no" || s === "n" || s === "0") return false;
+  return ["si", "s", "x", "1", "true", "mensual", "todoslosmeses"].includes(s) ? true : null;
+}
+
+/** Lo que se puede tocar por Excel: lo mismo que en el formulario. */
+export type DatosPago = Omit<CambioPago, "id" | "version">;
+export type CampoCambiado = { campo: string; antes: string; ahora: string };
+const diaTxt = (d: string) => d.split("-").reverse().join("/");
+/** Qué cambia de un pago a otro, en palabras (la revisión y la Actividad). */
+export function queCambia(a: DatosPago, b: DatosPago): CampoCambiado[] {
+  const ver: [string, (p: DatosPago) => string][] = [
+    ["Vence", (p) => diaTxt(p.vence)],
+    ["A quién", (p) => p.proveedor],
+    ["Concepto", (p) => p.concepto],
+    ["Monto", (p) => pesosTxt(p.monto)],
+    ["Qué es", (p) => QUE_EXCEL[p.tipo]],
+    ["Rubro", (p) => p.rubro],
+    ["Paga", (p) => PAGA_EXCEL[p.sucursal] ?? p.sucursal],
+    ["Forma", (p) => FORMA_EXCEL[p.forma]],
+    ["Se repite", (p) => (p.repetir ? "todos los meses" : "no")],
+    ["Avisar", (p) => (p.avisar === 0 ? "el mismo día" : p.avisar === 1 ? "1 día antes" : `${p.avisar} días antes`)],
+    ["Nota", (p) => p.nota],
+  ];
+  return ver.map(([campo, f]) => ({ campo, antes: f(a), ahora: f(b) })).filter((x) => x.antes !== x.ahora);
+}
+
+export type RenglonExcel = {
+  /** El renglón del Excel (el 1 son los títulos). */
+  fila: number;
+  que: "cambio" | "nuevo" | "error";
+  titulo: string;
+  cambios: CampoCambiado[];
+  avisos: string[];
+  /** Puede estar bien, pero hay que mirarlo: no va tildado de entrada. */
+  dudoso: boolean;
+  error?: string;
+  /** Lo que hay que mandar para aplicarlo (sin esto, no se puede). */
+  datos?: DatosPago & { id?: string; version?: number };
+};
+export type RevisionExcel = { renglones: RenglonExcel[]; iguales: number; cerrados: number; salteados: number };
+
+/** Los títulos que baja la página, por como empiezan. */
+const COLUMNAS_EXCEL: Record<string, string> = {
+  vence: "vence", aquien: "proveedor", concepto: "concepto", monto: "monto", quees: "tipo", rubro: "rubro", paga: "sucursal",
+  forma: "forma", serepite: "repetir", avisar: "avisar", nota: "nota", situacion: "situacion", codigo: "codigo",
+};
+
+/** Compara el Excel con la agenda de ahora. String = no es ese Excel.
+ *  `pagos`: los que ese usuario ve; `rubros`: los que puede usar; `noPuede`:
+ *  por qué ese usuario no puede dejarlo así (null = puede). */
+export function revisarExcelPagos(
+  filas: unknown,
+  ctx: { pagos: readonly Pago[]; rubros: readonly string[]; avisar: number; noPuede: (p: DatosPago) => string | null },
+): RevisionExcel | string {
+  if (!Array.isArray(filas) || filas.length < 1 || !filas.every(Array.isArray)) return "No pude leer ese Excel.";
+  if (filas.length > FILAS_MAXIMO) return `Ese Excel tiene más de ${FILAS_MAXIMO} renglones: subilo por partes.`;
+  const col: Record<string, number> = {};
+  (filas[0] as unknown[]).forEach((t, i) => {
+    const s = pelado(t), k = Object.keys(COLUMNAS_EXCEL).find((c) => s === c || ((c === "avisar" || c === "codigo") && s.startsWith(c)));
+    if (k && col[COLUMNAS_EXCEL[k]] == null) col[COLUMNAS_EXCEL[k]] = i;
+  });
+  if (col.proveedor == null && col.vence == null && col.monto == null)
+    return "Ese no parece el Excel de la agenda: bajalo con el botón Excel de la agenda de pagos, cambiá lo que haga falta y subilo.";
+  if (col.codigo == null) return "A ese Excel le falta la columna «Código»: sin eso no sé qué pago es cada renglón. Bajalo de nuevo de la agenda.";
+  const porId = new Map(ctx.pagos.map((p) => [p.id, p]));
+  const vistos = new Set<string>();
+  const r: RevisionExcel = { renglones: [], iguales: 0, cerrados: 0, salteados: 0 };
+  filas.slice(1).forEach((cruda, i) => {
+    const f = cruda as unknown[];
+    const hay = (k: string) => col[k] != null;
+    const celda = (k: string): unknown => (hay(k) ? (f[col[k]] ?? "") : "");
+    const t = (k: string, max: number) => texto(String(celda(k) ?? ""), max);
+    const codigo = t("codigo", 60);
+    const [id, v] = codigo.split(".");
+    const p = codigo ? porId.get(id) : undefined;
+    const quien = t("proveedor", 120) || p?.proveedor || "";
+    const base = { fila: i + 2, titulo: [quien || "Sin nombre", t("concepto", 120)].filter(Boolean).join(" · "), cambios: [], avisos: [], dudoso: false };
+    const mal = (error: string) => r.renglones.push({ ...base, que: "error", error });
+    if (!codigo && !t("proveedor", 120) && !fechaDeExcel(celda("vence"))) {
+      // Un total escrito abajo, una nota suelta.
+      if (f.some((c) => String(c ?? "").trim())) r.salteados++;
+      return;
+    }
+    if (codigo && vistos.has(id)) return void mal("Ese Código ya está en otro renglón: si es un pago nuevo, borrale el Código.");
+    if (codigo) vistos.add(id);
+    if (codigo && !p) return void mal("Ese pago no está en la agenda (o lo maneja Gerencia). Si es uno nuevo, borrale el Código.");
+    if (p && p.estado !== "pendiente") return void r.cerrados++;
+    const sit = pelado(celda("situacion"));
+    if (p && (sit.startsWith("pagad") || sit.startsWith("anulad")))
+      return void mal(sit.startsWith("pagad") ? "Para marcarlo pagado usá el botón Pagar de la agenda (así se anota en la cuenta)." : "Para anularlo usá el botón Anular de la agenda.");
+
+    // Lo que no tiene columna queda como estaba (o, en uno nuevo, vacío).
+    const vence = hay("vence") ? fechaDeExcel(celda("vence")) : (p?.vence ?? null);
+    if (!vence) return void mal(`No entiendo la fecha en que vence${t("vence", 30) ? ` («${t("vence", 30)}»)` : ""}: ponela así, 15/12/2026.`);
+    const monto = hay("monto") ? numeroDeExcel(celda("monto")) : (p?.monto ?? null);
+    if (monto == null) return void mal(`No entiendo el monto${t("monto", 30) ? ` («${t("monto", 30)}»)` : ""}.`);
+    const rubroEsc = t("rubro", 40);
+    const tipo = pelado(celda("tipo")) ? tipoDeExcel(celda("tipo")) : (p?.tipo ?? (rubroEsc ? "gasto" : "pago-proveedor"));
+    if (!tipo) return void mal(`No entiendo «Qué es» («${t("tipo", 30)}»): va Proveedor, Gasto o Personal.`);
+    let rubro = p?.rubro ?? "";
+    if (hay("rubro")) rubro = rubroEsc;
+    if (tipo === "gasto" && rubro && rubro !== p?.rubro) {
+      const de = ctx.rubros.find((x) => pelado(x) === pelado(rubro));
+      if (!de) return void mal(`«${rubro}» no está en la lista de rubros de gasto (Gerencia → Cuentas y gastos → Rubros de gasto).`);
+      rubro = de;
+    }
+    const sucursal = pelado(celda("sucursal")) ? sucursalDeExcel(celda("sucursal")) : (p?.sucursal ?? null);
+    if (!sucursal) return void mal("Decí qué razón social paga: CONESA SRL, SANITARIOS CNC o TRASLASIERRA.");
+    const forma = hay("forma") ? formaDeExcel(celda("forma")) : (p?.forma ?? "");
+    if (forma == null) return void mal(`No entiendo la forma de pago («${t("forma", 30)}»): ${Object.values(FORMA_EXCEL).slice(1).join(", ")}.`);
+    const repetir = hay("repetir") ? siNoDeExcel(celda("repetir")) : (p?.repetir ?? false);
+    if (repetir == null) return void mal(`No entiendo «Se repite» («${t("repetir", 30)}»): va sí o no.`);
+    const avisarEsc = t("avisar", 20);
+    const avisar = avisarEsc ? Number((/^\d+/.exec(avisarEsc) ?? ["x"])[0]) : (p?.avisar ?? ctx.avisar);
+    const d = limpiarDatos({
+      proveedorId: p && quien === p.proveedor ? p.proveedorId : null,
+      proveedor: hay("proveedor") ? t("proveedor", 120) : p?.proveedor,
+      sucursal, concepto: hay("concepto") ? t("concepto", 120) : p?.concepto, monto, vence, forma, tipo, rubro, repetir, avisar,
+      nota: hay("nota") ? t("nota", 300) : p?.nota,
+    });
+    if (typeof d === "string") return void mal(d);
+    const no = ctx.noPuede(d);
+    if (no) return void mal(no);
+    if (p) {
+      const cambios = queCambia(p, d);
+      if (!cambios.length) return void r.iguales++;
+      const viejo = Number(v) !== p.version;
+      r.renglones.push({
+        ...base, que: "cambio", cambios, dudoso: viejo,
+        avisos: viejo ? ["Lo cambiaron en Punto después de bajar este Excel: fijate que el cambio siga valiendo."] : [],
+        datos: { id: p.id, version: p.version, ...d },
+      });
+      return;
+    }
+    const igual = ctx.pagos.find(
+      (x) => x.estado !== "anulado" && pelado(x.proveedor) === pelado(d.proveedor) && x.vence === d.vence && aCentavos(x.monto) === aCentavos(d.monto),
+    );
+    r.renglones.push({
+      ...base, que: "nuevo", dudoso: !!igual,
+      avisos: igual ? [`Ya hay uno igual ${igual.estado === "pagado" ? "ya pagado" : "agendado"} (mismo nombre, vencimiento y monto).`] : [],
+      cambios: [{ campo: "Vence", antes: "", ahora: diaTxt(d.vence) }, { campo: "Monto", antes: "", ahora: pesosTxt(d.monto) }],
+      datos: d,
+    });
+  });
+  return r;
+}
+
+/** Lo tildado de la revisión, para guardar todo junto. String = el error (y
+ *  no se guarda ninguno). */
+export function limpiarExcelPagos(x: unknown): { cambios: CambioPago[]; nuevos: PedidoPago[] } | string {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const cs = Array.isArray(o.cambios) ? o.cambios : [], ns = Array.isArray(o.nuevos) ? o.nuevos : [];
+  if (!cs.length && !ns.length) return "No hay nada tildado para aplicar.";
+  if (cs.length + ns.length > EXCEL_MAXIMO) return `De a ${EXCEL_MAXIMO} pagos como mucho: destildá algunos y subí el resto después.`;
+  const quien = (y: unknown) => texto((y as Record<string, unknown> | null)?.proveedor, 60) || "Un renglón";
+  const cambios: CambioPago[] = [], nuevos: PedidoPago[] = [];
+  const ids = new Set<string>();
+  for (const y of cs) {
+    const c = limpiarCambioPago(y);
+    if (typeof c === "string") return `${quien(y)}: ${c}`;
+    if (ids.has(c.id)) return `${quien(y)} está dos veces en lo que mandaste.`;
+    ids.add(c.id);
+    cambios.push(c);
+  }
+  for (const y of ns) {
+    const n = limpiarPedidoPago({ ...(y as Record<string, unknown>), cuotas: 1 });
+    if (typeof n === "string") return `${quien(y)}: ${n}`;
+    if (ids.has(n.idLocal)) return `${quien(y)} está dos veces en lo que mandaste.`;
+    ids.add(n.idLocal);
+    nuevos.push(n);
+  }
+  return { cambios, nuevos };
+}

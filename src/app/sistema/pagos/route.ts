@@ -5,6 +5,7 @@ import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, puedeMover } fro
 import { limpiarNros } from "@/lib/punto-facturas-prv-reglas";
 import {
   anularPago,
+  aplicarExcelPagos,
   asociarFacturas,
   cambiarPago,
   cargarPagos,
@@ -15,6 +16,7 @@ import {
   ocultoPara,
   pagarPago,
   pagoPorId,
+  pagosPorIds,
   pendientesParaAviso,
 } from "@/lib/punto-pagos";
 import {
@@ -22,12 +24,15 @@ import {
   hoyAR,
   limpiarAvisarGeneral,
   limpiarCambioPago,
+  limpiarExcelPagos,
   limpiarPedidoPagar,
   limpiarPedidoPago,
   tipoMovimientoDe,
   pesosTxt,
+  queCambia,
   quienesAviso,
   resumenAgenda,
+  revisarExcelPagos,
 } from "@/lib/punto-pagos-reglas";
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
 import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarAviso, recibeAvisos } from "@/lib/punto-push";
@@ -51,6 +56,9 @@ import { quienEntra } from "../clave";
 // POST {yo, accion}:
 //   - "cargar" + el pago (src/lib/punto-pagos-reglas.ts): uno o en cuotas.
 //   - "cambiar" {id, version, ...}: solo uno pendiente.
+//   - "excel-revisar" {filas}: V.0.12.85, los renglones del Excel de la agenda
+//     -> la revisión (qué cambia, qué es nuevo, qué está mal). No guarda nada.
+//   - "excel" {cambios, nuevos}: lo tildado de esa revisión, todo o nada.
 //   - "anular" {id, version, motivo}: uno pendiente que no se va a pagar.
 //   - "facturas" {id, version, facturas}: V.0.12.74, los números de las
 //     facturas del proveedor que paga (pendiente o pagado; no mueve plata).
@@ -99,8 +107,9 @@ const otraSucursal = (yo: YoPunto, suc: string): string | null =>
 const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) => ocultoPara(yo.permisos, p);
 const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 /** El rubro de un gasto agendado: uno de la lista (como está escrito ahí). */
-async function rubroValido(yo: YoPunto, rubro: string): Promise<string | { error: string }> {
-  const r = (await leerRubros()).find((x) => plano(x) === plano(rubro));
+const rubroValido = async (yo: YoPunto, rubro: string) => rubroEnLista(yo, rubro, await leerRubros());
+function rubroEnLista(yo: YoPunto, rubro: string, rubros: readonly string[]): string | { error: string } {
+  const r = rubros.find((x) => plano(x) === plano(rubro));
   if (!r) return { error: `El rubro "${rubro}" no está en la lista de rubros de gasto (Gerencia → Cuentas y gastos → Rubros de gasto).` };
   if (!puedeTodo(yo) && esRubroDeGerencia(r)) return { error: `Un gasto de ${r} lo agenda Gerencia.` };
   return r;
@@ -275,6 +284,55 @@ export async function POST(req: Request): Promise<Response> {
       ].filter(Boolean);
       await registrar("Punto: cambió un pago agendado", `${quePago(r)}${cambios.length ? ` · ${cambios.join(" · ")}` : ""}`, quien);
       return json({ ok: true, pago: r });
+    }
+
+    // V.0.12.85 (Damián: "poder subir si modifico algo también"): el Excel de
+    // la agenda, corregido. Primero la revisión; después, lo tildado.
+    if (cuerpo.accion === "excel-revisar") {
+      const [lista, rubros, avisar] = await Promise.all([
+        listarPagos({ sucursales: yo.sucursales, dias: 366 }), leerRubros(), leerAvisarGeneral(),
+      ]);
+      const r = revisarExcelPagos(cuerpo.filas, {
+        pagos: lista.pagos.filter((p) => !oculto(yo, p)),
+        rubros: puedeTodo(yo) ? rubros : rubros.filter((x) => !esRubroDeGerencia(x)),
+        avisar,
+        noPuede: (p) => otraSucursal(yo, p.sucursal) ?? (oculto(yo, p) ? "Ese pago lo maneja Gerencia." : null),
+      });
+      return json(typeof r === "string" ? { error: r } : { ok: true, ...r });
+    }
+
+    if (cuerpo.accion === "excel") {
+      const x = limpiarExcelPagos(cuerpo);
+      if (typeof x === "string") return json({ error: x });
+      const [antes, rubros] = await Promise.all([pagosPorIds(x.cambios.map((c) => c.id)), leerRubros()]);
+      for (const c of [...x.cambios, ...x.nuevos]) {
+        const a = "id" in c ? antes.get(c.id) : undefined;
+        if ("id" in c && !a) return json({ error: `${c.proveedor}: ese pago ya no está. No se cambió ninguno.` });
+        const mal = (a && otraSucursal(yo, a.sucursal)) || otraSucursal(yo, c.sucursal);
+        if (mal) return json({ error: `${c.proveedor}: ${mal}` });
+        if ((a && oculto(yo, a)) || oculto(yo, c)) return json({ error: `${c.proveedor}: ese pago lo maneja Gerencia.` });
+        // El rubro que ya tenía queda, aunque lo hayan sacado de la lista.
+        if (c.tipo === "gasto" && !(a && a.tipo === "gasto" && a.rubro === c.rubro)) {
+          const rb = rubroEnLista(yo, c.rubro, rubros);
+          if (typeof rb !== "string") return json({ error: `${c.proveedor}: ${rb.error}` });
+          c.rubro = rb;
+        }
+      }
+      const r = await aplicarExcelPagos(x.cambios, x.nuevos, quien);
+      if (typeof r === "string") return json({ error: r });
+      // Cada uno queda en la Actividad con lo de antes y lo de ahora.
+      for (const c of x.cambios) {
+        const a = antes.get(c.id) as Pago;
+        await registrar(
+          "Punto: cambió un pago agendado (por Excel)",
+          `${quePago(a)} · ${queCambia(a, c).map((k) => `${k.campo}: ${k.antes || "—"} → ${k.ahora || "—"}`).join(" · ")}`,
+          quien,
+        );
+      }
+      if (r.agendados)
+        for (const n of x.nuevos)
+          await registrar(`Punto: agendó ${queEs(n)} (por Excel)`, `${quePago({ ...n, cuota: 1 })} · ${pesosTxt(n.monto)} · ${nombreSucursalPunto(n.sucursal)}`, quien);
+      return json({ ok: true, ...r });
     }
 
     if (cuerpo.accion === "anular") {

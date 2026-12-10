@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.84";
+export const APP_VERSION = "V.0.12.85";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.85",
+    date: "2026-12-10",
+    changes: [
+      "Agenda de pagos (proveedores, gastos y personales): botones Excel y PDF. Bajan lo que estás viendo, con los filtros puestos; el PDF sale separado en proveedores y cada rubro de gasto, con sus totales.",
+      "Agenda de pagos: «Subir Excel». Se baja la agenda, se cambian fechas, montos, rubro, forma de pago o notas, y al subirla Punto muestra qué cambia antes de guardar. Un renglón nuevo sin Código se agenda como pago nuevo. Los ya pagados no se tocan y lo que se borra del Excel no se borra de la agenda.",
+      "Gerencia → Cuentas y gastos: los movimientos se pueden ver por tipo (solo gastos, solo pagos a proveedores, solo retiros) y bajar a Excel o PDF, con los gastos separados por rubro.",
+    ],
+  },
   {
     version: "V.0.12.84",
     date: "2026-12-10",

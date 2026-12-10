@@ -4,6 +4,7 @@ import { type Cuenta, esRubroDeGerencia } from "@/lib/punto-cuentas-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import {
   type CambioPago,
+  type DatosPago,
   type EstadoPago,
   type FormaPago,
   type TipoAgenda,
@@ -193,25 +194,64 @@ async function porQueNo(id: string, quiere: "pendiente" | "pagado"): Promise<str
   return "Ese pago lo cambió otro mientras lo mirabas: recargá la agenda y fijate.";
 }
 
+/** Las columnas que se cargan a mano (cargar, cambiar y el Excel). */
+const datosDe = (c: DatosPago) => ({
+  proveedorId: c.proveedorId,
+  proveedor: c.proveedor,
+  sucursal: c.sucursal,
+  concepto: c.concepto,
+  monto: c.monto,
+  vence: c.vence,
+  forma: c.forma,
+  tipo: c.tipo,
+  rubro: c.rubro,
+  repetir: c.repetir,
+  avisar: c.avisar,
+  nota: c.nota,
+});
+
+/** V.0.12.85: los pagos por sus ids (para revisar lo que viene de un Excel). */
+export async function pagosPorIds(ids: string[]): Promise<Map<string, Pago>> {
+  const l = ids.length ? await prisma.puntoPago.findMany({ where: { id: { in: ids } } }) : [];
+  return new Map(l.map((p) => [p.id, pagoDe(p)]));
+}
+
+/** V.0.12.85: lo tildado del Excel, todo junto o nada. Cada cambio pide la
+ *  version que se vio, como cambiarPago: si otro toco uno en el medio, no se
+ *  guarda ninguno y se dice cual. El mismo pedido otra vez no agenda de nuevo
+ *  los nuevos (el grupo es unico). */
+export async function aplicarExcelPagos(cambios: CambioPago[], nuevos: PedidoPago[], quien: string): Promise<{ cambiados: number; agendados: number } | string> {
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        for (const c of cambios) {
+          const r = await tx.puntoPago.updateMany({
+            where: { id: c.id, estado: "pendiente", version: c.version },
+            data: { ...datosDe(c), version: { increment: 1 } },
+          });
+          if (r.count !== 1) throw new NoSePudo(`${c.proveedor}: ${await porQueNo(c.id, "pendiente")} No se cambió ninguno.`);
+        }
+        const r = nuevos.length
+          ? await tx.puntoPago.createMany({
+              data: nuevos.map((n) => ({ grupo: n.idLocal, cuota: 1, cuotas: 1, ...datosDe(n), creadoPor: quien })),
+              skipDuplicates: true,
+            })
+          : { count: 0 };
+        return { cambiados: cambios.length, agendados: r.count };
+      },
+      { timeout: 30_000 },
+    );
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
+    throw e;
+  }
+}
+
 /** Cambia uno pendiente (fecha, monto, a quien...). */
 export async function cambiarPago(c: CambioPago): Promise<Pago | string> {
   const r = await prisma.puntoPago.updateMany({
     where: { id: c.id, estado: "pendiente", version: c.version },
-    data: {
-      proveedorId: c.proveedorId,
-      proveedor: c.proveedor,
-      sucursal: c.sucursal,
-      concepto: c.concepto,
-      monto: c.monto,
-      vence: c.vence,
-      forma: c.forma,
-      tipo: c.tipo,
-      rubro: c.rubro,
-      repetir: c.repetir,
-      avisar: c.avisar,
-      nota: c.nota,
-      version: { increment: 1 },
-    },
+    data: { ...datosDe(c), version: { increment: 1 } },
   });
   if (r.count !== 1) return porQueNo(c.id, "pendiente");
   return (await pagoPorId(c.id)) ?? "Ese pago ya no está.";

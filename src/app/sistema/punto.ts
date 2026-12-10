@@ -696,6 +696,21 @@ tr.mov-eliminado td:last-child{opacity:1}
 #tbPg tr.pg-grupo td{background:var(--surface-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase; padding-top:10px; padding-bottom:8px; border-top:2px solid var(--line)}
 #tbPg tr.pg-grupo td span{float:right; text-transform:none; letter-spacing:0; color:var(--ink-2); font-weight:600}
 @media (max-width:700px){ #tbPg tr.pg-grupo td span{float:none; display:block; margin-top:2px} }
+/* V.0.12.85: la revisión del Excel de la agenda. */
+.pgx-cuerpo{padding:12px 16px 0}
+.pgx-res{margin:0 0 10px; font-size:13px; color:var(--ink-2)}
+.pgx-error{margin:0 0 10px; font-size:13.5px; font-weight:600; color:var(--bad)}
+.pgx-lista{max-height:46vh; overflow-y:auto; border:1px solid var(--line); border-radius:10px; margin-bottom:12px}
+.pgx-f{display:flex; gap:10px; align-items:flex-start; padding:9px 12px; border-top:1px solid var(--line); font-size:13.5px; cursor:pointer; overflow-wrap:anywhere}
+.pgx-f:first-child{border-top:0}
+.pgx-f.mal{cursor:default; background:var(--surface-2)}
+.pgx-f input{margin:3px 0 0; flex:none}
+.pgx-f small{color:var(--ink-3)}
+.pgx-no{flex:none; width:13px; text-align:center; color:var(--bad); font-weight:700}
+.pgx-l{display:block; font-size:13px; color:var(--ink-2); margin-top:2px}
+.pgx-l s{color:var(--ink-3)}
+.pgx-mal{color:var(--bad)}
+.pgx-ojo{color:var(--warn)}
 .pgp-msg{margin:0; padding:0 16px 8px; font-size:13px; color:var(--ink-2); min-height:1.2em}
 .us-sucs{display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 0}
 .cnt-grilla{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;padding:6px 18px 4px}
@@ -3120,6 +3135,12 @@ footer{
     <div class="pg-push" id="pgPush" hidden></div>
     <div class="filtros" style="padding:6px 16px 10px;margin:0">
       <input id="pgBusca" type="search" placeholder="Buscar: a quién, concepto, rubro o nota" autocomplete="off" style="min-width:280px">
+      <!-- V.0.12.85 (Damián: "que la agenda de pago de proveedores y de todo de
+           gastos también se pueda exportar por Excel y PDF y poder subir si
+           modifico algo"). Baja lo que se está viendo, con los filtros. -->
+      <button class="b3" id="pgXlsx" type="button" style="padding:5px 14px;margin-left:auto" title="Baja a Excel los pagos que estás viendo">Excel</button>
+      <button class="b3" id="pgPdf" type="button" style="padding:5px 14px" title="Los pagos que estás viendo, para imprimir o guardar en PDF">PDF</button>
+      <button class="b2" id="pgSubir" type="button" style="padding:5px 14px" title="Subí el Excel de la agenda con tus cambios: los ves antes de que se guarden">Subir Excel</button>
     </div>
     <div class="tabla-wrap" style="max-height:46vh;overflow-y:auto"><table class="densa"><thead><tr>
       <th>Vence</th><th>A quién</th><th>Concepto</th><th>Paga</th><th>Forma</th><th class="r">Monto</th><th>Situación</th><th></th>
@@ -3537,8 +3558,17 @@ footer{
           <tbody id="tbCtaDias"></tbody></table></div>
       </div>
       <div class="card">
-        <div class="card-h"><h3>Movimientos</h3><span class="sub" id="ctaMovSub"></span>
-          <label class="ver-elim" style="margin-left:auto"><input type="checkbox" data-ver-elim> ver los eliminados</label></div>
+        <div class="card-h" style="flex-wrap:wrap"><h3>Movimientos</h3><span class="sub" id="ctaMovSub"></span>
+          <label class="ver-elim" style="margin-left:auto"><input type="checkbox" data-ver-elim> ver los eliminados</label>
+          <!-- V.0.12.85: los gastos del período a Excel o PDF. -->
+          <select id="ctaMovTipo" aria-label="qué movimientos ver">
+            <option value="">Todos los movimientos</option>
+            <option value="gasto">Solo gastos</option>
+            <option value="pago-proveedor">Solo pagos a proveedores</option>
+            <option value="retiro">Solo retiros</option>
+          </select>
+          <button class="b3" id="ctaXlsx" type="button" style="padding:5px 14px" title="Baja a Excel los movimientos que estás viendo">Excel</button>
+          <button class="b3" id="ctaPdf" type="button" style="padding:5px 14px" title="Los movimientos que estás viendo, para imprimir o guardar en PDF">PDF</button></div>
         <div class="tabla-wrap" style="max-height:60vh;overflow-y:auto"><table>
           <thead><tr><th>Día y hora</th><th>Qué</th><th>Rubro y detalle</th><th>Cuenta</th><th>Quién</th><th class="r">Monto</th><th></th></tr></thead>
           <tbody id="tbCtaMov"></tbody></table></div>
@@ -12764,7 +12794,7 @@ document.getElementById("btnAnotarMov").addEventListener("click", async () => {
 document.getElementById("tbPlataCaja").addEventListener("click", e => clicMov(e, () => pintarPlataCaja(true)));
 
 /* Gerencia → Cuentas y gastos (V.0.11.226). */
-const CTA = { per:"mes", suc:"" };
+const CTA = { per:"mes", suc:"", tipo:"", vista:null };
 const hoyLocal = () => new Date(Date.now() - 3*3600e3).toISOString().slice(0, 10);
 function periodoCta(){
   const hoy = hoyLocal(), [a, m] = hoy.split("-").map(Number);
@@ -12800,8 +12830,9 @@ async function pintarCuentas(){
   const deSuc = m => !suc || m.sucursal === suc || (m.reparto && m.reparto[suc]);
   const todosMovs = d.movimientos.filter(deSuc);
   const nElim = todosMovs.filter(m => m.eliminado).length;
-  const movs = todosMovs.filter(movVisible);
+  const movs = todosMovs.filter(movVisible).filter(m => !CTA.tipo || m.tipo === CTA.tipo);
   const vivos = todosMovs.filter(m => !m.anulado);
+  CTA.vista = { movs: movs.filter(m => !m.anulado && !m.eliminado), nombre, suc, desde, hasta, truncado: !!d.truncado };
   const hoyGasto = Object.entries(ps).filter(([k]) => !suc || k === suc).reduce((a, [, x]) => a + ((x.porDia || {})[d.hoy] || 0), 0);
   const cuentas = d.cuentas.filter(c => !suc || c.sucursal === suc);
   const sale = t => vivos.filter(m => m.tipo === t).reduce((a, m) => a - m.monto, 0);
@@ -12854,7 +12885,10 @@ async function pintarCuentas(){
   }).join("");
   // Los movimientos del período.
   const nAnul = todosMovs.filter(m => m.anulado && !m.eliminado).length;
-  document.getElementById("ctaMovSub").textContent = vivos.length + " " + nombre + (nAnul ? " (y " + nAnul + " anulados)" : "") +
+  const deTipo = CTA.vista.movs;
+  document.getElementById("ctaMovSub").textContent = CTA.tipo
+    ? deTipo.length + " " + nombre + " · " + fmt2(Math.abs(deTipo.reduce((a, m) => a + Math.round(m.monto * 100), 0)) / 100)
+    : vivos.length + " " + nombre + (nAnul ? " (y " + nAnul + " anulados)" : "") +
     (nElim ? " · " + nElim + (nElim === 1 ? " eliminado" : " eliminados") + (PLATA.verElim ? "" : " (no se ven)") : "") +
     (d.truncado ? " · se ven los últimos 5.000 (los totales de arriba son de todos)" : "");
   document.getElementById("tbCtaMov").innerHTML = movs.length ? movs.map(filaMov).join("")
@@ -12876,6 +12910,43 @@ for(const id of ["ctaDesde", "ctaHasta"]) document.getElementById(id).addEventLi
 document.getElementById("ctaSucs").addEventListener("click", e => {
   const b = e.target.closest("[data-cs]"); if(!b) return;
   CTA.suc = b.dataset.cs; pintarCuentas();
+});
+document.getElementById("ctaMovTipo").addEventListener("change", e => { CTA.tipo = e.target.value; pintarCuentas(); });
+/* V.0.12.85: los movimientos que se están viendo (sin los anulados), a Excel o
+   PDF. Son plata que ya se movió: se bajan, pero no se cambian por Excel. */
+const COLS_MOV = [{ t:"Día", w:12, fecha:true }, { t:"Hora", w:8 }, { t:"Qué", w:18 }, { t:"Rubro", w:20 }, { t:"Detalle", w:48 }, { t:"Cuenta", w:26 },
+  { t:"Razón social", w:18 }, { t:"Quién", w:14 }, { t:"Monto", w:15, plata:true }, { t:"IVA incluido", w:13, plata:true }, { t:"Repartido", w:30 }];
+/** Solo gastos, pagos o retiros: lo gastado va en positivo. Con todo junto, lo
+    que sale va con el signo menos, como en la pantalla. */
+const montoMov = m => (CTA.tipo ? -1 : 1) * (+m.monto || 0) || 0;
+function movExport(m, fecha){
+  const c = cuentaPlata(m.cuentaId), h = new Date(m.fecha), dia = new Date(Date.parse(m.fecha) - 3*3600e3).toISOString().slice(0, 10);
+  return [fecha(dia), h.toLocaleTimeString("es-AR", { hour:"2-digit", minute:"2-digit", hourCycle:"h23", timeZone:"America/Argentina/Buenos_Aires" }),
+    TIPO_MOV[m.tipo] || m.tipo, m.rubro || "", m.detalle || "", nombreCuenta(c), c ? nomSuc(c.sucursal) : nomSuc(m.sucursal), m.usuario || "",
+    montoMov(m), +m.iva > 0 ? +m.iva : "", m.reparto ? Object.keys(m.reparto).map(k => nomSuc(k) + " " + m.reparto[k] + "%").join(", ") : ""];
+}
+const tituloMovs = () => CTA.tipo === "gasto" ? "Gastos" : CTA.tipo === "pago-proveedor" ? "Pagos a proveedores" : CTA.tipo === "retiro" ? "Retiros" : "Movimientos";
+document.getElementById("ctaXlsx").addEventListener("click", () => {
+  const v = CTA.vista; if(!v || !v.movs.length){ toast("No hay movimientos para exportar."); return; }
+  bajarXlsx(nombreArchivo(tituloMovs() + " " + nomSuc(v.suc)) + "-" + v.desde + "-a-" + v.hasta + ".xlsx", tituloMovs(), COLS_MOV, v.movs.map(m => movExport(m, serieXlsx)));
+});
+document.getElementById("ctaPdf").addEventListener("click", () => {
+  const v = CTA.vista; if(!v || !v.movs.length){ toast("No hay movimientos para exportar."); return; }
+  // Los gastos por rubro y lo demás por lo que es, cada grupo con su total.
+  const grupos = new Map();
+  for(const m of v.movs){
+    const k = m.tipo === "gasto" ? "Gastos · " + (m.rubro || "Sin rubro") : TIPO_MOV[m.tipo] || m.tipo;
+    if(!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(m);
+  }
+  const sum = l => l.reduce((a, m) => a + Math.round(montoMov(m) * 100), 0) / 100;
+  const orden = k => k.indexOf("Gastos · ") === 0 ? 0 : 1;
+  const filas = [...grupos.keys()].sort((a, b) => orden(a) - orden(b) || COLL_ES.compare(a, b)).flatMap(k =>
+    [{ g:k, t:grupos.get(k).length + " · " + fmt2(sum(grupos.get(k))) }].concat(grupos.get(k).map(m => movExport(m, fechaCorta))));
+  // Todo junto (entradas, salidas y pases entre cuentas) no da un total que sirva.
+  if(CTA.tipo) filas.push({ g:"Total", t:fmt2(sum(v.movs)) });
+  imprimirLista(tituloMovs() + " · " + nomSuc(v.suc), "Sanitarios Conesa · del " + fechaCorta(v.desde) + " al " + fechaCorta(v.hasta) + " · " + v.movs.length + " anotados, sin los anulados" +
+    (v.movs.some(m => m.reparto) ? " · los repartidos entre razones sociales van por el total" : "") + (v.truncado ? " · son los últimos 5.000" : ""), COLS_MOV, filas);
 });
 document.getElementById("btnAnotarMovG").addEventListener("click", () => {
   if(!PLATA.d){ toast(PLATA.error || "Esperá un segundo: estoy leyendo las cuentas."); return; }
@@ -14115,7 +14186,10 @@ function bajarBlob(nombre, blob){
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-/** Un Excel (.xlsx) con una hoja. cols: [{t, w, plata, num}]; filas: arrays. */
+/** V.0.12.85: un día (YYYY-MM-DD) como lo guarda Excel, para una columna con
+    fecha:true: así se ordena, se filtra y se cambia como cualquier fecha. */
+const serieXlsx = dia => dia ? Date.parse(dia + "T00:00:00Z") / 864e5 + 25569 : "";
+/** Un Excel (.xlsx) con una hoja. cols: [{t, w, plata, num, fecha}]; filas: arrays. */
 function bajarXlsx(nombre, hoja, cols, filas, fijas){
   const hj = String(hoja).replace(/[\\[\\]:*?\\/\\\\']/g, " ").slice(0, 31) || "Hoja1";
   const celda = (v, r, c, est) => {
@@ -14132,7 +14206,7 @@ function bajarXlsx(nombre, hoja, cols, filas, fijas){
       : '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>') +
     '<cols>' + cols.map((c, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (c.w || 14) + '" customWidth="1"/>').join("") + '</cols>' +
     '<sheetData><row r="1">' + cols.map((c, i) => celda(c.t, 1, i, 1)).join("") + '</row>' +
-    filas.map((f, j) => '<row r="' + (j + 2) + '">' + f.map((v, i) => celda(v, j + 2, i, cols[i].plata ? 2 : 0)).join("") + '</row>').join("") +
+    filas.map((f, j) => '<row r="' + (j + 2) + '">' + f.map((v, i) => celda(v, j + 2, i, cols[i].plata ? 2 : cols[i].fecha ? 3 : 0)).join("") + '</row>').join("") +
     '</sheetData><autoFilter ref="A1:' + ult + '"/></worksheet>';
   const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
   const archivos = [
@@ -14154,21 +14228,23 @@ function bajarXlsx(nombre, hoja, cols, filas, fijas){
       '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
       '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
       '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
-      '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>' },
+      '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+      '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>' },
     { nombre: "xl/worksheets/sheet1.xml", texto: hojaXml }
   ];
   bajarBlob(nombre, zipSimple(archivos, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
   toast("Bajó " + nombre + " (" + filas.length + " renglones).");
 }
-/** Una hoja para imprimir o guardar como PDF, en una ventana nueva. */
+/** Una hoja para imprimir o guardar como PDF, en una ventana nueva. Una fila
+    {g, t} es el título de un grupo, con su total a la derecha. */
 function imprimirLista(titulo, sub, cols, filas){
   const w = window.open("", "_blank");
   if(!w){ toast("El navegador no dejó abrir la hoja: permití las ventanas emergentes de este sitio y probá de nuevo."); return; }
   const der = c => c.plata || c.num;
   const th = cols.map(c => '<th' + (der(c) ? ' class="r"' : '') + '>' + txt(c.t) + '</th>').join("");
-  const tr = filas.map(f => '<tr>' + f.map((v, i) => '<td' + (der(cols[i]) ? ' class="r"' : '') + '>' +
+  const tr = filas.map(f => f.g ? '<tr class="g"><td colspan="' + cols.length + '"><span>' + txt(f.t || "") + '</span>' + txt(f.g) + '</td></tr>' : '<tr>' + f.map((v, i) => '<td' + (der(cols[i]) ? ' class="r"' : '') + '>' +
     (cols[i].plata && typeof v === "number" ? fmt2(v) : txt(v == null ? "" : v)) + '</td>').join("") + '</tr>').join("");
   w.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>' + txt(titulo) + '</title><style>' +
     '@page{size:A4 landscape;margin:10mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;font-size:10px;margin:0}' +
@@ -14176,6 +14252,7 @@ function imprimirLista(titulo, sub, cols, filas){
     'th,td{border-bottom:1px solid #ddd;padding:3px 4px;text-align:left;vertical-align:top}' +
     'th{font-size:8.5px;text-transform:uppercase;color:#444;background:#f2f2f2}thead{display:table-header-group}' +
     'tr{page-break-inside:avoid}.r{text-align:right;white-space:nowrap}' +
+    '.g td{font-weight:bold;font-size:11px;padding-top:9px;border-bottom:1px solid #888}.g span{float:right}.g{page-break-after:avoid}' +
     '</style></head><body><h1>' + txt(titulo) + '</h1><p>' + txt(sub) + '</p><table><thead><tr>' + th + '</tr></thead><tbody>' + tr +
     '</tbody></table><script>window.onload=function(){setTimeout(function(){window.print()},300)}<\\/script></body></html>');
   w.document.close();
@@ -22566,13 +22643,16 @@ function pgSituacion(p, hoy){
   const f = pgDiasEntre(hoy, p.vence);
   return f < 0 ? "vencido" : f === 0 ? "hoy" : f <= p.avisar ? "pronto" : "despues";
 }
-function pgSitTxt(p, hoy){
-  if(p.estado === "pagado") return '<span class="pill p-ok">Pagado el ' + pgDia(p.pagadoDia) + '</span>';
-  if(p.estado === "anulado") return '<span class="pill p-n">Anulado</span>';
+/** Cómo está, en palabras (la pantalla, el Excel y el PDF). */
+function pgSitPlano(p, hoy){
+  if(p.estado === "pagado") return "Pagado el " + pgDia(p.pagadoDia);
+  if(p.estado === "anulado") return "Anulado";
   const f = pgDiasEntre(hoy, p.vence);
-  if(f < 0) return '<span class="pill p-bad">Vencido hace ' + (-f) + (f === -1 ? ' día' : ' días') + '</span>';
-  if(f === 0) return '<span class="pill p-warn">Vence hoy</span>';
-  return '<span class="pill ' + (f <= p.avisar ? 'p-warn' : 'p-n') + '">En ' + f + (f === 1 ? ' día' : ' días') + '</span>';
+  return f < 0 ? "Vencido hace " + (-f) + (f === -1 ? " día" : " días") : f === 0 ? "Vence hoy" : "En " + f + (f === 1 ? " día" : " días");
+}
+function pgSitTxt(p, hoy){
+  const s = pgSituacion(p, hoy);
+  return '<span class="pill ' + (s === "pagado" ? 'p-ok' : s === "vencido" ? 'p-bad' : s === "hoy" || s === "pronto" ? 'p-warn' : 'p-n') + '">' + pgSitPlano(p, hoy) + '</span>';
 }
 /** Puede deshacer: gerencia (Cuentas y gastos), o el que lo pagó hoy. */
 const pgPuedeDeshacer = (p, hoy) => puede("cuentas") || (p.pagadoPor === soyYo() && p.pagadoDia === hoy);
@@ -22597,6 +22677,7 @@ async function pintarPagos(){
 function pintarListaPg(){
   const tb = document.getElementById("tbPg"), cnt = document.getElementById("pgCount"), tiles = document.getElementById("pgTiles");
   if(!tb) return;
+  PG.grupos = [];
   if(PG.error && !PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">' + txt(PG.error) + '</td></tr>'; cnt.textContent = ""; tiles.innerHTML = ""; return; }
   if(!PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">Cargando la agenda…</td></tr>'; cnt.textContent = ""; return; }
   const hoy = PG.d.hoy || pgHoy();
@@ -22681,13 +22762,153 @@ function pintarListaPg(){
   }
   const orden = k => k === "p" ? 0 : k === "z" ? 2 : 1;
   const claves = [...grupos.keys()].sort((a, b) => orden(a) - orden(b) || COLL_ES.compare(a, b));
-
-  tb.innerHTML = claves.map(k => {
+  // V.0.12.85: lo que se ve es lo que se baja a Excel o PDF.
+  PG.grupos = claves.map(k => {
     const l = grupos.get(k), tot = l.reduce((x, p) => x + Math.round(montoDe(p) * 100), 0) / 100;
-    return '<tr class="pg-grupo"><td colspan="8"><b>' + (k === "p" ? "Pagos a proveedores" : k === "z" ? "Gastos personales · no son del negocio" : "Gastos · " + txt(k.slice(2))) + '</b>' +
-      '<span>' + l.length + (l.length === 1 ? " pago" : " pagos") + ' · ' + fmt2(tot) + '</span></td></tr>' + l.map(fila).join("");
-  }).join("");
+    return { n: k === "p" ? "Pagos a proveedores" : k === "z" ? "Gastos personales · no son del negocio" : "Gastos · " + k.slice(2), l, tot,
+      cuantos: l.length + (l.length === 1 ? " pago" : " pagos") + " · " + fmt2(tot) };
+  });
+  tb.innerHTML = PG.grupos.map(g =>
+    '<tr class="pg-grupo"><td colspan="8"><b>' + txt(g.n) + '</b><span>' + g.cuantos + '</span></td></tr>' + g.l.map(fila).join("")).join("");
 }
+
+/* V.0.12.85 (Damián: "que la agenda de pago de proveedores y de todo de gastos
+   también se pueda exportar por Excel y PDF y poder subir si modifico algo
+   también"). Baja lo que se ve, con los filtros puestos. Al subirlo, el
+   servidor compara cada renglón (por su Código) con la agenda de ahora y
+   muestra qué cambia: recién se guarda lo que queda tildado. Los títulos de las
+   columnas son los que busca revisarExcelPagos (src/lib/punto-pagos-reglas.ts). */
+const PG_QUE = { "pago-proveedor":"Proveedor", gasto:"Gasto", personal:"Personal" };
+const pgCuentaN = id => { const c = ((PG.d && PG.d.cuentas) || []).find(x => x.id === id); return c ? c.nombre : ""; };
+const pgVerTxt = () => PG.ver === "pagados" ? "Lo pagado (120 días)" : PG.ver === "anulados" ? "Lo anulado (120 días)" : "Lo que hay que pagar" + (PG.sit ? ": " + PG_SIT[PG.sit].toLowerCase() : "");
+function pgNadaQueBajar(){
+  if(PG.grupos && PG.grupos.length) return false;
+  toast("No hay pagos para exportar con ese filtro."); return true;
+}
+document.getElementById("pgXlsx").addEventListener("click", () => {
+  if(pgNadaQueBajar()) return;
+  const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
+  const cols = [{ t:"Vence", w:12, fecha:true }, { t:"A quién", w:32 }, { t:"Concepto", w:34 }, { t:"Monto", w:15, plata:true }, { t:"Qué es", w:12 }, { t:"Rubro", w:18 },
+    { t:"Paga", w:18 }, { t:"Forma", w:15 }, { t:"Se repite", w:10 }, { t:"Avisar (días antes)", w:18 }, { t:"Nota", w:34 }, { t:"Cuota", w:8 }, { t:"Situación", w:20 }]
+    .concat(pag ? [{ t:"Monto pagado", w:15, plata:true }, { t:"Lo pagó", w:14 }, { t:"Salió de", w:22 }] : [], [{ t:"Código (no tocar)", w:32 }]);
+  const filas = PG.grupos.flatMap(g => g.l).map(p => [serieXlsx(p.vence), p.proveedor, p.concepto || "", p.monto, PG_QUE[p.tipo || "pago-proveedor"], p.rubro || "",
+    sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", p.repetir ? "sí" : "", p.avisar, p.nota || "", p.cuotas > 1 ? p.cuota + " de " + p.cuotas : "", pgSitPlano(p, hoy)]
+    .concat(pag ? [p.montoPagado == null ? "" : p.montoPagado, p.pagadoPor || "", pgCuentaN(p.cuentaId)] : [], [p.id + "." + p.version]));
+  bajarXlsx("Agenda-de-pagos-Conesa-" + hoyArchivo() + ".xlsx", "Agenda de pagos", cols, filas, 2);
+});
+document.getElementById("pgPdf").addEventListener("click", () => {
+  if(pgNadaQueBajar()) return;
+  const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
+  const cols = [{ t:"Vence" }, { t:"A quién" }, { t:"Concepto" }, { t:"Paga" }, { t:"Forma" }, { t:"Monto", plata:true }, { t:"Situación" }, { t: pag ? "Salió de" : "Nota" }];
+  const filas = PG.grupos.flatMap(g => [{ g:g.n, t:g.cuantos }].concat(g.l.map(p => [pgDia(p.vence), p.proveedor,
+    (p.concepto || "") + (p.cuotas > 1 ? " (cuota " + p.cuota + " de " + p.cuotas + ")" : "") + (p.repetir && p.estado === "pendiente" ? " · todos los meses" : ""),
+    sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", pag && p.montoPagado != null ? p.montoPagado : p.monto, pgSitPlano(p, hoy), pag ? pgCuentaN(p.cuentaId) : p.nota || ""])));
+  const total = PG.grupos.reduce((a, g) => a + Math.round(g.tot * 100), 0) / 100;
+  filas.push({ g:"Total", t:fmt2(total) });
+  imprimirLista("Agenda de pagos y vencimientos", ["Sanitarios Conesa", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · "), cols, filas);
+});
+/** Subir el Excel corregido: se elige, se revisa y se aplica lo tildado. */
+function abrirSubirPg(){
+  if(!puede("pagos")){ toast("Tu usuario no tiene la agenda de pagos."); return; }
+  const viejo = document.getElementById("pgXl"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "pgXl";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(760px,100%)" role="dialog" aria-label="Subir el Excel de la agenda">' +
+    '<div class="envio-h"><h3>Subir el Excel de la agenda</h3><button class="x" type="button" data-pgx-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n">Bajá la agenda con el botón <b>Excel</b>, cambiá fechas, montos o lo que haga falta, guardala y subila acá. Antes de guardar ves qué cambia. ' +
+      'Un renglón nuevo, con la columna Código vacía, se agenda como un pago nuevo. Lo que borres del Excel no se borra de la agenda.</p>' +
+    '<input type="file" id="pgxFile" accept=".xlsx" hidden>' +
+    '<div class="pgx-cuerpo" id="pgxCuerpo"></div><div class="envio-acc" id="pgxPie"></div></div>';
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id);
+  const st = { filas:null, nombre:"", r:null, sacados:new Set(), error:"", ocupado:"" };
+  const fin = () => { fondo.remove(); document.removeEventListener("keydown", tecla, true); };
+  const tecla = e => { if(e.key === "Escape" && st.ocupado !== "guardando"){ e.stopPropagation(); fin(); } };
+  document.addEventListener("keydown", tecla, true);
+  const aplicables = () => st.r ? st.r.renglones.filter(x => x.datos) : [];
+  const tildados = () => aplicables().filter(x => !st.sacados.has(x.fila));
+  const zona = () => '<div class="soltar" id="pgxZona"><div class="st"><b>' + (st.r ? "Soltá otro Excel acá" : "Soltá el Excel acá") + '</b> o <button class="b2" type="button" data-pgx-elegir>elegilo</button></div></div>';
+  const renglon = x =>
+    '<label class="pgx-f' + (x.que === "error" ? ' mal' : '') + '">' +
+      (x.datos ? '<input type="checkbox" data-pgx-f="' + x.fila + '"' + (st.sacados.has(x.fila) ? '' : ' checked') + '>' : '<span class="pgx-no" aria-hidden="true">✕</span>') +
+      '<span><b>' + txt(x.titulo) + '</b> ' + (x.que === "nuevo" ? '<span class="pill p-ok">nuevo</span> ' : '') + '<small>renglón ' + x.fila + '</small>' +
+      (x.error ? '<span class="pgx-l pgx-mal">' + txt(x.error) + '</span>' : '') +
+      x.cambios.map(k => '<span class="pgx-l">' + txt(k.campo) + ': ' + (x.que === "nuevo" ? '' : '<s>' + txt(k.antes || "vacío") + '</s> → ') + '<b>' + txt(k.ahora || "vacío") + '</b></span>').join("") +
+      x.avisos.map(a => '<span class="pgx-l pgx-ojo">' + txt(a) + '</span>').join("") + '</span></label>';
+  const pintar = () => {
+    let h = st.error ? '<p class="pgx-error">' + txt(st.error) + '</p>' : '';
+    if(st.ocupado) h += '<p class="envio-n" style="padding:14px 0">' + (st.ocupado === "guardando" ? "Guardando los cambios…" : "Comparando con la agenda…") + '</p>';
+    else if(st.r){
+      const r = st.r, camb = r.renglones.filter(x => x.que === "cambio"), nue = r.renglones.filter(x => x.que === "nuevo"), mal = r.renglones.filter(x => x.que === "error");
+      const n = (k, uno, varios) => k + " " + (k === 1 ? uno : varios);
+      h += '<p class="pgx-res"><b>' + txt(st.nombre) + '</b> · ' + [n(camb.length, "pago cambia", "pagos cambian"), nue.length ? n(nue.length, "nuevo", "nuevos") : "", mal.length ? mal.length + " con error" : "",
+        n(r.iguales, "igual que antes", "iguales que antes"), r.cerrados ? n(r.cerrados, "ya pagado o anulado (no se toca)", "ya pagados o anulados (no se tocan)") : "",
+        r.salteados ? n(r.salteados, "renglón suelto que no tomé", "renglones sueltos que no tomé") : ""].filter(Boolean).join(" · ") + '</p>';
+      h += r.renglones.length ? '<div class="pgx-lista">' + mal.concat(camb, nue).map(renglon).join("") + '</div>' : '<p class="envio-n" style="padding:4px 0 12px">No encontré ningún cambio: ese Excel está igual que la agenda.</p>';
+      // Con cambios para revisar, "Otro Excel" va abajo y no tapa Guardar.
+      if(!aplicables().length) h += zona();
+    } else h += zona();
+    $("pgxCuerpo").innerHTML = h;
+    const k = tildados().length;
+    $("pgxPie").innerHTML = '<button class="b3" type="button" data-pgx-no>' + (aplicables().length ? "Cancelar" : "Cerrar") + '</button>' +
+      (aplicables().length && !st.ocupado ? '<button class="b3" type="button" data-pgx-elegir>Otro Excel</button>' : '') +
+      (aplicables().length && !st.ocupado ? '<button class="b1" type="button" id="pgxOk"' + (k ? '' : ' disabled') + '>' + (k === 1 ? "Guardar 1 cambio" : "Guardar " + k + " cambios") + '</button>' : '');
+  };
+  const revisar = async () => {
+    st.ocupado = "leyendo"; pintar();
+    const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"excel-revisar", filas: st.filas });
+    if(!fondo.isConnected) return;
+    st.ocupado = "";
+    if(r.error){ st.r = null; st.error = r.error; pintar(); return; }
+    st.r = r;
+    // La marca de cada nuevo: si se toca dos veces Guardar, no se agenda dos veces.
+    for(const x of r.renglones) if(x.que === "nuevo") x.idLocal = pgMarca() + "-" + x.fila;
+    st.sacados = new Set(r.renglones.filter(x => x.dudoso).map(x => x.fila));
+    pintar();
+  };
+  const tomar = async f => {
+    if(st.ocupado) return;
+    st.error = "";
+    if(!/\\.xlsx$/i.test(f.name)){ st.error = "Subí el Excel de la agenda (.xlsx). Si lo abriste con otro programa, guardalo como Excel."; pintar(); return; }
+    let filas; try{ filas = await filasXlsx(await f.arrayBuffer(), true); }catch(e){ st.error = "No pude leer ese Excel: " + e.message; pintar(); return; }
+    st.filas = filas; st.nombre = f.name;
+    await revisar();
+  };
+  const guardar = async () => {
+    const l = tildados(); if(!l.length || st.ocupado) return;
+    st.ocupado = "guardando"; st.error = ""; pintar();
+    try{ await cargarPrvSiFalta(); }catch(e){}
+    const conPrv = d => {
+      if(d.tipo !== "pago-proveedor" || d.proveedorId) return d;
+      const p = (PRV.lista || []).find(x => x && !x.inactivo && clavePrv(x.razonSocial) === clavePrv(d.proveedor));
+      return p ? Object.assign({}, d, { proveedor: p.razonSocial, proveedorId: p.id }) : d;
+    };
+    const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"excel", cambios: l.filter(x => x.que === "cambio").map(x => conPrv(x.datos)),
+      nuevos: l.filter(x => x.que === "nuevo").map(x => Object.assign({ idLocal: x.idLocal }, conPrv(x.datos))) });
+    st.ocupado = "";
+    if(r.error){ st.error = "No se guardó: " + r.error; pintar(); return; }
+    fin();
+    toast("Listo: " + [r.cambiados ? r.cambiados + (r.cambiados === 1 ? " pago cambiado" : " pagos cambiados") : "", r.agendados ? r.agendados + (r.agendados === 1 ? " agendado" : " agendados") : ""].filter(Boolean).join(" y ") + ".");
+    pintarPagos();
+  };
+  $("pgxFile").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) tomar(f); });
+  fondo.addEventListener("dragover", e => { e.preventDefault(); const z = $("pgxZona"); if(z) z.classList.add("encima"); });
+  fondo.addEventListener("dragleave", () => { const z = $("pgxZona"); if(z) z.classList.remove("encima"); });
+  fondo.addEventListener("drop", e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if(f) tomar(f); });
+  fondo.addEventListener("change", e => {
+    const k = e.target.dataset && e.target.dataset.pgxF; if(!k) return;
+    if(e.target.checked) st.sacados.delete(+k); else st.sacados.add(+k);
+    const n = tildados().length, ok = $("pgxOk");
+    if(ok){ ok.disabled = !n; ok.textContent = n === 1 ? "Guardar 1 cambio" : "Guardar " + n + " cambios"; }
+  });
+  fondo.addEventListener("click", e => {
+    if(e.target.closest("[data-pgx-no]")){ if(st.ocupado !== "guardando") fin(); return; }
+    if(e.target.closest("[data-pgx-elegir]") || e.target.closest("#pgxZona")){ $("pgxFile").click(); return; }
+    if(e.target.closest("#pgxOk")) guardar();
+  });
+  pintar();
+}
+document.getElementById("pgSubir").addEventListener("click", abrirSubirPg);
 
 /** Cargar uno nuevo (p = null) o cambiar uno pendiente. */
 async function abrirFormPg(p){
