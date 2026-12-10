@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { siguienteRecibo } from "@/lib/punto-documentos";
 import { bloquearCliente, leerCuentaCC } from "@/lib/punto-cc";
 import type { Cuenta } from "@/lib/punto-cuentas-reglas";
+import { cajasPartidas, repartirCobranza } from "@/lib/punto-cajas-reglas";
+import { cajasEfeDe } from "@/lib/punto-cierres";
 import {
   type CobranzaArmada,
   type FormaCobro,
@@ -198,7 +200,8 @@ export async function cobrar(
       async (tx) => {
         // El numero primero: deja en fila a otro cobro de la misma razon social.
         const numero = await siguienteRecibo(tx, previo.sucursal);
-        const a: CobranzaArmada | string = armarCobranza(p, ve(await deudasCC(tx)));
+        const pend = ve(await deudasCC(tx));
+        const a: CobranzaArmada | string = armarCobranza(p, pend);
         if (typeof a === "string") throw new NoSePudo(a);
         if (a.sucursal !== previo.sucursal) throw new NoSePudo("Cambió lo que se debe mientras cobrabas: recargá la ventana.");
         const c = await tx.puntoCobranza.create({
@@ -221,20 +224,35 @@ export async function cobrar(
             imputaciones: a.imputaciones as unknown as Prisma.InputJsonValue,
           },
         });
-        if (cuenta)
-          await tx.puntoMovimiento.create({
-            data: {
-              idLocal: p.idLocal,
-              grupo: p.idLocal,
-              fecha,
-              usuario: quien,
-              sucursal: cuenta.sucursal,
-              tipo: "cobranza",
-              cuentaId: cuenta.id,
-              monto: a.monto,
-              detalle: detalleCobranza(a, numero, p.forma, p.operacion),
-            },
-          });
+        if (cuenta) {
+          // V.0.12.74 (Damián: "el recibo que se emite, uno que cuente una y
+          // otra lo otro"): en efectivo, con dos cajas, lo que cancela de
+          // facturas entra en la de facturas y lo de Recibo X o pedidos en la
+          // otra. Un movimiento por caja, del mismo grupo (se anulan juntos).
+          const partidas = cuenta.tipo === "efectivo" ? cajasPartidas(await cajasEfeDe(tx, cuenta.sucursal), cuenta.sucursal) : null;
+          const tipoDe = new Map(pend.map((x) => [x.docId, x.tipo]));
+          const partes = partidas
+            ? repartirCobranza(a.imputaciones.map((i) => ({ monto: i.monto, tipo: tipoDe.get(i.docId) ?? "factura" })), a.monto, partidas, cuenta.id)
+            : [{ cuentaId: cuenta.id, monto: a.monto }];
+          const detalle = detalleCobranza(a, numero, p.forma, p.operacion);
+          for (const parte of partes)
+            await tx.puntoMovimiento.create({
+              data: {
+                idLocal: p.idLocal,
+                grupo: p.idLocal,
+                fecha,
+                usuario: quien,
+                sucursal: cuenta.sucursal,
+                tipo: "cobranza",
+                cuentaId: parte.cuentaId,
+                monto: parte.monto,
+                detalle:
+                  partes.length > 1 && partidas
+                    ? detalle + (parte.cuentaId === partidas.arca.id ? " · lo de facturas" : parte.cuentaId === partidas.x.id ? " · lo de Recibo X" : " · a favor")
+                    : detalle,
+              },
+            });
+        }
         return c;
       },
       { maxWait: 15_000, timeout: 60_000 },
