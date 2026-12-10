@@ -10097,6 +10097,9 @@ async function tomarAdjunto(file){
   // otro archivo, la respuesta vieja tiene que caer al vacio y no pisar los
   // renglones del nuevo.
   const turno = ADJ.turno = (ADJ.turno || 0) + 1;
+  // V.0.12.74: lo que ya leyó la IA de la factura subida en la ficha del
+  // proveedor (Ingresar la mercadería). Vale solo para este archivo.
+  const previo = ADJ.leidoPrevio; ADJ.leidoPrevio = null;
   adjG("adjTabla").innerHTML = ""; adjG("adjAcc").hidden = true;
   adjEstado("Leyendo <b>"+txt(file.name)+"</b>…");
   let r;
@@ -10111,7 +10114,7 @@ async function tomarAdjunto(file){
   // tiene que leer la IA, y eso se hace en el servidor.
   if(r.foto){
     ADJ.filas = []; ADJ.tipo = "Foto"; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false; ADJ.facIA = null; ADJ.es = {}; ADJ.flete = {};
-    ofrecerIA(file, "<b>Foto recibida: "+txt(file.name)+".</b>");
+    ofrecerIA(file, "<b>Foto recibida: "+txt(file.name)+".</b>", previo);
     return;
   }
 
@@ -10131,7 +10134,7 @@ async function tomarAdjunto(file){
       return;
     }
     ofrecerIA(file, "<b>"+ADJ.tipo+" recibido: "+txt(file.name)+".</b> Adentro no hay texto, "+
-      "así que debe ser el escaneo de un papel. Eso lo tiene que leer la IA.");
+      "así que debe ser el escaneo de un papel. Eso lo tiene que leer la IA.", previo);
     return;
   }
 
@@ -10447,7 +10450,15 @@ const loLeeLaIA = f => esFoto(f) || esPdf(f);
  * Ofrece el botón, con el aviso que corresponda. La foto no se manda sola:
  * manda plata y manda tiempo, así que la aprieta él.
  */
-function ofrecerIA(file, aviso){
+function ofrecerIA(file, aviso, previo){
+  // V.0.12.74: la factura subida en la ficha del proveedor ya la leyó la IA
+  // al subirla: no se lee (ni se paga) de nuevo.
+  if(previo && previo.nombre === file.name && previo.filas && previo.filas.length){
+    ADJ.filas = previo.filas; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = true;
+    ADJ.facIA = previo.factura || null; ADJ.es = {}; ADJ.flete = {};
+    armarAdjunto();
+    return;
+  }
   adjG("adjConfig").hidden = true;
   const foto = /^image\\//.test(file.type)
     ? '<img class="adj-foto" src="'+URL.createObjectURL(file)+'" alt="lo que adjuntaste">' : "";
@@ -10703,6 +10714,38 @@ function cerrarAdj(){
   ADJ.es = {}; ADJ.flete = {}; ADJ.facIA = null; ADJ.dtosFac = [];
   ADJ.ia = false; ADJ.total = null; ADJ.duda = false; ADJ.vacia = true;
   ADJ.turno = (ADJ.turno || 0) + 1;
+  ADJ.leidoPrevio = null;
+}
+/** V.0.12.74 (Damián: una sola subida): la factura subida en la ficha del
+    proveedor pasa a Adjuntar con su archivo, para sumar el stock y los
+    costos. De una foto o un escaneo van los renglones que ya leyó la IA; el
+    número es el revisado al subirla. */
+async function ingresarMercaderia(f){
+  if(!(puede("productos") || puede("listas"))){ toast("Ingresar la mercadería lo hace el que tiene Artículos o Listas."); return; }
+  if(!f || !f.archivo){ toast("Esa factura no tiene el archivo guardado."); return; }
+  toast("Trayendo la factura…");
+  let blob, lect = null;
+  try{
+    const r = await fetch(FPRV_URL + "?archivo=" + encodeURIComponent(f.id), { credentials:"same-origin", cache:"no-store" });
+    const tipo = r.headers.get("Content-Type") || "";
+    if(!r.ok || tipo.indexOf("application/json") === 0){
+      const d = await r.json().catch(() => null);
+      throw new Error(d && d.error ? d.error : "No pude traer el archivo de la factura: probá de nuevo.");
+    }
+    blob = await r.blob();
+    const d = await pedirJson("GET", FPRV_URL + "?lectura=" + encodeURIComponent(f.id));
+    if(!d.error && d.lectura) lect = d.lectura;
+  }catch(e){ toast(String(e.message || e)); return; }
+  const c = adjG("adjCuerpo");
+  if(!c.hidden && ADJ.filas.length &&
+     !confirm("Adjuntar tiene otro archivo a medio cargar (" + (ADJ.nombre || "sin nombre") + "): ¿lo reemplazo por esta factura?")) return;
+  const file = new File([blob], f.archivo, { type: blob.type || "application/octet-stream" });
+  irA("productos");
+  if(!c.hidden) cerrarAdj();
+  adjG("btnAdj").click();
+  ADJ.leidoPrevio = lect && Array.isArray(lect.filas) && lect.filas.length
+    ? { nombre: f.archivo, filas: lect.filas, factura: Object.assign({}, lect.factura || {}, { numero: f.nro }) } : null;
+  tomarAdjunto(file);
 }
 
 /* ---------------------------------------------------- los botones */
