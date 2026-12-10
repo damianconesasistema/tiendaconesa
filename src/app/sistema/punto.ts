@@ -9269,11 +9269,18 @@ async function streamsPdf(buf){
     const fin = crudo.indexOf("endobj", ini);
     return crudo.slice(ini, fin < 0 ? ini + 200 : Math.min(fin, ini + 2000)).trim();
   };
-  const sinRefs = dic => /\\/(Length|Filter)\\s+\\d+\\s+\\d+\\s+R\\b/.test(dic)
+  const objetoEntero = (n, g) => {
+    objeto(n, g);
+    const ini = objetos.get(n + " " + g); if(ini == null) return "";
+    const fin = crudo.indexOf("endobj", ini);
+    return crudo.slice(ini, fin < 0 ? ini + 20000 : Math.min(fin, ini + 200000));
+  };
+  const sinRefs = dic =>/\\/(Length|Filter)\\s+\\d+\\s+\\d+\\s+R\\b/.test(dic)
     ? dic.replace(/\\/(Length|Filter)\\s+(\\d+)\\s+(\\d+)\\s+R\\b/g, (x, k, n, g) => { const v = objeto(n, g); return v && !/stream/.test(v) ? "/" + k + " " + v + " " : x; })
     : dic;
   // "endstream" también termina en "stream": sin el (?<!end) se lee basura.
   const re = /(?<!end)stream\\r?\\n?/g;
+  const porObjeto = new Map();
   let m;
   while((m = re.exec(crudo))){
     const ini = m.index + m[0].length;
@@ -9297,34 +9304,151 @@ async function streamsPdf(buf){
       trozo = ok;
     }
     else if(/\\/[A-Za-z]*Decode/.test(dic)) continue;   // otra compresión: no la sabemos
-    salida.push(new TextDecoder("latin1").decode(trozo));
+    const texto = new TextDecoder("latin1").decode(trozo);
+    salida.push(texto);
+    const hdr = desde >= 0 ? /(\\d+)\\s+(\\d+)\\s*$/.exec(crudo.slice(Math.max(0, desde - 24), desde)) : null;
+    if(hdr) porObjeto.set(hdr[1] + " " + hdr[2], texto);
+  }
+  // V.0.12.84: las letras de cada fuente. Excel y otros arman el PDF con
+  // fuentes "Identity-H": en el texto no van las letras sino el número de
+  // cada dibujo (<0016> en vez de "3"), y la traducción viene aparte, en el
+  // /ToUnicode de la fuente. Sin esto la lista de ROTAR salía en jeroglíficos.
+  salida.fuentes = {};
+  for(const r of crudo.matchAll(/\\/Font\\s*<<([^>]*)>>/g)){
+    for(const f of r[1].matchAll(/\\/([A-Za-z0-9#+.\\-]+)\\s+(\\d+)\\s+(\\d+)\\s+R/g)){
+      if(salida.fuentes[f[1]]) continue;
+      const def = objetoEntero(f[2], f[3]);
+      const tu = /\\/ToUnicode\\s+(\\d+)\\s+(\\d+)\\s+R/.exec(def);
+      const cm = tu ? porObjeto.get(tu[1] + " " + tu[2]) : "";
+      const mapa = cm ? mapaToUnicode(cm) : null;
+      if(!mapa) continue;
+      if(!/\\/Subtype\\s*\\/Type0\\b/.test(def)) mapa.bytes = 1;
+      // El ancho de cada letra (/W), para saber dónde cae cada número.
+      const wr = /\\/W\\s+(\\d+)\\s+(\\d+)\\s+R/.exec(def), wi = /\\/W\\s*(\\[[\\s\\S]*?\\]\\s*\\])/.exec(def);
+      mapa.anchos = anchosPdf(wr ? objetoEntero(wr[1], wr[2]) : wi ? wi[1] : "");
+      const dw = /\\/DW\\s+(\\d+)/.exec(def); mapa.dw = dw ? +dw[1] : 1000;
+      salida.fuentes[f[1]] = mapa;
+    }
   }
   return salida;
 }
 
+/** Un /ToUnicode (bfchar y bfrange) a {bytes, letras: Map(código → texto)}. */
+function mapaToUnicode(cm){
+  const letras = new Map();
+  const uni = h => { let t = ""; const s = h.replace(/[^0-9A-Fa-f]/g, ""); for(let i = 0; i + 3 < s.length; i += 4) t += String.fromCharCode(parseInt(s.substr(i, 4), 16)); return t; };
+  let bytes = 0;
+  for(const b of cm.matchAll(/beginbfchar([\\s\\S]*?)endbfchar/g))
+    for(const p of b[1].matchAll(/<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>/g)){ letras.set(parseInt(p[1], 16), uni(p[2])); bytes = Math.max(bytes, p[1].length / 2); }
+  for(const b of cm.matchAll(/beginbfrange([\\s\\S]*?)endbfrange/g))
+    for(const p of b[1].matchAll(/<([0-9A-Fa-f]+)>\\s*<([0-9A-Fa-f]+)>\\s*(?:<([0-9A-Fa-f]+)>|\\[([^\\]]*)\\])/g)){
+      const a = parseInt(p[1], 16), z = parseInt(p[2], 16); bytes = Math.max(bytes, p[1].length / 2);
+      if(z - a > 5000) continue;
+      if(p[3] != null){ const u = parseInt(p[3], 16); for(let c = a; c <= z; c++) letras.set(c, String.fromCharCode(u + c - a)); }
+      else { const ds = [...p[4].matchAll(/<([0-9A-Fa-f]+)>/g)]; ds.forEach((d, i) => letras.set(a + i, uni(d[1]))); }
+    }
+  // De a cuántos bytes va cada letra lo dice el "codespacerange" (<00> <FF>
+  // es de a uno, aunque después el mapa escriba los códigos con 4 cifras).
+  const esp = /begincodespacerange\\s*<([0-9A-Fa-f]+)>/.exec(cm);
+  if(esp) bytes = esp[1].length / 2;
+  return letras.size ? { bytes: bytes || 2, letras } : null;
+}
+/** El /W de una fuente CID ("3 3 277 11 [333 333]") a Map(código → ancho). */
+function anchosPdf(w){
+  const an = new Map(), tk = String(w || "").match(/\\[|\\]|-?[\\d.]+/g) || [];
+  let i = tk[0] === "[" ? 1 : 0;
+  while(i < tk.length && tk[i] !== "]"){
+    const c1 = +tk[i++]; if(!isFinite(c1)) break;
+    if(tk[i] === "["){ i++; let c = c1; while(i < tk.length && tk[i] !== "]") an.set(c++, +tk[i++]); i++; }
+    else {
+      const c2 = +tk[i++], v = +tk[i++];
+      if(!isFinite(c2) || !isFinite(v)) break;
+      if(c2 - c1 < 70000) for(let c = c1; c <= c2; c++) an.set(c, v);
+    }
+  }
+  return an;
+}
+/** Los bytes de un texto del PDF (de a 1 o de a 2), pasados por el mapa:
+    el texto y lo que mide (en unidades de la letra, 1 = el tamaño). */
+function leerConFuente(crudo, fuente){
+  let t = "", w = 0;
+  for(let i = 0; i + fuente.bytes <= crudo.length; i += fuente.bytes){
+    let c = 0; for(let k = 0; k < fuente.bytes; k++) c = c * 256 + (crudo.charCodeAt(i + k) & 255);
+    const l = fuente.letras.get(c);
+    // De a un byte, lo que el mapa no trae queda como venía.
+    if(l != null) t += l; else if(fuente.bytes === 1) t += String.fromCharCode(c);
+    const a = fuente.anchos && fuente.anchos.get(c); w += (a != null ? a : (fuente.dw || 1000)) / 1000;
+  }
+  return { t, w };
+}
+const conMapaPdf = (crudo, fuente) => leerConFuente(crudo, fuente).t;
+
 /** De los operadores de texto a trozos con su posición en la hoja. */
-function trozosPdf(contenido){
+function trozosPdf(contenido, fuentes){
   const tr = [];
-  let x = 0, y = 0, lx = 0, ly = 0, tam = 10;
-  const re = /(?:BT)|(?:ET)|(?:T\\*)|(?:\\/[A-Za-z0-9#+.\\-]+\\s+([\\d.]+)\\s+Tf)|(?:([-\\d.]+)\\s+([-\\d.]+)\\s+(?:Td|TD))|(?:([-\\d.]+\\s+){4}([-\\d.]+)\\s+([-\\d.]+)\\s+Tm)|(?:\\[((?:[^\\[\\]\\\\]|\\\\.)*)\\]\\s*TJ)|(?:\\(((?:[^()\\\\]|\\\\.)*)\\)\\s*Tj)|(?:<([0-9A-Fa-f\\s]*)>\\s*Tj)/g;
+  let x = 0, y = 0, lx = 0, ly = 0, tam = 10, fuente = null;
+  // Con fuente "Identity-H" (V.0.12.84) el texto va por el mapa de la fuente.
+  const hex = h => fuente ? conMapaPdf(h.replace(/[^0-9A-Fa-f]/g, "").replace(/../g, d => String.fromCharCode(parseInt(d, 16))), fuente) : hexPdf(h);
+  const lit = c => fuente ? conMapaPdf(textoPdf(c), fuente) : textoPdf(c);
+  const re = /(?:BT)|(?:ET)|(?:T\\*)|(?:\\/[A-Za-z0-9#+.\\-]+\\s+([\\d.]+)\\s+Tf)|(?:([-\\d.]+)\\s+([-\\d.]+)\\s+(?:Td|TD))|(?:([-\\d.]+\\s+){4}([-\\d.]+)\\s+([-\\d.]+)\\s+Tm)|(?:\\[((?:[^\\[\\]\\\\]|\\\\.)*)\\]\\s*TJ)|(?:\\(((?:[^()\\\\]|\\\\.)*)\\)\\s*Tj)|(?:<([0-9A-Fa-f\\s]*)>\\s*Tj)|(?:(?<![^\\s])[qQ](?![^\\s]))|(?:(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+cm\\b)|(?:\\/([^\\s\\/\\[\\]()<>{}%]+)\\s+[\\d.]+\\s+Tf)/g;
+  // V.0.12.84: dónde cae cada cosa en la hoja de verdad. El PDF puede mover,
+  // achicar o dar vuelta la hoja ("cm", guardado y repuesto con q/Q): Excel
+  // la da vuelta entera. Sin esto, lo de arriba quedaba abajo.
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const pila = [];
+  const pon = o => {
+    const [a, b, c, d, e, f] = ctm, x0 = o.x, y0 = o.y, esc = Math.sqrt(Math.abs(a * d - b * c)) || 1;
+    o.x = a * x0 + c * y0 + e; o.y = b * x0 + d * y0 + f; o.tam *= esc;
+    if(o.w != null) o.w *= esc;
+    tr.push(o);
+  };
   let m;
   while((m = re.exec(contenido))){
     const s = m[0];
+    if(m[16] != null){ fuente = fuentes && fuentes[m[16]] || null; continue; }
+    if(s === "q"){ pila.push(ctm); continue; }
+    if(s === "Q"){ ctm = pila.pop() || [1, 0, 0, 1, 0, 0]; continue; }
+    if(m[10] != null){
+      const [a, b, c, d, e, f] = [10, 11, 12, 13, 14, 15].map(i => +m[i]), [A, Bb, C, D, E, F] = ctm;
+      ctm = [a * A + b * C, a * Bb + b * D, c * A + d * C, c * Bb + d * D, e * A + f * C + E, e * Bb + f * D + F];
+      continue;
+    }
     if(s === "BT"){ x = y = lx = ly = 0; continue; }
     if(s === "ET") continue;
     if(s === "T*"){ ly -= tam * 1.2; x = lx; y = ly; continue; }
-    if(/Tf$/.test(s)){ tam = +m[1] || 10; continue; }
+    if(/Tf$/.test(s)){ tam = +m[1] || 10; const nf = /^\\/(\\S+)/.exec(s); fuente = nf && fuentes && fuentes[nf[1]] || null; continue; }
     if(/T[dD]$/.test(s)){ lx += +m[2]; ly += +m[3]; x = lx; y = ly; continue; }
     if(/Tm$/.test(s)){ lx = +m[5]; ly = +m[6]; x = lx; y = ly; continue; }
     let t = "";
+    if(m[7] != null && fuente){
+      // V.0.12.84: con el ancho real de cada letra. Excel separa las columnas
+      // de una grilla dentro del mismo TJ, con un salto ("-7423"): ahí se
+      // corta en otro trozo, en su lugar, para que cada precio quede en su
+      // columna y no pegado al de al lado.
+      let cx = x, px = x, pt = "";
+      const cerrar = () => { if(pt.trim()) pon({ x: px, y: y, t: pt, tam: tam, w: cx - px }); pt = ""; };
+      for(const p of m[7].matchAll(/\\(((?:[^()\\\\]|\\\\.)*)\\)|<([0-9A-Fa-f\\s]+)>|(-?\\d+(?:\\.\\d+)?)/g)){
+        if(p[3] != null){
+          const dx = -(+p[3]) / 1000 * tam;
+          if(dx > tam * 1.5){ cerrar(); cx += dx; px = cx; } else cx += dx;
+          continue;
+        }
+        const crudo = p[1] != null ? textoPdf(p[1]) : p[2].replace(/[^0-9A-Fa-f]/g, "").replace(/../g, d => String.fromCharCode(parseInt(d, 16)));
+        const l = leerConFuente(crudo, fuente);
+        // Los espacios de adelante no cuentan: el trozo empieza en la primera letra.
+        if(!pt.trim()){ pt = ""; px = cx; }
+        pt += l.t; cx += l.w * tam;
+      }
+      cerrar(); x = cx; continue;
+    }
     if(m[7] != null){
       for(const p of m[7].matchAll(/\\(((?:[^()\\\\]|\\\\.)*)\\)|<([0-9A-Fa-f\\s]+)>/g))
-        t += p[1] != null ? textoPdf(p[1]) : hexPdf(p[2]);
+        t += p[1] != null ? lit(p[1]) : hex(p[2]);
     }
-    else if(m[8] != null) t = textoPdf(m[8]);
-    else if(m[9] != null) t = hexPdf(m[9]);
+    else if(m[8] != null) t = lit(m[8]);
+    else if(m[9] != null) t = hex(m[9]);
     if(!t.trim()) continue;
-    tr.push({ x: x, y: y, t: t, tam: tam });
+    pon({ x: x, y: y, t: t, tam: tam });
     x += t.length * tam * 0.5;
   }
   return tr;
@@ -9369,18 +9493,71 @@ function filasDeTrozos(tr){
   return filas;
 }
 
-async function filasPdf(buf){
+async function trozosDePdf(buf){
   const ss = await streamsPdf(buf);
   let tr = [];
   let hoja = 0;
   for(const s of ss){
-    const t = trozosPdf(s);
+    const t = trozosPdf(s, ss.fuentes);
     if(!t.length) continue;
     // Cada hoja arranca abajo de la anterior, para que no se mezclen.
     for(const x of t) x.y += hoja;
     hoja -= 5000;
     tr = tr.concat(t);
   }
+  return tr;
+}
+
+/** V.0.12.84: una lista armada en grilla, sin códigos (la de ROTAR): cada
+    precio con lo que dice su renglón (los litros, o el nombre) y lo que dicen
+    arriba su columna ("TRICAPA") y su cuadro ("TANQUES VERTICALES"). Sale
+    igual que la IA: Código vacío, Descripción, Precio. Sin IA: no gasta cupo
+    de Google ni tarda. */
+async function grillaPdf(buf){
+  const tr = await trozosDePdf(buf);
+  const tx = t => String(t.t).trim();
+  const esPrecio = t => /^\\$?\\s*\\d{1,3}(\\.\\d{3})+(,\\d{1,2})?$/.test(tx(t));
+  const esPeso = t => tx(t) === "$";
+  const esNum = t => /^[\\d.,$\\s]+$/.test(tx(t));
+  const ancho = t => t.w != null ? t.w : tx(t).length * t.tam * 0.5;
+  const solapa = (t, a, b) => t.x < b && t.x + ancho(t) > a;
+  const sobra = t => /^(precios?|capacidad\\s*-?|lts\\.?|litros)$/i.test(tx(t));
+  const filas = [["Código", "Descripción", "Precio"]];
+  const precios = tr.filter(esPrecio);
+  // El nombre de otro renglón ("Desgrasadora…") no es un título.
+  const deRenglon = t => precios.some(p => Math.abs(p.y - t.y) <= p.tam * 0.5);
+  for(const p of precios){
+    const tol = p.tam * 0.5;
+    const fila = tr.filter(t => t !== p && Math.abs(t.y - p.y) <= tol && t.x < p.x).sort((a, b) => b.x - a.x);
+    const rot = fila.find(t => !esPeso(t) && !esPrecio(t));
+    if(!rot) continue;
+    const celdaA = fila[0] && esPeso(fila[0]) ? fila[0].x : p.x, celdaB = p.x + ancho(p);
+    // Subiendo desde el precio, lo que está pegado: los renglones de arriba
+    // (números) y después los títulos. Un hueco grande, o otro cuadro, corta.
+    const arriba = tr.filter(t => t.y > p.y + tol).sort((a, b) => a.y - b.y);
+    const bloque = (a, b) => {
+      const out = []; let yAnt = p.y;
+      for(const t of arriba){
+        if(!solapa(t, a, b)) continue;
+        if(t.y - yAnt > p.tam * 2.3) break;
+        if(esNum(t) || deRenglon(t)){ if(out.length) break; yAnt = t.y; continue; }
+        out.push(t); yAnt = t.y;
+      }
+      return out;
+    };
+    const cuadro = bloque(rot.x, celdaB);
+    const titulo = cuadro.filter(t => !sobra(t)).pop() || null;
+    const cols = bloque(celdaA, celdaB).filter(t => t !== titulo && !sobra(t)).reverse();
+    const litros = /^\\d+$/.test(tx(rot)) && cuadro.some(t => /\\blts\\b/i.test(tx(t))) ? " LTS" : "";
+    const descr = [titulo && !sobra(titulo) ? tx(titulo) : ""].concat(cols.map(tx), [tx(rot) + litros])
+      .filter(Boolean).join(" ").replace(/\\s+/g, " ");
+    filas.push(["", descr, tx(p).replace(/[$\\s.]/g, "").replace(",", ".")]);
+  }
+  return filas.length >= 4 ? filas : [];
+}
+
+async function filasPdf(buf){
+  const tr = await trozosDePdf(buf);
   // Sin texto adentro es una hoja escaneada. Eso no es un error: devuelve
   // vacio, y arriba se ofrece leerlo con la IA, igual que una foto.
   if(tr.length < 4) return [];
@@ -20455,7 +20632,10 @@ async function cxLeer(file){
   let filas;
   try{
     if(pdf){
-      filas = await filasPdf(await file.arrayBuffer());
+      const buf = await file.arrayBuffer();
+      filas = await filasPdf(buf);
+      // V.0.12.84: una grilla sin códigos (ROTAR) se lee acá, sin IA.
+      if(!cxHayCabecera(filas)){ const g = await grillaPdf(buf); if(g.length) filas = g; }
       if(!cxHayCabecera(filas)){
         CX.leyendo = true; cxPintar();
         try{ filas = (await filasConIA(file, "lista")).filas; } finally { CX.leyendo = false; }

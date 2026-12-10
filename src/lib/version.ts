@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.83";
+export const APP_VERSION = "V.0.12.84";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.84",
+    date: "2026-12-10",
+    changes: [
+      "La lista de ROTAR en PDF se lee sin IA, al instante: Punto ahora descifra la letra de los PDF que arma Excel y ubica cada precio en su columna de la grilla (tanque, bicapa/tricapa, litros). Antes dependía de Google, que tardaba más de un minuto o se quedaba sin cupo.",
+      "Lector de PDF: también se leen bien la lista y el catálogo de GOLAN y la constancia de AGIP, que antes salían en jeroglíficos. Las facturas de FV y LEKONS se leen igual que antes.",
+    ],
+  },
   {
     version: "V.0.12.83",
     date: "2026-12-10",
