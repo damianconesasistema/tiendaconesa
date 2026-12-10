@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.62";
+export const APP_VERSION = "V.0.12.63";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.63",
+    date: "2026-12-10",
+    changes: [
+      "Comprobante de un gasto que no se leía (Damián: \"cuando cargue la imagen, ¿no debería leer todos los datos?\"): Google tenía saturado el modelo de IA y, después de dos reintentos con el mismo, el sistema se rendía. Ahora prueba con otros dos modelos de Google antes de darse por vencido (también si el modelo no existe o se quedó sin cupo). Y si igual falla, al lado del comprobante aparece «Leer de nuevo»: no hace falta adjuntarlo otra vez. Lo mismo vale para la lectura de fotos de listas y facturas en Punto.",
+    ],
+  },
   {
     version: "V.0.12.62",
     date: "2026-12-09",

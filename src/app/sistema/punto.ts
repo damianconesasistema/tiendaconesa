@@ -665,6 +665,7 @@ tr.mov-eliminado td:last-child{opacity:1}
 .mov-adj-est{display:flex; align-items:center; gap:10px; font-size:13px; min-width:0}
 .mov-adj-est img{width:44px; height:44px; object-fit:cover; border-radius:8px; border:1px solid var(--line); flex:0 0 auto}
 .mov-adj-est .nom{flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.mov-adj-est .link-chico{flex:0 0 auto; white-space:nowrap}
 .mov-adj-pegar{display:flex; flex-direction:column; gap:6px; align-items:flex-start}
 .mov-adj textarea{width:100%; box-sizing:border-box; border:1px solid var(--line-2); border-radius:10px; padding:9px 11px; font:500 13.5px var(--font-b); resize:vertical; min-height:70px; background:var(--surface)}
 .mov-form .mov-ia{background:#fff8d6; border-color:#d9b400}
@@ -12179,13 +12180,14 @@ function abrirMovimiento(op){
   // V.0.12.62: el comprobante. La IA lo lee y completa el formulario (lo que
   // completa queda en amarillo); se guarda con el movimiento al tocar Guardar.
   let adj = null;
-  const pintarAdj = estado => {
+  const pintarAdj = (estado, releer) => {
     const e = g("movAdjEst");
     g("movAdjBt").textContent = adj ? "📎 Cambiar comprobante" : "📎 Adjuntar comprobante";
     if(!adj){ e.hidden = true; e.innerHTML = ""; return; }
     e.hidden = false;
     e.innerHTML = (adj.tipo === "application/pdf" ? '<span style="font-size:26px" aria-hidden="true">📄</span>' : '<img src="' + atrib(adj.datos) + '" alt="">') +
       '<span class="nom" title="' + atrib(adj.nombre) + '">' + txt(adj.nombre) + (estado ? ' · <b>' + txt(estado) + '</b>' : '') + '</span>' +
+      (releer ? '<button class="link-chico" type="button" data-mov-adj-releer>Leer de nuevo</button>' : '') +
       '<button class="link-chico" type="button" data-mov-adj-quitar>Quitar</button>';
   };
   const marcar = el => {
@@ -12196,14 +12198,22 @@ function abrirMovimiento(op){
     el.addEventListener("change", fuera, { once:true });
   };
   const comoPesos = n => n.toLocaleString("es-AR", { minimumFractionDigits:2, maximumFractionDigits:2 });
+  // V.0.12.63: si la lectura falla (Google saturado), "Leer de nuevo" al lado
+  // del comprobante: no hace falta adjuntarlo otra vez.
+  let leyendo = false;
   const leerPago = async cuerpo => {
+    if(leyendo) return;
+    leyendo = true;
     msg.textContent = "Leyendo el comprobante con la IA…";
     const sel = cuentaPlata(g("movCuenta").value);
     const { d } = await pedirSrv(CTA_URL, Object.assign({ accion:"leer-gasto", cuentaIds: origenes.map(c => c.id), sucursal: sel ? sel.sucursal : "" }, cuerpo));
+    leyendo = false;
     if(!fondo.isConnected) return;
-    if(adj) pintarAdj("");
+    const fallo = !d || !!d.error || !d.gasto;
+    if(adj) pintarAdj("", fallo && !!cuerpo.datos);
     const igual = adj ? ": el comprobante queda adjunto igual." : ".";
-    if(!d || d.error){ msg.textContent = "No pude leer el comprobante (" + ((d && d.error) || "sin conexión") + "). Completá los datos a mano" + igual; return; }
+    const otraVez = adj && cuerpo.datos ? "Tocá «Leer de nuevo» o completá los datos a mano" : "Probá de nuevo o completá los datos a mano";
+    if(!d || d.error){ msg.textContent = "No pude leer el comprobante (" + ((d && d.error) || "sin conexión") + "). " + otraVez + igual; return; }
     const x = d.gasto;
     if(!x){ msg.textContent = "No encontré los datos de un pago ahí. Completalos a mano" + igual; return; }
     const puso = [];
@@ -12237,6 +12247,10 @@ function abrirMovimiento(op){
   g("movAdjBt").addEventListener("click", () => g("movAdj").click());
   g("movAdj").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) tomarArchivo(f); });
   g("movAdjEst").addEventListener("click", e => {
+    if(e.target.closest("[data-mov-adj-releer]")){
+      if(adj && !leyendo){ pintarAdj("leyendo…"); leerPago({ tipo:adj.tipo, nombre:adj.nombre, datos:adj.datos }); }
+      return;
+    }
     if(!e.target.closest("[data-mov-adj-quitar]")) return;
     adj = null; pintarAdj(); msg.textContent = "Saqué el comprobante: no se guarda con el movimiento.";
   });

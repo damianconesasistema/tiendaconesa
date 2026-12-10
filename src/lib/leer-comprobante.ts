@@ -14,6 +14,7 @@
 // precio mal, y eso es peor que no tener nada.
 
 import { facturaDeIA, type FacturaIA } from "./punto-factura-ia";
+import { modelosDeRepuesto, pideOtroModelo } from "./gemini-repuesto";
 
 const MODEL = process.env.GEMINI_MODEL_VISION ||
   process.env.GEMINI_MODEL ||
@@ -126,6 +127,26 @@ function sacarJson(texto: string): Crudo | null {
 
 type Parte = { inline_data: { mime_type: string; data: string } } | { text: string };
 
+/** V.0.12.63: los modelos que tiene Google, para elegir uno de repuesto. Se
+ *  piden una vez cada 6 horas; si Google no contesta, lista vacía (y queda el
+ *  error del modelo principal). */
+let modelosGuardados: { lista: unknown; cuando: number } | null = null;
+async function listaDeModelos(key: string): Promise<unknown> {
+  if (modelosGuardados && Date.now() - modelosGuardados.cuando < 6 * 60 * 60 * 1000) return modelosGuardados.lista;
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
+      headers: { "x-goog-api-key": key },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!r.ok) return [];
+    const lista = ((await r.json()) as { models?: unknown })?.models ?? [];
+    modelosGuardados = { lista, cuando: Date.now() };
+    return lista;
+  } catch {
+    return [];
+  }
+}
+
 /** V.0.12.62: la llamada a Gemini, con los topes de tiempo, los reintentos y
  *  los mensajes de error. La usan la lectura de renglones (leerComprobante) y
  *  la del comprobante de un gasto (leerPagoConIA). Devuelve el texto que
@@ -151,9 +172,9 @@ async function pedirAGemini(
   const EMPEZO = Date.now();
   const queda = () => op.limiteTotal - (Date.now() - EMPEZO);
 
-  async function llamar() {
+  async function llamar(modelo = MODEL) {
     const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
       {
         signal: AbortSignal.timeout(
           Math.max(1_000, Math.min(op.limiteIntento, queda())),
@@ -186,6 +207,26 @@ async function pedirAGemini(
       ({ r, data } = await llamar());
     }
 
+    // V.0.12.63: si sigue saturado (o sin cupo, o el modelo no existe), se
+    // prueba con otro modelo antes de rendirse. Cada modelo tiene su propia
+    // capacidad: el 10/12/2026 un comprobante quedó sin leer por un 503 que
+    // los dos reintentos con el mismo modelo no salvaron.
+    if (!r.ok && pideOtroModelo(r.status, data?.error?.message || "")) {
+      for (const otro of modelosDeRepuesto(await listaDeModelos(key), MODEL)) {
+        if (queda() < 6_000) break;
+        try {
+          const prueba = await llamar(otro);
+          if (prueba.r.ok) {
+            console.warn(`[leer-comprobante] "${MODEL}" no anduvo (${r.status}); leí con "${otro}".`);
+            ({ r, data } = prueba);
+            break;
+          }
+        } catch {
+          // Ese tampoco: se sigue con el próximo, y si no hay, con el error del primero.
+        }
+      }
+    }
+
     if (!r.ok) {
       const msg = data?.error?.message || `Google respondió ${r.status}`;
       if (r.status === 400 && /API key not valid/i.test(msg)) {
@@ -200,8 +241,8 @@ async function pedirAGemini(
       if (r.status === 503 || /overloaded|high demand/i.test(msg)) {
         return {
           error:
-            "Google tiene la IA saturada en este momento. No es problema del " +
-            "sistema: probá de nuevo en un minuto.",
+            "Google tiene la IA saturada en este momento, también los modelos " +
+            "de repuesto. No es problema del sistema: probá de nuevo en un minuto.",
         };
       }
       if (r.status === 429) {
