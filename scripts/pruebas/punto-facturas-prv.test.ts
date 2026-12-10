@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import {
   clavePrv,
   conDescuentoPago,
+  agendaDeFactura,
   conceptoDeFactura,
+  facturaParaCompletar,
   facturasDelPago,
   limpiarFactura,
   limpiarLectura,
@@ -146,4 +148,21 @@ test("limpiarFactura toma neto, IVA y CUIT (inventados)", () => {
   assert.ok(typeof f !== "string");
   assert.deepEqual([f.neto, f.iva, f.cuitEmisor, f.cuitCliente], [100, 21, "30123456781", ""]);
   assert.equal(typeof limpiarFactura({ proveedor: "X", nro: "1-1", iva: -1 }), "string");
+});
+
+test("la agenda de una factura: pagada solo si no falta nada", () => {
+  const e = (falta: number | null, pagado = 0, agendado = 0) => ({ aPagar: 1000000, pagado, agendado, falta, pagos: [] });
+  assert.equal(agendaDeFactura(e(500000, 500000), [{ estado: "pagado" }]), "");
+  assert.equal(agendaDeFactura(e(0, 1000000), [{ estado: "pagado" }]), "pagado");
+  assert.equal(agendaDeFactura(e(500000, 500000, 500000), [{ estado: "pagado" }, { estado: "pendiente" }]), "pendiente");
+  assert.equal(agendaDeFactura(e(null, 300000), [{ estado: "pagado" }]), "pagado");
+  assert.equal(agendaDeFactura(e(null), []), "");
+});
+
+test("subir completa la del mismo número aunque se haya cargado con otro tipo", () => {
+  const lista = [{ proveedor: "PROVEEDOR DE PRUEBA", tipo: "A", nro: "0001-00000001" }];
+  assert.equal(facturaParaCompletar(lista, { proveedor: "proveedor de prueba", tipo: "B", nro: "0001-00000001" }, true), lista[0]);
+  assert.equal(facturaParaCompletar(lista, { proveedor: "proveedor de prueba", tipo: "B", nro: "0001-00000001" }, false), undefined);
+  assert.equal(facturaParaCompletar(lista, { proveedor: "PROVEEDOR DE PRUEBA", tipo: "", nro: "0001-00000001" }, false), lista[0]);
+  assert.equal(facturaParaCompletar(lista, { proveedor: "OTRO DE PRUEBA", tipo: "A", nro: "0001-00000001" }, true), undefined);
 });

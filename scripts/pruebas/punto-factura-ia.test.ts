@@ -105,3 +105,13 @@ test("lo que no cierra no está: tipo raro, montos negativos, descuento de 100",
 test("solo con el total ya es una factura", () => {
   assert.deepEqual(facturaDeIA({ total: "50000" }), { total: 50000, descuentos: [] });
 });
+
+test("montos sin centavos como en el papel: 121.000 son ciento veintiún mil", () => {
+  assert.equal(montoDeIA("121.000"), 121000);
+  assert.equal(montoDeIA("$ 121.000"), 121000);
+  assert.equal(montoDeIA("1,234"), 1234);
+  assert.equal(montoDeIA("121000.00"), 121000);
+  assert.equal(montoDeIA("1234.5"), 1234.5);
+  assert.equal(montoDeIA("12.50"), 12.5);
+  assert.equal(montoDeIA("0,50"), 0.5);
+});

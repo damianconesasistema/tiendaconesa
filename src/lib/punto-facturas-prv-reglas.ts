@@ -267,3 +267,28 @@ export function repartirPagos(
   }
   return { porNro, aFavor, sinFactura };
 }
+
+/** Lo que dice "Agendar un pago" de una factura: "pagado" solo si no le
+ *  falta nada (o, sin total, si todos sus pagos están pagados); "pendiente"
+ *  si tiene algo agendado; "" si todavía hay que agendarle algo. */
+export function agendaDeFactura(e: EstadoFactura, unidos: { estado: string }[]): "" | "pendiente" | "pagado" {
+  if (e.falta === 0) return "pagado";
+  if (unidos.some((p) => p.estado === "pendiente")) return "pendiente";
+  if (e.falta === null && unidos.length && unidos.every((p) => p.estado === "pagado")) return "pagado";
+  return "";
+}
+
+/** La factura ya cargada que completa una carga: la misma (proveedor, tipo y
+ *  número) o, al subirla con el papel (deCualquierTipo), la del mismo
+ *  proveedor y número aunque se haya cargado con otro tipo (la carga a mano
+ *  arranca en A). */
+export function facturaParaCompletar<T extends Pick<FacturaPrv, "proveedor" | "tipo" | "nro">>(
+  lista: T[],
+  p: Pick<FacturaPrv, "proveedor" | "tipo" | "nro">,
+  deCualquierTipo: boolean,
+): T | undefined {
+  const misma = lista.find((f) => mismaFactura(f, p));
+  if (misma || !deCualquierTipo) return misma;
+  const k = clavePrv(p.proveedor);
+  return lista.find((f) => clavePrv(f.proveedor) === k && f.nro === p.nro);
+}

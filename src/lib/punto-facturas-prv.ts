@@ -6,9 +6,10 @@ import {
   type FacturaPrv,
   MAX_FACTURAS_PRV,
   type PedidoFactura,
+  agendaDeFactura,
   clavePrv,
+  facturaParaCompletar,
   facturasDelPago,
-  mismaFactura,
   nroFactura,
   repartirPagos,
 } from "@/lib/punto-facturas-prv-reglas";
@@ -117,7 +118,7 @@ export async function listarFacturasPrv(
     const rep = r.porNro[f.nro] || { aPagar: 0, pagado: 0, agendado: 0, falta: null, pagos: [] };
     return {
       ...f,
-      agenda: !unidos.length ? "" : unidos.every((p) => p.estado === "pagado") ? "pagado" : "pendiente",
+      agenda: agendaDeFactura(rep, unidos),
       mercaderia: f.origen === "compra" || ingresadas.has(f.nro),
       reparto: { ...rep, pagos: rep.pagos.filter((x) => suyo(sucDe.get(x.id)?.sucursal || "")) },
     };
@@ -149,7 +150,7 @@ export async function cargarFacturaPrv(
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${CLAVE_FACTURAS_PRV}))`;
     const g = await leer(tx);
-    const ya = g.facturas.find((f) => mismaFactura(f, p));
+    const ya = facturaParaCompletar(g.facturas, p, extra.pisar);
     let factura: FacturaPrv;
     if (ya) {
       const poner = <K extends keyof PedidoFactura>(c: K) => {
@@ -177,7 +178,7 @@ export async function cargarFacturaPrv(
     const value = JSON.stringify(g);
     await tx.setting.upsert({ where: { key: CLAVE_FACTURAS_PRV }, update: { value }, create: { key: CLAVE_FACTURAS_PRV, value } });
     return { factura, yaEstaba: !!ya };
-  });
+  }, { maxWait: 15_000, timeout: 60_000 }); // con el archivo (hasta 6 MB), como los adjuntos de cobranzas
 }
 
 /** Saca una factura cargada (las de Adjuntar no se sacan de acá). */

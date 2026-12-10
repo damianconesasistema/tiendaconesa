@@ -59,6 +59,9 @@ export function montoDeIA(s: unknown): number {
   if (typeof s === "number") return Number.isFinite(s) ? s : NaN;
   let t = String(s ?? "").replace(/[$\s]/g, "");
   if (!t || !/^-?[\d.,]+$/.test(t)) return NaN;
+  // Un solo punto (o coma) con tres cifras detrás es de miles: en plata no
+  // hay tres decimales ("121.000" del papel son ciento veintiún mil).
+  if (/^-?\d{1,3}[.,]\d{3}$/.test(t)) t = t.replace(/[.,]/, "");
   const ip = t.lastIndexOf("."), ic = t.lastIndexOf(",");
   if (ip >= 0 && ic >= 0) {
     const dec = ip > ic ? "." : ",";

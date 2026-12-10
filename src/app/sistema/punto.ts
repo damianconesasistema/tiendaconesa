@@ -10501,7 +10501,8 @@ async function leerConIA(file, turno){
   // El tipo ya quedo puesto al adjuntar: "Foto" o "PDF". No lo piso.
   ADJ.filas = filas; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = true;
   // V.0.12.55: de una factura escaneada, el número y los CUIT que leyó la IA.
-  ADJ.facIA = factura; ADJ.es = {}; ADJ.flete = {};
+  ADJ.facIA = factura && (factura.numero || factura.cuitEmisor || factura.cuitCliente || (factura.descuentos && factura.descuentos.length)) ? factura : null;
+  ADJ.es = {}; ADJ.flete = {};
   armarAdjunto();
 }
 
@@ -10728,7 +10729,8 @@ function cerrarAdj(){
     costos. De una foto o un escaneo van los renglones que ya leyó la IA; el
     número es el revisado al subirla. */
 async function ingresarMercaderia(f){
-  if(!(puede("productos") || puede("listas"))){ toast("Ingresar la mercadería lo hace el que tiene Artículos o Listas."); return; }
+  if(!puede("productos")){ toast("Ingresar la mercadería lo hace el que tiene Artículos (ahí está Adjuntar)."); return; }
+  if(ADJ.cargando){ toast("Adjuntar está cargando otra factura: esperá que termine y tocá de nuevo."); return; }
   if(!f || !f.archivo){ toast("Esa factura no tiene el archivo guardado."); return; }
   toast("Trayendo la factura…");
   let blob, lect = null;
@@ -10743,6 +10745,7 @@ async function ingresarMercaderia(f){
     const d = await pedirJson("GET", FPRV_URL + "?lectura=" + encodeURIComponent(f.id));
     if(!d.error && d.lectura) lect = d.lectura;
   }catch(e){ toast(String(e.message || e)); return; }
+  if(ADJ.cargando){ toast("Adjuntar está cargando otra factura: esperá que termine y tocá de nuevo."); return; }
   const c = adjG("adjCuerpo");
   if(!c.hidden && ADJ.filas.length &&
      !confirm("Adjuntar tiene otro archivo a medio cargar (" + (ADJ.nombre || "sin nombre") + "): ¿lo reemplazo por esta factura?")) return;
@@ -16439,7 +16442,7 @@ async function pintarFactsPrv(p){
 function pintarFactsPrvLista(error){
   const c = prvG("pfFacturas"), p = FP.prv; if(!c || !p) return;
   const cel = (t, h, cl) => '<label' + (cl ? ' class="' + cl + '"' : '') + '><span>' + t + '</span>' + h + '</label>';
-  const ingresa = puede("productos") || puede("listas");
+  const ingresa = puede("productos");
   const fila = f => '<tr><td>' + txt(conceptoFact(f)) +
     (f.archivo ? ' <a class="link-chico" href="' + atrib(FPRV_URL + "?archivo=" + encodeURIComponent(f.id)) + '" target="_blank" rel="noopener" title="' + atrib(f.archivo) + '">📎 Ver</a>' : '') +
     (f.origen === "compra" ? '<small class="fp-sub">subida en Adjuntar</small>' : f.mercaderia ? '<small class="fp-sub">✓ mercadería ingresada</small>' : '') + '</td>' +
@@ -16579,6 +16582,7 @@ function abrirRevFact(p, arch, fac, filas){
     toast((r.yaEstaba ? "Esa factura ya estaba: le guardé el archivo y los datos revisados." : "Factura guardada con su archivo.") +
       (unidos ? " Unida a " + (unidos === 1 ? "1 pago" : unidos + " pagos") + "." : "") + (mal ? " Un pago no se unió: " + mal : ""));
     if(FP.prv === p) pintarFactsPrv(p);
+    if(unidos && PG.d) pintarPagos();
   });
 }
 async function cargarFactPrv(){
@@ -22154,12 +22158,16 @@ async function abrirFormPg(p){
   listaEnVentana($("pgfConc"), () => FX.lista.map(f => ({ v: conceptoFact(f), f,
     d: [f.fecha ? "del " + pgDia(f.fecha) : "", f.monto ? fmt2(f.monto) : "", f.dtoPago ? pTxt(f.dtoPago) + " % por pago en término" : "",
       f.vence ? "vence " + pgDia(f.vence) : "", f.agenda === "pagado" ? "YA PAGADA" : f.agenda === "pendiente" ? "ya agendada" : "",
+      f.reparto && f.reparto.pagado > 0 && f.reparto.falta > 0 ? "pagado " + fmt2(f.reparto.pagado) + ", falta " + fmt2(f.reparto.falta) : "",
       f.origen === "compra" ? "subida en Adjuntar" : ""].filter(Boolean).join(" · ") })), {
     vacio: () => FX.prv ? "Este proveedor no tiene facturas cargadas: escribí el concepto (si tiene el número de factura, queda cargada en el proveedor)." : "Elegí primero el proveedor para ver sus facturas.",
     alElegir: x => {
       const f = x.f; if(!f) return;
-      if(f.monto && !(aNum($("pgfMonto").value) > 0)) $("pgfMonto").value = plata2(f.monto);
-      if(f.dtoPago && $("pgfDto") && !(aNum($("pgfDto").value) > 0)) $("pgfDto").value = pTxt(f.dtoPago);
+      // V.0.12.74: si ya se pagó una parte, propone lo que falta (ya con el descuento, si tenía).
+      const resto = f.reparto && f.reparto.pagado > 0 && f.reparto.falta > 0 ? f.reparto.falta : 0;
+      if(resto && !(aNum($("pgfMonto").value) > 0)) $("pgfMonto").value = plata2(resto);
+      if(!resto && f.monto && !(aNum($("pgfMonto").value) > 0)) $("pgfMonto").value = plata2(f.monto);
+      if(!resto && f.dtoPago && $("pgfDto") && !(aNum($("pgfDto").value) > 0)) $("pgfDto").value = pTxt(f.dtoPago);
       if(f.vence && !$("pgfVence").value) $("pgfVence").value = f.vence;
       ver();
       if(f.agenda) toast(f.agenda === "pagado" ? "Ojo: esa factura ya figura pagada." : "Ojo: esa factura ya tiene un pago agendado.");
@@ -22630,6 +22638,7 @@ async function abrirFactsPg(p){
     cerrar();
     toast(nros.length ? "Listo: el pago quedó unido a " + (nros.length === 1 ? "1 factura" : nros.length + " facturas") + "." : "Listo: el pago quedó sin facturas elegidas.");
     pintarPagos();
+    if(FP.prv && clavePrv(FP.prv.razonSocial) === clavePrv(p.proveedor)) pintarFactsPrv(FP.prv);
   });
 }
 async function anularPg(p){
