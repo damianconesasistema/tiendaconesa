@@ -31,8 +31,12 @@ export type DetalleCierrePdf = {
   /** V.0.12.25: los dólares de la caja, aparte. */
   usd?: { apertura: number; ventas: number; esperado: number; contado: number; diferencia: number; retiro: number; queda: number };
   anulado: boolean;
-  /** Lo cobrado en efectivo en ese tiempo (la nota de credito y lo devuelto, en negativo). */
-  ventasDetalle: { hora: string; comprobante: string; cliente: string; monto: number }[];
+  /** Lo cobrado en efectivo en ese tiempo (la nota de credito y lo devuelto, en negativo).
+   *  V.0.12.80: clase = facturas y sus notas ("arca") o Recibo X ("x"). */
+  ventasDetalle: { hora: string; comprobante: string; cliente: string; monto: number; clase?: "arca" | "x" }[];
+  /** V.0.12.80 (Damián: "Una caja, Gerencia desglosa"): de dónde vino el
+   *  efectivo. Solo en el que pide Gerencia; null = el PDF de siempre. */
+  desglose?: { facturas: number; x: number; aCuenta: number; usd: { facturas: number; x: number } } | null;
   /** Los movimientos del efectivo (gastos y retiros en negativo). */
   movimientosDetalle: { hora: string; que: string; detalle: string; usuario: string; monto: number }[];
 };
@@ -141,6 +145,23 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
   }
   y += 14;
 
+  // ------------------------------------------------------------- DESGLOSE
+  // V.0.12.80 (Damián: "Una caja, Gerencia desglosa"): de dónde vino el
+  // efectivo, con lo cobrado de cuenta corriente según lo que canceló.
+  const ds = cierre ? c.desglose : null;
+  if (ds) {
+    lugar(100);
+    const us = (n: number) => (Math.abs(n) > 0.004 ? " · US$ " + n.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : "");
+    doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text("DE DÓNDE VINO EL EFECTIVO", M, y);
+    doc.fillColor(GRIS).font("Helvetica").fontSize(8).text("ventas en efectivo y cobros de cuenta corriente", M + 190, y + 1.5);
+    y += 16;
+    fila("Facturas y sus notas", conSigno(ds.facturas) + us(ds.usd.facturas));
+    fila("Recibo X", conSigno(ds.x) + us(ds.usd.x));
+    if (Math.abs(ds.aCuenta) > 0.004) fila("Pagos a cuenta, señas y devoluciones", conSigno(ds.aCuenta));
+    fila("Total", conSigno(Math.round((ds.facturas + ds.x + ds.aCuenta) * 100) / 100), true);
+    y += 14;
+  }
+
   // ---------------------------------------------------------------- DÓLARES
   // V.0.12.25: los cobros en dólares se cuentan aparte de los pesos.
   const u = c.usd;
@@ -205,12 +226,17 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
     y += 30;
   };
   if (cierre) {
-    lista(
-      "VENTAS EN EFECTIVO",
-      ["CUÁNDO", "COMPROBANTE", "CLIENTE"],
-      c.ventasDetalle.map((v) => [hora(v.hora), v.comprobante, v.cliente, v.monto]),
-      c.ventas,
-    );
+    const filasV = (vs: DetalleCierrePdf["ventasDetalle"]): [string, string, string, number][] =>
+      vs.map((v) => [hora(v.hora), v.comprobante, v.cliente, v.monto]);
+    const suma = (vs: DetalleCierrePdf["ventasDetalle"]) => Math.round(vs.reduce((a, v) => a + v.monto * 100, 0)) / 100;
+    if (c.desglose) {
+      // V.0.12.80: las ventas en dos bloques, cada uno con su subtotal.
+      const deX = c.ventasDetalle.filter((v) => v.clase === "x");
+      const deF = c.ventasDetalle.filter((v) => v.clase !== "x");
+      lista("VENTAS EN EFECTIVO · FACTURAS Y SUS NOTAS", ["CUÁNDO", "COMPROBANTE", "CLIENTE"], filasV(deF), suma(deF));
+      lista("VENTAS EN EFECTIVO · RECIBO X", ["CUÁNDO", "COMPROBANTE", "CLIENTE"], filasV(deX), suma(deX));
+    } else
+      lista("VENTAS EN EFECTIVO", ["CUÁNDO", "COMPROBANTE", "CLIENTE"], filasV(c.ventasDetalle), c.ventas);
     lista(
       "MOVIMIENTOS DEL EFECTIVO",
       ["CUÁNDO", "QUÉ", "DETALLE"],

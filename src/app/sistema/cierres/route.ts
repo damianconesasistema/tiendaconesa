@@ -1,5 +1,5 @@
 import { registrar } from "@/lib/actividad";
-import { cerrarCaja, detalleCierre, eliminarCierre, estadoCaja, estadosDeCajas, listarCierres, resetearCaja } from "@/lib/punto-cierres";
+import { cerrarCaja, desglosesDe, detalleCierre, eliminarCierre, estadoCaja, estadosDeCajas, listarCierres, resetearCaja } from "@/lib/punto-cierres";
 import { generarCierrePdf, nombreArchivoCierre } from "@/lib/punto-cierre-pdf";
 import { historialDeCaja } from "@/lib/punto-cajas-reglas";
 import { emisorDe } from "@/lib/punto-emisor";
@@ -84,6 +84,8 @@ export async function GET(req: Request): Promise<Response> {
         anulado: !!c.baja,
         ventasDetalle: det.ventas,
         movimientosDetalle: det.movimientos,
+        // V.0.12.80: de dónde vino el efectivo (solo Gerencia; si no, null).
+        desglose: det.desglose ?? null,
       };
       const pdf = await generarCierrePdf(datos, await emisorDe(c.sucursal));
       return new Response(new Uint8Array(pdf), {
@@ -96,7 +98,13 @@ export async function GET(req: Request): Promise<Response> {
         },
       });
     }
-    if (!suc) return json({ cierres: await listarCierres(lasQueVe(yo), historial) });
+    // V.0.12.80 (Damián: "Una caja, Gerencia desglosa"): ?desglose=1, solo
+    // Gerencia, trae de dónde vino el efectivo de cada cierre.
+    const conDesglose = u.searchParams.get("desglose") === "1" && esGerencia(yo);
+    if (!suc) {
+      const cierres = await listarCierres(lasQueVe(yo), historial);
+      return json({ cierres, ...(conDesglose ? { desgloses: await desglosesDe(cierres) } : {}) });
+    }
     if (!esSucursalPunto(suc)) return json({ error: "Esa sucursal no existe." }, 400);
     if (!esGerencia(yo) && fueraDeSucursal(yo.sucursales, suc))
       return json({ error: `Tu usuario no ve la caja de ${nombreSucursalPunto(suc)}.` }, 403);
@@ -108,7 +116,7 @@ export async function GET(req: Request): Promise<Response> {
       listarCierres([suc], historial, historialDeCaja(pedida, estado.caja)),
       estadosDeCajas(suc),
     ]);
-    return json({ estado, cierres, cajas });
+    return json({ estado, cierres, cajas, ...(conDesglose ? { desgloses: await desglosesDe(cierres) } : {}) });
   } catch {
     return json({ error: "No pude leer la caja: probá de nuevo en un momento." });
   }

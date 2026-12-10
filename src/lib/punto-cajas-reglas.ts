@@ -165,3 +165,83 @@ export function repartirCobranza(
   if (resto > 0) por.set(elegidaId, (por.get(elegidaId) ?? 0) + resto);
   return [...por].filter(([, c]) => c > 0).map(([cuentaId, c]) => ({ cuentaId, monto: c / 100 }));
 }
+
+// ---------------------------------------------------------------------------
+// Desglose del efectivo de un cierre (V.0.12.80). Damián, 10/12/2026: "Vos
+// unificas todo y en gerencia desglosas no?" → "Una caja, Gerencia desglosa",
+// "En cada cierre" y los cobros de cuenta corriente "según lo que cancela".
+// Diseño: docs/superpowers/specs/2026-12-10-desglose-efectivo-design.md
+
+/** Un cobro de cuenta corriente en efectivo (el movimiento) con lo que canceló
+ *  su cobranza. Sin imputaciones: pago a cuenta o devolución. */
+export type CobroCC = {
+  monto: number;
+  imputaciones: readonly { monto: number; tipo: string | null; facturaTipo: string | null }[];
+};
+
+/** De dónde vino el efectivo: facturas y sus notas, Recibo X (y pedidos
+ *  internos), y lo que no cancela nada (pagos a cuenta y devoluciones). En
+ *  pesos; los dólares cobrados, aparte. */
+export type Desglose = { facturas: number; x: number; aCuenta: number; usd: { facturas: number; x: number } };
+
+// Marcas que no son ninguna cuenta: cada comprobante cae en la de su clase.
+const POR_CLASE: Partidas = { arca: { id: "arca" }, x: { id: "x" } };
+
+export function desgloseEfectivo(cobrados: readonly DocPlata[], devueltos: readonly DocPlata[], cobros: readonly CobroCC[]): Desglose {
+  const de = (clase: ClaseCaja) => {
+    const a = plataDeCaja(cobrados, clase, POR_CLASE), b = plataDeCaja(devueltos, clase, POR_CLASE);
+    return { pesos: cent(a.pesos) - cent(b.pesos), usd: cent(a.usd) - cent(b.usd) };
+  };
+  const f = de("arca"), x = de("x");
+  let fc = f.pesos, xc = x.pesos, ac = 0;
+  for (const c of cobros) {
+    let resto = cent(c.monto);
+    if (resto > 0)
+      for (const i of c.imputaciones) {
+        const toma = Math.min(cent(i.monto), resto);
+        if (toma <= 0) continue;
+        if (claseDeDoc(i.tipo ?? "factura", i.facturaTipo) === "x") xc += toma;
+        else fc += toma;
+        resto -= toma;
+      }
+    ac += resto;
+  }
+  return { facturas: fc / 100, x: xc / 100, aCuenta: ac / 100, usd: { facturas: f.usd / 100, x: x.usd / 100 } };
+}
+
+/** El desglose de varios cierres de una misma caja con una sola lectura: cada
+ *  uno se lleva lo de su tiempo (desde, hasta], como el detalle del cierre. Lo
+ *  cobrado y eliminado en un cierre posterior cuenta donde entró y resta en el
+ *  cierre en que se eliminó (se devolvió); cobrado y eliminado en el mismo, no
+ *  pesa. */
+export function desglosesPorCierre(
+  tramos: readonly { id: string; desde: Date; hasta: Date }[],
+  docs: readonly (DocPlata & { createdAt: Date; eliminadoEn: Date | null })[],
+  cobros: readonly (CobroCC & { fecha: Date })[],
+): Record<string, Desglose> {
+  const r: Record<string, Desglose> = {};
+  const en = (t: Date, de: Date, a: Date) => t.getTime() > de.getTime() && t.getTime() <= a.getTime();
+  for (const k of tramos) {
+    const cobrados = docs.filter((d) => en(d.createdAt, k.desde, k.hasta) && (d.eliminadoEn == null || d.eliminadoEn.getTime() > k.hasta.getTime()));
+    const devueltos = docs.filter((d) => d.eliminadoEn != null && d.createdAt.getTime() <= k.desde.getTime() && en(d.eliminadoEn, k.desde, k.hasta));
+    r[k.id] = desgloseEfectivo(cobrados, devueltos, cobros.filter((c) => en(c.fecha, k.desde, k.hasta)));
+  }
+  return r;
+}
+
+/** Qué cierres llevan desglose, por sucursal: los de la caja única con un
+ *  tiempo (desde). También las aperturas: lo que se cobra con la caja cerrada
+ *  (una cobranza de cuenta corriente, un comprobante eliminado de noche) cae
+ *  en el tiempo de la apertura. Los de una caja partida, no: ya son de una clase. */
+export function tramosDeDesglose(
+  cierres: readonly { id: string; sucursal: string; desde: string | null; hasta: string; caja?: string | null }[],
+): Map<string, { id: string; desde: Date; hasta: Date }[]> {
+  const r = new Map<string, { id: string; desde: Date; hasta: Date }[]>();
+  for (const c of cierres) {
+    if (!c.desde || c.caja) continue;
+    const l = r.get(c.sucursal) ?? [];
+    l.push({ id: c.id, desde: new Date(c.desde), hasta: new Date(c.hasta) });
+    r.set(c.sucursal, l);
+  }
+  return r;
+}

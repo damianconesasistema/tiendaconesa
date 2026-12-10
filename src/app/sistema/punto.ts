@@ -11791,7 +11791,19 @@ async function imprimirCierre(id, boton){
   }
 }
 let CIE_GER = [];
-function filaCierre(c, conSuc, borrable){
+// V.0.12.80 (Damián: "Una caja, Gerencia desglosa"): de dónde vino el efectivo
+// de ese cierre. des = los desgloses que manda el servidor a Gerencia (por id).
+function celdaDesglose(c, des){
+  const x = des[c.id];
+  const nada = !x || [x.facturas, x.x, x.aCuenta, x.usd.facturas, x.usd.x].every(n => Math.abs(n) < 0.005);
+  // Una apertura lleva desglose solo si se cobró algo con la caja cerrada.
+  if(!x || (nada && c.tipo === "apertura")) return '<td class="r num" style="color:var(--ink-3)">—</td>';
+  const us = n => Math.abs(n) > 0.004 ? " · US$ " + n.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : "";
+  return '<td class="r num" style="font-size:12.5px;white-space:nowrap" title="Ventas en efectivo y cobros de cuenta corriente, según lo que cancelan. A cuenta: pagos a cuenta, señas y devoluciones.">' +
+    'Fact. ' + fmt2(x.facturas) + us(x.usd.facturas) +
+    '<small>Recibo X ' + fmt2(x.x) + us(x.usd.x) + (Math.abs(x.aCuenta) > 0.004 ? ' · a cuenta ' + fmt2(x.aCuenta) : '') + '</small></td>';
+}
+function filaCierre(c, conSuc, borrable, des){
   // V.0.11.297: lo dado de baja (reset o eliminado), en el historial: gris y con cuándo y quién.
   const baja = c.baja ? ' <span class="pill p-bad" title="Dejó de contar: se reseteó la caja o se eliminó">dado de baja el ' + fechaAR(c.baja.en) + ' ' + horaAR(c.baja.en) + ' · ' + txt(c.baja.por) + '</span>' : '';
   if(c.baja) borrable = false;
@@ -11800,6 +11812,7 @@ function filaCierre(c, conSuc, borrable){
     (conSuc ? '<td style="font-size:12.5px">' + txt(sucDe(c.sucursal).n) + '</td>' : '') +
     '<td style="font-size:12.5px">' + txt(c.usuario) + (c.tipo === "apertura" ? ' <span class="pill p-n">apertura</span>' : '') +
       (c.caja ? ' <span class="pill p-n">' + txt(c.caja) + '</span>' : '') + '</td>' +
+    (des ? celdaDesglose(c, des) : '') +
     '<td class="r num">' + (c.tipo === "apertura" ? "—" : fmt2(c.esperado)) + '</td>' +
     '<td class="r num">' + fmt2(c.contado) + '</td>' +
     '<td class="r num" style="font-weight:700;color:' + (c.tipo === "apertura" ? "var(--ink-3)" : difColor(c.diferencia)) + '">' + (c.tipo === "apertura" ? "—" : difTxt(c.diferencia)) + '</td>' +
@@ -11809,8 +11822,8 @@ function filaCierre(c, conSuc, borrable){
       ' <button class="b3" type="button" data-cie-pdf="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="El detalle de esta caja, para entregar a Gerencia">Imprimir</button>' +
       (borrable ? ' <button class="b3" type="button" data-cie-elim="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Solo gerencia: si fue de prueba">Eliminar</button>' : '') + '</td></tr>';
 }
-const cabezaCierres = conSuc => '<tr><th>Cuándo</th>' + (conSuc ? '<th>Sucursal</th>' : '') +
-  '<th>Quién</th><th class="r">Tendría que haber</th><th class="r">Contado</th><th class="r">Diferencia</th><th class="r">Se retiró</th><th class="r">Quedó</th><th>Nota</th></tr>';
+const cabezaCierres = (conSuc, conDes) => '<tr><th>Cuándo</th>' + (conSuc ? '<th>Sucursal</th>' : '') +
+  '<th>Quién</th>' + (conDes ? '<th class="r">De facturas / Recibo X</th>' : '') + '<th class="r">Tendría que haber</th><th class="r">Contado</th><th class="r">Diferencia</th><th class="r">Se retiró</th><th class="r">Quedó</th><th>Nota</th></tr>';
 
 async function pintarEfectivo(forzar){
   const card = document.getElementById("efeCard"); if(!card) return;
@@ -12047,15 +12060,17 @@ async function pintarCierresGer(){
   const rb = document.getElementById("gerResetCaja");
   if(rb) rb.hidden = !(puede("gerencia") || puede("cuentas"));
   const hist = !!(document.getElementById("gerCierresHist") || {}).checked;
-  const q = [suc ? "suc=" + encodeURIComponent(suc) : "", hist ? "historial=1" : ""].filter(Boolean).join("&");
+  const q = [suc ? "suc=" + encodeURIComponent(suc) : "", hist ? "historial=1" : "", "desglose=1"].filter(Boolean).join("&");
   const d = await pedirJson("GET", CIE_URL + (q ? "?" + q : ""));
   const cab = document.getElementById("gerCierresCab");
-  if(cab) cab.innerHTML = cabezaCierres(!suc);
-  if(d.error){ tb.innerHTML = '<tr><td colspan="9" class="vacio">' + txt(d.error) + '</td></tr>'; return; }
+  // V.0.12.80: el desglose lo manda el servidor solo a Gerencia.
+  const des = d && d.desgloses && typeof d.desgloses === "object" ? d.desgloses : null;
+  if(cab) cab.innerHTML = cabezaCierres(!suc, !!des);
+  if(d.error){ tb.innerHTML = '<tr><td colspan="10" class="vacio">' + txt(d.error) + '</td></tr>'; return; }
   const cs = d.cierres || [];
   CIE_GER = cs;
   const ult = ultimosCierres(cs.filter(c => !c.baja));
-  tb.innerHTML = cs.length ? cs.map(c => filaCierre(c, !suc, puedeElimCierre() && ult.has(c.id))).join("") : '<tr><td colspan="9" class="vacio">Todavía no hay cierres de caja.</td></tr>';
+  tb.innerHTML = cs.length ? cs.map(c => filaCierre(c, !suc, puedeElimCierre() && ult.has(c.id), des)).join("") : '<tr><td colspan="10" class="vacio">Todavía no hay cierres de caja.</td></tr>';
 }
 document.getElementById("gerCierresHist").addEventListener("change", () => { try{ pintarCierresGer(); }catch(e){} });
 

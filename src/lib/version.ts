@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.80";
+export const APP_VERSION = "V.0.12.81";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.81",
+    date: "2026-12-10",
+    changes: [
+      "Gerencia → Cierres de caja: cada cierre muestra de dónde vino el efectivo, «Fact.» (facturas y sus notas) y «Recibo X», y aparte lo que no cancela nada (pagos a cuenta y devoluciones). Lo cobrado de cuenta corriente se reparte según lo que canceló. La caja sigue siendo una sola, con un solo conteo.",
+      "El PDF del cierre que imprime Gerencia trae la sección «De dónde vino el efectivo» con su total, y las ventas en efectivo en dos listas (facturas y sus notas / Recibo X), cada una con su subtotal. El de los cajeros queda como estaba.",
+      "Las señas y lo que se cobra con la caja cerrada también entran en el desglose («a cuenta» y la apertura siguiente).",
+      "Detalle del cierre: un comprobante cobrado en un cierre y eliminado en uno posterior figura en el cierre en que se cobró (y resta en el que se eliminó). Antes desaparecía del primero y además restaba en el segundo.",
+    ],
+  },
   {
     version: "V.0.12.80",
     date: "2026-12-10",

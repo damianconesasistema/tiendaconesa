@@ -8,14 +8,18 @@ import {
   type CajaDeCierre,
   type CajaEfe,
   type ClaseCaja,
+  type CobroCC,
+  type Desglose,
   type DocPlata,
   type Partidas,
   cajaDelDoc,
   cajasDeCierre,
   cajasPartidas,
   claseDeDoc,
+  desglosesPorCierre,
   partidasDeCaja,
   plataDeCaja,
+  tramosDeDesglose,
 } from "@/lib/punto-cajas-reglas";
 
 // El cierre de la caja de efectivo (V.0.11.255). Las reglas estan en
@@ -172,14 +176,17 @@ async function cajaDe(db: Db, sucursal: string, cuentaId: unknown, estricta: boo
 const filtroCaja = (sucursal: string, caja: CajaDeCierre) =>
   caja.clase === "todo" ? { sucursal } : { sucursal, cuentaId: caja.cuentaId };
 
-type FilaPlata = { tipo: string; total: number; cajaId: string | null; dolares: DocPlata["dolares"]; facturaTipo: string | null; facturaCajaId: string | null };
+type FilaPlata = {
+  tipo: string; total: number; cajaId: string | null; dolares: DocPlata["dolares"]; facturaTipo: string | null; facturaCajaId: string | null;
+  createdAt: Date; eliminadoEn: Date | null;
+};
 
 /** Los comprobantes en efectivo de esa sucursal que cumplen `cuando`, con la
  *  caja donde entró la plata (y la de su factura, para las notas). */
 function docsEfectivo(db: Db, sucursal: string, cuando: Prisma.Sql): Promise<FilaPlata[]> {
   return db.$queryRaw<FilaPlata[]>`
     SELECT d."tipo", d."total"::float8 AS "total", d."datos"->'caja'->>'id' AS "cajaId", d."datos"->'dolares' AS "dolares",
-           f."tipo" AS "facturaTipo", f."datos"->'caja'->>'id' AS "facturaCajaId"
+           f."tipo" AS "facturaTipo", f."datos"->'caja'->>'id' AS "facturaCajaId", d."createdAt", d."eliminadoEn"
       FROM "PuntoDocumento" d
       LEFT JOIN "PuntoDocumento" f ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
      WHERE d."sucursal" = ${sucursal} AND d."tipo" IN ${TIPOS_PLATA}
@@ -187,6 +194,58 @@ function docsEfectivo(db: Db, sucursal: string, cuando: Prisma.Sql): Promise<Fil
 }
 
 /** Lo cobrado en efectivo y los movimientos del efectivo entre (desde, hasta]. */
+/** V.0.12.80: los cobros de cuenta corriente en efectivo (y las devoluciones y
+ *  las señas) de esa sucursal en ese tiempo, con lo que canceló cada uno: la
+ *  cobranza es la del grupo del movimiento; sus imputaciones, en orden. Una
+ *  seña o una devolución no cancela nada: va a "a cuenta". */
+async function cobrosCCEntre(db: Db, sucursal: string, desde: Date, hasta: Date): Promise<(CobroCC & { fecha: Date })[]> {
+  const filas = await db.$queryRaw<{ id: string; fecha: Date; monto: number; impMonto: number | null; docTipo: string | null; facturaTipo: string | null; hayImp: boolean }[]>`
+    SELECT m."id", m."fecha", m."monto"::float8 AS "monto",
+           CASE WHEN jsonb_typeof(i."v"->'monto') = 'number' THEN (i."v"->>'monto')::float8 END AS "impMonto",
+           d."tipo" AS "docTipo", f."tipo" AS "facturaTipo", (i."v" IS NOT NULL) AS "hayImp"
+      FROM "PuntoMovimiento" m
+      JOIN "PuntoCuenta" c ON c."id" = m."cuentaId"
+      LEFT JOIN "PuntoCobranza" k ON k."idLocal" = m."grupo"
+      LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k."imputaciones") = 'array' THEN k."imputaciones" ELSE '[]'::jsonb END)
+           WITH ORDINALITY AS i("v", "n") ON TRUE
+      LEFT JOIN "PuntoDocumento" d ON d."id" = i."v"->>'docId'
+      LEFT JOIN "PuntoDocumento" f ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
+     WHERE c."sucursal" = ${sucursal} AND c."tipo" = 'efectivo' AND m."anuladoEn" IS NULL
+       AND m."tipo" IN ('cobranza', 'devolucion', 'sena') AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}
+     ORDER BY m."id", i."n"`;
+  const por = new Map<string, CobroCC & { fecha: Date; imputaciones: { monto: number; tipo: string | null; facturaTipo: string | null }[] }>();
+  for (const f of filas) {
+    let c = por.get(f.id);
+    if (!c) por.set(f.id, (c = { fecha: f.fecha, monto: Number(f.monto), imputaciones: [] }));
+    if (f.hayImp) c.imputaciones.push({ monto: Number(f.impMonto) || 0, tipo: f.docTipo, facturaTipo: f.facturaTipo });
+  }
+  return [...por.values()];
+}
+
+/** V.0.12.80 (Damián: "Una caja, Gerencia desglosa"): de dónde vino el
+ *  efectivo de cada cierre de la caja única (facturas / Recibo X / a cuenta).
+ *  Una lectura por sucursal para todo el rango. Qué cierres llevan: ver
+ *  tramosDeDesglose (también las aperturas; no los de una caja partida). */
+export async function desglosesDe(cierres: readonly CierreGuardado[]): Promise<Record<string, Desglose>> {
+  const r: Record<string, Desglose> = {};
+  try {
+    for (const [suc, tramos] of tramosDeDesglose(cierres)) {
+      const lo = new Date(Math.min(...tramos.map((t) => t.desde.getTime())));
+      const hi = new Date(Math.max(...tramos.map((t) => t.hasta.getTime())));
+      const [docs, cobros] = await Promise.all([
+        docsEfectivo(prisma, suc, Prisma.sql`((d."createdAt" > ${lo} AND d."createdAt" <= ${hi}) OR (d."eliminadoEn" > ${lo} AND d."eliminadoEn" <= ${hi}))`),
+        cobrosCCEntre(prisma, suc, lo, hi),
+      ]);
+      Object.assign(r, desglosesPorCierre(tramos, docs, cobros));
+    }
+  } catch (e) {
+    // El desglose es un agregado: si falla, la lista y el PDF salen igual, sin él.
+    console.error("[cierres] no pude armar el desglose del efectivo:", e);
+    return {};
+  }
+  return r;
+}
+
 async function efectivoEntre(db: Db, sucursal: string, cp: CajaYPartidas, desde: Date, hasta: Date): Promise<{ ventas: number; movimientos: number; usd: number }> {
   const { caja, partidas } = cp;
   // V.0.12.76: partida, lo de esta caja (ver punto-cajas-reglas.ts).
@@ -457,8 +516,11 @@ const NOMBRE_MOV: Record<string, string> = {
 
 export type DetalleCierre = {
   cierre: CierreGuardado;
-  ventas: { hora: string; comprobante: string; cliente: string; monto: number; usd?: number }[];
+  /** V.0.12.80: clase = de qué es el comprobante (facturas y sus notas / Recibo X). */
+  ventas: { hora: string; comprobante: string; cliente: string; monto: number; usd?: number; clase?: ClaseCaja }[];
   movimientos: { hora: string; que: string; detalle: string; usuario: string; monto: number }[];
+  /** V.0.12.80: de dónde vino el efectivo. Solo para Gerencia y la caja única. */
+  desglose?: Desglose | null;
 };
 
 /** El cierre con lo cobrado en efectivo y los movimientos del efectivo de su
@@ -497,7 +559,10 @@ export async function detalleCierre(
     const pc = partidasDeCaja(c.cuentaId, clase, otra === c.cuentaId ? null : otra);
     deEsta = (d: Doc) => cajaDelDoc(d, pc) === c.cuentaId;
   }
-  const cobrados = (await docs(Prisma.sql`d."eliminadoEn" IS NULL AND d."createdAt" > ${desde} AND d."createdAt" <= ${hasta}`, Prisma.sql`d."createdAt"`)).filter(deEsta);
+  // V.0.12.80 (revisión): lo eliminado DESPUÉS de este cierre se cobró acá y
+  // figura acá (y resta en el cierre en que se eliminó). Antes desaparecía de
+  // acá y además restaba allá.
+  const cobrados = (await docs(Prisma.sql`d."createdAt" > ${desde} AND d."createdAt" <= ${hasta} AND (d."eliminadoEn" IS NULL OR d."eliminadoEn" > ${hasta})`, Prisma.sql`d."createdAt"`)).filter(deEsta);
   const devueltos = (await docs(Prisma.sql`d."createdAt" <= ${desde} AND d."eliminadoEn" > ${desde} AND d."eliminadoEn" <= ${hasta}`, Prisma.sql`d."eliminadoEn"`)).filter(deEsta);
   const nro = (d: Doc) => nroVenta({ tipo: d.tipo, letra: d.letra, pv: d.pv, numero: d.numero == null ? null : Number(d.numero), pedido: Number(d.pedido) });
   // V.0.12.25: pagada en dólares, en pesos cuenta lo que dio en pesos menos el vuelto.
@@ -510,13 +575,17 @@ export async function detalleCierre(
       : "";
   const usdDe = (d: Doc) => (d.dolares ? Number(d.dolares.usd) || 0 : 0);
   const ventas = [
-    ...cobrados.map((d) => ({ hora: d.createdAt.toISOString(), comprobante: nro(d) + usdTxt(d), cliente: d.cliente || "", monto: pesos(signo(d)), usd: usdDe(d) })),
+    ...cobrados.map((d) => ({
+      hora: d.createdAt.toISOString(), comprobante: nro(d) + usdTxt(d), cliente: d.cliente || "", monto: pesos(signo(d)), usd: usdDe(d),
+      clase: claseDeDoc(d.tipo, d.facturaTipo),
+    })),
     ...devueltos.map((d) => ({
       hora: (d.eliminadoEn ?? d.createdAt).toISOString(),
       comprobante: nro(d) + usdTxt(d) + " (eliminado: se devolvió)",
       cliente: d.cliente || "",
       monto: pesos(-signo(d)),
       usd: -usdDe(d),
+      clase: claseDeDoc(d.tipo, d.facturaTipo),
     })),
   ];
   const movs = await prisma.$queryRaw<{ fecha: Date; tipo: string; rubro: string; detalle: string; usuario: string; monto: number }[]>`
@@ -529,6 +598,7 @@ export async function detalleCierre(
   return {
     cierre,
     ventas,
+    desglose: ocultarGerencia ? null : (await desglosesDe([cierre]))[cierre.id] ?? null,
     movimientos: movs.map((m) => {
       const gasto = m.tipo === "gasto";
       const oculto = gasto && ocultarGerencia && esRubroDeGerencia(m.rubro || "");
