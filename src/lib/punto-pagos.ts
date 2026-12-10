@@ -64,6 +64,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   marcaPago: p.marcaPago,
   anuladoPor: p.anuladoPor,
   motivo: p.motivo,
+  facturas: p.facturas ?? [],
 });
 
 /** Si el usuario tiene sucursales fijas, solo las de esas razones sociales. */
@@ -242,6 +243,23 @@ export async function anularPago(id: string, version: number, quien: string, mot
   return (await pagoPorId(id)) ?? "Ese pago ya no está.";
 }
 
+/** V.0.12.74: las facturas del proveedor que paga uno pendiente o pagado
+ *  (no mueve plata: solo los une). */
+export async function asociarFacturas(id: string, version: number, facturas: string[]): Promise<Pago | string> {
+  const r = await prisma.puntoPago.updateMany({
+    where: { id, version, tipo: "pago-proveedor", estado: { in: ["pendiente", "pagado"] } },
+    data: { facturas, version: { increment: 1 } },
+  });
+  if (r.count !== 1) {
+    const p = await prisma.puntoPago.findUnique({ where: { id }, select: { estado: true, tipo: true } });
+    if (!p) return "Ese pago ya no está.";
+    if (p.tipo !== "pago-proveedor") return "Las facturas van solo en los pagos a proveedor.";
+    if (p.estado === "anulado") return "Ese pago está anulado: recargá la agenda.";
+    return "Ese pago lo cambió otro mientras lo mirabas: recargá la agenda y fijate.";
+  }
+  return (await pagoPorId(id)) ?? "Ese pago ya no está.";
+}
+
 class NoSePudo extends Error {}
 
 /** Lo marca pagado: el movimiento en la cuenta (si se eligio una) y, si se
@@ -356,6 +374,9 @@ export async function pagarPago(
             rubro: antes.rubro,
             // El resto no se repite: el del mes siguiente sale del pago entero.
             repetir: false,
+            // V.0.12.74: el resto sigue siendo de las mismas facturas (el del
+            // mes siguiente no: es otra factura).
+            facturas: antes.facturas,
             avisar: antes.avisar,
             nota: (`Resto: de ${pesosTxt(antes.monto)} se pagaron ${pesosTxt(pp.monto)} el ${dia.split("-").reverse().join("/")}. ` + antes.nota).slice(0, 300),
             creadoPor: quien,

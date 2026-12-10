@@ -93,6 +93,9 @@ export type Pago = {
   comprobantes?: string[];
   anuladoPor: string | null;
   motivo: string | null;
+  /** V.0.12.74: los números de las facturas del proveedor que paga (además
+   *  de la que tenga el número en el concepto). */
+  facturas: string[];
 };
 
 /** Lo que llega de la pagina para cargar uno (o varios, en cuotas). */

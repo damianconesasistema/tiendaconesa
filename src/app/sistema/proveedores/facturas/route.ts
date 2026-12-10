@@ -1,6 +1,14 @@
 import { registrar } from "@/lib/actividad";
-import { borrarFacturaPrv, cargarFacturaPrv, listarFacturasPrv } from "@/lib/punto-facturas-prv";
-import { conceptoDeFactura, limpiarFactura } from "@/lib/punto-facturas-prv-reglas";
+import { leerComprobante } from "@/lib/leer-comprobante";
+import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
+import {
+  archivoDeFactura,
+  borrarFacturaPrv,
+  cargarFacturaPrv,
+  lecturaDeFactura,
+  listarFacturasPrv,
+} from "@/lib/punto-facturas-prv";
+import { conceptoDeFactura, limpiarFactura, limpiarLectura } from "@/lib/punto-facturas-prv-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../../clave";
@@ -9,15 +17,23 @@ import { quienEntra } from "../../clave";
 // src/lib/punto-facturas-prv-reglas.ts). Damián: "en cada proveedor podamos
 // cargar el número de factura para tener en la agenda de pagos".
 //
-// GET ?proveedor=NOMBRE -> {facturas}: las cargadas y las de compra subidas
-//   en Adjuntar, con lo que ya se agendó de cada una.
+// GET ?proveedor=NOMBRE -> {facturas, sinFactura, aFavor}: las cargadas y las
+//   de compra subidas en Adjuntar, con cuánto está pagada cada una (V.0.12.74),
+//   los pagos ya hechos sin factura y lo que quedó a favor.
+// GET ?archivo=ID -> el archivo (PDF o foto) de la factura subida.
+// GET ?lectura=ID -> {lectura}: lo que leyó la IA al subirla (los renglones).
 // POST {yo, accion}:
 //   - "cargar" {proveedor, proveedorId?, tipo, nro, fecha, vence, monto, dtoPago, nota}
-//   - "borrar" {id}
+//   - "leer" {tipo, nombre, datos}: V.0.12.74, la IA lee la factura (no guarda nada).
+//   - "subir" {la factura revisada, adjunto: {tipo, nombre, datos}, lectura}:
+//     V.0.12.74, la guarda con su archivo. La misma factura otra vez se completa.
+//   - "borrar" {id} (también su archivo)
 // Lo ve y lo carga el que tiene Proveedores o la Agenda de pagos.
 // Los errores van con 200 y {error}: Cloudflare tapa los 5xx.
 
 export const dynamic = "force-dynamic";
+// La IA puede tardar con un PDF de varias hojas.
+export const maxDuration = 60;
 
 function json(cuerpo: unknown, status = 200): Response {
   return new Response(JSON.stringify(cuerpo), {
@@ -55,10 +71,38 @@ export async function GET(req: Request): Promise<Response> {
   const yo = await quienSoy();
   if (yo instanceof Response) return yo;
   if (!puede(yo)) return json({ error: NO });
-  const proveedor = (new URL(req.url).searchParams.get("proveedor") || "").trim().slice(0, 120);
-  if (!proveedor) return json({ facturas: [] });
+  const q = new URL(req.url).searchParams;
+  const idArchivo = (q.get("archivo") || "").slice(0, 60);
+  if (idArchivo) {
+    try {
+      const a = await archivoDeFactura(idArchivo);
+      if (!a) return json({ error: "Esa factura no tiene el archivo guardado." });
+      const nombre = a.nombre.replace(/[^\w.\- ]+/g, "_").slice(0, 100) || "factura";
+      return new Response(new Uint8Array(a.datos), {
+        headers: {
+          "Content-Type": a.tipo,
+          "Content-Disposition": `inline; filename="${nombre}"`,
+          "Cache-Control": "private, no-store, max-age=0",
+          "X-Content-Type-Options": "nosniff",
+          "X-Robots-Tag": "noindex, nofollow, noarchive",
+        },
+      });
+    } catch {
+      return json({ error: "No pude leer el archivo: probá de nuevo en un momento." });
+    }
+  }
+  const idLectura = (q.get("lectura") || "").slice(0, 60);
+  if (idLectura) {
+    try {
+      return json({ lectura: await lecturaDeFactura(idLectura) });
+    } catch {
+      return json({ error: "No pude leer lo que había leído la IA: probá de nuevo en un momento." });
+    }
+  }
+  const proveedor = (q.get("proveedor") || "").trim().slice(0, 120);
+  if (!proveedor) return json({ facturas: [], sinFactura: [], aFavor: [] });
   try {
-    return json({ facturas: await listarFacturasPrv(proveedor) });
+    return json(await listarFacturasPrv(proveedor, { pagos: puedePunto(yo.permisos, "pagos"), sucursales: yo.sucursales }));
   } catch {
     return json({ error: "No pude leer las facturas del proveedor: probá de nuevo en un momento." });
   }
@@ -89,6 +133,30 @@ export async function POST(req: Request): Promise<Response> {
           `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · $${p.monto}` : ""}${p.dtoPago ? ` · ${p.dtoPago} % por pago en término` : ""}`,
           quien,
         );
+      return json({ ok: true, ...r });
+    }
+    if (cuerpo.accion === "leer") {
+      const a = limpiarAdjunto(cuerpo);
+      if (typeof a === "string") return json({ error: a.replace("El comprobante", "La factura") });
+      const r = await leerComprobante(a.base64, a.tipo, "renglones");
+      if (r.error) return json({ error: r.error });
+      return json({ ok: true, filas: r.filas || [], factura: r.factura || null });
+    }
+    if (cuerpo.accion === "subir") {
+      const p = limpiarFactura(cuerpo);
+      if (typeof p === "string") return json({ error: p });
+      const a = limpiarAdjunto(cuerpo.adjunto);
+      if (typeof a === "string") return json({ error: a.replace("El comprobante", "La factura") });
+      const lectura = limpiarLectura(cuerpo.lectura);
+      const r = await cargarFacturaPrv(p, quien, {
+        pisar: true,
+        archivo: { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64"), lectura },
+      });
+      await registrar(
+        "Punto: subió una factura de proveedor",
+        `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · $${p.monto}` : ""} · ${a.nombre}${r.yaEstaba ? " (ya estaba cargada: se completó)" : ""}`,
+        quien,
+      );
       return json({ ok: true, ...r });
     }
     if (cuerpo.accion === "borrar") {

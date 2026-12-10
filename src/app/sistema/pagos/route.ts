@@ -2,8 +2,10 @@ import { registrar } from "@/lib/actividad";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, leerRubros, listarCuentas } from "@/lib/punto-cuentas";
 import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, puedeMover } from "@/lib/punto-cuentas-reglas";
+import { limpiarNros } from "@/lib/punto-facturas-prv-reglas";
 import {
   anularPago,
+  asociarFacturas,
   cambiarPago,
   cargarPagos,
   deshacerPago,
@@ -50,6 +52,8 @@ import { quienEntra } from "../clave";
 //   - "cargar" + el pago (src/lib/punto-pagos-reglas.ts): uno o en cuotas.
 //   - "cambiar" {id, version, ...}: solo uno pendiente.
 //   - "anular" {id, version, motivo}: uno pendiente que no se va a pagar.
+//   - "facturas" {id, version, facturas}: V.0.12.74, los números de las
+//     facturas del proveedor que paga (pendiente o pagado; no mueve plata).
 //   - "pagar" {id, version, idLocal, cuentaId?, monto, dia?, detalle, adjunto?}: lo
 //     marca pagado y anota el "pago a proveedor" en la cuenta. Si se paga
 //     menos, el resto queda pendiente.
@@ -287,6 +291,27 @@ export async function POST(req: Request): Promise<Response> {
       const r = await anularPago(id, version, quien, motivo);
       if (typeof r === "string") return json({ error: r });
       await registrar("Punto: anuló un pago agendado", `${quePago(r)} · ${pesosTxt(r.monto)} · ${motivo}`, quien);
+      return json({ ok: true, pago: r });
+    }
+
+    if (cuerpo.accion === "facturas") {
+      const id = idDe(cuerpo.id);
+      const version = Number(cuerpo.version);
+      if (!id || !Number.isInteger(version)) return json({ error: "Falta qué pago: recargá la agenda." });
+      const nros = limpiarNros(cuerpo.facturas);
+      if (typeof nros === "string") return json({ error: nros });
+      const antes = await pagoPorId(id);
+      if (!antes) return json({ error: "Ese pago ya no está." });
+      const mal = otraSucursal(yo, antes.sucursal);
+      if (mal) return json({ error: mal });
+      if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
+      const r = await asociarFacturas(id, version, nros);
+      if (typeof r === "string") return json({ error: r });
+      await registrar(
+        "Punto: asoció facturas a un pago",
+        `${quePago(r)} · ${pesosTxt(r.monto)} · ${nros.length ? nros.join(", ") : "sin facturas"}`,
+        quien,
+      );
       return json({ ok: true, pago: r });
     }
 

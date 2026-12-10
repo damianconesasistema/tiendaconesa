@@ -867,9 +867,27 @@ model PuntoPago {
   anuladoEn     DateTime?
   anuladoPor    String?
   motivo        String?
+  /// V.0.12.74 (migracion 75): los numeros de las facturas del proveedor que
+  /// paga ("0004-00009427"), ademas de la que tenga el numero en el concepto.
+  facturas      String[]  @default([])
 
   @@unique([grupo, cuota])
   @@index([estado, vence])
+}
+
+/// V.0.12.74 (migracion 75): el archivo (PDF o foto) de una factura de
+/// proveedor subida en su ficha, y lo que leyo la IA (los renglones, para
+/// ingresar la mercaderia por Adjuntar sin leerla de nuevo). facturaId = el id
+/// de la factura en el Setting punto.proveedores.facturas. Aparte para que la
+/// lista de facturas no lea los archivos.
+model PuntoFacturaPrvArchivo {
+  facturaId String   @id
+  tipo      String
+  nombre    String
+  datos     Bytes
+  lectura   Json?
+  creadoEn  DateTime @default(now())
+  usuario   String
 }
 
 /// V.0.12.72: los celulares (o compus) donde un usuario prendió los avisos de
