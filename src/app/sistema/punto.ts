@@ -1222,6 +1222,9 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 #revFiltro{padding:9px 16px;background:var(--accent-soft);border-bottom:1px solid var(--line);font-size:13px}
 .rev-motivo{display:block;color:var(--bad);font-weight:600;font-size:12px;margin-top:2px}
 #clsForm .campo input, #clsForm .campo textarea{text-align:left}
+/* V.0.12.73: en la agenda de pagos el proveedor, el concepto, la nota y el
+   detalle son texto: a la izquierda. Los montos (inputmode) siguen a la derecha. */
+#pgForm .campo input[type="text"]:not([inputmode]), #pgPagar .campo input[type="text"]:not([inputmode]){text-align:left}
 #clsForm .campos{padding:12px 16px 0}
 .cls-pag{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--line);font-size:13px}
 .cls-pag button{padding:4px 12px}
