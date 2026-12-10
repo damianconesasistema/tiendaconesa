@@ -1,7 +1,7 @@
 import { registrar } from "@/lib/actividad";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
-import { cuentaPorId, listarCuentas } from "@/lib/punto-cuentas";
-import { type Cuenta, type PedidoMovimiento, puedeMover } from "@/lib/punto-cuentas-reglas";
+import { cuentaPorId, leerRubros, listarCuentas } from "@/lib/punto-cuentas";
+import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, puedeMover } from "@/lib/punto-cuentas-reglas";
 import {
   anularPago,
   cambiarPago,
@@ -26,7 +26,9 @@ import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } f
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
 
-// La agenda de pagos a proveedores (V.0.11.257, src/lib/punto-pagos.ts).
+// La agenda de pagos a proveedores (V.0.11.257, src/lib/punto-pagos.ts). Desde
+// V.0.12.66 también gastos con vencimiento (tipo "gasto" + rubro): al pagarlos
+// se anotan como gasto. Los de un rubro de Gerencia solo los ve Gerencia.
 // Todo con el area "pagos" (src/lib/punto-permisos.ts). El que tiene
 // sucursales fijas solo ve y carga lo de esas razones sociales.
 //
@@ -80,6 +82,19 @@ const otraSucursal = (yo: YoPunto, suc: string): string | null =>
   yo.sucursales && fueraDeSucursal(yo.sucursales, suc)
     ? `Tu usuario es de ${nombresSucursales(yo.sucursales)}: no ve los pagos de ${nombreSucursalPunto(suc)}.`
     : null;
+/** V.0.12.66: un gasto de un rubro de Gerencia (sueldos, alquiler...) no lo
+ *  ve el que no es Gerencia, igual que en Cuentas y gastos. */
+const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) =>
+  !puedeTodo(yo) && p.tipo === "gasto" && esRubroDeGerencia(p.rubro);
+const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+/** El rubro de un gasto agendado: uno de la lista (como está escrito ahí). */
+async function rubroValido(yo: YoPunto, rubro: string): Promise<string | { error: string }> {
+  const r = (await leerRubros()).find((x) => plano(x) === plano(rubro));
+  if (!r) return { error: `El rubro "${rubro}" no está en la lista de rubros de gasto (Gerencia → Cuentas y gastos → Rubros de gasto).` };
+  if (!puedeTodo(yo) && esRubroDeGerencia(r)) return { error: `Un gasto de ${r} lo agenda Gerencia.` };
+  return r;
+}
+const queEs = (p: Pick<Pago, "tipo" | "rubro">) => (p.tipo === "gasto" ? `un gasto (${p.rubro})` : "un pago a proveedor");
 const quePago = (p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas" | "vence">) =>
   `${p.proveedor}${p.concepto ? ` · ${p.concepto}` : ""}${p.cuotas > 1 ? ` · cuota ${p.cuota}/${p.cuotas}` : ""} · vence ${p.vence.split("-").reverse().join("/")}`;
 const motivoDe = (x: unknown) =>
@@ -110,17 +125,20 @@ export async function GET(req: Request): Promise<Response> {
       // notificaciones las ven los usuarios gerencia para arriba, el resto
       // no"); la agenda la sigue viendo el que tiene el permiso.
       if (!tiene || !puedePunto(yo.permisos, "gerencia")) return json({ aviso: null, hoy });
-      const pend = await pendientesParaAviso(yo.sucursales);
+      const pend = (await pendientesParaAviso(yo.sucursales)).filter((p) => !oculto(yo, p));
       return json({ aviso: resumenAgenda(pend, hoy), quienes: quienesAviso(pend, hoy), hoy });
     }
     if (!tiene) return json({ error: "Tu usuario no tiene la agenda de pagos. Pedíselo a quien administra los usuarios." });
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
-    const [lista, cuentas] = await Promise.all([listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas()]);
+    const [lista, cuentas, rubros] = await Promise.all([listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros()]);
+    const pagos = lista.pagos.filter((p) => !oculto(yo, p));
     return json({
-      pagos: lista.pagos,
+      pagos,
       truncado: lista.truncado,
-      resumen: resumenAgenda(lista.pagos, hoy),
-      quienes: quienesAviso(lista.pagos, hoy),
+      resumen: resumenAgenda(pagos, hoy),
+      quienes: quienesAviso(pagos, hoy),
+      // V.0.12.66: los rubros para agendar un gasto.
+      rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
       // Solo lo que hace falta para elegir (sin saldos).
       cuentas: cuentasPara(yo, cuentas).map(({ id, sucursal, tipo, nombre, banco }) => ({ id, sucursal, tipo, nombre, banco })),
       puedeTodo: puedeTodo(yo),
@@ -155,11 +173,16 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof p === "string") return json({ error: p });
       const mal = otraSucursal(yo, p.sucursal);
       if (mal) return json({ error: mal });
+      if (p.tipo === "gasto") {
+        const rb = await rubroValido(yo, p.rubro);
+        if (typeof rb !== "string") return json(rb);
+        p.rubro = rb;
+      }
       const r = await cargarPagos(p, quien);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
-          "Punto: agendó un pago a proveedor",
+          `Punto: agendó ${queEs(p)}`,
           `${p.proveedor} · ${pesosTxt(p.monto)}${p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
             ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}`,
           quien,
@@ -174,6 +197,12 @@ export async function POST(req: Request): Promise<Response> {
       if (!antes) return json({ error: "Ese pago ya no está." });
       const mal = otraSucursal(yo, antes.sucursal) || otraSucursal(yo, c.sucursal);
       if (mal) return json({ error: mal });
+      if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
+      if (c.tipo === "gasto") {
+        const rb = await rubroValido(yo, c.rubro);
+        if (typeof rb !== "string") return json(rb);
+        c.rubro = rb;
+      }
       const r = await cambiarPago(c);
       if (typeof r === "string") return json({ error: r });
       const cambios = [
@@ -195,6 +224,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!antes) return json({ error: "Ese pago ya no está." });
       const mal = otraSucursal(yo, antes.sucursal);
       if (mal) return json({ error: mal });
+      if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
       const r = await anularPago(id, version, quien, motivo);
       if (typeof r === "string") return json({ error: r });
       await registrar("Punto: anuló un pago agendado", `${quePago(r)} · ${pesosTxt(r.monto)} · ${motivo}`, quien);
@@ -208,6 +238,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!pago) return json({ error: "Ese pago ya no está." });
       const mal = otraSucursal(yo, pago.sucursal);
       if (mal) return json({ error: mal });
+      if (oculto(yo, pago)) return json({ error: "Ese pago lo maneja Gerencia." });
       let cuenta: Cuenta | null = null;
       if (pp.cuentaId) {
         cuenta = await cuentaPorId(pp.cuentaId);
@@ -215,14 +246,15 @@ export async function POST(req: Request): Promise<Response> {
         // Las mismas reglas que anotar el movimiento a mano (Caja o Gerencia).
         const mov: PedidoMovimiento = {
           idLocal: pp.idLocal,
-          tipo: "pago-proveedor",
+          // V.0.12.66: un gasto agendado entra como gasto, con su rubro.
+          tipo: pago.tipo,
           cuentaId: cuenta.id,
           cuentaDestinoId: null,
           monto: pp.monto,
           sentido: null,
-          rubro: "",
+          rubro: pago.tipo === "gasto" ? pago.rubro : "",
           detalle: pp.detalle,
-          iva: 0,
+          iva: pago.tipo === "gasto" ? pp.iva : 0,
           reparto: null,
           fecha: pp.dia ? pp.dia + "T15:00:00.000Z" : null,
         };
@@ -242,7 +274,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
-          "Punto: pagó a un proveedor",
+          pago.tipo === "gasto" ? `Punto: pagó un gasto agendado (${pago.rubro})` : "Punto: pagó a un proveedor",
           `${quePago(pago)} · ${pesosTxt(pp.monto)}` +
             `${cuenta ? ` · de ${cuenta.nombre} (${cuenta.sucursal})` : " · sin anotarlo en una cuenta"}` +
             `${pp.dia ? ` · con fecha ${pp.dia.split("-").reverse().join("/")}` : ""}` +
@@ -263,12 +295,13 @@ export async function POST(req: Request): Promise<Response> {
       if (!antes) return json({ error: "Ese pago ya no está." });
       const mal = otraSucursal(yo, antes.sucursal);
       if (mal) return json({ error: mal });
+      if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
       if (!puedeTodo(yo) && !(antes.pagadoPor === quien && antes.pagadoDia === hoy))
         return json({ error: "Solo se deshace el pago que marcaste vos hoy. Lo demás, quien tiene Cuentas y gastos (Gerencia)." });
       const r = await deshacerPago(id, version, quien, motivo);
       if (typeof r === "string") return json({ error: r });
       await registrar(
-        "Punto: deshizo un pago a proveedor",
+        antes.tipo === "gasto" ? "Punto: deshizo el pago de un gasto agendado" : "Punto: deshizo un pago a proveedor",
         `${quePago(r)} · ${pesosTxt(antes.montoPagado ?? antes.monto)} · ${motivo}`,
         quien,
       );

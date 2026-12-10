@@ -5,6 +5,7 @@ import {
   type CambioPago,
   type EstadoPago,
   type FormaPago,
+  type TipoAgenda,
   type Pago,
   type PedidoPagar,
   type PedidoPago,
@@ -40,6 +41,8 @@ const pagoDe = (p: PuntoPago): Pago => ({
   monto: p.monto,
   vence: p.vence,
   forma: p.forma as FormaPago,
+  tipo: p.tipo === "gasto" ? "gasto" : "pago-proveedor",
+  rubro: p.rubro,
   avisar: p.avisar,
   nota: p.nota,
   estado: p.estado as EstadoPago,
@@ -103,8 +106,9 @@ export async function pendientesParaAviso(sucursales: readonly string[] | null) 
   return prisma.puntoPago.findMany({
     where: { estado: "pendiente", ...deSucursales(sucursales) },
     // V.0.11.284: con el proveedor, para nombrarlo en el aviso.
-    select: { estado: true, vence: true, avisar: true, monto: true, proveedor: true },
-  }) as Promise<{ estado: EstadoPago; vence: string; avisar: number; monto: number; proveedor: string }[]>;
+    // V.0.12.66: con el tipo y el rubro, para no avisarle a cualquiera de un gasto de Gerencia.
+    select: { estado: true, vence: true, avisar: true, monto: true, proveedor: true, tipo: true, rubro: true },
+  }) as Promise<{ estado: EstadoPago; vence: string; avisar: number; monto: number; proveedor: string; tipo: TipoAgenda; rubro: string }[]>;
 }
 
 export async function pagoPorId(id: string): Promise<Pago | null> {
@@ -137,6 +141,8 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
             monto: c.monto,
             vence: c.vence,
             forma: p.forma,
+            tipo: p.tipo,
+            rubro: p.rubro,
             avisar: p.avisar,
             nota: p.nota,
             creadoPor: quien,
@@ -176,6 +182,8 @@ export async function cambiarPago(c: CambioPago): Promise<Pago | string> {
       monto: c.monto,
       vence: c.vence,
       forma: c.forma,
+      tipo: c.tipo,
+      rubro: c.rubro,
       avisar: c.avisar,
       nota: c.nota,
       version: { increment: 1 },
@@ -243,7 +251,10 @@ export async function pagarPago(
             fecha,
             usuario: quien,
             sucursal: cuenta.sucursal,
-            tipo: "pago-proveedor",
+            // V.0.12.66: un gasto agendado entra como gasto, con su rubro y el IVA.
+            tipo: antes.tipo === "gasto" ? "gasto" : "pago-proveedor",
+            rubro: antes.tipo === "gasto" ? antes.rubro : "",
+            iva: antes.tipo === "gasto" ? pp.iva : 0,
             cuentaId: cuenta.id,
             monto: -pp.monto,
             detalle: detalleMovimiento(antes, pp.detalle),
@@ -267,6 +278,8 @@ export async function pagarPago(
             monto: resto,
             vence: antes.vence,
             forma: antes.forma,
+            tipo: antes.tipo,
+            rubro: antes.rubro,
             avisar: antes.avisar,
             nota: (`Resto: de ${pesosTxt(antes.monto)} se pagaron ${pesosTxt(pp.monto)} el ${dia.split("-").reverse().join("/")}. ` + antes.nota).slice(0, 300),
             creadoPor: quien,

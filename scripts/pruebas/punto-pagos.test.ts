@@ -163,3 +163,49 @@ test("quiénes: por proveedor en cada situación, el vencimiento más cercano pr
   const muchos = quienesAviso(Array.from({ length: 9 }, (_, i) => pg("P" + i, "2026-11-2" + (i % 5), 10)), hoy, 6);
   assert.equal(muchos.vencido.lista.length + muchos.vencido.mas, 9 - muchos.hoy.lista.length - muchos.pronto.lista.length);
 });
+
+// V.0.12.66 (Damián: "en gerencia cuentas y gastos también necesitamos una
+// agenda de pagos y vencimientos", "los proveedores también deberían estar
+// ahí donde están los gastos"): la misma agenda, con gastos (rubro) además de
+// los pagos a proveedores.
+test("V.0.12.66: un pago agendado es a proveedor salvo que diga gasto", () => {
+  const p = limpiarPedidoPago(BASE);
+  assert.ok(typeof p === "object");
+  if (typeof p === "object") {
+    assert.equal(p.tipo, "pago-proveedor");
+    assert.equal(p.rubro, "");
+  }
+  // El rubro no va en un pago a proveedor.
+  const q = limpiarPedidoPago({ ...BASE, rubro: "Alquiler" });
+  if (typeof q === "object") assert.equal(q.rubro, "");
+});
+
+test("V.0.12.66: un gasto agendado lleva su rubro", () => {
+  const g = limpiarPedidoPago({ ...BASE, tipo: "gasto", proveedor: "Dueño del local", rubro: " Alquiler " });
+  assert.ok(typeof g === "object");
+  if (typeof g === "object") {
+    assert.equal(g.tipo, "gasto");
+    assert.equal(g.rubro, "Alquiler");
+  }
+  assert.equal(typeof limpiarPedidoPago({ ...BASE, tipo: "gasto" }), "string");
+  assert.equal(typeof limpiarPedidoPago({ ...BASE, tipo: "gasto", rubro: "  " }), "string");
+  assert.equal(typeof limpiarPedidoPago({ ...BASE, tipo: "regalo" }), "string");
+  const c = limpiarCambioPago({ ...BASE, id: "p1", version: 2, tipo: "gasto", rubro: "Servicios" });
+  assert.ok(typeof c === "object");
+  if (typeof c === "object") {
+    assert.equal(c.tipo, "gasto");
+    assert.equal(c.rubro, "Servicios");
+  }
+});
+
+test("V.0.12.66: al pagar un gasto se puede decir el IVA (menor que lo pagado)", () => {
+  const PAGAR = { id: "p1", version: 1, idLocal: "pp-abc123", monto: 1210 };
+  const a = limpiarPedidoPagar(PAGAR, "2026-12-10");
+  if (typeof a === "object") assert.equal(a.iva, 0);
+  const b = limpiarPedidoPagar({ ...PAGAR, iva: 210 }, "2026-12-10");
+  assert.ok(typeof b === "object");
+  if (typeof b === "object") assert.equal(b.iva, 210);
+  assert.equal(typeof limpiarPedidoPagar({ ...PAGAR, iva: 1210 }, "2026-12-10"), "string");
+  assert.equal(typeof limpiarPedidoPagar({ ...PAGAR, iva: -1 }, "2026-12-10"), "string");
+  assert.equal(typeof limpiarPedidoPagar({ ...PAGAR, iva: "mucho" }, "2026-12-10"), "string");
+});

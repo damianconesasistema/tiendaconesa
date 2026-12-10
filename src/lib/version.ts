@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.65";
+export const APP_VERSION = "V.0.12.66";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.66",
+    date: "2026-12-10",
+    changes: [
+      "Agenda de pagos y vencimientos, también con gastos y también en Gerencia → Cuentas y gastos (Damián: \"en gerencia cuentas y gastos también necesitamos una agenda de pagos y vencimientos\", \"los proveedores también deberían estar ahí donde están los gastos\", \"que esté por rubro... si ves todo junto no entendés mucho\"). Es una sola agenda: se ve en Proveedores y en Cuentas y gastos. Al agendar se elige Qué es: pago a proveedor o gasto (con su rubro: alquiler, servicios, impuestos...). La lista va separada: primero los pagos a proveedores y después cada rubro, con su total; y se puede ver solo proveedores o solo gastos. Al pagar un gasto se anota como gasto de ese rubro en la cuenta (con el IVA, si hay factura A). Un gasto de un rubro de Gerencia lo ve solo Gerencia. La forma de pago que se propone: transferencia en CONESA SRL y SANITARIOS CNC; en Traslasierra ninguna (pagan con eCheq o transferencia: se elige).",
+    ],
+  },
   {
     version: "V.0.12.65",
     date: "2026-12-10",

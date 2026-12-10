@@ -16,6 +16,11 @@ export const SUCURSALES_PAGO = ["srl", "cnc", "tsl"] as const;
 // V.0.12.65: también Mercado Pago (así "Pagar" propone la cuenta de Mercado Pago).
 export const FORMAS_PAGO = ["transferencia", "efectivo", "mercadopago", "cheque", "echeq", "otro"] as const;
 export type FormaPago = (typeof FORMAS_PAGO)[number] | "";
+/** V.0.12.66: qué se agenda. Un pago a proveedor (la mercadería: no es gasto)
+ *  o un gasto con su rubro (alquiler, luz, impuestos, sueldos). Al pagarlo se
+ *  anota en la cuenta con ese tipo. */
+export const TIPOS_AGENDA = ["pago-proveedor", "gasto"] as const;
+export type TipoAgenda = (typeof TIPOS_AGENDA)[number];
 export type EstadoPago = "pendiente" | "pagado" | "anulado";
 
 export const MONTO_MAXIMO = 1e10;
@@ -31,6 +36,7 @@ export type Pago = {
   cuota: number;
   cuotas: number;
   proveedorId: string | null;
+  /** A quién se le paga: el proveedor, o en un gasto el que cobra (EPEC, ARCA...). */
   proveedor: string;
   /** La razon social que paga: srl | cnc | tsl. */
   sucursal: string;
@@ -39,6 +45,9 @@ export type Pago = {
   /** YYYY-MM-DD. */
   vence: string;
   forma: FormaPago;
+  /** V.0.12.66: pago a proveedor o gasto; el rubro, solo en un gasto. */
+  tipo: TipoAgenda;
+  rubro: string;
   /** Cuantos dias antes empieza a avisar. */
   avisar: number;
   nota: string;
@@ -72,6 +81,8 @@ export type PedidoPago = {
   /** El vencimiento de la primera. */
   vence: string;
   forma: FormaPago;
+  tipo: TipoAgenda;
+  rubro: string;
   avisar: number;
   nota: string;
   cuotas: number;
@@ -90,6 +101,8 @@ export type CambioPago = {
   monto: number;
   vence: string;
   forma: FormaPago;
+  tipo: TipoAgenda;
+  rubro: string;
   avisar: number;
   nota: string;
 };
@@ -106,6 +119,8 @@ export type PedidoPagar = {
   /** YYYY-MM-DD, o null = hoy. */
   dia: string | null;
   detalle: string;
+  /** V.0.12.66: el IVA incluido (un gasto con factura A); 0 si no hay. */
+  iva: number;
 };
 
 export const aCentavos = (n: number): number => Math.round((Number(n) || 0) * 100);
@@ -158,8 +173,12 @@ const enteroDe = (x: unknown, def: number): number => {
 
 /** Lo comun a cargar y a cambiar. String = el error. */
 function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "version"> | string {
+  const tipo = o.tipo == null || o.tipo === "" ? "pago-proveedor" : String(o.tipo);
+  if (!(TIPOS_AGENDA as readonly string[]).includes(tipo)) return "Elegí qué es: un pago a proveedor o un gasto.";
+  const rubro = tipo === "gasto" ? texto(o.rubro, 40) : "";
+  if (tipo === "gasto" && !rubro) return "Elegí el rubro del gasto.";
   const proveedor = texto(o.proveedor, 120);
-  if (!proveedor) return "Decí a qué proveedor hay que pagarle.";
+  if (!proveedor) return tipo === "gasto" ? "Decí a quién hay que pagarle." : "Decí a qué proveedor hay que pagarle.";
   const proveedorId = o.proveedorId == null || o.proveedorId === "" ? null : idDe(o.proveedorId);
   if (o.proveedorId != null && o.proveedorId !== "" && !proveedorId) return "No reconozco ese proveedor: elegilo de nuevo.";
   const sucursal = String(o.sucursal ?? "");
@@ -174,7 +193,10 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
   const avisar = enteroDe(o.avisar, AVISAR_DEFAULT);
   if (!Number.isInteger(avisar) || avisar < 0 || avisar > AVISAR_MAXIMO)
     return `Los días de aviso van de 0 (el mismo día) a ${AVISAR_MAXIMO}.`;
-  return { proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, vence, forma, avisar, nota: texto(o.nota, 300) };
+  return {
+    proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, vence, forma,
+    tipo: tipo as TipoAgenda, rubro, avisar, nota: texto(o.nota, 300),
+  };
 }
 
 /** Lo que viene de la pagina para cargar un pago. String = el error. */
@@ -226,7 +248,14 @@ export function limpiarPedidoPagar(x: unknown, hoy: string): PedidoPagar | strin
     if (o.dia > hoy) return "La fecha del pago no puede ser de más adelante.";
     dia = o.dia === hoy ? null : o.dia;
   }
-  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200) };
+  let iva = 0;
+  if (o.iva != null && o.iva !== "" && o.iva !== 0) {
+    const n = typeof o.iva === "number" ? o.iva : Number(o.iva);
+    if (!Number.isFinite(n) || n < 0) return "El IVA no se entiende.";
+    iva = dePesos(aCentavos(n));
+    if (aCentavos(iva) >= aCentavos(monto)) return "El IVA no puede ser igual o mayor que lo pagado.";
+  }
+  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva };
 }
 
 /** Las cuotas de una carga: el total repartido en centavos (lo que sobra va

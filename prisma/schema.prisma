@@ -837,8 +837,12 @@ model PuntoPago {
   monto         Float
   /// YYYY-MM-DD
   vence         String
-  /// transferencia | efectivo | cheque | echeq | otro | "" (sin decir)
+  /// transferencia | efectivo | mercadopago | cheque | echeq | otro | "" (sin decir)
   forma         String    @default("")
+  /// V.0.12.66: pago-proveedor | gasto. Al pagarlo, el movimiento va con este tipo.
+  tipo          String    @default("pago-proveedor")
+  /// El rubro, solo en un gasto.
+  rubro         String    @default("")
   /// Cuantos dias antes del vencimiento empieza a avisar.
   avisar        Int       @default(3)
   nota          String    @default("")
