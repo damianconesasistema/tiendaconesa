@@ -2958,7 +2958,7 @@ footer{
       <button class="b3" type="button" data-sel-etiq>Etiquetas QR de los tildados</button>
       <button class="b3" type="button" data-sel-nada>Destildar todos</button>
       <span class="por">Siguen tildados aunque cambies el filtro.</span>
-      <button class="b-elim" type="button" data-sel-elim style="margin-left:auto" title="Pregunta tres veces. No se borran: se recuperan desde «Ver los eliminados»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>Eliminar los tildados</button>
+      <button class="b-elim" type="button" data-sel-elim style="margin-left:auto" title="Pregunta una vez. No se borran: se recuperan desde «Ver los eliminados»"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>Eliminar los tildados</button>
     </div>
     <div class="tabla-wrap">
       <table>
@@ -22036,19 +22036,12 @@ async function eliminarArts(cods, tildados){
   const set = new Set(ps.map(p => p.cod));
   const combos = PRODUCTOS.filter(p => p.combo && Array.isArray(p.combo.piezas) && p.combo.piezas.some(x => set.has(x.cod)) && !set.has(p.cod));
   const lista = ps.slice(0, 6).map(p => "· " + p.cod + " " + String(p.tit || "").slice(0, 50)).join("\\n") + (ps.length > 6 ? "\\n· y " + (ps.length - 6) + " más" : "");
-  if(!confirm("¿Elimino " + (ps.length === 1 ? "este artículo" : "estos " + ps.length + " artículos") + "?\\n\\n" + lista +
+  // V.0.12.79 (Damián: "que sea ¿estás seguro? sí, y ya está"): una sola
+  // pregunta. Antes eran tres (V.0.12.75). Se puede deshacer igual.
+  if(!confirm("¿Estás seguro de eliminar " + (ps.length === 1 ? "este artículo" : "estos " + ps.length.toLocaleString("es-AR") + " artículos") + "?\\n\\n" + lista +
     (conStock.length ? "\\n\\nOJO: " + conStock.length + (conStock.length === 1 ? " tiene" : " tienen") + " stock." : "") +
     (combos.length ? "\\n\\nOJO: " + (combos.length === 1 ? "es pieza del combo " : "son piezas de " + combos.length + " combos: ") + combos.slice(0, 3).map(c => c.cod).join(", ") + "." : "") +
     "\\n\\nNo se borran: dejan de aparecer en Artículos y en la venta, y los recuperás desde «Ver los eliminados».")) return false;
-  // V.0.12.75 (Damián: "debería preguntar 2 o 3 veces si estás seguro"): una
-  // segunda pregunta y, con los tildados, escribir ELIMINAR.
-  const cuantos = ps.length === 1 ? "1 artículo" : ps.length.toLocaleString("es-AR") + " artículos";
-  if(!confirm("Segunda pregunta: ¿seguro que eliminás " + cuantos + "? Si tenés dudas, tocá Cancelar.")) return false;
-  if(tildados){
-    const t = prompt("Última pregunta: para eliminar " + cuantos + ", escribí ELIMINAR.");
-    if(t == null) return false;
-    if(String(t).trim().toUpperCase() !== "ELIMINAR"){ toast("No se eliminó nada: no escribiste ELIMINAR."); return false; }
-  }
   const r = await pedirJson("PATCH", GBP_URL, { cods: ps.map(p => p.cod), eliminar: true, yo: soyYo() });
   if(r.error){ toast("No se eliminó: " + r.error); return false; }
   sacarArtsDePantalla(ps.map(p => p.cod));

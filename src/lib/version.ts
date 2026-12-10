@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.78";
+export const APP_VERSION = "V.0.12.79";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.79",
+    date: "2026-12-10",
+    changes: [
+      "Artículos: eliminar pregunta una sola vez («¿Estás seguro…?», con la lista de lo que se elimina y si tiene stock o es pieza de un combo). Antes eran tres preguntas. Se sigue pudiendo deshacer y recuperar desde «Ver los eliminados».",
+    ],
+  },
   {
     version: "V.0.12.78",
     date: "2026-12-10",
