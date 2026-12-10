@@ -4,7 +4,7 @@
 // Los CUIT de acá son de prueba: tienen el dígito verificador bien, nada más.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cuitValido, facturaDeIA, numeroComprobante } from "../../src/lib/punto-factura-ia.ts";
+import { cuitValido, diaDeIA, facturaDeIA, montoDeIA, numeroComprobante } from "../../src/lib/punto-factura-ia.ts";
 
 test("CUIT: once números con el verificador bien; si no, vacío", () => {
   assert.equal(cuitValido("30-12345678-1"), "30123456781");
@@ -69,4 +69,39 @@ test("como mucho seis descuentos, y el detalle corto", () => {
   const f = facturaDeIA({ descuentos: muchos });
   assert.equal(f && f.descuentos.length, 6);
   assert.equal(f && f.descuentos[0].detalle.length, 120);
+});
+
+// V.0.12.74: la cabecera completa, para subir la factura en la ficha del proveedor.
+test("montos de la IA: con punto o con coma, con $ o sin", () => {
+  assert.equal(montoDeIA("1234.56"), 1234.56);
+  assert.equal(montoDeIA("1.234.567,89"), 1234567.89);
+  assert.equal(montoDeIA("$ 1,234,567.89"), 1234567.89);
+  assert.equal(montoDeIA("15000"), 15000);
+  assert.equal(montoDeIA(321.5), 321.5);
+  assert.ok(Number.isNaN(montoDeIA("")));
+  assert.ok(Number.isNaN(montoDeIA("abc")));
+});
+
+test("fechas de la IA: AAAA-MM-DD o DD/MM/AAAA, si existen", () => {
+  assert.equal(diaDeIA("2026-12-05"), "2026-12-05");
+  assert.equal(diaDeIA("05/12/2026"), "2026-12-05");
+  assert.equal(diaDeIA("5-12-26"), "2026-12-05");
+  assert.equal(diaDeIA("31/02/2026"), "");
+  assert.equal(diaDeIA("mañana"), "");
+});
+
+test("la cabecera completa: tipo, fechas, neto, IVA, total y descuento por pago", () => {
+  const f = facturaDeIA({ numero: "4-9427", tipo: "a", fecha: "05/12/2026", vence: "2026-12-20",
+    neto: "100.000,00", iva: "21000", total: "121.000,00", dto_pago: "5" });
+  assert.deepEqual(f, { numero: "0004-00009427", tipo: "A", fecha: "2026-12-05", vence: "2026-12-20",
+    neto: 100000, iva: 21000, total: 121000, dtoPago: 5, descuentos: [] });
+});
+
+test("lo que no cierra no está: tipo raro, montos negativos, descuento de 100", () => {
+  const f = facturaDeIA({ numero: "1-1", tipo: "Z", total: "-5", neto: "x", dto_pago: "100" });
+  assert.deepEqual(f, { numero: "0001-00000001", descuentos: [] });
+});
+
+test("solo con el total ya es una factura", () => {
+  assert.deepEqual(facturaDeIA({ total: "50000" }), { total: 50000, descuentos: [] });
 });

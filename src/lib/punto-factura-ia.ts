@@ -15,6 +15,17 @@
 export type DescuentoFactura = { detalle: string; pct: number };
 export type FacturaIA = {
   numero?: string;
+  /** V.0.12.74 (subir la factura en la ficha del proveedor): la cabecera
+   *  completa. Tipo A, B, C, M, E o X; fechas AAAA-MM-DD; montos al centavo;
+   *  dtoPago = el descuento por pagar antes de una fecha que NO está restado
+   *  en el total (en %). */
+  tipo?: string;
+  fecha?: string;
+  vence?: string;
+  neto?: number;
+  iva?: number;
+  total?: number;
+  dtoPago?: number;
   cuitEmisor?: string;
   cuitCliente?: string;
   descuentos: DescuentoFactura[];
@@ -41,6 +52,47 @@ export function numeroComprobante(s: unknown): string {
   return pv + "-" + m[2].padStart(8, "0");
 }
 
+/** Un importe como lo escribe la IA o el papel: "1234.56", "1.234.567,89",
+ *  "$ 1,234,567.89". Si hay punto y coma, el último es el de los decimales;
+ *  varios puntos (o varias comas) solos son de miles. NaN si no se entiende. */
+export function montoDeIA(s: unknown): number {
+  if (typeof s === "number") return Number.isFinite(s) ? s : NaN;
+  let t = String(s ?? "").replace(/[$\s]/g, "");
+  if (!t || !/^-?[\d.,]+$/.test(t)) return NaN;
+  const ip = t.lastIndexOf("."), ic = t.lastIndexOf(",");
+  if (ip >= 0 && ic >= 0) {
+    const dec = ip > ic ? "." : ",";
+    t = t.split(dec === "." ? "," : ".").join("").replace(dec, ".");
+  } else if (ic >= 0) {
+    t = (t.match(/,/g) || []).length > 1 ? t.split(",").join("") : t.replace(",", ".");
+  } else if ((t.match(/\./g) || []).length > 1) {
+    t = t.split(".").join("");
+  }
+  const n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** Una fecha "AAAA-MM-DD" o "D/M/AAAA" (también con guiones o año de dos
+ *  cifras) que exista; "" si no. */
+export function diaDeIA(s: unknown): string {
+  const t = String(s ?? "").trim();
+  let a: number, m: number, d: number;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (iso) {
+    a = +iso[1]; m = +iso[2]; d = +iso[3];
+  } else {
+    const x = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})$/.exec(t);
+    if (!x) return "";
+    d = +x[1]; m = +x[2]; a = x[3].length === 2 ? 2000 + +x[3] : +x[3];
+  }
+  if (a < 2000 || a > 2100) return "";
+  const f = new Date(Date.UTC(a, m - 1, d));
+  if (f.getUTCFullYear() !== a || f.getUTCMonth() !== m - 1 || f.getUTCDate() !== d) return "";
+  return `${a}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+const TIPOS_IA = ["A", "B", "C", "M", "E", "X"];
+
 /** "10", "3,00", "12.5 %": el número; NaN si no hay. */
 function porcentaje(s: unknown): number {
   if (typeof s === "number") return s;
@@ -55,6 +107,19 @@ export function facturaDeIA(c: unknown): FacturaIA | null {
   const f: FacturaIA = { descuentos: [] };
   const numero = numeroComprobante(o.numero);
   if (numero) f.numero = numero;
+  const tipo = String(o.tipo ?? "").trim().toUpperCase();
+  if (TIPOS_IA.includes(tipo)) f.tipo = tipo;
+  const fecha = diaDeIA(o.fecha);
+  if (fecha) f.fecha = fecha;
+  const vence = diaDeIA(o.vence ?? o.vencimiento);
+  if (vence) f.vence = vence;
+  // El neto y el total en 0 son "no se leyó"; el IVA en 0 puede ser cierto (factura C).
+  const neto = montoDeIA(o.neto), iva = montoDeIA(o.iva), total = montoDeIA(o.total);
+  if (neto > 0 && neto < 1e12) f.neto = Math.round(neto * 100) / 100;
+  if (iva >= 0 && iva < 1e12) f.iva = Math.round(iva * 100) / 100;
+  if (total > 0 && total < 1e12) f.total = Math.round(total * 100) / 100;
+  const dto = porcentaje(o.dto_pago ?? o.dtoPago);
+  if (dto > 0 && dto < 100) f.dtoPago = Math.round(dto * 100) / 100;
   const emisor = cuitValido(o.cuit_emisor ?? o.cuitEmisor);
   const cliente = cuitValido(o.cuit_cliente ?? o.cuitCliente);
   if (emisor) f.cuitEmisor = emisor;
@@ -73,5 +138,6 @@ export function facturaDeIA(c: unknown): FacturaIA | null {
     if (!(pct > 0 && pct < 100)) continue;
     f.descuentos.push({ detalle, pct: Math.round(pct * 100) / 100 });
   }
-  return f.numero || f.cuitEmisor || f.cuitCliente || f.descuentos.length ? f : null;
+  const algo = f.numero || f.tipo || f.fecha || f.vence || f.neto != null || f.iva != null || f.total != null || f.dtoPago;
+  return algo || f.cuitEmisor || f.cuitCliente || f.descuentos.length ? f : null;
 }

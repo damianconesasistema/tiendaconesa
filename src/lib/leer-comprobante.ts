@@ -36,7 +36,7 @@ En la imagen hay una lista de precios, un presupuesto, una factura o un remito. 
 
 Devolvé SOLO un JSON con esta forma, sin texto alrededor y sin markdown:
 
-{"columnas":["codigo","descripcion","cantidad","precio"],"filas":[["AB-12","INODORO LARGO BLANCO","2","118450.00"]],"factura":{"numero":"0004-00001234","cuit_emisor":"30-12345678-9","cuit_cliente":"20-12345678-9","descuentos":[{"detalle":"Descuento del 10% por pago contado","porcentaje":"10"}]}}
+{"columnas":["codigo","descripcion","cantidad","precio"],"filas":[["AB-12","INODORO LARGO BLANCO","2","118450.00"]],"factura":{"numero":"0004-00001234","tipo":"A","fecha":"2026-12-05","vence":"2026-12-20","neto":"100000.00","iva":"21000.00","total":"121000.00","dto_pago":"","cuit_emisor":"30-12345678-9","cuit_cliente":"20-12345678-9","descuentos":[{"detalle":"Descuento del 10% por pago contado","porcentaje":"10"}]}}
 
 Reglas, y son estrictas:
 - Un elemento de "filas" por cada renglón de artículo que se lea en la imagen. Ni uno más.
@@ -47,7 +47,7 @@ Reglas, y son estrictas:
 - Si la lista trae más de un precio por renglón (por ejemplo lista y con descuento), agregá la columna que haga falta a "columnas" y ponela en todas las filas.
 - NO incluyas los totales, el subtotal, el IVA, los datos del cliente, ni los encabezados del papel como si fueran artículos.
 - Los renglones de descuento o recargo que valen para toda la factura (por ejemplo "DESCUENTO F. Descuento del 10% por Condición de Pago Contado Efectivo", "Bonificación 3% retiro de fábrica", casi siempre con el importe en negativo) NO son artículos: no van en "filas". Van en "factura.descuentos", cada uno con su texto en "detalle" y el porcentaje en "porcentaje" (el número solo).
-- "factura" va solo si es una factura, un remito o una nota: "numero" es el número del comprobante (punto de venta y número, por ejemplo 0004-00009427), "cuit_emisor" el CUIT de quien la hizo (el del membrete) y "cuit_cliente" el CUIT del cliente a quien está hecha. Lo que no esté o no se lea bien, no lo pongas. Si es una lista de precios o un presupuesto sin esos datos, no pongas "factura".
+- "factura" va solo si es una factura, un remito o una nota: "numero" es el número del comprobante (punto de venta y número, por ejemplo 0004-00009427), "cuit_emisor" el CUIT de quien la hizo (el del membrete) y "cuit_cliente" el CUIT del cliente a quien está hecha. Lo que no esté o no se lea bien, no lo pongas. Si es una lista de precios o un presupuesto sin esos datos, no pongas "factura". También, si están: "tipo" es la letra del comprobante (A, B, C, M, E o X); "fecha" la de emisión y "vence" la del vencimiento del pago, las dos como AAAA-MM-DD; "neto" el importe neto gravado, "iva" la suma de todos los IVA y "total" el total de la factura, el número solo con punto para los decimales; "dto_pago" el porcentaje de descuento que la factura ofrece por pagar antes de una fecha y que NO está restado en el total (si ya está restado, va en "descuentos" y "dto_pago" queda en "").
 - Si en la imagen no hay ninguna lista de artículos, devolvé {"columnas":[],"filas":[]}.`;
 
 /** Para el simulador de costo (src/app/simulador-de-costo): copiar la tabla
