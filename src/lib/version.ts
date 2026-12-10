@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.64";
+export const APP_VERSION = "V.0.12.65";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.65",
+    date: "2026-12-10",
+    changes: [
+      "Agenda de pagos → Marcar pagado, mejorado (Damián: \"sí, mejoralo\"): 1) si la forma de pago no dice de qué cuenta sale, ya no queda «No anotarlo en una cuenta» elegido solo (quedaba pagado sin descontarse de ninguna caja ni banco): hay que elegir la cuenta, o «No anotarlo» a propósito. 2) Mercado Pago como forma de pago: «Pagar» propone la cuenta de Mercado Pago de esa razón social. 3) 📎 Adjuntar comprobante (foto, PDF, captura o el texto de la transferencia): la IA completa monto, día, número y cuenta en amarillo, y el comprobante queda guardado con el pago (se abre con 📎 Comprobante en lo pagado y en Cuentas y gastos).",
+    ],
+  },
   {
     version: "V.0.12.64",
     date: "2026-12-10",

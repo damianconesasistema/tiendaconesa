@@ -37,6 +37,15 @@ test("cargar uno: limpia el texto, avisa 3 días antes y va en una cuota", () =>
   }
 });
 
+test("V.0.12.65: se puede agendar un pago por Mercado Pago (al cargarlo y al cambiarlo)", () => {
+  const p = limpiarPedidoPago({ ...BASE, forma: "mercadopago" });
+  assert.ok(typeof p === "object");
+  if (typeof p === "object") assert.equal(p.forma, "mercadopago");
+  const c = limpiarCambioPago({ ...BASE, id: "p1", version: 3, forma: "mercadopago" });
+  assert.ok(typeof c === "object");
+  if (typeof c === "object") assert.equal(c.forma, "mercadopago");
+});
+
 test("cargar uno: lo que falta o está mal se rechaza", () => {
   assert.equal(typeof limpiarPedidoPago({ ...BASE, proveedor: " " }), "string");
   assert.equal(typeof limpiarPedidoPago({ ...BASE, sucursal: "xyz" }), "string");

@@ -668,7 +668,10 @@ tr.mov-eliminado td:last-child{opacity:1}
 .mov-adj-est .link-chico{flex:0 0 auto; white-space:nowrap}
 .mov-adj-pegar{display:flex; flex-direction:column; gap:6px; align-items:flex-start}
 .mov-adj textarea{width:100%; box-sizing:border-box; border:1px solid var(--line-2); border-radius:10px; padding:9px 11px; font:500 13.5px var(--font-b); resize:vertical; min-height:70px; background:var(--surface)}
-.mov-form .mov-ia{background:#fff8d6; border-color:#d9b400}
+.mov-form .mov-ia, #pgPagar .mov-ia{background:#fff8d6; border-color:#d9b400}
+.pgp-adj{padding:0 16px 12px}
+.pgp-adj [hidden]{display:none !important}
+.pgp-msg{margin:0; padding:0 16px 8px; font-size:13px; color:var(--ink-2); min-height:1.2em}
 .us-sucs{display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 0}
 .cnt-grilla{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;padding:6px 18px 4px}
 @media (max-width:560px){.cnt-grilla{grid-template-columns:1fr}}
@@ -21614,7 +21617,7 @@ setTimeout(() => { for(const id of ["fMasivo", "fSelTodos"]){ const b = document
    src/lib/punto-pagos-reglas.ts y src/app/sistema/pagos/route.ts. */
 const PG_URL = "/sistema/pagos";
 const PG = { d:null, error:"", ver:"pend", suc:"", sit:"", busca:"" };
-const PG_FORMAS = { "":"Sin decir", transferencia:"Transferencia", efectivo:"Efectivo", cheque:"Cheque", echeq:"eCheq", otro:"Otro" };
+const PG_FORMAS = { "":"Sin decir", transferencia:"Transferencia", efectivo:"Efectivo", mercadopago:"Mercado Pago", cheque:"Cheque", echeq:"eCheq", otro:"Otro" };
 const PG_SIT = { vencido:"Vencidos", hoy:"Vencen hoy", pronto:"Por vencer", despues:"Más adelante" };
 const PG_TIPO_CTA = { efectivo:"efectivo", mercadopago:"Mercado Pago", banco:"banco" };
 /** La agenda vive en Proveedores: hace falta el área y la solapa. */
@@ -21761,7 +21764,8 @@ function pintarListaPg(){
     const acc = p.estado === "pendiente"
       ? '<button class="b1" type="button" data-pg-pagar="' + id + '">Pagar</button> <button class="b3" type="button" data-pg-ed="' + id + '">Editar</button> ' +
         '<button class="b3" type="button" data-pg-anu="' + id + '" title="No se va a pagar">Anular</button>'
-      : p.estado === "pagado" && pgPuedeDeshacer(p, hoy) ? '<button class="b3" type="button" data-pg-desh="' + id + '" title="Vuelve a pendiente y anula el movimiento en la cuenta">Deshacer</button>' : '';
+      : (p.estado === "pagado" && p.comprobante && p.marcaPago ? '<a class="b3" href="/sistema/cuentas?adjunto=' + encodeURIComponent(p.marcaPago) + '" target="_blank" rel="noopener">📎 Comprobante</a> ' : '') +
+        (p.estado === "pagado" && pgPuedeDeshacer(p, hoy) ? '<button class="b3" type="button" data-pg-desh="' + id + '" title="Vuelve a pendiente y anula el movimiento en la cuenta">Deshacer</button>' : '');
     const pagoDistinto = p.estado === "pagado" && p.montoPagado != null && Math.round(p.montoPagado * 100) !== Math.round(p.monto * 100);
     const det = p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : " · sin anotar en una cuenta")
       : p.estado === "anulado" ? "Anuló " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
@@ -21926,18 +21930,36 @@ function abrirPagarPg(p){
   const todas = (PG.d && PG.d.cuentas) || [];
   const cuentas = todas.filter(c => c.sucursal === p.sucursal).sort((a, b) => COLL_ES.compare(a.nombre, b.nombre));
   // La que va con la forma de pago, de la razón social que paga.
-  const quiere = p.forma === "efectivo" ? "efectivo" : (p.forma === "transferencia" || p.forma === "cheque" || p.forma === "echeq") ? "banco" : "";
+  const quiere = p.forma === "efectivo" ? "efectivo" : p.forma === "mercadopago" ? "mercadopago" : (p.forma === "transferencia" || p.forma === "cheque" || p.forma === "echeq") ? "banco" : "";
   const prefer = quiere ? cuentas.find(c => c.sucursal === p.sucursal && c.tipo === quiere) : null;
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "pgPagar";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(580px,100%)" role="dialog" aria-label="Marcar pagado">' +
     '<div class="envio-h"><h3>Marcar pagado</h3><button class="x" type="button" data-pgp-no aria-label="cerrar">×</button></div>' +
     '<p class="envio-n"><b>' + pgQue(p) + '</b><br>' + txt(sucDe(p.sucursal).n) + ' · agendado ' + fmt2(p.monto) + ' · vence el ' + pgDia(p.vence) + '</p>' +
+    // V.0.12.65 (Damián: "sí, mejoralo"): el comprobante, como en Anotar
+    // movimiento. La IA lo lee y completa monto, día, detalle y cuenta (en
+    // amarillo). Se guarda con el movimiento de la cuenta.
+    (cuentas.length ? '<div class="pgp-adj"><div class="mov-adj">' +
+      '<div class="mov-adj-fila">' +
+        '<button class="b2" type="button" id="pgpAdjBt">📎 Adjuntar comprobante</button>' +
+        '<button class="link-chico" type="button" id="pgpPegarBt">o pegá los datos de la transferencia</button>' +
+        '<input id="pgpAdj" type="file" accept="image/*,application/pdf" hidden></div>' +
+      '<small>Foto, PDF o captura de la transferencia, el cheque o el recibo: se lee sola y completa los datos. Queda guardado con el pago.</small>' +
+      '<div class="mov-adj-est" id="pgpAdjEst" hidden></div>' +
+      '<div class="mov-adj-pegar" id="pgpPegarCaja" hidden>' +
+        '<textarea id="pgpPegar" rows="3" maxlength="4000" placeholder="Pegá acá el texto del pago (el que manda el banco o Mercado Pago)"></textarea>' +
+        '<button class="b2" type="button" id="pgpPegarLeer">Leer los datos</button></div>' +
+    '</div></div>' : '') +
+    '<p class="pgp-msg" id="pgpMsg" role="status"></p>' +
     '<div class="campos">' +
+      // V.0.12.65: ya no queda "No anotarlo" elegido solo (quedaba pagado sin
+      // salir de ninguna cuenta): si la forma no dice cuál, hay que elegirla.
       '<div class="campo ancho"><label for="pgpCuenta">¿De dónde sale la plata?</label><select id="pgpCuenta">' +
+        (cuentas.length ? '<option value="" disabled' + (prefer ? '' : ' selected') + '>Elegí de dónde salió la plata…</option>' : '') +
         cuentas.map(c => '<option value="' + atrib(c.id) + '"' + (prefer && prefer.id === c.id ? ' selected' : '') + '>' + txt(c.nombre) + ' · ' +
           txt(sucDe(c.sucursal).n) + ' (' + (PG_TIPO_CTA[c.tipo] || txt(c.tipo)) + ')</option>').join("") +
-        '<option value=""' + (prefer ? '' : ' selected') + '>No anotarlo en una cuenta</option></select>' +
+        '<option value="__no"' + (cuentas.length ? '' : ' selected') + '>No anotarlo en una cuenta</option></select>' +
         '<span class="por">' + (cuentas.length ? 'Se anota como «pago a proveedor» en esa cuenta (Gerencia → Cuentas y gastos). Si sale del efectivo, la caja lo descuenta.' :
           todas.length ? 'No hay cuentas cargadas de ' + txt(sucDe(p.sucursal).n) + ': queda marcado pagado y nada más (se cargan en Gerencia → Cuentas y gastos).'
           : 'Tu usuario no anota en las cuentas: queda marcado pagado y nada más.') + '</span></div>' +
@@ -21958,21 +21980,104 @@ function abrirPagarPg(p){
   const fin = () => fondo.remove();
   fondo.addEventListener("input", resto);
   fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  // V.0.12.65: el comprobante (igual que en Anotar movimiento de plata).
+  const msg = $("pgpMsg");
+  let adj = null, leyendo = false;
+  const pintarAdj = (estado, releer) => {
+    const e = $("pgpAdjEst"); if(!e) return;
+    $("pgpAdjBt").textContent = adj ? "📎 Cambiar comprobante" : "📎 Adjuntar comprobante";
+    if(!adj){ e.hidden = true; e.innerHTML = ""; return; }
+    e.hidden = false;
+    e.innerHTML = (adj.tipo === "application/pdf" ? '<span style="font-size:26px" aria-hidden="true">📄</span>' : '<img src="' + atrib(adj.datos) + '" alt="">') +
+      '<span class="nom" title="' + atrib(adj.nombre) + '">' + txt(adj.nombre) + (estado ? ' · <b>' + txt(estado) + '</b>' : '') + '</span>' +
+      (releer ? '<button class="link-chico" type="button" data-pgp-releer>Leer de nuevo</button>' : '') +
+      '<button class="link-chico" type="button" data-pgp-quitar>Quitar</button>';
+  };
+  const marcar = el => {
+    if(!el) return;
+    el.classList.add("mov-ia");
+    const fuera = () => el.classList.remove("mov-ia");
+    el.addEventListener("input", fuera, { once:true });
+    el.addEventListener("change", fuera, { once:true });
+  };
+  const leerPago = async cuerpo => {
+    if(leyendo) return;
+    leyendo = true;
+    msg.textContent = "Leyendo el comprobante con la IA…";
+    const { d } = await pedirSrv(CTA_URL, Object.assign({ accion:"leer-gasto", cuentaIds: cuentas.map(c => c.id), sucursal: p.sucursal }, cuerpo));
+    leyendo = false;
+    if(!fondo.isConnected) return;
+    const fallo = !d || !!d.error || !d.gasto;
+    if(adj) pintarAdj("", fallo && !!cuerpo.datos);
+    const igual = adj ? ": el comprobante queda adjunto igual." : ".";
+    const otraVez = adj && cuerpo.datos ? "Tocá «Leer de nuevo» o completá los datos a mano" : "Probá de nuevo o completá los datos a mano";
+    if(!d || d.error){ msg.textContent = "No pude leer el comprobante (" + ((d && d.error) || "sin conexión") + "). " + otraVez + igual; return; }
+    const x = d.gasto;
+    if(!x){ msg.textContent = "No encontré los datos de un pago ahí. Completalos a mano" + igual; return; }
+    const puso = [];
+    if(x.monto > 0){ $("pgpMonto").value = plata2(x.monto); marcar($("pgpMonto")); puso.push("el monto"); }
+    if(x.fecha && x.fecha <= hoy && x.fecha !== $("pgpDia").value){ $("pgpDia").value = x.fecha; marcar($("pgpDia")); puso.push("el día"); }
+    if(x.detalle){
+      // El número de la transferencia o del cheque: lo que la IA pone entre paréntesis al final.
+      const dd = String(x.detalle), i = dd.lastIndexOf(" (");
+      $("pgpDet").value = (i > 0 && dd.endsWith(")") ? dd.slice(i + 2, -1) : dd).slice(0, 200); marcar($("pgpDet")); puso.push("el detalle");
+    }
+    if(x.cuentaId && x.cuentaId !== $("pgpCuenta").value && cuentas.some(c => c.id === x.cuentaId)){
+      $("pgpCuenta").value = x.cuentaId; marcar($("pgpCuenta")); puso.push("la cuenta");
+    }
+    resto();
+    msg.textContent = puso.length
+      ? "Leí el comprobante y completé " + puso.join(", ").replace(/, ([^,]*)$/, " y $1") + " (en amarillo): revisalo y tocá Marcar pagado."
+      : "No pude sacar datos de ese comprobante: completalos a mano" + igual;
+  };
+  const tomarArchivo = async f => {
+    const no = cbAdjNo(f); if(no){ msg.textContent = no; return; }
+    let a;
+    try{ a = await cbPrepararAdj(f); }catch(e){ msg.textContent = e.message; return; }
+    if(!fondo.isConnected) return;
+    adj = a; pintarAdj("leyendo…");
+    leerPago({ tipo:a.tipo, nombre:a.nombre, datos:a.datos });
+  };
+  if($("pgpAdjBt")){
+    $("pgpAdjBt").addEventListener("click", () => $("pgpAdj").click());
+    $("pgpAdj").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) tomarArchivo(f); });
+    $("pgpPegarBt").addEventListener("click", () => { $("pgpPegarCaja").hidden = false; $("pgpPegar").focus(); });
+    $("pgpPegarLeer").addEventListener("click", () => {
+      const t = $("pgpPegar").value.trim();
+      if(t.length < 8){ msg.textContent = "Pegá el texto del pago."; $("pgpPegar").focus(); return; }
+      leerPago({ texto:t });
+    });
+    // Una captura copiada (Ctrl+V en cualquier lado de la ventana) entra como comprobante.
+    fondo.addEventListener("paste", e => {
+      const f = e.clipboardData && Array.from(e.clipboardData.files || []).find(x => (x.type || "").indexOf("image/") === 0);
+      if(f){ e.preventDefault(); tomarArchivo(f); }
+    });
+  }
   fondo.addEventListener("click", async ev => {
     if(ev.target.closest("[data-pgp-no]")){ fin(); return; }
+    if(ev.target.closest("[data-pgp-releer]")){
+      if(adj && !leyendo){ pintarAdj("leyendo…"); leerPago({ tipo:adj.tipo, nombre:adj.nombre, datos:adj.datos }); }
+      return;
+    }
+    if(ev.target.closest("[data-pgp-quitar]")){ adj = null; pintarAdj(); msg.textContent = "Saqué el comprobante: no se guarda con el pago."; return; }
     if(!ev.target.closest("#pgpOk")) return;
     const monto = aNum($("pgpMonto").value) || 0;
     if(!(monto > 0)){ toast("Poné cuánto se pagó."); $("pgpMonto").focus(); return; }
     const dia = $("pgpDia").value || hoy;
     if(dia > hoy){ toast("La fecha del pago no puede ser de más adelante."); return; }
+    const cta = $("pgpCuenta").value;
+    if(!cta){ toast("Elegí de dónde salió la plata (o «No anotarlo en una cuenta»)."); $("pgpCuenta").focus(); return; }
+    if(adj && cta === "__no"){ toast("El comprobante se guarda con el movimiento de la cuenta: elegí de dónde salió la plata, o tocá Quitar."); $("pgpCuenta").focus(); return; }
     const ok = $("pgpOk"); ok.disabled = true; ok.textContent = "Guardando…";
-    const r = await pedirJson("POST", PG_URL, { accion:"pagar", yo: soyYo(), id: p.id, version: p.version, idLocal,
-      cuentaId: $("pgpCuenta").value || null, monto, dia, detalle: $("pgpDet").value });
+    const cuerpo = { accion:"pagar", yo: soyYo(), id: p.id, version: p.version, idLocal,
+      cuentaId: cta === "__no" ? null : cta, monto, dia, detalle: $("pgpDet").value };
+    if(adj) cuerpo.adjunto = { tipo: adj.tipo, nombre: adj.nombre, datos: adj.datos };
+    const r = await pedirJson("POST", PG_URL, cuerpo);
     if(r.error){ ok.disabled = false; ok.textContent = "Marcar pagado"; toast("No se guardó: " + r.error); return; }
     fin();
     // La caja de efectivo se vuelve a leer la próxima vez (pudo salir de ahí).
     try{ EFE.en = 0; }catch(e){}
-    toast("Pago marcado: " + fmt2(monto) + " a " + p.proveedor + (r.resto ? ". Quedan " + fmt2(r.resto.monto) + " pendientes." : "."));
+    toast("Pago marcado: " + fmt2(monto) + " a " + p.proveedor + (adj ? ", con el comprobante" : "") + (r.resto ? ". Quedan " + fmt2(r.resto.monto) + " pendientes." : "."));
     pintarPagos();
   });
   resto();

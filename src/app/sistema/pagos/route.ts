@@ -1,4 +1,5 @@
 import { registrar } from "@/lib/actividad";
+import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, listarCuentas } from "@/lib/punto-cuentas";
 import { type Cuenta, type PedidoMovimiento, puedeMover } from "@/lib/punto-cuentas-reglas";
 import {
@@ -40,7 +41,7 @@ import { quienEntra } from "../clave";
 //   - "cargar" + el pago (src/lib/punto-pagos-reglas.ts): uno o en cuotas.
 //   - "cambiar" {id, version, ...}: solo uno pendiente.
 //   - "anular" {id, version, motivo}: uno pendiente que no se va a pagar.
-//   - "pagar" {id, version, idLocal, cuentaId?, monto, dia?, detalle}: lo
+//   - "pagar" {id, version, idLocal, cuentaId?, monto, dia?, detalle, adjunto?}: lo
 //     marca pagado y anota el "pago a proveedor" en la cuenta. Si se paga
 //     menos, el resto queda pendiente.
 //   - "deshacer" {id, version, motivo}: vuelve a pendiente y anula el
@@ -228,7 +229,16 @@ export async function POST(req: Request): Promise<Response> {
         const no = puedeMover(yo, mov, cuenta, null);
         if (no) return json({ error: no });
       }
-      const r = await pagarPago(pp, cuenta, quien);
+      // V.0.12.65: el comprobante (foto, PDF o captura). Va con el movimiento
+      // de la cuenta: sin cuenta no hay dónde guardarlo.
+      const a = cuerpo.adjunto ? limpiarAdjunto(cuerpo.adjunto) : null;
+      if (typeof a === "string") return json({ error: `El comprobante: ${a}` });
+      if (a && !cuenta)
+        return json({ error: "El comprobante se guarda con el movimiento de la cuenta: elegí de dónde salió la plata, o sacá el comprobante." });
+      const r = await pagarPago(
+        pp, cuenta, quien,
+        a ? { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64") } : null,
+      );
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
@@ -236,6 +246,7 @@ export async function POST(req: Request): Promise<Response> {
           `${quePago(pago)} · ${pesosTxt(pp.monto)}` +
             `${cuenta ? ` · de ${cuenta.nombre} (${cuenta.sucursal})` : " · sin anotarlo en una cuenta"}` +
             `${pp.dia ? ` · con fecha ${pp.dia.split("-").reverse().join("/")}` : ""}` +
+            `${a ? ` · con comprobante (${a.nombre}, ${Math.round(a.bytes / 1024)} KB)` : ""}` +
             `${r.resto ? ` · quedan ${pesosTxt(r.resto.monto)} pendientes` : ""}`,
           quien,
         );

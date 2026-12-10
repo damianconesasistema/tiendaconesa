@@ -13,7 +13,8 @@
 
 export const SUCURSALES_PAGO = ["srl", "cnc", "tsl"] as const;
 /** Como se piensa pagar ("" = sin decir). */
-export const FORMAS_PAGO = ["transferencia", "efectivo", "cheque", "echeq", "otro"] as const;
+// V.0.12.65: también Mercado Pago (así "Pagar" propone la cuenta de Mercado Pago).
+export const FORMAS_PAGO = ["transferencia", "efectivo", "mercadopago", "cheque", "echeq", "otro"] as const;
 export type FormaPago = (typeof FORMAS_PAGO)[number] | "";
 export type EstadoPago = "pendiente" | "pagado" | "anulado";
 
@@ -53,6 +54,8 @@ export type Pago = {
   cuentaId: string | null;
   /** La marca del pago: el grupo del movimiento en la cuenta. */
   marcaPago: string | null;
+  /** V.0.12.65: si el movimiento de ese pago tiene el comprobante adjunto. */
+  comprobante?: boolean;
   anuladoPor: string | null;
   motivo: string | null;
 };

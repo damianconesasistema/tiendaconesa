@@ -78,7 +78,24 @@ export async function listarPagos(f: { sucursales: readonly string[] | null; dia
     }),
   ]);
   const truncado = pend.length > TOPE_PENDIENTES || cerr.length > TOPE_CERRADOS;
-  return { pagos: [...pend.slice(0, TOPE_PENDIENTES), ...cerr.slice(0, TOPE_CERRADOS)].map(pagoDe), truncado };
+  const pagos = [...pend.slice(0, TOPE_PENDIENTES), ...cerr.slice(0, TOPE_CERRADOS)].map(pagoDe);
+  // V.0.12.65: cuáles se pagaron con el comprobante adjunto (solo el grupo,
+  // no el archivo). Si esto fallara, la agenda se ve igual, sin el 📎.
+  const marcas = pagos.filter((p) => p.estado === "pagado" && p.marcaPago).map((p) => p.marcaPago as string);
+  if (marcas.length) {
+    const con = new Set(
+      (
+        await prisma.puntoMovimientoAdjunto
+          .findMany({ where: { grupo: { in: marcas } }, select: { grupo: true } })
+          .catch((e) => {
+            console.error("[pagos] comprobantes:", e);
+            return [] as { grupo: string }[];
+          })
+      ).map((a) => a.grupo),
+    );
+    for (const p of pagos) if (p.marcaPago && con.has(p.marcaPago)) p.comprobante = true;
+  }
+  return { pagos, truncado };
 }
 
 /** Lo pendiente, solo lo que hace falta para el aviso. */
@@ -187,6 +204,8 @@ export async function pagarPago(
   pp: PedidoPagar,
   cuenta: Cuenta | null,
   quien: string,
+  /** V.0.12.65: el comprobante, guardado con el movimiento (solo si va a una cuenta). */
+  adjunto: { tipo: string; nombre: string; datos: Buffer } | null = null,
 ): Promise<{ pago: Pago; resto: Pago | null; yaEstaba: boolean } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: pp.id } });
   if (!antes) return "Ese pago ya no está.";
@@ -229,6 +248,10 @@ export async function pagarPago(
             monto: -pp.monto,
             detalle: detalleMovimiento(antes, pp.detalle),
           },
+        });
+      if (cuenta && adjunto)
+        await tx.puntoMovimientoAdjunto.create({
+          data: { grupo: pp.idLocal, tipo: adjunto.tipo, nombre: adjunto.nombre, datos: adjunto.datos, usuario: quien },
         });
       let nuevo: PuntoPago | null = null;
       if (resto > 0)
