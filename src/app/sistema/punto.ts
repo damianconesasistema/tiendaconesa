@@ -671,6 +671,10 @@ tr.mov-eliminado td:last-child{opacity:1}
 .mov-form .mov-ia, #pgPagar .mov-ia{background:#fff8d6; border-color:#d9b400}
 .pgp-adj{padding:0 16px 12px}
 .pgp-adj [hidden]{display:none !important}
+/* V.0.12.72: el aviso de pagos al celular. */
+.pg-push{display:flex; gap:6px 12px; align-items:center; flex-wrap:wrap; padding:2px 16px 8px; font-size:13px; color:var(--ink-2)}
+.pg-push[hidden]{display:none}
+.pg-push .b2, .pg-push .b3{padding:5px 11px; font-size:12.5px}
 /* V.0.12.71: un pago en varios eCheq, uno por comprobante. */
 .pgp-partes{margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--surface-2)}
 .pgp-partes-h{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px}
@@ -3069,6 +3073,7 @@ footer{
       <button class="b1" id="pgNuevo" type="button" style="padding:6px 14px">Nuevo pago</button>
     </div>
     <div class="tiles" id="pgTiles" style="padding:12px 16px 4px;margin:0"></div>
+    <div class="pg-push" id="pgPush" hidden></div>
     <div class="filtros" style="padding:6px 16px 10px;margin:0">
       <input id="pgBusca" type="search" placeholder="Buscar: a quién, concepto, rubro o nota" autocomplete="off" style="min-width:280px">
     </div>
@@ -21787,6 +21792,7 @@ function pintarListaPg(){
   const op = document.getElementById("pgTipoPers"); if(op) op.hidden = !PG.d.puedeTodo;
   const ag = document.getElementById("pgAvisarGen");
   if(ag){ ag.hidden = !PG.d.puedeTodo; if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
+  if(!PG.pushVisto){ PG.pushVisto = true; pgPushPintar(); }
   const todos = (PG.d.pagos || []).filter(p => (!PG.suc || p.sucursal === PG.suc) && (!PG.tipo || (p.tipo || "pago-proveedor") === PG.tipo));
   const r = { vencido:{ n:0, c:0 }, hoy:{ n:0, c:0 }, pronto:{ n:0, c:0 }, despues:{ n:0, c:0 } };
   for(const p of todos) if(p.estado === "pendiente"){ const s = pgSituacion(p, hoy); r[s].n++; r[s].c += Math.round(p.monto * 100); }
@@ -22443,10 +22449,120 @@ document.getElementById("pgAviso").addEventListener("click", e => {
     b.hidden = true; return;
   }
   if(!e.target.closest("[data-pg-ir]")) return;
+  irAgendaPg();
+});
+function irAgendaPg(){
   PG.ver = "pend"; PG.sit = ""; document.getElementById("pgVer").value = "pend";
   abrirVista("proveedores");
   setTimeout(() => { const c = document.getElementById("pgCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
+}
+
+/* V.0.12.72: el aviso de pagos al celular (Damián eligió "Notificación de
+   Punto" en vez de WhatsApp). Lo recibe el mismo que ve la franja de arriba
+   (agenda de pagos + Gerencia). El navegador da una suscripción, el servidor
+   la guarda y cada mañana a las 9 manda el aviso (src/lib/punto-push.ts). El
+   que lo muestra en el celular es /punto-sw.js. */
+const pgPushPuede = () => pgPuede() && puede("gerencia");
+const pgPushHay = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const pgB64 = t => { const u = t.replace(/-/g, "+").replace(/_/g, "/"); const b = atob(u + "===".slice((u.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+const pgMismaClave = (sub, clave) => {
+  try{
+    const k = sub.options && sub.options.applicationServerKey; if(!k) return true;
+    const a = new Uint8Array(k), b = pgB64(clave);
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  }catch(e){ return true; }
+};
+async function pgPushSuscripcion(){
+  try{ const reg = await navigator.serviceWorker.getRegistration("/sistema"); return reg ? await reg.pushManager.getSubscription() : null; }
+  catch(e){ return null; }
+}
+async function pgPushPintar(){
+  const b = document.getElementById("pgPush"); if(!b) return;
+  if(!pgPushPuede()){ b.hidden = true; return; }
+  const ico = '<span aria-hidden="true">🔔</span> ';
+  if(!pgPushHay()){
+    if(esIphone() && !instalada()){
+      b.innerHTML = '<span>' + ico + 'Para que te llegue el aviso de pagos al iPhone, primero agregá Punto a la pantalla de inicio (Compartir → Agregar a inicio) y abrilo desde ahí.</span>';
+      b.hidden = false;
+    } else b.hidden = true;
+    return;
+  }
+  if(Notification.permission === "denied"){
+    b.innerHTML = '<span>' + ico + 'Los avisos están bloqueados en este navegador: habilitalos en los permisos del sitio (el candado al lado de la dirección) y recargá.</span>';
+    b.hidden = false; return;
+  }
+  const sub = Notification.permission === "granted" ? await pgPushSuscripcion() : null;
+  if(sub){
+    // Que el servidor lo tenga con el usuario de ahora (una vez por visita).
+    if(!PG.pushSync){ PG.pushSync = true; pedirJson("POST", PG_URL, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() }); }
+    b.innerHTML = '<span>' + ico + 'Este celular recibe el aviso de pagos cada mañana a las 9, si hay vencidos o por vencer.</span>' +
+      '<button class="b3" type="button" data-pg-push="probar">Probar</button>' +
+      '<button class="link-chico" type="button" data-pg-push="apagar">Apagar en este celular</button>';
+  } else {
+    b.innerHTML = '<span>' + ico + '¿Querés que te avise al celular? Cada mañana a las 9, si hay pagos vencidos o por vencer.</span>' +
+      '<button class="b2" type="button" data-pg-push="prender">Avisarme en este celular</button>';
+  }
+  b.hidden = false;
+}
+async function pgPushPrender(){
+  try{
+    const perm = await Notification.requestPermission();
+    if(perm !== "granted"){
+      toast(perm === "denied" ? "Bloqueaste los avisos: para prenderlos, habilitalos en los permisos del sitio." : "No diste el permiso: los avisos siguen apagados.");
+      return;
+    }
+    const d = await pedirJson("GET", PG_URL + "?push=1");
+    if(d.error){ toast(d.error); return; }
+    const reg = await navigator.serviceWorker.register("/punto-sw.js", { scope: "/sistema" });
+    // Que termine de instalarse (sin esperar a serviceWorker.ready: esa
+    // espera a uno que maneje esta página, y puede no llegar nunca).
+    if(!reg.active) await new Promise((ok, mal) => {
+      const w = reg.installing || reg.waiting; if(!w){ ok(); return; }
+      w.addEventListener("statechange", () => { if(w.state === "activated") ok(); else if(w.state === "redundant") mal(new Error("no se pudo instalar el aviso")); });
+      setTimeout(ok, 15000);
+    });
+    let sub = await reg.pushManager.getSubscription();
+    if(sub && !pgMismaClave(sub, d.clave)){ await sub.unsubscribe(); sub = null; }
+    if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pgB64(d.clave) });
+    const r = await pedirJson("POST", PG_URL, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() });
+    if(r.error){ toast("No se prendieron los avisos: " + r.error); return; }
+    PG.pushSync = true;
+    const p = await pedirJson("POST", PG_URL, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
+    toast(p.error ? "Avisos prendidos, pero la prueba no salió: " + p.error
+      : "Listo: este celular recibe el aviso de pagos cada mañana a las " + (r.hora || 9) + ". Te mandé uno de prueba: tiene que aparecer en unos segundos.");
+  }catch(e){
+    toast("Este navegador no pudo prender los avisos (" + ((e && e.message) || e) + "). Probá desde Chrome en el celular, o con Punto instalado.");
+  }finally{ pgPushPintar(); }
+}
+document.getElementById("pgPush").addEventListener("click", async e => {
+  const bt = e.target.closest("[data-pg-push]"); if(!bt || bt.disabled) return;
+  const q = bt.getAttribute("data-pg-push");
+  bt.disabled = true;
+  try{
+    if(q === "prender"){ await pgPushPrender(); return; }
+    const sub = await pgPushSuscripcion();
+    if(!sub){ pgPushPintar(); return; }
+    if(q === "probar"){
+      const r = await pedirJson("POST", PG_URL, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
+      toast(r.error ? r.error : "Te mandé el aviso" + (r.habia ? " de hoy" : " de prueba") + ": tiene que aparecer en unos segundos.");
+      return;
+    }
+    if(q === "apagar"){
+      if(!confirm("¿Apago el aviso de pagos en este celular? Se puede volver a prender cuando quieras.")) return;
+      const r = await pedirJson("POST", PG_URL, { accion:"push-apagar", yo: soyYo(), endpoint: sub.endpoint });
+      if(r.error){ toast("No se apagaron: " + r.error); return; }
+      try{ await sub.unsubscribe(); }catch(e2){}
+      PG.pushSync = false;
+      toast("Listo: este celular ya no recibe el aviso de pagos.");
+      pgPushPintar();
+    }
+  }finally{ bt.disabled = false; }
 });
+// Tocar el aviso con Punto abierto: /punto-sw.js le pide que vaya a la agenda.
+if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
+  if(e.data && e.data.ir === "pagos" && pgPuede()) irAgendaPg();
+});
+if("serviceWorker" in navigator && navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
 document.getElementById("pgNuevo").addEventListener("click", () => abrirFormPg(null));
 document.getElementById("pgVer").addEventListener("change", e => { PG.ver = e.target.value; if(PG.ver !== "pend") PG.sit = ""; pintarListaPg(); });
 document.getElementById("pgSuc").addEventListener("change", e => { PG.suc = e.target.value; pintarListaPg(); });

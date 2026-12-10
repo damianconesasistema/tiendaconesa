@@ -63,12 +63,19 @@ export async function yoPuntoReal(): Promise<{ yo: YoPunto; sesion: number } | n
 }
 
 async function yoDeSesion(s: AdminSession): Promise<YoPunto | null> {
+  return yoDeUsuario(s.username);
+}
+
+/** V.0.12.72: lo de ese usuario, sin sesión y sin "ver como": para mandarle
+ *  el aviso de pagos al celular (src/lib/punto-push.ts) con sus permisos de
+ *  ese momento. */
+export async function yoDeUsuario(username: string): Promise<YoPunto | null> {
   // "admin" no esta en la tabla (src/lib/usuarios.ts): puede todo.
-  if (s.username === PRINCIPAL)
-    return { usuario: s.username, nombre: s.username, permisos: permisosEfectivos(null), sucursal: null, sucursales: null, adminUsuarios: true };
+  if (username === PRINCIPAL)
+    return { usuario: username, nombre: username, permisos: permisosEfectivos(null), sucursal: null, sucursales: null, adminUsuarios: true };
   const fila = await prisma.adminUser
     .findUnique({
-      where: { username: s.username },
+      where: { username },
       select: { nombre: true, punto: true, sucursal: true, adminPunto: true },
     })
   // Si la base no contesta, el error sigue de largo: cada direccion contesta
@@ -76,11 +83,11 @@ async function yoDeSesion(s: AdminSession): Promise<YoPunto | null> {
   // "no tenes permiso" cuando no era cierto (y la sucursal quedaba abierta).
   if (!fila) return null;
   return {
-    usuario: s.username,
-    nombre: fila.nombre || s.username,
+    usuario: username,
+    nombre: fila.nombre || username,
     permisos: permisosEfectivos(leerPunto(fila.punto)),
     sucursal: leerSucursales(fila.sucursal)?.[0] ?? null,
     sucursales: leerSucursales(fila.sucursal),
-    adminUsuarios: fila.adminPunto || RESETEAN_A_TODOS.includes(s.username),
+    adminUsuarios: fila.adminPunto || RESETEAN_A_TODOS.includes(username),
   };
 }

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   armarCuotas,
+  avisoPush,
   detalleMovimiento,
   diasEntre,
   limpiarAvisarGeneral,
@@ -302,4 +303,45 @@ test("el IVA de un gasto pagado en varios eCheq se reparte en proporción", () =
   assert.deepEqual(repartirIva(100, [300, 300, 400]), [30, 30, 40]);
   assert.deepEqual(repartirIva(10, [1, 1, 1]), [3.33, 3.33, 3.34]);
   assert.deepEqual(repartirIva(0, [5, 5]), [0, 0]);
+});
+
+// V.0.12.72: el aviso al celular (Damián eligió "Notificación de Punto").
+const PEND = (vence: string, monto: number, proveedor: string, avisar = 3) =>
+  ({ estado: "pendiente" as const, vence, avisar, monto, proveedor });
+
+test("aviso al celular: sin nada vencido ni por vencer, no manda nada", () => {
+  assert.equal(avisoPush([PEND("2026-12-30", 1000, "Lejos")], "2026-12-10"), null);
+  assert.equal(avisoPush([{ ...PEND("2026-12-01", 1000, "Pagado"), estado: "pagado" as const }], "2026-12-10"), null);
+  assert.equal(avisoPush([], "2026-12-10"), null);
+});
+
+test("aviso al celular: el título cuenta y el cuerpo nombra a quién, sin centavos", () => {
+  const a = avisoPush([
+    PEND("2026-12-08", 100000, "PROVEEDOR UNO"),
+    PEND("2026-12-10", 50000, "Alquiler"),
+    PEND("2026-12-10", 20000.4, "Luz"),
+    PEND("2026-12-12", 30000, "PROVEEDOR DOS"),
+    PEND("2026-12-25", 99, "Lejos"),
+  ], "2026-12-10");
+  assert.deepEqual(a, {
+    titulo: "Pagos: 1 vencido, 2 vencen hoy, 1 por vencer",
+    cuerpo: "Vencidos: PROVEEDOR UNO $ 100.000 (08/12)\nHoy: Alquiler $ 50.000 · Luz $ 20.000\nPor vencer: PROVEEDOR DOS $ 30.000 (12/12)",
+  });
+});
+
+test("aviso al celular: singular, plural y \"y N más\"", () => {
+  const a = avisoPush([
+    PEND("2026-12-10", 1, "A"), PEND("2026-12-10", 2, "B"), PEND("2026-12-10", 3, "C"),
+    PEND("2026-12-10", 4, "D"), PEND("2026-12-10", 5, "E"),
+  ], "2026-12-10");
+  assert.equal(a?.titulo, "Pagos: 5 vencen hoy");
+  // El mismo día, los más grandes primero (como la franja de arriba).
+  assert.equal(a?.cuerpo, "Hoy: E $ 5 · D $ 4 · C $ 3 y 2 más");
+  const b = avisoPush([PEND("2026-12-10", 7, "A"), PEND("2026-12-01", 8, "B"), PEND("2026-12-02", 9, "C")], "2026-12-10");
+  assert.equal(b?.titulo, "Pagos: 2 vencidos, 1 vence hoy");
+});
+
+test("aviso al celular: respeta los días de aviso de cada pago", () => {
+  assert.equal(avisoPush([PEND("2026-12-15", 10, "X", 3)], "2026-12-10"), null);
+  assert.equal(avisoPush([PEND("2026-12-15", 10, "X", 5)], "2026-12-10")?.titulo, "Pagos: 1 por vencer");
 });

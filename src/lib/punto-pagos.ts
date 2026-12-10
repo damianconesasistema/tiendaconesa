@@ -1,6 +1,7 @@
 import { Prisma, type PuntoPago } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import type { Cuenta } from "@/lib/punto-cuentas-reglas";
+import { type Cuenta, esRubroDeGerencia } from "@/lib/punto-cuentas-reglas";
+import { puedePunto } from "@/lib/punto-permisos";
 import {
   type CambioPago,
   type EstadoPago,
@@ -116,6 +117,12 @@ export async function listarPagos(f: { sucursales: readonly string[] | null; dia
 }
 
 /** Lo pendiente, solo lo que hace falta para el aviso. */
+/** V.0.12.66 / V.0.12.68: un gasto de un rubro de Gerencia (sueldos,
+ *  alquiler...) o un gasto personal no lo ve el que no es Gerencia. La
+ *  agenda y el aviso al celular (V.0.12.72) usan esta misma regla. */
+export const ocultoPara = (permisos: readonly string[] | null, p: Pick<Pago, "tipo" | "rubro">): boolean =>
+  !puedePunto(permisos, "cuentas") && (p.tipo === "personal" || (p.tipo === "gasto" && esRubroDeGerencia(p.rubro)));
+
 export async function pendientesParaAviso(sucursales: readonly string[] | null) {
   return prisma.puntoPago.findMany({
     where: { estado: "pendiente", ...deSucursales(sucursales) },

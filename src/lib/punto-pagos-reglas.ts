@@ -418,6 +418,35 @@ export function quienesAviso(
   return r;
 }
 
+/** V.0.12.72: el aviso que llega al celular cada mañana (Damián eligió
+ *  "Notificación de Punto" en vez de WhatsApp). Lo mismo que la franja de
+ *  arriba: vencidos, los que vencen hoy y los que ya entraron en sus días de
+ *  aviso. null = no hay nada que avisar (ese día no llega nada). */
+export function avisoPush(
+  pagos: readonly Pick<Pago, "estado" | "vence" | "avisar" | "monto" | "proveedor">[],
+  hoy: string,
+): { titulo: string; cuerpo: string } | null {
+  const r = resumenAgenda(pagos, hoy);
+  if (!r.vencido.n && !r.hoy.n && !r.pronto.n) return null;
+  const q = quienesAviso(pagos, hoy, 3);
+  const plata = (n: number) => `$ ${Math.round(n).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
+  const dia = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
+  const titulo = [
+    r.vencido.n ? `${r.vencido.n} ${r.vencido.n === 1 ? "vencido" : "vencidos"}` : "",
+    r.hoy.n ? `${r.hoy.n} ${r.hoy.n === 1 ? "vence" : "vencen"} hoy` : "",
+    r.pronto.n ? `${r.pronto.n} por vencer` : "",
+  ].filter(Boolean).join(", ");
+  const linea = (nombre: string, s: "vencido" | "hoy" | "pronto") =>
+    q[s].lista.length
+      ? `${nombre}: ${q[s].lista.map((x) => `${x.proveedor} ${plata(x.total)}${s === "hoy" ? "" : ` (${dia(x.vence)})`}`).join(" · ")}` +
+        (q[s].mas ? ` y ${q[s].mas} más` : "")
+      : "";
+  return {
+    titulo: `Pagos: ${titulo}`,
+    cuerpo: [linea("Vencidos", "vencido"), linea("Hoy", "hoy"), linea("Por vencer", "pronto")].filter(Boolean).join("\n"),
+  };
+}
+
 /** Lo que queda pendiente si se paga menos de lo agendado (0 si se pago todo
  *  o mas: un recargo o intereses). */
 export const restoDe = (agendado: number, pagado: number): number => dePesos(Math.max(0, aCentavos(agendado) - aCentavos(pagado)));

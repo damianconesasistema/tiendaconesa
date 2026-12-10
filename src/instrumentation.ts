@@ -13,6 +13,7 @@ import type { Instrumentation } from "next";
  *  27/11/2026: "Si, automatico". */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  avisosAlCelular();
   const g = globalThis as unknown as { __tiendaSyncMarca?: string; __tiendaSyncReloj?: ReturnType<typeof setInterval> };
   if (g.__tiendaSyncReloj) return;
   const { randomUUID } = await import("node:crypto");
@@ -35,6 +36,36 @@ export async function register(): Promise<void> {
   primera.unref?.();
   g.__tiendaSyncReloj = setInterval(vuelta, 15 * 60_000);
   g.__tiendaSyncReloj.unref?.();
+}
+
+/** V.0.12.72: el aviso de la agenda de pagos al celular, a las 9 de la
+ *  mañana (src/lib/punto-push.ts). Mira cada 10 minutos si ya es la hora y si
+ *  hoy todavía no salió; el día se toma en la base, así sale uno solo. Damián,
+ *  10/12/2026: eligió "Notificación de Punto" en vez de WhatsApp. */
+function avisosAlCelular(): void {
+  const g = globalThis as unknown as { __puntoAvisosReloj?: ReturnType<typeof setInterval> };
+  if (g.__puntoAvisosReloj) return;
+  const vuelta = async () => {
+    try {
+      const { avisosDelDia } = await import("@/lib/punto-push");
+      const r = await avisosDelDia();
+      if (r?.fallados) {
+        const { anotarError } = await import("@/lib/errores");
+        await anotarError({
+          donde: "aviso de pagos al celular",
+          que: `De ${r.celulares} celulares, ${r.fallados} no recibieron el aviso de pagos de hoy.`,
+          tipo: "en el servidor, en el aviso de la mañana",
+          usuario: "sistema",
+        });
+      }
+    } catch {
+      /* la proxima vuelta lo vuelve a probar (si el dia no se llego a tomar) */
+    }
+  };
+  const primera = setTimeout(vuelta, 4 * 60_000);
+  primera.unref?.();
+  g.__puntoAvisosReloj = setInterval(vuelta, 10 * 60_000);
+  g.__puntoAvisosReloj.unref?.();
 }
 
 /** Lo que no es un error: ir a otra pagina o "no existe". */

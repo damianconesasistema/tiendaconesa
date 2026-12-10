@@ -872,6 +872,24 @@ model PuntoPago {
   @@index([estado, vence])
 }
 
+/// V.0.12.72: los celulares (o compus) donde un usuario prendió los avisos de
+/// la agenda de pagos (Damián eligió "Notificación de Punto" en vez de
+/// WhatsApp). endpoint + claves = la suscripción Web Push de ese navegador.
+/// Cada mañana a las 9 le llega el aviso (src/lib/punto-push.ts).
+model PuntoPushSuscripcion {
+  id          String    @id @default(cuid())
+  endpoint    String    @unique
+  p256dh      String
+  auth        String
+  usuario     String
+  aparato     String    @default("")
+  creadoEn    DateTime  @default(now())
+  ultimoAviso DateTime?
+  ultimoError String    @default("")
+
+  @@index([usuario])
+}
+
 /// Lo que piden los clientes y no tenemos (migracion 61, V.0.11.260). Daniel,
 /// 25/11/2026: "en la parte de vender o presupuestar ... un boton que diga
 /// notas donde yo pueda ingresar una nota de texto o voz donde sugiera algun

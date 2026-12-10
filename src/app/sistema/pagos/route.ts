@@ -10,6 +10,7 @@ import {
   guardarAvisarGeneral,
   leerAvisarGeneral,
   listarPagos,
+  ocultoPara,
   pagarPago,
   pagoPorId,
   pendientesParaAviso,
@@ -27,7 +28,9 @@ import {
   resumenAgenda,
 } from "@/lib/punto-pagos-reglas";
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
+import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarAviso, recibeAvisos } from "@/lib/punto-push";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
+import { limpiarSuscripcion } from "@/lib/web-push";
 import { quienEntra } from "../clave";
 
 // La agenda de pagos a proveedores (V.0.11.257, src/lib/punto-pagos.ts). Desde
@@ -89,8 +92,7 @@ const otraSucursal = (yo: YoPunto, suc: string): string | null =>
 /** V.0.12.66: un gasto de un rubro de Gerencia (sueldos, alquiler...) no lo
  *  ve el que no es Gerencia, igual que en Cuentas y gastos. */
 // V.0.12.68: un gasto personal lo ve y lo toca solo Gerencia.
-const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) =>
-  !puedeTodo(yo) && (p.tipo === "personal" || (p.tipo === "gasto" && esRubroDeGerencia(p.rubro)));
+const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) => ocultoPara(yo.permisos, p);
 const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 /** El rubro de un gasto agendado: uno de la lista (como está escrito ahí). */
 async function rubroValido(yo: YoPunto, rubro: string): Promise<string | { error: string }> {
@@ -133,6 +135,11 @@ export async function GET(req: Request): Promise<Response> {
       if (!tiene || !puedePunto(yo.permisos, "gerencia")) return json({ aviso: null, hoy });
       const pend = (await pendientesParaAviso(yo.sucursales)).filter((p) => !oculto(yo, p));
       return json({ aviso: resumenAgenda(pend, hoy), quienes: quienesAviso(pend, hoy), hoy });
+    }
+    // V.0.12.72: la clave para prender los avisos en el celular.
+    if (u.searchParams.get("push")) {
+      if (!tiene || !recibeAvisos(yo.permisos)) return json({ error: "Los avisos de pagos al celular son para Gerencia." });
+      return json({ clave: (await clavesVapid()).publica, hora: HORA_AVISO });
     }
     if (!tiene) return json({ error: "Tu usuario no tiene la agenda de pagos. Pedíselo a quien administra los usuarios." });
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
@@ -181,6 +188,29 @@ export async function POST(req: Request): Promise<Response> {
     // V.0.12.69 (Damián: "que se pueda setear, que me avise tres, un día
     // antes, el mismo día"): el aviso general lo elige Gerencia; si se pide,
     // va también a todos los pagos pendientes.
+    // V.0.12.72 (Damián eligió "Notificación de Punto" para los avisos):
+    // prender, apagar y probar el aviso de pagos en este celular.
+    if (cuerpo.accion === "push-prender" || cuerpo.accion === "push-apagar" || cuerpo.accion === "push-probar") {
+      if (!recibeAvisos(yo.permisos)) return json({ error: "Los avisos de pagos al celular son para Gerencia." });
+      if (cuerpo.accion === "push-prender") {
+        const s = limpiarSuscripcion(cuerpo.sub);
+        if (typeof s === "string") return json({ error: s });
+        const aparato = String(req.headers.get("user-agent") || "").slice(0, 160);
+        const nuevo = await guardarSuscripcion(quien, s, aparato);
+        if (nuevo) await registrar("Punto: prendió el aviso de pagos en un celular", aparato.slice(0, 120), quien);
+        return json({ ok: true, hora: HORA_AVISO });
+      }
+      const endpoint = typeof cuerpo.endpoint === "string" ? cuerpo.endpoint.slice(0, 1000) : "";
+      if (!endpoint) return json({ error: "No sé de qué celular se trata: recargá la página." });
+      if (cuerpo.accion === "push-apagar") {
+        const n = await borrarSuscripcion(endpoint);
+        if (n) await registrar("Punto: apagó el aviso de pagos en un celular", "", quien);
+        return json({ ok: true });
+      }
+      const r = await probarAviso(endpoint, quien);
+      return json(typeof r === "string" ? { error: r } : { ok: true, ...r });
+    }
+
     if (cuerpo.accion === "avisar-general") {
       if (!puedeTodo(yo)) return json({ error: "El aviso general lo elige Gerencia." });
       const n = limpiarAvisarGeneral(cuerpo.dias);

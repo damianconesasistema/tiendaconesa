@@ -1,0 +1,155 @@
+import { prisma } from "@/lib/db";
+import { PUNTO_URL } from "@/lib/dominio";
+import { ocultoPara, pendientesParaAviso } from "@/lib/punto-pagos";
+import { avisoPush } from "@/lib/punto-pagos-reglas";
+import { puedePunto } from "@/lib/punto-permisos";
+import { yoDeUsuario } from "@/lib/punto-yo";
+import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, mandarPush } from "@/lib/web-push";
+
+// V.0.12.72: el aviso de la agenda de pagos al celular. Damián, 10/12/2026,
+// entre WhatsApp y una notificación de Punto: "Notificación de Punto".
+//
+// - En la agenda, "🔔 Avisarme en este celular": el navegador pide permiso y
+//   da su suscripción (src/lib/web-push.ts), que se guarda acá con el usuario.
+// - Cada mañana a las 9 (hora de Argentina), un solo aviso por celular con lo
+//   mismo que la franja de arriba: vencidos, los que vencen hoy y los que ya
+//   entraron en sus días de aviso (avisoPush). Si no hay nada, no llega nada.
+// - Lo recibe el mismo que ve la franja: agenda de pagos + Gerencia, con sus
+//   sucursales y sin los gastos de Gerencia si no es Gerencia. Se mira con
+//   los permisos de ese día: si le sacan el permiso, deja de llegar.
+// - Lo arranca src/instrumentation.ts cada 10 minutos; el día se "toma" en la
+//   base, así con dos procesos andando (al publicar) sale uno solo.
+
+export const HORA_AVISO = 9;
+const CLAVE_VAPID = "punto.push.vapid";
+const CLAVE_DIA = "punto.push.dia";
+/** A dónde va el aviso: la agenda, en Proveedores (como la franja de arriba). */
+const URL_AGENDA = "/sistema#proveedores";
+
+/** El que recibe el aviso: el mismo que ve la franja de arriba. */
+export const recibeAvisos = (permisos: readonly string[] | null): boolean =>
+  puedePunto(permisos, "pagos") && puedePunto(permisos, "gerencia");
+
+/** Las claves de Punto para firmar los avisos: se arman la primera vez y
+ *  quedan guardadas (si cambiaran, los celulares tendrían que prender los
+ *  avisos de nuevo). */
+export async function clavesVapid(): Promise<ClavesVapid> {
+  const leer = async (): Promise<ClavesVapid | null> => {
+    const f = await prisma.setting.findUnique({ where: { key: CLAVE_VAPID } });
+    if (!f) return null;
+    try {
+      const c = JSON.parse(f.value) as ClavesVapid;
+      return typeof c.publica === "string" && typeof c.privada === "string" ? c : null;
+    } catch {
+      return null;
+    }
+  };
+  const ya = await leer();
+  if (ya) return ya;
+  const nuevas = clavesVapidNuevas();
+  try {
+    await prisma.setting.create({ data: { key: CLAVE_VAPID, value: JSON.stringify(nuevas) } });
+    return nuevas;
+  } catch {
+    // Otro proceso las armó al mismo tiempo: valen las suyas.
+    const otras = await leer();
+    if (otras) return otras;
+    throw new Error("No pude armar las claves de los avisos.");
+  }
+}
+
+/** Guarda el celular de ese usuario. true = es nuevo (no estaba prendido). */
+export async function guardarSuscripcion(usuario: string, s: Suscripcion, aparato: string): Promise<boolean> {
+  const antes = await prisma.puntoPushSuscripcion.findUnique({ where: { endpoint: s.endpoint }, select: { usuario: true } });
+  await prisma.puntoPushSuscripcion.upsert({
+    where: { endpoint: s.endpoint },
+    create: { endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, usuario, aparato },
+    update: { p256dh: s.p256dh, auth: s.auth, usuario, aparato, ultimoError: "" },
+  });
+  return !antes || antes.usuario !== usuario;
+}
+
+/** Apaga los avisos de ese celular (la dirección solo la conoce ese navegador). */
+export async function borrarSuscripcion(endpoint: string): Promise<number> {
+  return (await prisma.puntoPushSuscripcion.deleteMany({ where: { endpoint } })).count;
+}
+
+/** El aviso de hoy para ese usuario, con sus permisos de ahora. */
+async function avisoDe(usuario: string, hoy: string): Promise<{ titulo: string; cuerpo: string } | null | "sin permiso"> {
+  const yo = await yoDeUsuario(usuario);
+  if (!yo || !recibeAvisos(yo.permisos)) return "sin permiso";
+  const pend = (await pendientesParaAviso(yo.sucursales)).filter((p) => !ocultoPara(yo.permisos, p));
+  return avisoPush(pend, hoy);
+}
+
+type Fila = { id: string; endpoint: string; p256dh: string; auth: string };
+
+/** Le manda el texto a ese celular y anota cómo le fue. Si el celular ya no
+ *  recibe (apagó o desinstaló), lo borra. */
+async function mandarA(f: Fila, texto: string, claves: ClavesVapid): Promise<{ ok: boolean; status: number; vencida: boolean; error: string }> {
+  let r: { ok: boolean; status: number; vencida: boolean; detalle: string };
+  try {
+    r = await mandarPush(f, texto, claves, PUNTO_URL);
+  } catch (e) {
+    const error = String((e as Error)?.message || e).slice(0, 200);
+    await prisma.puntoPushSuscripcion.update({ where: { id: f.id }, data: { ultimoError: error } }).catch(() => {});
+    return { ok: false, status: 0, vencida: false, error };
+  }
+  if (r.vencida) {
+    await prisma.puntoPushSuscripcion.delete({ where: { id: f.id } }).catch(() => {});
+    return { ...r, error: "ese celular ya no recibe avisos" };
+  }
+  const error = r.ok ? "" : `el servicio de avisos contestó ${r.status}${r.detalle ? ` (${r.detalle})` : ""}`;
+  await prisma.puntoPushSuscripcion
+    .update({ where: { id: f.id }, data: r.ok ? { ultimoAviso: new Date(), ultimoError: "" } : { ultimoError: error } })
+    .catch(() => {});
+  return { ...r, error };
+}
+
+const fechaAR = (ahora: number) => new Date(ahora - 3 * 60 * 60 * 1000);
+
+/** El de la mañana. Toma el día en la base: si otro proceso ya lo tomó (o ya
+ *  salió hoy), no hace nada. Devuelve null si no le tocaba. */
+export async function avisosDelDia(ahora = Date.now()): Promise<{ celulares: number; enviados: number; fallados: number } | null> {
+  const ar = fechaAR(ahora);
+  if (ar.getUTCHours() < HORA_AVISO) return null;
+  const hoy = ar.toISOString().slice(0, 10);
+  const tomado =
+    (await prisma.setting.updateMany({ where: { key: CLAVE_DIA, value: { lt: hoy } }, data: { value: hoy } })).count === 1 ||
+    (await prisma.setting.create({ data: { key: CLAVE_DIA, value: hoy } }).then(() => true, () => false));
+  if (!tomado) return null;
+  const filas = await prisma.puntoPushSuscripcion.findMany({ select: { id: true, endpoint: true, p256dh: true, auth: true, usuario: true } });
+  const r = { celulares: filas.length, enviados: 0, fallados: 0 };
+  if (!filas.length) return r;
+  const claves = await clavesVapid();
+  const porUsuario = new Map<string, typeof filas>();
+  for (const f of filas) porUsuario.set(f.usuario, [...(porUsuario.get(f.usuario) ?? []), f]);
+  for (const [usuario, suyas] of porUsuario) {
+    const a = await avisoDe(usuario, hoy).catch(() => null);
+    if (!a || a === "sin permiso") continue;
+    const texto = JSON.stringify({ ...a, url: URL_AGENDA, tag: "agenda-pagos" });
+    for (const f of suyas) {
+      const x = await mandarA(f, texto, claves);
+      if (x.ok) r.enviados++;
+      else if (!x.vencida) r.fallados++;
+    }
+  }
+  return r;
+}
+
+/** "Probar": le manda ya a ese celular el aviso de hoy (o, si no hay nada
+ *  que avisar, uno de muestra). Devuelve un texto si no se pudo. */
+export async function probarAviso(endpoint: string, usuario: string): Promise<{ habia: boolean } | string> {
+  const f = await prisma.puntoPushSuscripcion.findUnique({ where: { endpoint }, select: { id: true, endpoint: true, p256dh: true, auth: true } });
+  if (!f) return "Este celular no tiene los avisos prendidos: tocá «Avisarme en este celular».";
+  const a = await avisoDe(usuario, fechaAR(Date.now()).toISOString().slice(0, 10));
+  if (a === "sin permiso") return "Los avisos de pagos al celular son para Gerencia.";
+  const aviso = a ?? {
+    titulo: "Punto: avisos prendidos ✅",
+    cuerpo: `Hoy no hay pagos vencidos ni por vencer. Cuando haya, te llega un aviso así a las ${HORA_AVISO} de la mañana.`,
+  };
+  const x = await mandarA(f, JSON.stringify({ ...aviso, url: URL_AGENDA, tag: "agenda-pagos" }), await clavesVapid());
+  if (x.vencida) return "Este celular ya no recibe avisos (se apagaron en el navegador): prendelos de nuevo.";
+  if (!x.ok) return `No salió el aviso: ${x.error}. Probá de nuevo en un rato.`;
+  return { habia: !!a };
+}

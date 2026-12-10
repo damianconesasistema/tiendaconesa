@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.71";
+export const APP_VERSION = "V.0.12.72";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.72",
+    date: "2026-12-10",
+    changes: [
+      "El aviso de pagos al celular (Damián eligió \"Notificación de Punto\" en vez de WhatsApp). En la agenda de pagos aparece \"🔔 Avisarme en este celular\": el celular pide permiso, queda anotado y llega un aviso de prueba. Cada mañana a las 9 llega un solo aviso con lo mismo que la franja de arriba: los vencidos, los que vencen hoy y los que ya entraron en sus días de aviso, nombrando a quién y cuánto. Si no hay nada, no llega nada. Al tocarlo se abre la agenda. Lo recibe el mismo que ve la franja (agenda de pagos y Gerencia), con sus razones sociales, y los gastos de Gerencia y los personales solo Gerencia. Se puede probar o apagar en cada celular. En el iPhone hay que tener Punto agregado a la pantalla de inicio. Sin WhatsApp ni servicios pagos: los avisos van cifrados por el servicio de avisos del navegador.",
+    ],
+  },
   {
     version: "V.0.12.71",
     date: "2026-12-10",
