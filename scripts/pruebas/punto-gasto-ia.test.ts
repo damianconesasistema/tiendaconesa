@@ -101,3 +101,16 @@ test("instruccionesGasto le pasa a la IA la lista de rubros", () => {
   assert.match(t, /Combustible, Fletes, Limpieza, Sueldos/);
   assert.match(t, /PROHIBIDO inventar/);
 });
+
+// V.0.12.71 (Damián: "se hacen 3 cheques, son 3 comprobantes de eCheq con
+// diferentes fechas"): de un eCheq, la fecha en que se cobra (puede ser futura).
+test("de un eCheq, la fecha de cobro aunque sea más adelante", () => {
+  const base = { monto: "250000", a_quien: "Proveedor de prueba", comprobante: "eCheq", numero: "00012345", medio: "cheque", fecha: "2026-12-09" };
+  const g = gastoDeIA({ ...base, cobro: "2027-01-08" }, { rubros: RUBROS, hoy: HOY });
+  assert.equal(g?.cobro, "2027-01-08");
+  assert.equal(g?.fecha, "2026-12-09");
+  assert.equal(gastoDeIA({ ...base, cobro: "2028-06-01" }, { rubros: RUBROS, hoy: HOY })?.cobro, "");
+  assert.equal(gastoDeIA({ ...base, cobro: "8/1/2027" }, { rubros: RUBROS, hoy: HOY })?.cobro, "");
+  assert.equal(gastoDeIA(base, { rubros: RUBROS, hoy: HOY })?.cobro, "");
+  assert.match(instruccionesGasto(RUBROS), /"cobro"/);
+});

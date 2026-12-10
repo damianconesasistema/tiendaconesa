@@ -16,7 +16,9 @@ import {
   hoyAR,
   limpiarAvisarGeneral,
   mesSiguiente,
+  PARTES_MAXIMO,
   pesosTxt,
+  repartirIva,
   restoDe,
   tipoMovimientoDe,
 } from "@/lib/punto-pagos-reglas";
@@ -91,17 +93,24 @@ export async function listarPagos(f: { sucursales: readonly string[] | null; dia
   // no el archivo). Si esto fallara, la agenda se ve igual, sin el 📎.
   const marcas = pagos.filter((p) => p.estado === "pagado" && p.marcaPago).map((p) => p.marcaPago as string);
   if (marcas.length) {
+    // V.0.12.71: pagado con varios eCheq, cada uno tiene su grupo (marca-e1, -e2...).
+    const conPartes = marcas.flatMap((m) => [m, ...Array.from({ length: PARTES_MAXIMO }, (_, i) => `${m}-e${i + 1}`)]);
     const con = new Set(
       (
         await prisma.puntoMovimientoAdjunto
-          .findMany({ where: { grupo: { in: marcas } }, select: { grupo: true } })
+          .findMany({ where: { grupo: { in: conPartes } }, select: { grupo: true } })
           .catch((e) => {
             console.error("[pagos] comprobantes:", e);
             return [] as { grupo: string }[];
           })
       ).map((a) => a.grupo),
     );
-    for (const p of pagos) if (p.marcaPago && con.has(p.marcaPago)) p.comprobante = true;
+    for (const p of pagos) {
+      if (!p.marcaPago) continue;
+      if (con.has(p.marcaPago)) p.comprobante = true;
+      const partes = Array.from({ length: PARTES_MAXIMO }, (_, i) => `${p.marcaPago}-e${i + 1}`).filter((g) => con.has(g));
+      if (partes.length) p.comprobantes = partes;
+    }
   }
   return { pagos, truncado };
 }
@@ -237,6 +246,8 @@ export async function pagarPago(
   quien: string,
   /** V.0.12.65: el comprobante, guardado con el movimiento (solo si va a una cuenta). */
   adjunto: { tipo: string; nombre: string; datos: Buffer } | null = null,
+  /** V.0.12.71: el comprobante de cada eCheq (pp.partes), en el mismo orden. */
+  adjuntosPartes: ({ tipo: string; nombre: string; datos: Buffer } | null)[] = [],
 ): Promise<{ pago: Pago; resto: Pago | null; siguiente?: Pago | null; yaEstaba: boolean } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: pp.id } });
   if (!antes) return "Ese pago ya no está.";
@@ -268,7 +279,37 @@ export async function pagarPago(
         },
       });
       if (r.count !== 1) throw new NoSePudo(await porQueNo(pp.id, "pendiente"));
-      if (cuenta)
+      // V.0.12.71: con varios eCheq, un movimiento por cada uno (cada uno se
+      // debita el día de su cobro), con su comprobante.
+      if (cuenta && pp.partes.length) {
+        const n = pp.partes.length;
+        const ivas = antes.tipo === "gasto" ? repartirIva(pp.iva, pp.partes.map((x) => x.monto)) : pp.partes.map(() => 0);
+        const delPago = pp.dia ? new Date(pp.dia + "T15:00:00Z") : new Date();
+        for (const [i, x] of pp.partes.entries()) {
+          const g = `${pp.idLocal}-e${i + 1}`;
+          await tx.puntoMovimiento.create({
+            data: {
+              idLocal: g,
+              grupo: g,
+              fecha: x.cobro ? new Date(x.cobro + "T15:00:00Z") : delPago,
+              usuario: quien,
+              sucursal: cuenta.sucursal,
+              tipo: tipoMovimientoDe(antes.tipo === "gasto" || antes.tipo === "personal" ? antes.tipo : "pago-proveedor"),
+              rubro: antes.tipo === "gasto" ? antes.rubro : "",
+              iva: ivas[i],
+              cuentaId: cuenta.id,
+              monto: -x.monto,
+              detalle: detalleMovimiento(antes, [
+                `eCheq ${i + 1}/${n}`,
+                x.cobro ? `se debita el ${x.cobro.split("-").reverse().join("/")}` : "",
+                x.detalle || pp.detalle,
+              ].filter(Boolean).join(" · ")),
+            },
+          });
+          const a = adjuntosPartes[i];
+          if (a) await tx.puntoMovimientoAdjunto.create({ data: { grupo: g, tipo: a.tipo, nombre: a.nombre, datos: a.datos, usuario: quien } });
+        }
+      } else if (cuenta)
         await tx.puntoMovimiento.create({
           data: {
             idLocal: pp.idLocal,
@@ -286,7 +327,7 @@ export async function pagarPago(
             detalle: detalleMovimiento(antes, [debita, pp.detalle].filter(Boolean).join(" · ")),
           },
         });
-      if (cuenta && adjunto)
+      if (cuenta && adjunto && !pp.partes.length)
         await tx.puntoMovimientoAdjunto.create({
           data: { grupo: pp.idLocal, tipo: adjunto.tipo, nombre: adjunto.nombre, datos: adjunto.datos, usuario: quien },
         });
@@ -381,7 +422,8 @@ export async function deshacerPago(id: string, version: number, quien: string, m
             data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Se deshizo el pago del mes anterior.", version: { increment: 1 } },
           });
         await tx.puntoMovimiento.updateMany({
-          where: { grupo: marca, anuladoEn: null },
+          // V.0.12.71: también los de cada eCheq (marca-e1, -e2...).
+          where: { OR: [{ grupo: marca }, { grupo: { startsWith: `${marca}-e` } }], anuladoEn: null },
           data: { anuladoEn: new Date(), anuladoPor: quien, motivo: ("Se deshizo el pago a proveedor: " + motivo).slice(0, 200) },
         });
       }

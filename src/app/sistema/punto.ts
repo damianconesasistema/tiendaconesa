@@ -671,6 +671,16 @@ tr.mov-eliminado td:last-child{opacity:1}
 .mov-form .mov-ia, #pgPagar .mov-ia{background:#fff8d6; border-color:#d9b400}
 .pgp-adj{padding:0 16px 12px}
 .pgp-adj [hidden]{display:none !important}
+/* V.0.12.71: un pago en varios eCheq, uno por comprobante. */
+.pgp-partes{margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--surface-2)}
+.pgp-partes-h{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px}
+.pgp-parte{display:grid; grid-template-columns:20px repeat(3,minmax(0,1fr)); gap:6px 10px; align-items:end; padding:8px 0; border-bottom:1px solid var(--line)}
+.pgp-parte .n{font-weight:700; padding-bottom:9px}
+.pgp-parte-adj{grid-column:2 / -1; font-size:12.5px; color:var(--ink-2); display:flex; gap:10px; align-items:center; flex-wrap:wrap; min-width:0}
+.pgp-parte-adj .nom{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%}
+.pgp-partes .mov-adj-fila{margin-top:8px}
+.pgp-partes small{display:block; margin-top:6px}
+@media (max-width:600px){ .pgp-parte{grid-template-columns:20px repeat(2,minmax(0,1fr))} .pgp-parte .nro{grid-column:2 / -1} }
 #tbPg tr.pg-grupo td{background:var(--surface-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase; padding-top:10px; padding-bottom:8px; border-top:2px solid var(--line)}
 #tbPg tr.pg-grupo td span{float:right; text-transform:none; letter-spacing:0; color:var(--ink-2); font-weight:600}
 @media (max-width:700px){ #tbPg tr.pg-grupo td span{float:none; display:block; margin-top:2px} }
@@ -21817,6 +21827,9 @@ function pintarListaPg(){
       ? '<button class="b1" type="button" data-pg-pagar="' + id + '">Pagar</button> <button class="b3" type="button" data-pg-ed="' + id + '">Editar</button> ' +
         '<button class="b3" type="button" data-pg-anu="' + id + '" title="No se va a pagar">Anular</button>'
       : (p.estado === "pagado" && p.comprobante && p.marcaPago ? '<a class="b3" href="/sistema/cuentas?adjunto=' + encodeURIComponent(p.marcaPago) + '" target="_blank" rel="noopener">📎 Comprobante</a> ' : '') +
+        // V.0.12.71: pagado con varios eCheq, un comprobante por cada uno.
+        (p.estado === "pagado" && p.comprobantes && p.comprobantes.length ? p.comprobantes.map(g =>
+          '<a class="b3" href="/sistema/cuentas?adjunto=' + encodeURIComponent(g) + '" target="_blank" rel="noopener" title="Comprobante del eCheq ' + g.slice(g.lastIndexOf("-e") + 2) + '">📎 eCheq ' + g.slice(g.lastIndexOf("-e") + 2) + '</a> ').join("") : '') +
         (p.estado === "pagado" && pgPuedeDeshacer(p, hoy) ? '<button class="b3" type="button" data-pg-desh="' + id + '" title="Vuelve a pendiente y anula el movimiento en la cuenta">Deshacer</button>' : '');
     const pagoDistinto = p.estado === "pagado" && p.montoPagado != null && Math.round(p.montoPagado * 100) !== Math.round(p.monto * 100);
     const det = p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : " · sin anotar en una cuenta")
@@ -22058,13 +22071,24 @@ function abrirPagarPg(p){
       '<div class="mov-adj-fila">' +
         '<button class="b2" type="button" id="pgpAdjBt">📎 Adjuntar comprobante</button>' +
         '<button class="link-chico" type="button" id="pgpPegarBt">o pegá los datos de la transferencia</button>' +
-        '<input id="pgpAdj" type="file" accept="image/*,application/pdf" hidden></div>' +
+        '<input id="pgpAdj" type="file" accept="image/*,application/pdf" multiple hidden></div>' +
       '<small>Foto, PDF o captura de la transferencia, el cheque o el recibo: se lee sola y completa los datos. Queda guardado con el pago.</small>' +
+      // V.0.12.71 (Damián: "se hacen 3 cheques, son 3 comprobantes de eCheq
+      // con diferentes fechas"): un comprobante por eCheq.
+      '<button class="link-chico" type="button" id="pgpVariosBt" style="margin-top:4px">¿Se pagó con varios eCheq? Cargá un comprobante por cada uno</button>' +
       '<div class="mov-adj-est" id="pgpAdjEst" hidden></div>' +
       '<div class="mov-adj-pegar" id="pgpPegarCaja" hidden>' +
         '<textarea id="pgpPegar" rows="3" maxlength="4000" placeholder="Pegá acá el texto del pago (el que manda el banco o Mercado Pago)"></textarea>' +
         '<button class="b2" type="button" id="pgpPegarLeer">Leer los datos</button></div>' +
-    '</div></div>' : '') +
+    '</div>' +
+    '<div class="pgp-partes" id="pgpPartes" hidden>' +
+      '<div class="pgp-partes-h"><b>Los eCheq de este pago</b><button class="link-chico" type="button" id="pgpUnoBt">Volver a un solo pago</button></div>' +
+      '<div id="pgpPartesL"></div>' +
+      '<div class="mov-adj-fila"><button class="b2" type="button" id="pgpPartesAdjBt">📎 Adjuntar los comprobantes</button>' +
+        '<button class="link-chico" type="button" id="pgpParteMas">+ otro eCheq sin comprobante</button>' +
+        '<input id="pgpPartesAdj" type="file" accept="image/*,application/pdf" multiple hidden></div>' +
+      '<small id="pgpPartesTot"></small></div>' +
+    '</div>' : '') +
     '<p class="pgp-msg" id="pgpMsg" role="status"></p>' +
     '<div class="campos">' +
       // V.0.12.65: ya no queda "No anotarlo" elegido solo (quedaba pagado sin
@@ -22092,9 +22116,11 @@ function abrirPagarPg(p){
   document.body.appendChild(fondo);
   const $ = id => fondo.querySelector("#" + id);
   $("pgpMonto").value = plata2(p.monto); $("pgpDia").value = hoy;
+  // V.0.12.71: null = un solo pago; si no, los eCheq (uno por comprobante).
+  let partes = null, kParte = 0;
   // El día de cobro va solo con una cuenta que no sea el efectivo.
   const verCobro = () => {
-    const c = cuentas.find(x => x.id === $("pgpCuenta").value), ve = !!c && c.tipo !== "efectivo";
+    const c = cuentas.find(x => x.id === $("pgpCuenta").value), ve = !partes && !!c && c.tipo !== "efectivo";
     $("pgpCobroC").style.display = ve ? "" : "none";
     if(!ve) $("pgpCobro").value = "";
   };
@@ -22156,10 +22182,117 @@ function abrirPagarPg(p){
     }
     if(x.iva > 0 && $("pgpIva")){ $("pgpIva").value = plata2(x.iva); marcar($("pgpIva")); puso.push("el IVA"); }
     resto();
+    // V.0.12.71: de un eCheq, el día que se cobra.
+    if(x.cobro && x.cobro > ($("pgpDia").value || hoy) && $("pgpCobroC").style.display !== "none" && x.cobro !== $("pgpCobro").value){
+      $("pgpCobro").value = x.cobro; marcar($("pgpCobro")); puso.push("el día que se debita");
+    }
     msg.textContent = puso.length
       ? "Leí el comprobante y completé " + puso.join(", ").replace(/, ([^,]*)$/, " y $1") + " (en amarillo): revisalo y tocá Marcar pagado."
       : "No pude sacar datos de ese comprobante: completalos a mano" + igual;
   };
+  // ---- V.0.12.71: varios eCheq, uno por comprobante.
+  const filaParte = x => $("pgpPartesL").querySelector('[data-k="' + x.k + '"]');
+  const estadoParte = x => {
+    const f = filaParte(x); if(!f) return;
+    f.querySelector(".pgp-parte-adj").innerHTML = (x.adj ? '<span class="nom" title="' + atrib(x.adj.nombre) + '">' + (x.adj.tipo === "application/pdf" ? "📄 " : "🖼 ") + txt(x.adj.nombre) + '</span>' : '<span>sin comprobante</span>') +
+      (x.estado ? ' <b>' + txt(x.estado) + '</b>' : '') +
+      (x.adj && x.fallo ? ' <button class="link-chico" type="button" data-pp-releer>Leer de nuevo</button>' : '') +
+      ' <button class="link-chico" type="button" data-pp-quitar>Quitar</button>';
+  };
+  const sumarPartes = () => {
+    if(!partes) return;
+    const tot = partes.reduce((a, x) => a + Math.round((x.monto || 0) * 100), 0) / 100;
+    $("pgpMonto").value = plata2(tot);
+    const fechas = partes.filter(x => x.cobro).map(x => pgDia(x.cobro));
+    $("pgpPartesTot").textContent = partes.length + " eCheq · total " + fmt2(tot) + (fechas.length ? " · se debitan el " + fechas.join(", ") : "");
+    resto();
+  };
+  const pintarPartes = () => {
+    $("pgpPartesL").innerHTML = partes.map((x, i) =>
+      '<div class="pgp-parte" data-k="' + x.k + '"><span class="n">' + (i + 1) + '</span>' +
+        '<div class="campo"><label>Monto</label><input data-pp="monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + (x.monto ? plata2(x.monto) : '') + '"></div>' +
+        '<div class="campo"><label>Se debita el</label><input data-pp="cobro" type="date" value="' + atrib(x.cobro || "") + '"></div>' +
+        '<div class="campo nro"><label>N° de eCheq</label><input data-pp="nro" type="text" maxlength="60" autocomplete="off" placeholder="opcional" value="' + atrib(x.nro || "") + '"></div>' +
+        '<div class="pgp-parte-adj"></div></div>').join("");
+    partes.forEach(estadoParte);
+    sumarPartes();
+  };
+  let colaPartes = Promise.resolve();
+  const leerParte = async x => {
+    if(!partes || partes.indexOf(x) < 0 || !x.adj) return;
+    x.leyendo = true; x.fallo = false; x.estado = "leyendo…"; estadoParte(x);
+    const { d } = await pedirSrv(CTA_URL, { accion:"leer-gasto", cuentaIds: cuentas.map(c => c.id), sucursal: p.sucursal, tipo:x.adj.tipo, nombre:x.adj.nombre, datos:x.adj.datos });
+    x.leyendo = false;
+    if(!fondo.isConnected || !partes || partes.indexOf(x) < 0) return;
+    const g = d && !d.error && d.gasto;
+    if(!g){ x.fallo = true; x.estado = (d && d.error ? "no pude leerlo (" + d.error + ")" : "no encontré los datos") + ": completalo a mano"; estadoParte(x); return; }
+    const f = filaParte(x), puso = [];
+    if(g.monto > 0){ x.monto = g.monto; const el = f.querySelector('[data-pp="monto"]'); el.value = plata2(g.monto); marcar(el); puso.push("monto"); }
+    if(g.cobro){ x.cobro = g.cobro; const el = f.querySelector('[data-pp="cobro"]'); el.value = g.cobro; marcar(el); puso.push("fecha"); }
+    if(g.detalle){
+      const dd = String(g.detalle), i = dd.lastIndexOf(" ("), nro = (i > 0 && dd.endsWith(")") ? dd.slice(i + 2, -1) : "").replace(/^(eCheq|Cheque)s* */i, "").slice(0, 60);
+      if(nro){ x.nro = nro; const el = f.querySelector('[data-pp="nro"]'); el.value = nro; marcar(el); puso.push("número"); }
+    }
+    if(g.cuentaId && !$("pgpCuenta").value && cuentas.some(c => c.id === g.cuentaId)){ $("pgpCuenta").value = g.cuentaId; marcar($("pgpCuenta")); }
+    x.estado = puso.length ? "leído: revisalo" : "no encontré los datos: completalo a mano"; x.fallo = !puso.length;
+    estadoParte(x); sumarPartes();
+  };
+  const encolarParte = x => { colaPartes = colaPartes.then(() => leerParte(x)).catch(() => {}); };
+  const agregarArchivos = async files => {
+    for(const f of files){
+      const no = cbAdjNo(f); if(no){ msg.textContent = f.name + ": " + no; continue; }
+      let a; try{ a = await cbPrepararAdj(f); }catch(e){ msg.textContent = e.message; continue; }
+      if(!fondo.isConnected || !partes) return;
+      const vacia = partes.find(x => !x.adj && !x.monto && !x.cobro && !x.nro);
+      const x = vacia || { k: ++kParte, monto: 0, cobro: "", nro: "", adj: null, estado: "" };
+      x.adj = a; x.estado = "en espera…";
+      if(!vacia) partes.push(x);
+      pintarPartes(); encolarParte(x);
+    }
+  };
+  const entrarVarios = files => {
+    if(!partes){
+      partes = [];
+      adj = null; pintarAdj();
+      $("pgpAdjBt").closest(".mov-adj").hidden = true;
+      $("pgpPartes").hidden = false;
+      $("pgpMonto").readOnly = true;
+      $("pgpCobro").value = "";
+      msg.textContent = "Cada eCheq se descuenta de la cuenta el día que se cobra. Adjuntá los comprobantes: se leen solos.";
+    }
+    if(files && files.length) agregarArchivos(files);
+    else { while(partes.length < 2) partes.push({ k: ++kParte, monto: 0, cobro: "", nro: "", adj: null, estado: "" }); pintarPartes(); }
+    verCobro();
+  };
+  const salirVarios = () => {
+    partes = null;
+    $("pgpAdjBt").closest(".mov-adj").hidden = false;
+    $("pgpPartes").hidden = true; $("pgpPartesL").innerHTML = "";
+    $("pgpMonto").readOnly = false; $("pgpMonto").value = plata2(p.monto);
+    msg.textContent = ""; resto();
+  };
+  if($("pgpVariosBt")){
+    $("pgpVariosBt").addEventListener("click", () => entrarVarios(null));
+    $("pgpUnoBt").addEventListener("click", salirVarios);
+    $("pgpPartesAdjBt").addEventListener("click", () => $("pgpPartesAdj").click());
+    $("pgpPartesAdj").addEventListener("change", e => { const fs = Array.from(e.target.files || []); e.target.value = ""; if(fs.length) agregarArchivos(fs); });
+    $("pgpParteMas").addEventListener("click", () => {
+      if(partes.length >= 12){ toast("Hasta 12 eCheq por pago."); return; }
+      partes.push({ k: ++kParte, monto: 0, cobro: "", nro: "", adj: null, estado: "" }); pintarPartes();
+    });
+    $("pgpPartesL").addEventListener("input", e => {
+      const f = e.target.closest("[data-k]"), q = e.target.getAttribute("data-pp"); if(!f || !q || !partes) return;
+      const x = partes.find(y => String(y.k) === f.getAttribute("data-k")); if(!x) return;
+      if(q === "monto") x.monto = aNum(e.target.value) || 0; else if(q === "cobro") x.cobro = e.target.value; else x.nro = e.target.value;
+      sumarPartes();
+    });
+    $("pgpPartesL").addEventListener("click", e => {
+      const f = e.target.closest("[data-k]"); if(!f || !partes) return;
+      const x = partes.find(y => String(y.k) === f.getAttribute("data-k")); if(!x) return;
+      if(e.target.closest("[data-pp-quitar]")){ partes.splice(partes.indexOf(x), 1); pintarPartes(); return; }
+      if(e.target.closest("[data-pp-releer]") && !x.leyendo) encolarParte(x);
+    });
+  }
   const tomarArchivo = async f => {
     const no = cbAdjNo(f); if(no){ msg.textContent = no; return; }
     let a;
@@ -22170,7 +22303,10 @@ function abrirPagarPg(p){
   };
   if($("pgpAdjBt")){
     $("pgpAdjBt").addEventListener("click", () => $("pgpAdj").click());
-    $("pgpAdj").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) tomarArchivo(f); });
+    $("pgpAdj").addEventListener("change", e => {
+      const fs = Array.from(e.target.files || []); e.target.value = "";
+      if(fs.length > 1) entrarVarios(fs); else if(fs.length) tomarArchivo(fs[0]);
+    });
     $("pgpPegarBt").addEventListener("click", () => { $("pgpPegarCaja").hidden = false; $("pgpPegar").focus(); });
     $("pgpPegarLeer").addEventListener("click", () => {
       const t = $("pgpPegar").value.trim();
@@ -22180,7 +22316,7 @@ function abrirPagarPg(p){
     // Una captura copiada (Ctrl+V en cualquier lado de la ventana) entra como comprobante.
     fondo.addEventListener("paste", e => {
       const f = e.clipboardData && Array.from(e.clipboardData.files || []).find(x => (x.type || "").indexOf("image/") === 0);
-      if(f){ e.preventDefault(); tomarArchivo(f); }
+      if(f){ e.preventDefault(); if(partes) agregarArchivos([f]); else tomarArchivo(f); }
     });
   }
   fondo.addEventListener("click", async ev => {
@@ -22200,12 +22336,25 @@ function abrirPagarPg(p){
     if(adj && cta === "__no"){ toast("El comprobante se guarda con el movimiento de la cuenta: elegí de dónde salió la plata, o tocá Quitar."); $("pgpCuenta").focus(); return; }
     const iva = $("pgpIva") ? (aNum($("pgpIva").value) || 0) : 0;
     if(iva < 0 || (iva > 0 && iva >= monto)){ toast("El IVA tiene que ser menor que lo pagado."); $("pgpIva").focus(); return; }
-    const cobro = $("pgpCobro").value || "";
+    const cobro = partes ? "" : ($("pgpCobro").value || "");
     if(cobro && cobro < dia){ toast("El eCheq no se puede cobrar antes del día del pago."); $("pgpCobro").focus(); return; }
+    // V.0.12.71: varios eCheq.
+    if(partes){
+      const ctaV = cuentas.find(c => c.id === cta);
+      if(partes.length < 2){ toast("Para varios eCheq cargá al menos 2 (o tocá «Volver a un solo pago»)."); return; }
+      if(partes.some(x => x.leyendo || x.estado === "en espera…")){ toast("Esperá que termine de leer los comprobantes."); return; }
+      if(partes.some(x => !(x.monto > 0))){ toast("Falta el monto de algún eCheq."); return; }
+      if(partes.some(x => x.cobro && x.cobro < dia)){ toast("Un eCheq no se puede cobrar antes del día del pago."); return; }
+      if(!ctaV || ctaV.tipo === "efectivo"){ toast("Los eCheq salen del banco: elegí la cuenta del banco."); $("pgpCuenta").focus(); return; }
+    }
     const ok = $("pgpOk"); ok.disabled = true; ok.textContent = "Guardando…";
     const cuerpo = { accion:"pagar", yo: soyYo(), id: p.id, version: p.version, idLocal,
       cuentaId: cta === "__no" ? null : cta, monto, dia, detalle: $("pgpDet").value, iva, cobro };
     if(adj) cuerpo.adjunto = { tipo: adj.tipo, nombre: adj.nombre, datos: adj.datos };
+    if(partes){
+      cuerpo.partes = partes.map(x => ({ monto: x.monto, cobro: x.cobro || "", detalle: x.nro ? "N° " + String(x.nro).trim() : "" }));
+      cuerpo.adjuntosPartes = partes.map(x => x.adj ? { tipo: x.adj.tipo, nombre: x.adj.nombre, datos: x.adj.datos } : null);
+    }
     const r = await pedirJson("POST", PG_URL, cuerpo);
     if(r.error){ ok.disabled = false; ok.textContent = "Marcar pagado"; toast("No se guardó: " + r.error); return; }
     fin();
@@ -22213,7 +22362,8 @@ function abrirPagarPg(p){
     try{ EFE.en = 0; }catch(e){}
     toast("Pago marcado: " + fmt2(monto) + " a " + p.proveedor + (adj ? ", con el comprobante" : "") + (r.resto ? ". Quedan " + fmt2(r.resto.monto) + " pendientes." : ".") +
       (r.siguiente ? " Quedó agendado el del mes que viene (vence el " + pgDia(r.siguiente.vence) + ")." : "") +
-      (cobro && cobro > dia ? " Sale de la cuenta el " + pgDia(cobro) + ", cuando se debita." : ""));
+      (cobro && cobro > dia ? " Sale de la cuenta el " + pgDia(cobro) + ", cuando se debita." : "") +
+      (cuerpo.partes ? " En " + cuerpo.partes.length + " eCheq" + (cuerpo.partes.some(x => x.cobro) ? ": cada uno sale de la cuenta el día que se cobra." : ".") : ""));
     pintarPagos();
   });
   resto();

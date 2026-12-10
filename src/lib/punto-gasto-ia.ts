@@ -22,6 +22,8 @@ export type GastoLeido = {
   monto: number | null;
   /** AAAA-MM-DD, o "" si no se leyó o no sirve. */
   fecha: string;
+  /** V.0.12.71: de un cheque o eCheq, el día que se cobra (puede ser futuro). */
+  cobro: string;
   /** A quién se le pagó, qué fue y el comprobante, listo para "Detalle". */
   detalle: string;
   /** Uno de la lista de rubros, o "". */
@@ -91,6 +93,15 @@ function cuitBien(x: unknown): string {
   return v !== 10 && v === +d[10] ? d : "";
 }
 
+/** V.0.12.71: el día de cobro de un cheque o eCheq: hasta un año para atrás o para adelante. */
+function diaCobro(x: unknown, hoy: string): string {
+  const s = typeof x === "string" ? x.trim().slice(0, 10) : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "";
+  const t = Date.parse(s + "T12:00:00Z");
+  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== s) return "";
+  return Math.abs((t - Date.parse(hoy + "T12:00:00Z")) / 864e5) <= 366 ? s : "";
+}
+
 /** Lo que contestó la IA, revisado. null = no leyó nada que sirva. */
 export function gastoDeIA(crudo: unknown, op: { rubros: readonly string[]; hoy: string }): GastoLeido | null {
   if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) return null;
@@ -111,6 +122,7 @@ export function gastoDeIA(crudo: unknown, op: { rubros: readonly string[]; hoy: 
   return {
     monto,
     fecha: diaValido(o.fecha, op.hoy),
+    cobro: diaCobro(o.cobro, op.hoy),
     detalle,
     rubro,
     iva: iva != null && monto != null && iva < monto ? iva : null,
@@ -155,16 +167,17 @@ export function instruccionesGasto(rubros: readonly string[]): string {
     "",
     "Devolvé SOLO un JSON con esta forma, sin texto alrededor y sin markdown:",
     "",
-    '{"monto":"60500.00","fecha":"2026-12-07","a_quien":"Estación de Servicio S.A.","concepto":"Nafta súper 40 litros","comprobante":"Factura A","numero":"0004-00001234","cuit":"30-12345678-9","iva":"10500.00","medio":"transferencia","banco":"Banco de Córdoba","rubro":"Combustible"}',
+    '{"monto":"60500.00","fecha":"2026-12-07","a_quien":"Estación de Servicio S.A.","concepto":"Nafta súper 40 litros","comprobante":"Factura A","numero":"0004-00001234","cuit":"30-12345678-9","iva":"10500.00","medio":"transferencia","banco":"Banco de Córdoba","rubro":"Combustible","cobro":""}',
     "",
     "Reglas, y son estrictas:",
     "- PROHIBIDO inventar. Lo que no esté o no se lea con seguridad va \"\".",
     "- \"monto\": el TOTAL pagado, con IVA incluido. En una transferencia, el importe transferido. El número solo, sin $ y sin separador de miles: si dice 1.234,56 poné 1234.56.",
-    "- \"fecha\": la del pago (o la de la factura si no hay otra), AAAA-MM-DD.",
+    "- \"fecha\": la del pago (o la de la factura si no hay otra), AAAA-MM-DD. En un cheque o un eCheq, la de emisión.",
+    "- \"cobro\": SOLO si es un cheque o un eCheq: la fecha de pago del cheque (el día que se cobra y se debita), AAAA-MM-DD, aunque sea más adelante. Si no es un cheque, \"\".",
     "- \"a_quien\": a quién se le pagó: el que hizo la factura, o el destinatario de la transferencia. Nunca Sanitarios Conesa, que es la que paga.",
     "- \"concepto\": qué se compró o qué se pagó, en pocas palabras. Si no lo dice, \"\".",
-    "- \"comprobante\": Factura A, Factura B, Factura C, Ticket, Recibo, Transferencia u otro.",
-    "- \"numero\": el punto de venta y el número de la factura, o el número de operación de la transferencia.",
+    "- \"comprobante\": Factura A, Factura B, Factura C, Ticket, Recibo, Transferencia, eCheq, Cheque u otro.",
+    "- \"numero\": el punto de venta y el número de la factura, el número de operación de la transferencia o el número del cheque o eCheq.",
     "- \"cuit\": el CUIT de a quién se le pagó.",
     "- \"iva\": solo en una Factura A con el IVA discriminado: el IVA total (si hay varias alícuotas, la suma). Si no, \"\".",
     "- \"medio\": uno de estos: efectivo, transferencia, debito, credito, mercadopago, cheque. Si no se sabe, \"\".",

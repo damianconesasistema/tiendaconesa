@@ -272,7 +272,7 @@ export async function POST(req: Request): Promise<Response> {
       if (pp.cuentaId) {
         cuenta = await cuentaPorId(pp.cuentaId);
         if (!cuenta) return json({ error: "Esa cuenta ya no está: recargá la agenda." });
-        if (pp.cobro && cuenta.tipo === "efectivo")
+        if ((pp.cobro || pp.partes.length) && cuenta.tipo === "efectivo")
           return json({ error: "Un eCheq o un cheque sale del banco: elegí la cuenta del banco, no el efectivo." });
         // Las mismas reglas que anotar el movimiento a mano (Caja o Gerencia).
         const mov: PedidoMovimiento = {
@@ -299,9 +299,23 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof a === "string") return json({ error: `El comprobante: ${a}` });
       if (a && !cuenta)
         return json({ error: "El comprobante se guarda con el movimiento de la cuenta: elegí de dónde salió la plata, o sacá el comprobante." });
+      // V.0.12.71: el comprobante de cada eCheq (en el mismo orden que las partes).
+      const crudos = Array.isArray(cuerpo.adjuntosPartes) ? cuerpo.adjuntosPartes : [];
+      const ap: ({ tipo: string; nombre: string; datos: Buffer } | null)[] = [];
+      let bytesPartes = 0;
+      for (let i = 0; i < pp.partes.length; i++) {
+        const q = crudos[i] ? limpiarAdjunto(crudos[i]) : null;
+        if (typeof q === "string") return json({ error: `El comprobante del eCheq ${i + 1}: ${q}` });
+        if (q) bytesPartes += q.bytes;
+        ap.push(q ? { tipo: q.tipo, nombre: q.nombre, datos: Buffer.from(q.base64, "base64") } : null);
+      }
+      // El servidor web acepta hasta 20 MB por envío (en base64 pesa un tercio más).
+      if (bytesPartes > 12 * 1024 * 1024)
+        return json({ error: "Los comprobantes juntos pesan más de 12 MB: mandá PDFs o fotos más chicas." });
       const r = await pagarPago(
         pp, cuenta, quien,
-        a ? { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64") } : null,
+        a && !pp.partes.length ? { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64") } : null,
+        ap,
       );
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
@@ -311,6 +325,8 @@ export async function POST(req: Request): Promise<Response> {
             `${cuenta ? ` · de ${cuenta.nombre} (${cuenta.sucursal})` : " · sin anotarlo en una cuenta"}` +
             `${pp.dia ? ` · con fecha ${pp.dia.split("-").reverse().join("/")}` : ""}` +
             `${pp.cobro ? ` · se debita el ${pp.cobro.split("-").reverse().join("/")}` : ""}` +
+            `${pp.partes.length ? ` · en ${pp.partes.length} eCheq: ${pp.partes.map((x) => `${pesosTxt(x.monto)}${x.cobro ? ` el ${x.cobro.split("-").reverse().join("/")}` : ""}`).join(", ")}` : ""}` +
+            `${ap.some(Boolean) ? ` · con ${ap.filter(Boolean).length} comprobantes de eCheq` : ""}` +
             `${a ? ` · con comprobante (${a.nombre}, ${Math.round(a.bytes / 1024)} KB)` : ""}` +
             `${r.resto ? ` · quedan ${pesosTxt(r.resto.monto)} pendientes` : ""}` +
             `${r.siguiente ? ` · agendado el del mes siguiente (vence ${r.siguiente.vence.split("-").reverse().join("/")})` : ""}`,

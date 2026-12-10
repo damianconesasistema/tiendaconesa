@@ -89,6 +89,8 @@ export type Pago = {
   marcaPago: string | null;
   /** V.0.12.65: si el movimiento de ese pago tiene el comprobante adjunto. */
   comprobante?: boolean;
+  /** V.0.12.71: pagado con varios eCheq, los grupos que tienen comprobante. */
+  comprobantes?: string[];
   anuladoPor: string | null;
   motivo: string | null;
 };
@@ -133,6 +135,25 @@ export type CambioPago = {
   nota: string;
 };
 
+/** V.0.12.71 (Damián: "se hacen 3 cheques, son 3 comprobantes de eCheq con
+ *  diferentes fechas"): uno de los eCheq de un pago. */
+export type ParteCheque = { monto: number; cobro: string | null; detalle: string };
+export const PARTES_MAXIMO = 12;
+
+/** V.0.12.71: el IVA de un gasto pagado en varios eCheq, repartido en
+ *  proporcion al monto de cada uno (lo que sobra de redondear, en el ultimo). */
+export function repartirIva(iva: number, montos: readonly number[]): number[] {
+  const total = montos.reduce((s, m) => s + aCentavos(m), 0);
+  const iv = aCentavos(iva);
+  if (!iv || !total) return montos.map(() => 0);
+  let usado = 0;
+  return montos.map((m, i) => {
+    const c = i === montos.length - 1 ? iv - usado : Math.floor((iv * aCentavos(m)) / total);
+    usado += c;
+    return dePesos(c);
+  });
+}
+
 /** Lo que llega de la pagina para marcarlo pagado. */
 export type PedidoPagar = {
   id: string;
@@ -150,6 +171,9 @@ export type PedidoPagar = {
   /** V.0.12.67: el dia que el eCheq (o el cheque diferido) se debita de la
    *  cuenta; null = sale el dia del pago. */
   cobro: string | null;
+  /** V.0.12.71: pagado con varios eCheq (cada uno con su monto y su dia de
+   *  cobro); [] = un solo pago. Suman el monto. */
+  partes: ParteCheque[];
 };
 
 export const aCentavos = (n: number): number => Math.round((Number(n) || 0) * 100);
@@ -296,7 +320,31 @@ export function limpiarPedidoPagar(x: unknown, hoy: string): PedidoPagar | strin
     if (!cuentaId) return "Para que se descuente el día de cobro, elegí la cuenta del banco.";
     cobro = o.cobro === pago ? null : o.cobro;
   }
-  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva, cobro };
+  // V.0.12.71: varios eCheq, cada uno con su monto y su día de cobro.
+  const partes: ParteCheque[] = [];
+  if (Array.isArray(o.partes) && o.partes.length) {
+    if (o.partes.length < 2 || o.partes.length > PARTES_MAXIMO) return `Varios eCheq van de 2 a ${PARTES_MAXIMO}.`;
+    if (!cuentaId) return "Para anotar los eCheq, elegí la cuenta del banco.";
+    const pago = dia ?? hoy;
+    let suma = 0;
+    for (const [i, x] of o.partes.entries()) {
+      const q = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+      const m = montoDe(q.monto);
+      if (typeof m === "string") return `El eCheq ${i + 1}: ${m.charAt(0).toLowerCase()}${m.slice(1)}`;
+      let c: string | null = null;
+      if (q.cobro != null && q.cobro !== "") {
+        if (!esDia(q.cobro)) return `El eCheq ${i + 1}: la fecha de cobro no se entiende.`;
+        if (q.cobro < pago) return `El eCheq ${i + 1} no se puede cobrar antes del día del pago.`;
+        if (q.cobro > sumarDias(hoy, 366)) return `El eCheq ${i + 1}: la fecha de cobro tiene que estar dentro del año.`;
+        c = q.cobro === pago ? null : q.cobro;
+      }
+      suma += aCentavos(m);
+      partes.push({ monto: m, cobro: c, detalle: texto(q.detalle, 200) });
+    }
+    if (suma !== aCentavos(monto)) return "El total no coincide con la suma de los eCheq.";
+    cobro = null;
+  }
+  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva, cobro, partes };
 }
 
 /** Las cuotas de una carga: el total repartido en centavos (lo que sobra va

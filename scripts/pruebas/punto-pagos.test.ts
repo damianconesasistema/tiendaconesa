@@ -11,6 +11,7 @@ import {
   limpiarPedidoPagar,
   limpiarPedidoPago,
   mesSiguiente,
+  repartirIva,
   restoDe,
   tipoMovimientoDe,
   quienesAviso,
@@ -268,4 +269,37 @@ test("el aviso general: de 0 (el mismo día) a 60 días antes", () => {
   assert.match(String(limpiarAvisarGeneral(61)), /de 0/);
   assert.match(String(limpiarAvisarGeneral(1.5)), /de 0/);
   assert.match(String(limpiarAvisarGeneral("")), /de 0/);
+});
+
+// V.0.12.71 (Damián: "se hacen 3 cheques, son 3 comprobantes de eCheq con
+// diferentes fechas"): un pago en varios eCheq, cada uno con su fecha de cobro.
+test("un pago en varios eCheq: cada uno con su monto y su día de cobro", () => {
+  const hoy = "2026-12-10";
+  const base = { id: "p1", version: 2, idLocal: "pagar-123456", cuentaId: "c1", monto: 900 };
+  const partes = [
+    { monto: 300, cobro: "2027-01-09", detalle: "eCheq 1" },
+    { monto: "300", cobro: "2027-02-08", detalle: "eCheq 2" },
+    { monto: 300, cobro: "", detalle: "" },
+  ];
+  const ok = limpiarPedidoPagar({ ...base, partes }, hoy);
+  assert.ok(typeof ok === "object");
+  assert.deepEqual(ok.partes, [
+    { monto: 300, cobro: "2027-01-09", detalle: "eCheq 1" },
+    { monto: 300, cobro: "2027-02-08", detalle: "eCheq 2" },
+    { monto: 300, cobro: null, detalle: "" },
+  ]);
+  assert.equal(ok.cobro, null);
+  const solo = limpiarPedidoPagar(base, hoy);
+  assert.ok(typeof solo === "object" && solo.partes.length === 0);
+  assert.match(String(limpiarPedidoPagar({ ...base, monto: 800, partes }, hoy)), /suma/);
+  assert.match(String(limpiarPedidoPagar({ ...base, partes: [partes[0]] }, hoy)), /de 2 a 12/);
+  assert.match(String(limpiarPedidoPagar({ ...base, cuentaId: "", partes }, hoy)), /cuenta/);
+  assert.match(String(limpiarPedidoPagar({ ...base, partes: [{ ...partes[0], cobro: "2026-12-01" }, partes[1], partes[2]] }, hoy)), /antes del día del pago/);
+  assert.match(String(limpiarPedidoPagar({ ...base, partes: [{ ...partes[0], monto: 0 }, partes[1], partes[2]] }, hoy)), /mayor que cero/);
+});
+
+test("el IVA de un gasto pagado en varios eCheq se reparte en proporción", () => {
+  assert.deepEqual(repartirIva(100, [300, 300, 400]), [30, 30, 40]);
+  assert.deepEqual(repartirIva(10, [1, 1, 1]), [3.33, 3.33, 3.34]);
+  assert.deepEqual(repartirIva(0, [5, 5]), [0, 0]);
 });

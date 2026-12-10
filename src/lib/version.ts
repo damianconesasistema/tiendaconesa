@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.70";
+export const APP_VERSION = "V.0.12.71";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.71",
+    date: "2026-12-10",
+    changes: [
+      "Un pago en varios eCheq (Damián: \"se hacen 3 cheques, son 3 comprobantes de eCheq con diferentes fechas\"). En Marcar pagado se pueden adjuntar varios PDF juntos, o tocar \"¿Se pagó con varios eCheq?\". Queda una fila por eCheq y la IA lee cada comprobante: monto, el día que se cobra y el número. El total es la suma. Al guardar, la cuenta del banco recibe un movimiento por eCheq: cada uno se debita el día de su cobro y guarda su comprobante. En lo pagado aparece un 📎 por cada eCheq. Deshacer el pago anula los movimientos de todos los eCheq. Con un solo eCheq, la IA ahora también completa el día que se debita. Hasta 12 eCheq por pago y 12 MB entre todos los comprobantes.",
+    ],
+  },
   {
     version: "V.0.12.70",
     date: "2026-12-10",
