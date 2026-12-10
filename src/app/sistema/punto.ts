@@ -12105,8 +12105,11 @@ function abrirMovimiento(op){
   // V.0.12.58 (Damián: "no mezcles sucursales: mostrar las cuentas que
   // corresponden a la sucursal"): desde la Caja, solo las de la sucursal de
   // esa caja (Traslasierra con Traslasierra, CNC con CNC, SRL con SRL).
-  const origenes = activas.filter(c => !op.soloEfectivo || ((todo || c.tipo === "efectivo") && (!op.sucursal || c.sucursal === op.sucursal)));
-  if(!origenes.length){ toast(todo ? "Primero cargá una cuenta (Gerencia → Cuentas y gastos → Nueva cuenta)." : "Todavía no hay caja cargada: pedile a gerencia que la cargue."); return; }
+  // V.0.12.64 (Damián, desde Gerencia → Cuentas y gastos: "sigue mostrando las
+  // cajas... debería mostrar solo la de la sucursal donde estoy"): lo mismo
+  // desde Gerencia. Para anotar en otra razón social se cambia la sucursal.
+  const origenes = activas.filter(c => (!op.sucursal || c.sucursal === op.sucursal) && (!op.soloEfectivo || todo || c.tipo === "efectivo"));
+  if(!origenes.length){ toast(todo ? "No hay cuentas cargadas de " + nomSuc(op.sucursal) + ": cargalas en Gerencia → Cuentas y gastos → Nueva cuenta." : "Todavía no hay caja cargada: pedile a gerencia que la cargue."); return; }
   const pre = origenes.find(c => c.tipo === "efectivo" && c.sucursal === op.sucursal) || origenes[0];
   const idLocal = idNuevo();
   const opc = (l, sel) => l.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === sel ? " selected" : "") + '>' + txt(nomSuc(c.sucursal) + " · " + nombreCuenta(c)) + '</option>').join("");
@@ -12167,7 +12170,8 @@ function abrirMovimiento(op){
     g("movDestinoEt").hidden = t !== "transferencia";
     if(t === "transferencia"){
       // El cajero no ve los bancos con su saldo: le llegan aparte, solo el nombre (destinos).
-      const dest = activas.concat((PLATA.d.destinos || []).filter(c => c.activa)).filter(c => o && c.id !== o.id && (todo || c.sucursal === o.sucursal));
+      // V.0.12.64: también Gerencia, solo a cuentas de la misma sucursal.
+      const dest = activas.concat((PLATA.d.destinos || []).filter(c => c.activa)).filter(c => o && c.id !== o.id && c.sucursal === o.sucursal);
       const antes = g("movDestino").value;
       g("movDestino").innerHTML = opc(dest, antes || ((dest.find(c => c.tipo === "banco") || dest[0] || {}).id));
     }
@@ -21918,8 +21922,9 @@ async function abrirFormPg(p){
 function abrirPagarPg(p){
   const viejo = document.getElementById("pgPagar"); if(viejo) viejo.remove();
   const idLocal = pgMarca(), hoy = (PG.d && PG.d.hoy) || pgHoy();
-  const cuentas = ((PG.d && PG.d.cuentas) || []).slice().sort((a, b) =>
-    (a.sucursal === p.sucursal ? 0 : 1) - (b.sucursal === p.sucursal ? 0 : 1) || COLL_ES.compare(a.nombre, b.nombre));
+  // V.0.12.64: solo las cuentas de la razón social que paga (no se mezclan sucursales).
+  const todas = (PG.d && PG.d.cuentas) || [];
+  const cuentas = todas.filter(c => c.sucursal === p.sucursal).sort((a, b) => COLL_ES.compare(a.nombre, b.nombre));
   // La que va con la forma de pago, de la razón social que paga.
   const quiere = p.forma === "efectivo" ? "efectivo" : (p.forma === "transferencia" || p.forma === "cheque" || p.forma === "echeq") ? "banco" : "";
   const prefer = quiere ? cuentas.find(c => c.sucursal === p.sucursal && c.tipo === quiere) : null;
@@ -21934,7 +21939,8 @@ function abrirPagarPg(p){
           txt(sucDe(c.sucursal).n) + ' (' + (PG_TIPO_CTA[c.tipo] || txt(c.tipo)) + ')</option>').join("") +
         '<option value=""' + (prefer ? '' : ' selected') + '>No anotarlo en una cuenta</option></select>' +
         '<span class="por">' + (cuentas.length ? 'Se anota como «pago a proveedor» en esa cuenta (Gerencia → Cuentas y gastos). Si sale del efectivo, la caja lo descuenta.' :
-          'Tu usuario no anota en las cuentas: queda marcado pagado y nada más.') + '</span></div>' +
+          todas.length ? 'No hay cuentas cargadas de ' + txt(sucDe(p.sucursal).n) + ': queda marcado pagado y nada más (se cargan en Gerencia → Cuentas y gastos).'
+          : 'Tu usuario no anota en las cuentas: queda marcado pagado y nada más.') + '</span></div>' +
       '<div class="campo"><label for="pgpMonto">Monto pagado *</label><input id="pgpMonto" type="text" inputmode="decimal" autocomplete="off"></div>' +
       '<div class="campo"><label for="pgpDia">Fecha del pago</label><input id="pgpDia" type="date" max="' + hoy + '"></div>' +
       '<div class="campo ancho"><label for="pgpDet">Detalle</label><input id="pgpDet" type="text" maxlength="200" autocomplete="off" placeholder="N° de transferencia o de cheque (opcional)"></div>' +

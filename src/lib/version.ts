@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.63";
+export const APP_VERSION = "V.0.12.64";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.64",
+    date: "2026-12-10",
+    changes: [
+      "Cuentas por sucursal también desde Gerencia (Damián: \"sigue mostrando las cajas... debería mostrar solo la de la sucursal donde estoy\"): en Anotar movimiento de plata, abierto desde Gerencia → Cuentas y gastos, «De qué cuenta» y «A qué cuenta» muestran solo las cuentas de la sucursal elegida (antes eso pasaba solo desde la Caja). En Proveedores → Agenda de pagos → Pagar, solo las cuentas de la razón social que paga. Para anotar en otra razón social se cambia la sucursal arriba.",
+    ],
+  },
   {
     version: "V.0.12.63",
     date: "2026-12-10",
