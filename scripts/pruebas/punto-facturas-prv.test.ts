@@ -6,10 +6,15 @@ import {
   clavePrv,
   conDescuentoPago,
   conceptoDeFactura,
+  facturasDelPago,
   limpiarFactura,
+  limpiarLectura,
+  limpiarNros,
   mismaFactura,
   nroEnTexto,
   nroFactura,
+  type PagoParaReparto,
+  repartirPagos,
   tipoEnTexto,
 } from "../../src/lib/punto-facturas-prv-reglas.ts";
 
@@ -42,7 +47,7 @@ test("el mismo proveedor aunque se escriba distinto", () => {
 
 test("limpiar: lo que hace falta y lo que no se entiende", () => {
   const f = limpiarFactura({ proveedor: " FV S.A. ", tipo: "a", nro: "1-1234", fecha: "2026-11-20", vence: "2026-12-20", monto: 1850000.555, dtoPago: 5 });
-  assert.deepEqual(f, { proveedorId: null, proveedor: "FV S.A.", tipo: "A", nro: "0001-00001234", fecha: "2026-11-20", vence: "2026-12-20", monto: 1850000.56, dtoPago: 5, nota: "" });
+  assert.deepEqual(f, { proveedorId: null, proveedor: "FV S.A.", tipo: "A", nro: "0001-00001234", fecha: "2026-11-20", vence: "2026-12-20", monto: 1850000.56, dtoPago: 5, nota: "", neto: 0, iva: 0, cuitEmisor: "", cuitCliente: "" });
   assert.equal(typeof limpiarFactura({ proveedor: "", nro: "1-1" }), "string");
   assert.equal(typeof limpiarFactura({ proveedor: "FV", nro: "" }), "string");
   assert.equal(typeof limpiarFactura({ proveedor: "FV", nro: "1-1", tipo: "Z" }), "string");
@@ -55,4 +60,90 @@ test("el descuento por pago en término, al centavo", () => {
   assert.equal(conDescuentoPago(1000, 5), 950);
   assert.equal(conDescuentoPago(1850000.55, 3), 1794500.53);
   assert.equal(conDescuentoPago(1000, 0), 1000);
+});
+
+// V.0.12.74: la factura subida con su archivo, unida a los pagos de la agenda.
+// Proveedores, números y montos inventados.
+const F = (nro: string, fecha: string, monto: number, dtoPago = 0) => ({ nro, fecha, creado: fecha + "T12:00:00Z", monto, dtoPago });
+const P = (id: string, estado: string, monto: number, facturas: string[], extra: Partial<PagoParaReparto> = {}): PagoParaReparto => ({
+  id, version: 1, estado, monto, montoPagado: null, pagadoDia: null, vence: "2026-12-31", forma: "transferencia",
+  concepto: "", facturas, sucursal: "tsl", ...extra,
+});
+
+test("un pago cubre sus facturas de la más vieja a la más nueva y lo que sobra queda a favor", () => {
+  const r = repartirPagos([F("0001-00000002", "2026-12-05", 100000), F("0001-00000001", "2026-12-01", 50000)],
+    [P("e1", "pagado", 180000, ["1-2", "1-1"], { pagadoDia: "2026-12-06" })]);
+  assert.equal(r.porNro["0001-00000001"].pagado, 50000);
+  assert.equal(r.porNro["0001-00000002"].pagado, 100000);
+  assert.equal(r.porNro["0001-00000002"].falta, 0);
+  assert.equal(r.aFavor.e1, 30000);
+});
+
+test("lo pendiente es agendado, no pagado; el pagado cuenta lo que se pagó", () => {
+  const r = repartirPagos([F("0001-00000001", "2026-12-01", 100000)], [
+    P("a", "pagado", 60000, ["0001-00000001"], { montoPagado: 40000, pagadoDia: "2026-12-02" }),
+    P("b", "pendiente", 60000, [], { concepto: "Factura A 0001-00000001 saldo", vence: "2026-12-20" }),
+  ]);
+  const e = r.porNro["0001-00000001"];
+  assert.deepEqual([e.pagado, e.agendado, e.falta], [40000, 60000, 60000]);
+});
+
+test("con descuento por pago en término alcanza el total con descuento; $ 1 de diferencia es pagada", () => {
+  const r = repartirPagos([F("0001-00000001", "2026-12-01", 100000, 5)], [P("a", "pagado", 94999.5, ["1-1"], { pagadoDia: "2026-12-03" })]);
+  assert.equal(r.porNro["0001-00000001"].aPagar, 95000);
+  assert.equal(r.porNro["0001-00000001"].falta, 0);
+});
+
+test("factura sin total: recibe lo que queda del pago y no figura pagada", () => {
+  const r = repartirPagos([F("0001-00000001", "2026-12-01", 0), F("0001-00000002", "2026-12-02", 30000)],
+    [P("a", "pagado", 50000, ["1-1", "1-2"], { pagadoDia: "2026-12-03" })]);
+  assert.equal(r.porNro["0001-00000002"].pagado, 30000);
+  assert.equal(r.porNro["0001-00000001"].pagado, 20000);
+  assert.equal(r.porNro["0001-00000001"].falta, null);
+  assert.equal(r.aFavor.a, undefined);
+});
+
+test("dos pagos con la misma factura: el primero cubre, el segundo completa y sobra a favor", () => {
+  const r = repartirPagos([F("0001-00000001", "2026-12-01", 100000)], [
+    P("y", "pagado", 70000, ["1-1"], { pagadoDia: "2026-12-09" }),
+    P("x", "pagado", 70000, ["1-1"], { pagadoDia: "2026-12-02" }),
+  ]);
+  assert.deepEqual(r.porNro["0001-00000001"].pagos.map((p) => [p.id, p.monto]), [["x", 70000], ["y", 30000]]);
+  assert.equal(r.aFavor.y, 40000);
+});
+
+test("pagos sin factura: los pagados sin ningún número; los anulados no cuentan", () => {
+  const r = repartirPagos([F("0001-00000001", "2026-12-01", 100000)], [
+    P("s", "pagado", 500000, [], { pagadoDia: "2026-12-05", forma: "echeq" }),
+    P("n", "anulado", 100000, ["1-1"]),
+    P("p", "pendiente", 10000, []),
+  ]);
+  assert.deepEqual(r.sinFactura, ["s"]);
+  assert.equal(r.porNro["0001-00000001"].pagos.length, 0);
+});
+
+test("un pago con un número que no está cargado no es 'sin factura' ni cubre otra", () => {
+  const r = repartirPagos([F("0001-00000001", "2026-12-01", 100000)], [P("z", "pagado", 80000, ["9-9"], { pagadoDia: "2026-12-05" })]);
+  assert.deepEqual(r.sinFactura, []);
+  assert.equal(r.porNro["0001-00000001"].pagado, 0);
+  assert.equal(r.aFavor.z, undefined);
+});
+
+test("facturasDelPago junta las elegidas y la del concepto, sin repetir", () => {
+  assert.deepEqual(facturasDelPago({ concepto: "Factura A 0001-00000001", facturas: ["1-1", "2-7"] }), ["0001-00000001", "0002-00000007"]);
+});
+
+test("limpiarNros y limpiarLectura", () => {
+  assert.deepEqual(limpiarNros(["1-1", "", "0001-00000001", "2-2"]), ["0001-00000001", "0002-00000002"]);
+  assert.equal(typeof limpiarNros(Array.from({ length: 21 }, (_, i) => "1-" + (i + 1))), "string");
+  assert.equal(typeof limpiarNros("1-1"), "string");
+  assert.equal(limpiarLectura({ filas: [] }), null);
+  assert.deepEqual(limpiarLectura({ filas: [["A", 2, null]], factura: { numero: "1" } }), { filas: [["A", "2", ""]], factura: { numero: "1" } });
+});
+
+test("limpiarFactura toma neto, IVA y CUIT (inventados)", () => {
+  const f = limpiarFactura({ proveedor: "PROVEEDOR DE PRUEBA", nro: "1-1", neto: 100, iva: 21, cuitEmisor: "30-12345678-1", cuitCliente: "123" });
+  assert.ok(typeof f !== "string");
+  assert.deepEqual([f.neto, f.iva, f.cuitEmisor, f.cuitCliente], [100, 21, "30123456781", ""]);
+  assert.equal(typeof limpiarFactura({ proveedor: "X", nro: "1-1", iva: -1 }), "string");
 });
