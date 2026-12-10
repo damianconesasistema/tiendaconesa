@@ -7,6 +7,8 @@ import {
   cambiarPago,
   cargarPagos,
   deshacerPago,
+  guardarAvisarGeneral,
+  leerAvisarGeneral,
   listarPagos,
   pagarPago,
   pagoPorId,
@@ -15,6 +17,7 @@ import {
 import {
   type Pago,
   hoyAR,
+  limpiarAvisarGeneral,
   limpiarCambioPago,
   limpiarPedidoPagar,
   limpiarPedidoPago,
@@ -133,7 +136,9 @@ export async function GET(req: Request): Promise<Response> {
     }
     if (!tiene) return json({ error: "Tu usuario no tiene la agenda de pagos. Pedíselo a quien administra los usuarios." });
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
-    const [lista, cuentas, rubros] = await Promise.all([listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros()]);
+    const [lista, cuentas, rubros, avisarGeneral] = await Promise.all([
+      listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerAvisarGeneral(),
+    ]);
     const pagos = lista.pagos.filter((p) => !oculto(yo, p));
     return json({
       pagos,
@@ -145,6 +150,8 @@ export async function GET(req: Request): Promise<Response> {
       // Solo lo que hace falta para elegir (sin saldos).
       cuentas: cuentasPara(yo, cuentas).map(({ id, sucursal, tipo, nombre, banco }) => ({ id, sucursal, tipo, nombre, banco })),
       puedeTodo: puedeTodo(yo),
+      // V.0.12.69: cuántos días antes avisa, si no se elige otra cosa.
+      avisarGeneral,
       hoy,
       dias,
     });
@@ -171,7 +178,25 @@ export async function POST(req: Request): Promise<Response> {
   const hoy = hoyAR();
 
   try {
+    // V.0.12.69 (Damián: "que se pueda setear, que me avise tres, un día
+    // antes, el mismo día"): el aviso general lo elige Gerencia; si se pide,
+    // va también a todos los pagos pendientes.
+    if (cuerpo.accion === "avisar-general") {
+      if (!puedeTodo(yo)) return json({ error: "El aviso general lo elige Gerencia." });
+      const n = limpiarAvisarGeneral(cuerpo.dias);
+      if (typeof n === "string") return json({ error: n });
+      const r = await guardarAvisarGeneral(n, cuerpo.aplicar === true);
+      await registrar(
+        "Punto: cambió el aviso de la agenda de pagos",
+        `${n === 0 ? "el mismo día" : n === 1 ? "1 día antes" : `${n} días antes`}${r.cambiados ? ` · también en ${r.cambiados} pagos pendientes` : ""}`,
+        quien,
+      );
+      return json({ ok: true, ...r });
+    }
+
     if (cuerpo.accion === "cargar") {
+      // V.0.12.69: sin decir cuándo avisar, el aviso general.
+      if (cuerpo.avisar == null || cuerpo.avisar === "") cuerpo.avisar = await leerAvisarGeneral();
       const p = limpiarPedidoPago(cuerpo);
       if (typeof p === "string") return json({ error: p });
       const mal = otraSucursal(yo, p.sucursal);

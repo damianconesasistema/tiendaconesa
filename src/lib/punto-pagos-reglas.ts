@@ -41,6 +41,14 @@ export const MONTO_MAXIMO = 1e10;
 export const CUOTAS_MAXIMO = 36;
 /** Si no se dice otra cosa, empieza a avisar 3 dias antes. */
 export const AVISAR_DEFAULT = 3;
+/** V.0.12.69 (Damián: "que se pueda setear, que me avise tres, un día antes,
+ *  el mismo día"): cuántos días antes avisa, en general (lo elige Gerencia).
+ *  String = el error. */
+export function limpiarAvisarGeneral(x: unknown): number | string {
+  const n = typeof x === "number" ? x : typeof x === "string" && x.trim() ? Number(x) : Number.NaN;
+  if (!Number.isInteger(n) || n < 0 || n > AVISAR_MAXIMO) return `El aviso va de 0 (el mismo día) a ${AVISAR_MAXIMO} días antes.`;
+  return n;
+}
 export const AVISAR_MAXIMO = 60;
 
 export type Pago = {

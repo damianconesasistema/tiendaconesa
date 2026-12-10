@@ -3055,6 +3055,7 @@ footer{
         <option value="anulados">Lo anulado (120 días)</option>
       </select>
       <select id="pgSuc" aria-label="razón social"></select>
+      <select id="pgAvisarGen" aria-label="cuándo avisa" title="Desde cuándo aparece el aviso de los pagos arriba de todo (lo elige Gerencia)" hidden></select>
       <button class="b1" id="pgNuevo" type="button" style="padding:6px 14px">Nuevo pago</button>
     </div>
     <div class="tiles" id="pgTiles" style="padding:12px 16px 4px;margin:0"></div>
@@ -21634,6 +21635,16 @@ setTimeout(() => { for(const id of ["fMasivo", "fSelTodos"]){ const b = document
    src/lib/punto-pagos-reglas.ts y src/app/sistema/pagos/route.ts. */
 const PG_URL = "/sistema/pagos";
 const PG = { d:null, error:"", ver:"pend", suc:"", sit:"", busca:"", tipo:"" };
+/** V.0.12.69 (Damián: "que se pueda setear, que me avise tres, un día antes,
+    el mismo día"): desde cuántos días antes avisa. El aviso queda hasta que
+    se paga: avisando 3 días antes, avisa también 1 día antes y el mismo día. */
+const PG_AVISAR = [0, 1, 2, 3, 5, 7, 10, 15];
+const pgAvisarTxt = n => n === 0 ? "El mismo día" : n === 1 ? "1 día antes" : n === 7 ? "Una semana antes" : n + " días antes";
+function pgAvisarOps(elegido, prefijo){
+  const l = PG_AVISAR.indexOf(elegido) < 0 ? PG_AVISAR.concat([elegido]).sort((a, b) => a - b) : PG_AVISAR;
+  return l.map(n => '<option value="' + n + '"' + (n === elegido ? ' selected' : '') + '>' + (prefijo || "") + (prefijo ? pgAvisarTxt(n).toLowerCase() : pgAvisarTxt(n)) + '</option>').join("");
+}
+const pgAvisarGen = () => { const n = PG.d && PG.d.avisarGeneral; return Number.isInteger(n) ? n : 3; };
 /** V.0.12.68: el mismo día del mes siguiente (o el último, si no lo tiene). */
 function pgMesSig(dia){
   const a = +dia.slice(0, 4), m = +dia.slice(5, 7), d = +dia.slice(8, 10);
@@ -21825,6 +21836,8 @@ function pintarListaPg(){
   const orden = k => k === "p" ? 0 : k === "z" ? 2 : 1;
   const claves = [...grupos.keys()].sort((a, b) => orden(a) - orden(b) || COLL_ES.compare(a, b));
   const op = document.getElementById("pgTipoPers"); if(op) op.hidden = !(PG.d && PG.d.puedeTodo);
+  const ag = document.getElementById("pgAvisarGen");
+  if(ag){ ag.hidden = !(PG.d && PG.d.puedeTodo); if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
   tb.innerHTML = claves.map(k => {
     const l = grupos.get(k), tot = l.reduce((x, p) => x + Math.round(montoDe(p) * 100), 0) / 100;
     return '<tr class="pg-grupo"><td colspan="8"><b>' + (k === "p" ? "Pagos a proveedores" : k === "z" ? "Gastos personales · no son del negocio" : "Gastos · " + txt(k.slice(2))) + '</b>' +
@@ -21879,7 +21892,7 @@ async function abrirFormPg(p){
       // V.0.12.68: los servicios y gastos fijos se agendan solos cada mes.
       '<div class="campo"><label for="pgfRep">Se repite</label><select id="pgfRep"><option value="">No, es una vez</option>' +
         '<option value="1">Todos los meses</option></select></div>' +
-      '<div class="campo"><label for="pgfAvisar">Avisar (días antes)</label><input id="pgfAvisar" type="number" min="0" max="60" step="1" value="3"></div>' +
+      '<div class="campo"><label for="pgfAvisar">Avisar</label><select id="pgfAvisar">' + pgAvisarOps(p ? p.avisar : pgAvisarGen()) + '</select></div>' +
       // V.0.11.285: el descuento por pago en término de la factura.
       (nuevo ? '<div class="campo"><label for="pgfDto">Desc. por pago en término %</label><input id="pgfDto" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>' : '') +
       '<div class="campo ancho"><label for="pgfNota">Nota</label><input id="pgfNota" type="text" maxlength="300" autocomplete="off" placeholder="opcional"></div>' +
@@ -21946,7 +21959,7 @@ async function abrirFormPg(p){
     $("pgfRubro").value = p.rubro || "";
     $("pgfRep").value = p.repetir ? "1" : "";
     $("pgfPrv").value = p.proveedor; $("pgfForma").value = p.forma || ""; $("pgfConc").value = p.concepto || "";
-    $("pgfMonto").value = plata2(p.monto); $("pgfVence").value = p.vence; $("pgfAvisar").value = p.avisar; $("pgfNota").value = p.nota || "";
+    $("pgfMonto").value = plata2(p.monto); $("pgfVence").value = p.vence; $("pgfAvisar").value = String(p.avisar); $("pgfNota").value = p.nota || "";
   }
   // V.0.11.285: con descuento por pago en término, se agenda lo que se paga
   // a tiempo (el total de la factura queda en la nota).
@@ -21976,7 +21989,7 @@ async function abrirFormPg(p){
     const elegido = prvs.find(x => clavePrv(x.razonSocial) === clavePrv(nombre));
     const cuerpo = { yo: soyYo(), proveedor: elegido ? elegido.razonSocial : nombre, proveedorId: elegido ? elegido.id : null,
       sucursal: $("pgfSuc").value, forma: $("pgfForma").value, concepto: $("pgfConc").value, monto: aNum($("pgfMonto").value) || 0,
-      vence: $("pgfVence").value, avisar: $("pgfAvisar").value === "" ? 3 : +$("pgfAvisar").value, nota: $("pgfNota").value,
+      vence: $("pgfVence").value, avisar: $("pgfAvisar").value === "" ? pgAvisarGen() : +$("pgfAvisar").value, nota: $("pgfNota").value,
       tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "gasto" ? $("pgfRubro").value : "", repetir: $("pgfRep").value === "1" };
     if(cuerpo.tipo === "gasto" && !cuerpo.rubro){ toast("Elegí el rubro del gasto."); $("pgfRubro").focus(); return; }
     if(!cuerpo.proveedor){ toast(cuerpo.tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle."); $("pgfPrv").focus(); return; }
@@ -22281,6 +22294,19 @@ document.getElementById("pgNuevo").addEventListener("click", () => abrirFormPg(n
 document.getElementById("pgVer").addEventListener("change", e => { PG.ver = e.target.value; if(PG.ver !== "pend") PG.sit = ""; pintarListaPg(); });
 document.getElementById("pgSuc").addEventListener("change", e => { PG.suc = e.target.value; pintarListaPg(); });
 document.getElementById("pgTipo").addEventListener("change", e => { PG.tipo = e.target.value; PG.sit = ""; pintarListaPg(); });
+document.getElementById("pgAvisarGen").addEventListener("change", async e => {
+  const n = +e.target.value, antes = pgAvisarGen();
+  if(n === antes) return;
+  const otros = ((PG.d && PG.d.pagos) || []).filter(p => p.estado === "pendiente" && p.avisar !== n).length;
+  const aplicar = otros > 0 && confirm("Desde ahora los pagos nuevos avisan: " + pgAvisarTxt(n).toLowerCase() + "." +
+    " ¿Lo pongo también en los " + otros + " pagos que ya están agendados? (Aceptar = sí, en todos. Cancelar = solo en los nuevos.)");
+  e.target.disabled = true;
+  const r = await pedirJson("POST", PG_URL, { accion:"avisar-general", yo: soyYo(), dias: n, aplicar });
+  e.target.disabled = false;
+  if(r.error){ e.target.value = String(antes); toast("No se guardó: " + r.error); return; }
+  toast("Listo: los pagos avisan " + pgAvisarTxt(n).toLowerCase() + (r.cambiados ? " (también los " + r.cambiados + " que ya estaban agendados)." : "."));
+  pintarPagos();
+});
 document.getElementById("pgBusca").addEventListener("input", e => { PG.busca = e.target.value; pintarListaPg(); });
 function elegirSitPg(t){
   const k = t.dataset.pgSit;

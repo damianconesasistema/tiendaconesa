@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.68";
+export const APP_VERSION = "V.0.12.69";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.69",
+    date: "2026-12-10",
+    changes: [
+      "Agenda de pagos: se elige cuándo avisa (Damián: \"que se pueda setear, que me avise tres, un día antes, el mismo día\"). Gerencia tiene en la agenda una lista \"Avisar 3 días antes\" (el mismo día, 1, 2, 3, 5 días, una semana, 10 o 15 días antes): es lo que toma todo pago nuevo y, si se elige, también los que ya estaban agendados. En cada pago, Avisar ahora es una lista con las mismas opciones, para cambiarlo en uno solo. El aviso queda hasta que se paga: avisando 3 días antes, sigue 1 día antes, el mismo día y vencido.",
+    ],
+  },
   {
     version: "V.0.12.68",
     date: "2026-12-10",

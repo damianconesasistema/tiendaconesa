@@ -9,10 +9,12 @@ import {
   type Pago,
   type PedidoPagar,
   type PedidoPago,
+  AVISAR_DEFAULT,
   aCentavos,
   armarCuotas,
   detalleMovimiento,
   hoyAR,
+  limpiarAvisarGeneral,
   mesSiguiente,
   pesosTxt,
   restoDe,
@@ -196,6 +198,22 @@ export async function cambiarPago(c: CambioPago): Promise<Pago | string> {
   });
   if (r.count !== 1) return porQueNo(c.id, "pendiente");
   return (await pagoPorId(c.id)) ?? "Ese pago ya no está.";
+}
+
+/** V.0.12.69: cuántos días antes avisa, en general (Gerencia lo elige). */
+const CLAVE_AVISAR = "punto.pagos.avisar";
+export async function leerAvisarGeneral(): Promise<number> {
+  const f = await prisma.setting.findUnique({ where: { key: CLAVE_AVISAR } });
+  const n = f ? limpiarAvisarGeneral(f.value) : AVISAR_DEFAULT;
+  return typeof n === "number" ? n : AVISAR_DEFAULT;
+}
+/** Lo guarda y, si se pide, lo pone también en todos los pendientes. */
+export async function guardarAvisarGeneral(n: number, aplicar: boolean): Promise<{ avisar: number; cambiados: number }> {
+  await prisma.setting.upsert({ where: { key: CLAVE_AVISAR }, create: { key: CLAVE_AVISAR, value: String(n) }, update: { value: String(n) } });
+  const r = aplicar
+    ? await prisma.puntoPago.updateMany({ where: { estado: "pendiente", avisar: { not: n } }, data: { avisar: n, version: { increment: 1 } } })
+    : { count: 0 };
+  return { avisar: n, cambiados: r.count };
 }
 
 /** Anula uno pendiente (no se paga). */

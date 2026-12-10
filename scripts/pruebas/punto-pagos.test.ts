@@ -6,6 +6,7 @@ import {
   armarCuotas,
   detalleMovimiento,
   diasEntre,
+  limpiarAvisarGeneral,
   limpiarCambioPago,
   limpiarPedidoPagar,
   limpiarPedidoPago,
@@ -255,4 +256,16 @@ test("se repite todos los meses: va en una sola cuota y el que sigue vence el me
   assert.equal(mesSiguiente("2026-12-15"), "2027-01-15");
   assert.equal(mesSiguiente("2027-01-31"), "2027-02-28");
   assert.equal(mesSiguiente("2028-01-31"), "2028-02-29");
+});
+
+// V.0.12.69 (Damián: "que se pueda setear, que me avise tres, un día antes,
+// el mismo día"): cuántos días antes avisa, en general.
+test("el aviso general: de 0 (el mismo día) a 60 días antes", () => {
+  assert.equal(limpiarAvisarGeneral(0), 0);
+  assert.equal(limpiarAvisarGeneral("1"), 1);
+  assert.equal(limpiarAvisarGeneral(3), 3);
+  assert.match(String(limpiarAvisarGeneral(-1)), /de 0/);
+  assert.match(String(limpiarAvisarGeneral(61)), /de 0/);
+  assert.match(String(limpiarAvisarGeneral(1.5)), /de 0/);
+  assert.match(String(limpiarAvisarGeneral("")), /de 0/);
 });
