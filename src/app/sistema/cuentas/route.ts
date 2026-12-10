@@ -163,8 +163,8 @@ export async function GET(req: Request): Promise<Response> {
     const { movimientos, truncado } = lista;
     return json({
       cuentas: cuentas.map((c) => {
-        const s = saldoConVentas(c, deSiempre, cobradas ?? []);
-        return { ...c, saldo: s.saldo, anotado: s.anotado, ventas: s.ventas, nVentas: s.n };
+        const s = saldoConVentas(c, deSiempre, cobradas ?? [], hoy);
+        return { ...c, saldo: s.saldo, anotado: s.anotado, ventas: s.ventas, nVentas: s.n, aDebitar: s.aDebitar };
       }),
       sinVentas: cobradas === null,
       // El cajero deposita el efectivo en un banco de su sucursal: ve a donde
@@ -273,7 +273,8 @@ export async function POST(req: Request): Promise<Response> {
       if (!c.activa) return json({ error: "Esa cuenta está dada de baja." });
       const real = typeof cuerpo.real === "number" ? cuerpo.real : Number.NaN;
       const [movs, cobradas] = await Promise.all([todosLosMovimientosDe([c.id]), ventasCobradasPorCuenta([c.id], c.desde)]);
-      const antes = saldoConVentas(c, movs, cobradas).saldo;
+      // V.0.12.67: lo que el banco todavía no debitó (eCheq a cobrar) no cuenta.
+      const antes = saldoConVentas(c, movs, cobradas, hoyAR()).saldo;
       const aj = ajusteParaEmparejar(antes, real);
       if (typeof aj === "string") return json({ error: aj });
       if (!aj) return json({ ok: true, igual: true, saldo: antes });

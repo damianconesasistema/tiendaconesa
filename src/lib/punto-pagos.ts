@@ -224,8 +224,10 @@ export async function pagarPago(
   }
   const hoy = hoyAR();
   const dia = pp.dia ?? hoy;
-  // Con otro dia, el movimiento va al mediodia de ese dia en Argentina.
-  const fecha = pp.dia ? new Date(pp.dia + "T15:00:00Z") : new Date();
+  // Con otro dia, el movimiento va al mediodia de ese dia en Argentina. V.0.12.67:
+  // un eCheq va el dia que se debita (hasta entonces no baja el saldo).
+  const fecha = pp.cobro ? new Date(pp.cobro + "T15:00:00Z") : pp.dia ? new Date(pp.dia + "T15:00:00Z") : new Date();
+  const debita = pp.cobro ? `se debita el ${pp.cobro.split("-").reverse().join("/")}` : "";
   const resto = restoDe(antes.monto, pp.monto);
   try {
     return await prisma.$transaction(async (tx) => {
@@ -257,7 +259,7 @@ export async function pagarPago(
             iva: antes.tipo === "gasto" ? pp.iva : 0,
             cuentaId: cuenta.id,
             monto: -pp.monto,
-            detalle: detalleMovimiento(antes, pp.detalle),
+            detalle: detalleMovimiento(antes, [debita, pp.detalle].filter(Boolean).join(" · ")),
           },
         });
       if (cuenta && adjunto)

@@ -28,7 +28,7 @@ test("el saldo suma lo anotado y las ventas cobradas desde el día de arranque",
     { cuentaId: "c1", dia: "2026-11-30", monto: 999, n: 1 },
     { cuentaId: "otra", dia: "2026-12-02", monto: 777, n: 1 },
   ];
-  assert.deepEqual(saldoConVentas(banco, movs, ventas), { inicial: 1000, anotado: -200, ventas: 350.5, n: 2, saldo: 1150.5 });
+  assert.deepEqual(saldoConVentas(banco, movs, ventas), { inicial: 1000, anotado: -200, ventas: 350.5, n: 2, saldo: 1150.5, aDebitar: 0 });
 });
 
 test("una nota de crédito (venta en negativo) resta", () => {
@@ -50,4 +50,13 @@ test("emparejar: si ya coincide al centavo no hay ajuste; un número raro no sir
   assert.equal(ajusteParaEmparejar(0.1 + 0.2, 0.3), null);
   assert.equal(typeof ajusteParaEmparejar(100, Number.NaN), "string");
   assert.equal(typeof ajusteParaEmparejar(100, 1e13), "string");
+});
+
+// V.0.12.67 (Damián: el eCheq se descuenta del banco "el día de cobro"): lo
+// anotado para más adelante no baja el saldo de hoy; queda "a debitar".
+test("un eCheq que se debita más adelante no baja el saldo hasta ese día", () => {
+  const movs = [mov("m1", "c1", "2026-12-05T15:00:00.000Z", -100), mov("m2", "c1", "2026-12-20T15:00:00.000Z", -300)];
+  assert.deepEqual(saldoConVentas(banco, movs, [], "2026-12-10"), { inicial: 1000, anotado: -100, ventas: 0, n: 0, saldo: 900, aDebitar: -300 });
+  assert.equal(saldoConVentas(banco, movs, [], "2026-12-20").saldo, 600);
+  assert.equal(saldoConVentas(banco, movs, [], "2026-12-20").aDebitar, 0);
 });

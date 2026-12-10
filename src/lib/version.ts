@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.66";
+export const APP_VERSION = "V.0.12.67";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.67",
+    date: "2026-12-10",
+    changes: [
+      "eCheq: se descuenta de la cuenta el día de cobro (Damián: \"sí, el día de cobro\"). En Marcar pagado de la agenda, con una cuenta de banco o Mercado Pago, hay un campo \"Si es eCheq: se debita el\". Con fecha, el movimiento va ese día: hasta entonces no baja el saldo, y la cuenta muestra \"Falta que el banco debite $X (eCheq por cobrar)\". Emparejar con el banco tampoco lo cuenta (el banco todavía no lo debitó). Vacío = sale el día del pago, como antes. No se puede con el efectivo ni a más de un año.",
+    ],
+  },
   {
     version: "V.0.12.66",
     date: "2026-12-10",

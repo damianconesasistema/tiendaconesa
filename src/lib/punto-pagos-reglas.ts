@@ -121,6 +121,9 @@ export type PedidoPagar = {
   detalle: string;
   /** V.0.12.66: el IVA incluido (un gasto con factura A); 0 si no hay. */
   iva: number;
+  /** V.0.12.67: el dia que el eCheq (o el cheque diferido) se debita de la
+   *  cuenta; null = sale el dia del pago. */
+  cobro: string | null;
 };
 
 export const aCentavos = (n: number): number => Math.round((Number(n) || 0) * 100);
@@ -255,7 +258,18 @@ export function limpiarPedidoPagar(x: unknown, hoy: string): PedidoPagar | strin
     iva = dePesos(aCentavos(n));
     if (aCentavos(iva) >= aCentavos(monto)) return "El IVA no puede ser igual o mayor que lo pagado.";
   }
-  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva };
+  // V.0.12.67 (Damián: el eCheq se descuenta "el día de cobro"): el
+  // movimiento de la cuenta va ese día; hasta entonces no baja el saldo.
+  let cobro: string | null = null;
+  if (o.cobro != null && o.cobro !== "") {
+    if (!esDia(o.cobro)) return "La fecha de cobro no se entiende.";
+    const pago = dia ?? hoy;
+    if (o.cobro < pago) return "El eCheq no se puede cobrar antes del día del pago.";
+    if (o.cobro > sumarDias(hoy, 366)) return "La fecha de cobro tiene que estar dentro del año.";
+    if (!cuentaId) return "Para que se descuente el día de cobro, elegí la cuenta del banco.";
+    cobro = o.cobro === pago ? null : o.cobro;
+  }
+  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva, cobro };
 }
 
 /** Las cuotas de una carga: el total repartido en centavos (lo que sobra va

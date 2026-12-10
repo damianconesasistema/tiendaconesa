@@ -243,6 +243,8 @@ export async function POST(req: Request): Promise<Response> {
       if (pp.cuentaId) {
         cuenta = await cuentaPorId(pp.cuentaId);
         if (!cuenta) return json({ error: "Esa cuenta ya no está: recargá la agenda." });
+        if (pp.cobro && cuenta.tipo === "efectivo")
+          return json({ error: "Un eCheq o un cheque sale del banco: elegí la cuenta del banco, no el efectivo." });
         // Las mismas reglas que anotar el movimiento a mano (Caja o Gerencia).
         const mov: PedidoMovimiento = {
           idLocal: pp.idLocal,
@@ -278,6 +280,7 @@ export async function POST(req: Request): Promise<Response> {
           `${quePago(pago)} · ${pesosTxt(pp.monto)}` +
             `${cuenta ? ` · de ${cuenta.nombre} (${cuenta.sucursal})` : " · sin anotarlo en una cuenta"}` +
             `${pp.dia ? ` · con fecha ${pp.dia.split("-").reverse().join("/")}` : ""}` +
+            `${pp.cobro ? ` · se debita el ${pp.cobro.split("-").reverse().join("/")}` : ""}` +
             `${a ? ` · con comprobante (${a.nombre}, ${Math.round(a.bytes / 1024)} KB)` : ""}` +
             `${r.resto ? ` · quedan ${pesosTxt(r.resto.monto)} pendientes` : ""}`,
           quien,

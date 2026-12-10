@@ -309,9 +309,13 @@ export function saldoConVentas(
   cuenta: Cuenta,
   movs: readonly Movimiento[],
   ventas: readonly VentaCobrada[],
-): { inicial: number; anotado: number; ventas: number; n: number; saldo: number } {
+  /** V.0.12.67: lo anotado para despues de este dia (un eCheq que se debita
+   *  el dia de cobro) no baja el saldo: queda en `aDebitar` (en negativo). */
+  hoy?: string,
+): { inicial: number; anotado: number; ventas: number; n: number; saldo: number; aDebitar: number } {
   const base = aCentavos(cuenta.saldoInicial);
-  const anotado = aCentavos(saldoDe(cuenta, movs)) - base;
+  const anotado = aCentavos(saldoDe(cuenta, movs, hoy)) - base;
+  const aDebitar = hoy ? aCentavos(saldoDe(cuenta, movs)) - base - anotado : 0;
   let v = 0;
   let n = 0;
   for (const x of ventas) {
@@ -319,7 +323,7 @@ export function saldoConVentas(
     v += aCentavos(x.monto);
     n += Math.max(0, Math.round(x.n) || 0);
   }
-  return { inicial: dePesos(base), anotado: dePesos(anotado), ventas: dePesos(v), n, saldo: dePesos(base + anotado + v) };
+  return { inicial: dePesos(base), anotado: dePesos(anotado), ventas: dePesos(v), n, saldo: dePesos(base + anotado + v), aDebitar: dePesos(aDebitar) };
 }
 
 /** V.0.12.60, "Emparejar con el banco": el ajuste que deja el saldo de Punto

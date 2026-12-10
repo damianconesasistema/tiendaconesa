@@ -209,3 +209,24 @@ test("V.0.12.66: al pagar un gasto se puede decir el IVA (menor que lo pagado)",
   assert.equal(typeof limpiarPedidoPagar({ ...PAGAR, iva: -1 }, "2026-12-10"), "string");
   assert.equal(typeof limpiarPedidoPagar({ ...PAGAR, iva: "mucho" }, "2026-12-10"), "string");
 });
+
+// V.0.12.67 (Damián: el eCheq se descuenta "el día de cobro").
+test("marcar pagado con eCheq: el día que se debita", () => {
+  const hoy = "2026-12-10";
+  const base = { id: "p1", version: 2, idLocal: "pagar-123456", cuentaId: "c1", monto: 1000 };
+  const ok = limpiarPedidoPagar({ ...base, cobro: "2027-01-09" }, hoy);
+  assert.ok(typeof ok === "object");
+  assert.equal(ok.cobro, "2027-01-09");
+  // Vacío o el mismo día del pago: sale ese día, como siempre.
+  const mismo = limpiarPedidoPagar({ ...base, cobro: hoy }, hoy);
+  assert.ok(typeof mismo === "object" && mismo.cobro === null);
+  const vacio = limpiarPedidoPagar({ ...base, cobro: "" }, hoy);
+  assert.ok(typeof vacio === "object" && vacio.cobro === null);
+  // Ya cobrado (entre el pago y hoy) también vale.
+  const ya = limpiarPedidoPagar({ ...base, dia: "2026-12-01", cobro: "2026-12-05" }, hoy);
+  assert.ok(typeof ya === "object" && ya.cobro === "2026-12-05");
+  assert.match(String(limpiarPedidoPagar({ ...base, dia: "2026-12-08", cobro: "2026-12-05" }, hoy)), /antes del día del pago/);
+  assert.match(String(limpiarPedidoPagar({ ...base, cobro: "2028-01-01" }, hoy)), /año/);
+  assert.match(String(limpiarPedidoPagar({ ...base, cobro: "9/1/2027" }, hoy)), /no se entiende/);
+  assert.match(String(limpiarPedidoPagar({ ...base, cuentaId: "", cobro: "2027-01-09" }, hoy)), /cuenta/);
+});

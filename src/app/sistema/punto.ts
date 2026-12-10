@@ -12455,7 +12455,10 @@ async function pintarCuentas(){
         ' · desde el ' + fechaCorta(c.desde) + '</small>' +
         // V.0.12.60: de dónde sale el saldo, para compararlo con el extracto.
         '<small>Arrancó con ' + fmt2(c.saldoInicial) + ' · anotado ' + fmt2(c.anotado || 0) +
-        ' · ventas cobradas ' + fmt2(c.ventas || 0) + (c.nVentas ? ' (' + c.nVentas + ')' : '') + '</small></div>' +
+        ' · ventas cobradas ' + fmt2(c.ventas || 0) + (c.nVentas ? ' (' + c.nVentas + ')' : '') + '</small>' +
+        // V.0.12.67: los eCheq anotados que el banco todavía no debitó.
+        (c.aDebitar < 0 ? '<small style="color:var(--warn)">Falta que el banco debite ' + fmt2(-c.aDebitar) + ' (eCheq por cobrar): todavía no baja el saldo</small>' :
+          c.aDebitar > 0 ? '<small>Entran más adelante ' + fmt2(c.aDebitar) + '</small>' : '') + '</div>' +
         '<span class="saldo" style="color:' + (c.saldo < 0 ? 'var(--bad)' : 'var(--ink)') + '">' + plataTxt(c.saldo) + '</span>' +
         '<span class="cta-acc">' +
         (d.puedeTodo && c.activa ? '<button class="b2" type="button" data-empar="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Escribí lo que dice el banco hoy: se anota un ajuste por la diferencia">Emparejar</button>' : '') +
@@ -22029,6 +22032,10 @@ function abrirPagarPg(p){
           : 'Tu usuario no anota en las cuentas: queda marcado pagado y nada más.') + '</span></div>' +
       '<div class="campo"><label for="pgpMonto">Monto pagado *</label><input id="pgpMonto" type="text" inputmode="decimal" autocomplete="off"></div>' +
       '<div class="campo"><label for="pgpDia">Fecha del pago</label><input id="pgpDia" type="date" max="' + hoy + '"></div>' +
+      // V.0.12.67 (Damián: el eCheq se descuenta "el día de cobro"): hasta ese
+      // día no baja el saldo de la cuenta.
+      '<div class="campo" id="pgpCobroC"><label for="pgpCobro">' + (p.forma === "cheque" ? "Si es cheque diferido: se debita el" : "Si es eCheq: se debita el") + '</label>' +
+        '<input id="pgpCobro" type="date"><span class="por">Vacío = sale de la cuenta el día del pago.</span></div>' +
       '<div class="campo ancho"><label for="pgpDet">Detalle</label><input id="pgpDet" type="text" maxlength="200" autocomplete="off" placeholder="N° de transferencia, de eCheq o de cheque (opcional)"></div>' +
       (p.tipo === "gasto" ? '<div class="campo"><label for="pgpIva">IVA incluido (si hay factura A)</label><input id="pgpIva" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>' : '') +
     '</div>' +
@@ -22037,7 +22044,16 @@ function abrirPagarPg(p){
   document.body.appendChild(fondo);
   const $ = id => fondo.querySelector("#" + id);
   $("pgpMonto").value = plata2(p.monto); $("pgpDia").value = hoy;
+  // El día de cobro va solo con una cuenta que no sea el efectivo.
+  const verCobro = () => {
+    const c = cuentas.find(x => x.id === $("pgpCuenta").value), ve = !!c && c.tipo !== "efectivo";
+    $("pgpCobroC").style.display = ve ? "" : "none";
+    if(!ve) $("pgpCobro").value = "";
+  };
+  fondo.addEventListener("change", verCobro);
+  verCobro();
   const resto = () => {
+    verCobro();
     const m = aNum($("pgpMonto").value) || 0, r = Math.round(p.monto * 100) - Math.round(m * 100);
     $("pgpResto").innerHTML = m > 0 && r > 0 ? "Pagás menos de lo agendado: quedan <b>" + fmt2(r / 100) + "</b> pendientes, con el mismo vencimiento." :
       m > 0 && r < 0 ? "Pagás " + fmt2(-r / 100) + " más de lo agendado (un recargo o intereses)." : "";
@@ -22136,16 +22152,19 @@ function abrirPagarPg(p){
     if(adj && cta === "__no"){ toast("El comprobante se guarda con el movimiento de la cuenta: elegí de dónde salió la plata, o tocá Quitar."); $("pgpCuenta").focus(); return; }
     const iva = $("pgpIva") ? (aNum($("pgpIva").value) || 0) : 0;
     if(iva < 0 || (iva > 0 && iva >= monto)){ toast("El IVA tiene que ser menor que lo pagado."); $("pgpIva").focus(); return; }
+    const cobro = $("pgpCobro").value || "";
+    if(cobro && cobro < dia){ toast("El eCheq no se puede cobrar antes del día del pago."); $("pgpCobro").focus(); return; }
     const ok = $("pgpOk"); ok.disabled = true; ok.textContent = "Guardando…";
     const cuerpo = { accion:"pagar", yo: soyYo(), id: p.id, version: p.version, idLocal,
-      cuentaId: cta === "__no" ? null : cta, monto, dia, detalle: $("pgpDet").value, iva };
+      cuentaId: cta === "__no" ? null : cta, monto, dia, detalle: $("pgpDet").value, iva, cobro };
     if(adj) cuerpo.adjunto = { tipo: adj.tipo, nombre: adj.nombre, datos: adj.datos };
     const r = await pedirJson("POST", PG_URL, cuerpo);
     if(r.error){ ok.disabled = false; ok.textContent = "Marcar pagado"; toast("No se guardó: " + r.error); return; }
     fin();
     // La caja de efectivo se vuelve a leer la próxima vez (pudo salir de ahí).
     try{ EFE.en = 0; }catch(e){}
-    toast("Pago marcado: " + fmt2(monto) + " a " + p.proveedor + (adj ? ", con el comprobante" : "") + (r.resto ? ". Quedan " + fmt2(r.resto.monto) + " pendientes." : "."));
+    toast("Pago marcado: " + fmt2(monto) + " a " + p.proveedor + (adj ? ", con el comprobante" : "") + (r.resto ? ". Quedan " + fmt2(r.resto.monto) + " pendientes." : ".") +
+      (cobro && cobro > dia ? " Sale de la cuenta el " + pgDia(cobro) + ", cuando se debita." : ""));
     pintarPagos();
   });
   resto();
