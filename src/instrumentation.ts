@@ -38,7 +38,7 @@ export async function register(): Promise<void> {
   g.__tiendaSyncReloj.unref?.();
 }
 
-/** V.0.12.72: el aviso de la agenda de pagos al celular, a las 9 de la
+/** V.0.12.72: el aviso de la agenda de pagos al celular, a las 7 de la
  *  mañana (src/lib/punto-push.ts). Mira cada 10 minutos si ya es la hora y si
  *  hoy todavía no salió; el día se toma en la base, así sale uno solo. Damián,
  *  10/12/2026: eligió "Notificación de Punto" en vez de WhatsApp. */

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.93";
+export const APP_VERSION = "V.0.12.94";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.94",
+    date: "2026-12-11",
+    changes: [
+      "Al aplicar un Excel o un cambio masivo ya no se tapa la pantalla: queda una franja finita arriba con el reloj y se puede seguir trabajando en cualquier parte de Punto. Al terminar dice Listo, con el botón Ver el detalle.",
+      "Mientras se aplica, los artículos que están cambiando no se pueden tocar a mano. Y si estás vendiendo, los precios nuevos entran cuando no te cortan lo que escribís; si cambió uno de la venta abierta, te avisa.",
+      "El aviso de pagos al celular sale a las 7 de la mañana (antes, a las 9).",
+    ],
+  },
   {
     version: "V.0.12.93",
     date: "2026-12-11",

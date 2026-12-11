@@ -1,5 +1,5 @@
 // V.0.12.72: el que muestra en el celular el aviso de la agenda de pagos
-// (src/lib/punto-push.ts manda el aviso cada mañana a las 9). Damián,
+// (src/lib/punto-push.ts manda el aviso cada mañana a las 7). Damián,
 // 10/12/2026, eligió "Notificación de Punto" en vez de WhatsApp.
 //
 // No guarda nada ni toca las páginas de Punto (no intercepta pedidos): solo

@@ -11,7 +11,7 @@ import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, mandarPush } fro
 //
 // - En la agenda, "🔔 Avisarme en este celular": el navegador pide permiso y
 //   da su suscripción (src/lib/web-push.ts), que se guarda acá con el usuario.
-// - Cada mañana a las 9 (hora de Argentina), un solo aviso por celular con lo
+// - Cada mañana a las 7 (hora de Argentina), un solo aviso por celular con lo
 //   mismo que la franja de arriba: vencidos, los que vencen hoy y los que ya
 //   entraron en sus días de aviso (avisoPush). Si no hay nada, no llega nada.
 // - Lo recibe el mismo que ve la franja: agenda de pagos + Gerencia, con sus
@@ -20,7 +20,7 @@ import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, mandarPush } fro
 // - Lo arranca src/instrumentation.ts cada 10 minutos; el día se "toma" en la
 //   base, así con dos procesos andando (al publicar) sale uno solo.
 
-export const HORA_AVISO = 9;
+export const HORA_AVISO = 7;
 const CLAVE_VAPID = "punto.push.vapid";
 const CLAVE_DIA = "punto.push.dia";
 /** A dónde va el aviso: la agenda, en Proveedores (como la franja de arriba). */

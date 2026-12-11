@@ -796,16 +796,23 @@ table.cx-t td:last-child{min-width:0}
 .cx-nota{font-size:13px; color:var(--ink-2); margin:6px 0}
 .cx-res{margin:10px 0; padding:10px 12px; border-radius:9px; background:var(--ok-soft); color:var(--ok); font-size:13.5px}
 .cx-res.mal{background:var(--bad-soft); color:var(--bad)}
-/* V.0.12.89: el reloj que tapa la ventana mientras se aplican los cambios. */
+/* V.0.12.94: el reloj de aplicar los cambios, en una franja finita debajo de
+   la barra de arriba: no tapa nada y se ve en todas las pantallas. */
 .cx-caja{position:relative}
-.cx-caja.con-apli{min-height:330px}
-.apli{position:absolute; inset:0; z-index:5; background:var(--surface); display:flex; flex-direction:column;
-  align-items:center; justify-content:center; gap:10px; padding:24px; text-align:center; outline:none}
-.apli-r{width:44px; height:44px; border-radius:50%; border:4px solid var(--line); border-top-color:var(--accent); animation:apli-gira 1s linear infinite}
+.apli{display:flex; align-items:center; gap:4px 12px; flex-wrap:wrap; padding:7px 24px; background:var(--accent-soft); border-top:1px solid var(--line);
+  font-size:13px; line-height:1.4}
+.apli.ok{background:var(--ok-soft)}
+.apli.mal{background:var(--bad-soft)}
+.apli-r{flex:none; width:18px; height:18px; border-radius:50%; border:3px solid var(--line-2); border-top-color:var(--accent); animation:apli-gira 1s linear infinite}
+.apli.ok .apli-r, .apli.mal .apli-r{display:none}
 @keyframes apli-gira{to{transform:rotate(360deg)}}
-.apli-q{font-size:17px}
-.apli-t{font-family:var(--font-d); font-size:46px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; color:var(--accent)}
-.apli-p{font-size:14px; color:var(--ink-2)}
+.apli-t{font-family:var(--font-d); font-size:16px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--accent); min-width:2.6em}
+.apli-p{overflow-wrap:anywhere}
+.apli .por{margin:0}
+.apli-b{display:flex; gap:8px; margin-left:auto}
+.apli-b[hidden]{display:none}
+.apli-b button{padding:4px 12px; font-size:12.5px}
+@media (max-width:760px){.apli{padding:6px 14px; font-size:12.5px}}
 @media (prefers-reduced-motion:reduce){.apli-r{animation:none}}
 /* V.0.12.89: "Se está subiendo un Excel", para los demás. */
 .ec-aviso{display:grid; gap:8px}
@@ -4382,6 +4389,9 @@ function serialDe(p){
    servidor (/sistema/articulos, el mismo del import de GBP) y lo ven todas
    las compus. Antes quedaba solo en el navegador de esa compu. */
 let CAT_PEND = new Set(), CAT_T = 0, CAT_SUBIENDO = false;
+/** Cuántas veces se guardó un artículo desde acá: si cambia mientras bajan,
+    lo que baja puede ser lo de antes (ver apliTraer). */
+var ART_GUARDADOS = 0;
 function guardarCatalogo(){
   for(const p of PRODUCTOS) if(p && (p.tocado || p.cargado)) CAT_PEND.add(p.cod);
   clearTimeout(CAT_T);
@@ -4392,6 +4402,7 @@ function guardarCatalogo(){
     para saber si se cambió a mano. */
 function ponerStockServidor(lista){
   if(!Array.isArray(lista) || !lista.length) return;
+  ART_GUARDADOS++;
   try{
     for(const x of lista){
       if(!x || typeof x.cod !== "string") continue;
@@ -4510,7 +4521,7 @@ async function subirCatalogo(){
   }catch(e){
     for(const c of cods) CAT_PEND.add(c);
     toast("No se guardó en el servidor: " + (e.message || "probá de nuevo") + " Tocá Guardar de nuevo.");
-  }finally{ CAT_SUBIENDO = false; }
+  }finally{ CAT_SUBIENDO = false; ART_GUARDADOS++; }
 }
 /** V.0.99.82: el costo de un artículo de GBP con lo de Punto de ahora: el
     producto, más el flete (fijo, o el % del proveedor), más el otro costo.
@@ -4800,7 +4811,9 @@ async function mirarVersion(){
     !document.getElementById("altaCuerpo").hidden || (typeof OC === "object" && OC.ed && OC.ed.sucio) ||
     // V.0.11.278: Adjuntar con un archivo leído, y las ventanas de precios.
     (!document.getElementById("adjCuerpo").hidden && typeof ADJ === "object" && ADJ.filas && ADJ.filas.length) ||
-    !!document.getElementById("cxModal") || !!document.getElementById("msModal") || !document.getElementById("envio").hidden;
+    !!document.getElementById("cxModal") || !!document.getElementById("msModal") || !document.getElementById("envio").hidden ||
+    // V.0.12.94: aplicando un Excel, o con el cartel de que no se pudo.
+    !!APLI || !!document.querySelector(".apli.mal");
   let yaProbe = "";
   try{ yaProbe = sessionStorage.getItem("punto.recargo") || ""; }catch(e){}
   if(!ocupado && yaProbe !== v){
@@ -8158,6 +8171,7 @@ document.getElementById("aScrapBtn").addEventListener("click", () => {
   if(p) abrirPaseScrap(p);
 });
 function abrirAlta(p){
+  if(p && apliFrena([p.cod])) return;
   document.getElementById("altaCuerpo").hidden = false;
   document.getElementById("aGuardarArriba").hidden = false;
   document.getElementById("btnAbrirAlta").textContent = "Cerrar";
@@ -11703,6 +11717,8 @@ document.getElementById("tbProd").addEventListener("click",e=>{
   if(p) abrirAlta(p);
 });
 document.getElementById("tbProd").addEventListener("change",e=>{
+  const ed = e.target.dataset || {};
+  if(apliFrena([ed.iva || ed.fleteArt || ed.cod])){ pintarProd(); return; }
   const sv = e.target.closest("select[data-iva]");
   if(sv){
     const p = prod(sv.dataset.iva); if(!p) return;
@@ -12006,6 +12022,7 @@ function textoAlcance(a){
 /* ------------------------------------------------------- aplicar ------- */
 function aplicar(todo){
   if(!S.sim || !S.sim.filas.length) return;
+  if(apliFrena(S.sim.filas.map(f => f.p.cod))) return;
   for(const f of S.sim.filas){
     if(!(f.nuevo > 0) || !(f.sugerido > 0)) continue;   // nunca un costo o un precio en 0
     f.p.lista  = f.lista;
@@ -21043,6 +21060,8 @@ function cxCompletar(r, m){
 async function abrirCambiosExcel(desde){
   if(!puede("importar")){ toast("Tu usuario no puede cambiar precios por Excel (hace falta el permiso Importar)."); return; }
   if(!Object.keys(GBP_CRUDO).length){ toast("Todavía no llegaron los artículos: esperá un momento y probá de nuevo."); return; }
+  if(apliYaHay()) return;
+  apliSacar();
   const viejo = document.getElementById("cxModal"); if(viejo) viejo.remove();
   CX.m = { desde, filas:null, archivo:"", modo:"", marca:"", col:null, colP:null, acompanar:true, tilde:{}, mk:{}, bolsaNo:{}, cajaNo:{},
     renglones:[], noEnLista:[], filtro:"cambia", resultado:null, aplicando:false };
@@ -21099,6 +21118,7 @@ async function pintarCxCard(){
 }
 async function cxDeshacer(id){
   const h = (CX.hist || []).find(x => x.id === id); if(!h) return;
+  if(apliYaHay()) return;
   if(!confirm("¿Deshago esta subida? Los " + h.n + " artículos vuelven al costo, descuentos y listas que tenían antes.\\n\\nLos que se cambiaron después (a mano o con otra subida) quedan como están.")) return;
   const r = await pedirJson("POST", CX_URL, { accion:"deshacer", id, yo: soyYo() });
   if(r.error){ toast("No se deshizo: " + r.error); return; }
@@ -21512,17 +21532,20 @@ async function cxClic(e){
 var EC = { d:null, ventana:"", firma:"", ult:0, skew:0, cola:Promise.resolve() };
 /** Lo que se está haciendo en esta compu, o null. */
 function ecInfo(){
+  // V.0.12.94: mientras se aplica, la ventana no está (queda el cartelito).
+  if(APLI) return APLI.guardado ? null : Object.assign({ fase:"aplicando" }, APLI.info);
   if(document.getElementById("cxModal") && CX.m && CX.m.filas){
     const m = CX.m, n = cxCuenta().tildados;
-    if(!APLI && (m.hecho || (m.resultado && !n))) return null;      // ya terminó
-    return { que:"excel", detalle: m.modo === "proveedor" && m.marca ? "lista de " + m.marca : m.archivo, n, fase: APLI ? "aplicando" : "revisando" };
+    if(m.hecho || (m.resultado && !n)) return null;      // ya terminó
+    return { que:"excel", detalle: cxDetalle(m), n, fase:"revisando" };
   }
   if(document.getElementById("msModal") && MS){
-    if(!APLI && MS.resultado) return null;
-    return { que:"masivo", detalle: MS.filtros, n: MS.total, fase: APLI ? "aplicando" : "revisando" };
+    if(MS.resultado) return null;
+    return { que:"masivo", detalle: MS.filtros, n: MS.total, fase:"revisando" };
   }
   return null;
 }
+const cxDetalle = m => m.modo === "proveedor" && m.marca ? "lista de " + m.marca : m.archivo;
 /** Un pedido por vez, en orden: el "ya cerré" no puede llegar antes que el "sigo acá". */
 function ecPedir(metodo, url, cuerpo){
   EC.ult = Date.now();
@@ -21566,7 +21589,7 @@ addEventListener("pagehide", () => {
 const ecOtros = () => ((EC.d && EC.d.enCurso) || []).filter(x => x && x.ventana !== EC.ventana);
 /** Lo último que aplicó alguien, si los artículos que se ven son de antes. */
 function ecSinVer(){
-  const u = EC.d && EC.d.ultima; if(!u || !GBP.pedidoA) return null;
+  const u = EC.d && EC.d.ultima; if(!u || !GBP.pedidoA || APLI) return null;
   // La hora es la del servidor. Con lo propio, los artículos ya se trajeron al terminar.
   const margen = u.por === soyYo() ? -1500 : 2000;
   return Date.parse(u.fecha) + margen > GBP.pedidoA + EC.skew ? u : null;
@@ -21619,54 +21642,152 @@ function ecOjo(){
 /* V.0.12.89: el reloj mientras se aplican los cambios de un Excel o los
    masivos. Damián: "subieron un Excel con modificaciones y volvieron a mirar y
    no los tomó ... ponele un timer ahí diciendo aplicando cambios y que diga el
-   conteo". Tapa la ventana hasta que los artículos volvieron del servidor con
-   los cambios: antes no se veía nada y se podía cerrar a la mitad. */
+   conteo".
+   V.0.12.94. Damián: "que el conteo que hace al aplicar un Excel no ocupe toda
+   la pantalla, que te deje seguir laburando": la ventana se guarda y queda una
+   franja finita debajo de la barra de arriba, en cualquier pantalla de Punto,
+   hasta que los artículos volvieron del servidor con los cambios. (Flotando
+   abajo tapaba el buscador de Venta.) Con "Ver el detalle" vuelve la ventana
+   con el resultado. Mientras tanto:
+   - lo que se está cambiando no se puede tocar a mano (quedaría lo de antes);
+   - para traer los artículos se espera a que termine de escribir: repintar la
+     venta o la lista le borraría lo que tiene a medio poner. */
+/* [apli:ini] */
 var APLI = null;
 function apliReloj(ms){ const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 function apliTardo(ms){ const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? s + (s === 1 ? " segundo" : " segundos") : apliReloj(s * 1000) + " minutos"; }
-function apliEmpezar(idModal, n){
-  const caja = document.querySelector("#" + idModal + " .envio-caja"), box = document.createElement("div");
-  box.className = "apli"; box.tabIndex = -1;
-  box.innerHTML = '<div class="apli-r" aria-hidden="true"></div><b class="apli-q">Aplicando cambios…</b>' +
-    '<div class="apli-t" aria-hidden="true">0:00</div><div class="apli-p" role="status"></div>' +
-    '<div class="por" data-apli-nota>No cierres esta ventana: cuando termina te lo digo acá.</div>' +
-    '<button class="b3" type="button" data-apli-cerrar hidden>Cerrar y mirar después</button>';
-  const ap = { t0: Date.now(), box, caja, tic: 0 };
+/** Si alguno se está cambiando ahora con el Excel: lo dice y devuelve true. */
+function apliFrena(cods){
+  const c = APLI && cods.find(x => x && APLI.cods.has(x)); if(!c) return false;
+  toast(c.split("+")[0] + " es uno de los que se están cambiando: esperá a que termine y probá de nuevo.");
+  return true;
+}
+/** Uno por vez: si ya se están aplicando cambios, lo dice y devuelve true. */
+function apliYaHay(){
+  if(!APLI) return false;
+  toast("Todavía se están aplicando los cambios de antes: esperá a que termine.");
+  return true;
+}
+/** Lo que se perdería al repintar: qué hay que esperar, o "". */
+function apliOcupado(){
+  if(EMITIENDO) return "termine de guardarse el comprobante";
+  if([...document.querySelectorAll(".envio:not([hidden])")].some(v => v.getClientRects().length)) return "cierres la ventana que tenés abierta";
+  // Repintar los resultados vuelve a marcar el primero: Enter sumaría otro.
+  if(vistaActual() === "mostrador" && document.getElementById("q").value.trim()) return "termines la búsqueda que tenés abierta";
+  if(CAT_SUBIENDO || CAT_PEND.size) return "se guarde el cambio que hiciste a mano";
+  if(!document.getElementById("altaCuerpo").hidden) return "guardes o cierres el artículo que estás editando";
+  const f = document.activeElement;
+  if(f && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && !/^(checkbox|radio|button)$/.test(f.type) && ["q", "qCant", "fBusca"].indexOf(f.id) < 0 &&
+    f.closest("#v-mostrador, #v-productos, #v-web")) return "salgas del casillero que estás escribiendo";
+  return "";
+}
+/* [apli:fin] */
+/** Guarda la ventana y pone el cartel. info: lo que se les dice a los demás. */
+function apliEmpezar(idModal, van, info){
+  apliSacar();
+  const fondo = document.getElementById(idModal), box = document.createElement("div"), n = van.length;
+  box.className = "apli";
+  box.innerHTML = '<span class="apli-r" aria-hidden="true"></span><b data-apli-q>Aplicando cambios…</b><span class="apli-t" aria-hidden="true">0:00</span>' +
+    '<span class="apli-p" role="status"></span><span class="por" data-apli-nota>Podés seguir trabajando. No cierres Punto hasta que termine.</span>' +
+    '<span class="apli-b" hidden><button class="b2" type="button" data-apli-ver>Ver el detalle</button><button class="b3" type="button" data-apli-no>Cerrar</button></span>';
+  const ap = { t0: Date.now(), espero: 0, guardado: false, box, fondo, info, cods: new Set(van.map(r => r.a.cod)), tic: 0 };
   ap.tic = setInterval(() => {
-    const ms = Date.now() - ap.t0;
-    box.querySelector(".apli-t").textContent = apliReloj(ms);
-    if(ms > 60000 && box.querySelector("[data-apli-cerrar]").hidden){
-      box.querySelector("[data-apli-cerrar]").hidden = false;
-      box.querySelector("[data-apli-nota]").textContent = "Está tardando más de lo común. Si cerrás, fijate después en «Últimas subidas» si quedó aplicado antes de subirlo de nuevo.";
-    }
+    const ms = Date.now() - ap.t0 - ap.espero;
+    const rl = box.querySelector(".apli-t"), hora = apliReloj(ms);
+    if(!ap.esperando && rl.textContent !== hora) rl.textContent = hora;
+    if(ms > 60000 && !ap.guardado) box.querySelector("[data-apli-nota]").textContent = "Está tardando más de lo común. Podés seguir: cuando termine te lo digo acá.";
   }, 250);
-  box.querySelector("[data-apli-cerrar]").addEventListener("click", e => {
-    e.stopPropagation(); apliTerminar(ap);
-    const f = document.getElementById(idModal); if(f) f.remove();
+  box.querySelector("[data-apli-no]").addEventListener("click", apliSacar);
+  box.querySelector("[data-apli-ver]").addEventListener("click", () => {
+    apliSacar();
+    if(!fondo || document.getElementById(idModal)) return;
+    document.body.appendChild(fondo);
+    if(idModal === "cxModal") cxPintar(); else msPintar();
+    ecPintar();
+    const b = fondo.querySelector(".envio-h .x"); if(b) b.focus();
   });
-  if(caja){ caja.classList.add("con-apli"); caja.appendChild(box); box.focus(); }
+  if(fondo) fondo.remove();
+  document.getElementById("nuevaVer").after(box);
   APLI = ap;
-  apliPaso(ap, "Guardando " + n.toLocaleString("es-AR") + (n === 1 ? " artículo" : " artículos") + " en el servidor…");
+  apliPaso(ap, "Guardando " + n.toLocaleString("es-AR") + (n === 1 ? " artículo" : " artículos") + " en el servidor.");
   return ap;
 }
 function apliPaso(ap, t){ const p = ap.box.querySelector(".apli-p"); if(p) p.textContent = t; }
-/** Saca el reloj y dice cuánto tardó. */
+/** Saca la franja (la de ahora o la de una vez anterior). */
+function apliSacar(){ for(const b of document.querySelectorAll(".apli")) b.remove(); }
+/** Ya está en el servidor: los trae a la pantalla cuando no corta nada. Si
+    mientras bajaban empezó a escribir, o se guardó algo, se bajan de nuevo. */
+async function apliTraer(ap){
+  ap.guardado = true; ecYa();
+  const nota = ap.box.querySelector("[data-apli-nota]");
+  const precios = () => new Map((S.linea || []).filter(l => ap.cods.has(l.cod)).map(l => [l.cod, (p => p ? p.contado + "|" + p.unPago : "")(prod(l.cod))]));
+  let trajo = "ocupado", antes = null;
+  while(trajo === "ocupado"){
+    const t = Date.now();
+    for(let que; (que = apliOcupado()); await esperar(400)){
+      ap.esperando = true;
+      apliPaso(ap, "Ya quedó guardado.");
+      nota.textContent = "Los traigo a esta pantalla cuando " + que + ".";
+    }
+    if(ap.esperando){ ap.espero += Date.now() - t; ap.esperando = false; }
+    apliPaso(ap, "Ya quedó guardado. Trayendo los artículos con los cambios…");
+    nota.textContent = "Podés seguir trabajando.";
+    const n = ART_GUARDADOS;
+    trajo = await traerDeGbp(() => { if(apliOcupado() || n !== ART_GUARDADOS) return false; antes = precios(); return true; });
+  }
+  // Los de la venta que está armando: que no le cambie el total sin saberlo.
+  if(trajo && antes) ap.venta = [...precios()].filter(([c, v]) => antes.has(c) && antes.get(c) !== v).map(([c]) => c);
+  try{ if(vistaActual() === "productos") pintarProd(); }catch(e){}
+  await cxTraerHist();
+  return trajo;
+}
+/** Para el reloj. Devuelve cuánto tardó, sin lo que esperó a la persona. */
 function apliTerminar(ap){
-  clearInterval(ap.tic); ap.box.remove();
-  if(ap.caja) ap.caja.classList.remove("con-apli");
+  clearInterval(ap.tic);
   if(APLI === ap) APLI = null;
-  return Date.now() - ap.t0;
+  return Date.now() - ap.t0 - ap.espero;
+}
+/** El cartel, con el final: queda hasta que lo cierre o mire el detalle. */
+function apliFinal(ap, mal, titulo, texto, ver){
+  ap.box.classList.add(mal ? "mal" : "ok");
+  ap.box.querySelector("[data-apli-q]").textContent = titulo;
+  ap.box.querySelector(".apli-t").remove();
+  ap.box.querySelector("[data-apli-nota]").remove();
+  apliPaso(ap, texto);
+  if(ver) ap.box.querySelector("[data-apli-ver]").textContent = ver;
+  ap.box.querySelector(".apli-b").hidden = false;
+  // En el celular la barra de arriba no queda fija: si no se ve, también abajo.
+  if(ap.box.getBoundingClientRect().bottom < 0) toast(titulo + ": " + texto);
+}
+/** No se aplicó: el motivo, y la ventana vuelve como estaba. */
+function apliFallo(ap, error){
+  const mucho = apliTerminar(ap) > 60000 ? " Antes de subirlo de nuevo, fijate en «Últimas subidas» si quedó aplicado." : "";
+  apliFinal(ap, true, "No se aplicó", error + mucho, "Volver a la ventana");
+  return '<p class="cx-res mal">No se aplicó: ' + txt(error + mucho) + '</p>';
+}
+/** La ficha abierta es de uno que se va a cambiar: guardarla después pisaría lo nuevo. */
+function apliFichaAbierta(van){
+  if(document.getElementById("altaCuerpo").hidden || !ALTA.editando || !van.some(r => r.a.cod === ALTA.editando)) return false;
+  alert("Tenés abierta la ficha de " + ALTA.editando + ", que es uno de los que se van a cambiar. Guardala o cerrala, y después aplicá.");
+  return true;
 }
 /** Cómo terminó: cuánto tardó y dónde se ven. */
 const apliVer = trajo => trajo
   ? "Ya se ven en Artículos. A las otras compus que tengan Artículos abierto les sale el aviso para traerlos."
   : "Quedaron guardados, pero no pude traerlos a esta pantalla: tocá «Actualizar» en Artículos.";
-// Si se va de la página mientras se aplican, el navegador pregunta.
-addEventListener("beforeunload", e => { if(APLI){ e.preventDefault(); e.returnValue = ""; } });
+/** Lo mismo, corto, para el cartelito. */
+function apliFrase(nAct, r, trajo, venta){
+  const no = r.cambiados.length + r.malos.length, v = (venta || []).map(c => c.split("+")[0]);
+  return nAct + "." + (no ? " " + no + (no === 1 ? " no se cambió" : " no se cambiaron") + ": mirá el detalle." : "") +
+    (trajo ? "" : " No pude traerlos a esta pantalla: tocá «Actualizar» en Artículos.") +
+    (v.length ? " Ojo: en la venta que estás armando cambió el precio de " + v.slice(0, 4).join(", ") + (v.length > 4 ? " y " + (v.length - 4) + " más" : "") + "." : "");
+}
+// Si se va de la página mientras se guardan, el navegador pregunta.
+addEventListener("beforeunload", e => { if(APLI && !APLI.guardado){ e.preventDefault(); e.returnValue = ""; } });
 async function cxAplicarYa(){
   const m = CX.m; if(!m || m.aplicando) return;
   const van = m.renglones.filter(r => r.estado === "cambia" && m.tilde[r.a.cod]);
-  if(!van.length) return;
+  if(!van.length || apliFichaAbierta(van)) return;
   const saltos = van.filter(r => r.salto).length, bolsas = van.filter(r => r.bolsa && !m.bolsaNo[r.a.cod]).length;
   const cajas = van.filter(r => r.caja && !(m.cajaNo || {})[r.a.cod]).length;
   m.aplicando = true; cxPintarPie();
@@ -21682,25 +21803,22 @@ async function cxAplicarYa(){
       ecOjo() +
       "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
   m.aplicando = true; cxPintarPie();
-  const ap = apliEmpezar("cxModal", van.length); ecYa();
+  const ap = apliEmpezar("cxModal", van, { que:"excel", detalle: cxDetalle(m), n: van.length }); ecYa();
   const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
   const cuerpo = { accion:"aplicar", yo: soyYo(), origen: m.modo, marca: m.marca, archivo: m.archivo, cambios };
   if(m.modo === "proveedor") cuerpo.columnas = Object.assign({}, m.col, { titulos: cxTitulos(m.filas, m.col.fila) });
   const r = await pedirJson("POST", CX_URL, cuerpo);
   m.aplicando = false;
-  if(r.error){ apliTerminar(ap); m.resultado = '<p class="cx-res mal">No se aplicó: ' + txt(r.error) + '</p>'; cxPintar(); return; }
+  if(r.error){ m.resultado = apliFallo(ap, r.error); return; }
   const partes = [];
   if(r.cambiados.length) partes.push(r.cambiados.length + " no se pisaron porque alguien los cambió mientras tanto: " + txt(r.cambiados.slice(0, 12).join(", ")) + (r.cambiados.length > 12 ? "…" : "") + ".");
   if(r.malos.length) partes.push("No se pudieron: " + txt(r.malos.slice(0, 8).map(x => x.cod + " (" + x.motivo + ")").join(", ")) + (r.malos.length > 8 ? "…" : "") + ".");
   if(r.noEstan.length) partes.push(r.noEstan.length + " ya no estaban cargados.");
   partes.push("Abajo, en Últimas subidas, la podés deshacer.");
-  apliPaso(ap, "Ya quedó guardado. Trayendo los artículos con los cambios…");
-  const trajo = await traerDeGbp();
-  try{ pintarProd(); }catch(e){}
-  await cxTraerHist();
+  const trajo = await apliTraer(ap);
   const tardo = apliTardo(apliTerminar(ap)), nAct = r.actualizados + (r.actualizados === 1 ? " artículo actualizado" : " artículos actualizados");
   partes.unshift("<b>Listo en " + tardo + ": " + nAct + ".</b>", ...(r.actualizados ? [apliVer(trajo)] : []));
-  toast("Listo en " + tardo + ": " + nAct + ".");
+  apliFinal(ap, !!(r.cambiados.length || r.malos.length || !trajo), "Listo en " + tardo, apliFrase(nAct, r, trajo, ap.venta));
   const hc = document.getElementById("cxHist"); if(hc) hc.innerHTML = cxHistHtml();
   // Con el Excel de Artículos no se vuelve a comparar: ese archivo tiene las
   // Listas 1 y 2 de antes y propondría volverlas atrás. Para seguir, se baja
@@ -21708,7 +21826,6 @@ async function cxAplicarYa(){
   m.tilde = {}; m.mk = {};
   if(m.modo === "excel"){ m.renglones = []; m.hecho = true; } else cxRevisar();
   m.resultado = '<p class="cx-res' + (r.cambiados.length || r.malos.length ? ' mal' : '') + '">' + partes.join("<br>") + '</p>';
-  cxPintar();
 }
 document.getElementById("fSubir").addEventListener("click", () => abrirCambiosExcel("excel"));
 document.getElementById("cxSubirPrv").addEventListener("click", () => abrirCambiosExcel("proveedor"));
@@ -22701,6 +22818,8 @@ function abrirMasivo(){
   const cods = deTilde ? PRODUCTOS.filter(p => SEL_ART.has(p.cod)).map(p => p.cod) : (PROD_VER.todos || []).map(p => p.cod);
   const total = cods.length;
   if(!total){ toast("No hay artículos con esos filtros."); return; }
+  if(apliYaHay()) return;
+  apliSacar();
   const viejo = document.getElementById("msModal"); if(viejo) viejo.remove();
   MS = { modo:"l1", val:"", dias:"60", sel:"__", acomp:true, tilde:{}, renglones:[], filtro:"cambia", aplicando:false, resultado:"",
     filtros: deTilde ? "tildados a mano" : msFiltroTxt(), total, cods, deTilde };
@@ -22889,7 +23008,7 @@ function msQueTxt(){
 async function msAplicar(){
   if(!MS || MS.aplicando) return;
   const van = MS.renglones.filter(r => r.estado === "cambia" && MS.tilde[r.cod]);
-  if(!van.length) return;
+  if(!van.length || apliFichaAbierta(van)) return;
   const md = MS_MODOS.find(x => x.k === MS.modo), que = msQueTxt();
   const pierden = MS_PRECIO.indexOf(MS.modo) >= 0 ? van.filter(r => margen(r.p2) < 0).length : 0;
   MS.aplicando = true; msPintarTabla();
@@ -22900,25 +23019,21 @@ async function msAplicar(){
       (md.acomp ? (MS.acomp ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo margen)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el margen).") : "") +
       (pierden ? "\\n\\nOJO: " + pierden + " quedan perdiendo plata." : "") + ecOjo() + "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
   MS.aplicando = true; msPintarTabla();
-  const ap = apliEmpezar("msModal", van.length); ecYa();
+  const ap = apliEmpezar("msModal", van, { que:"masivo", detalle: MS.filtros, n: van.length }); ecYa();
   const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
   const r = await pedirJson("POST", CX_URL, { accion:"aplicar", yo: soyYo(), origen:"masivo", marca: MS.filtros.slice(0, 60), archivo: que.slice(0, 120), cambios });
   MS.aplicando = false;
-  if(r.error){ apliTerminar(ap); MS.resultado = '<p class="cx-res mal">No se aplicó: ' + txt(r.error) + '</p>'; msPintar(); return; }
+  if(r.error){ MS.resultado = apliFallo(ap, r.error); return; }
   const partes = [];
   if(r.cambiados.length) partes.push(r.cambiados.length + " no se pisaron porque alguien los cambió mientras tanto.");
   if(r.malos.length) partes.push("No se pudieron: " + txt(r.malos.slice(0, 8).map(x => x.cod + " (" + x.motivo + ")").join(", ")) + ".");
   partes.push("Abajo, en Últimas subidas, lo podés deshacer.");
-  apliPaso(ap, "Ya quedó guardado. Trayendo los artículos con los cambios…");
-  const trajo = await traerDeGbp();
-  try{ pintarProd(); }catch(e){}
-  await cxTraerHist();
+  const trajo = await apliTraer(ap);
   const tardo = apliTardo(apliTerminar(ap)), nAct = r.actualizados + (r.actualizados === 1 ? " artículo cambiado" : " artículos cambiados");
   partes.unshift("<b>Listo en " + tardo + ": " + nAct + "</b> (" + txt(que) + ").", ...(r.actualizados ? [apliVer(trajo)] : []));
-  toast("Listo en " + tardo + ": " + nAct + ".");
+  apliFinal(ap, !!(r.cambiados.length || r.malos.length || !trajo), "Listo en " + tardo, apliFrase(nAct, r, trajo, ap.venta));
   MS.tilde = {}; msCalcular();
   MS.resultado = '<p class="cx-res' + (r.cambiados.length || r.malos.length ? ' mal' : '') + '">' + partes.join("<br>") + '</p>';
-  msPintar();
 }
 
 /* V.0.11.282: tildar artículos en la lista para los cambios masivos. Quedan
@@ -23033,6 +23148,7 @@ function sacarArtsDePantalla(cods){
   try{ pintarProd(); }catch(e){}
 }
 async function eliminarArts(cods, tildados){
+  if(apliFrena(cods)) return false;
   if(!puedeElimArt()){ toast("Eliminar artículos lo hace el que tiene Importar o Eliminar."); return false; }
   const ps = cods.map(c => PRODUCTOS.find(p => p.cod === c)).filter(p => p && p.gbp);
   if(!ps.length){ toast("Ninguno de esos está guardado en el servidor."); return false; }
@@ -24161,7 +24277,7 @@ function irAgendaPg(){
 /* V.0.12.72: el aviso de pagos al celular (Damián eligió "Notificación de
    Punto" en vez de WhatsApp). Lo recibe el mismo que ve la franja de arriba
    (agenda de pagos + Gerencia). El navegador da una suscripción, el servidor
-   la guarda y cada mañana a las 9 manda el aviso (src/lib/punto-push.ts). El
+   la guarda y cada mañana a las 7 manda el aviso (src/lib/punto-push.ts). El
    que lo muestra en el celular es /punto-sw.js. */
 const pgPushPuede = () => pgPuede() && puede("gerencia");
 const pgPushHay = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -24196,11 +24312,11 @@ async function pgPushPintar(){
   if(sub){
     // Que el servidor lo tenga con el usuario de ahora (una vez por visita).
     if(!PG.pushSync){ PG.pushSync = true; pedirJson("POST", PG_URL, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() }); }
-    b.innerHTML = '<span>' + ico + 'Este celular recibe el aviso de pagos cada mañana a las 9, si hay vencidos o por vencer.</span>' +
+    b.innerHTML = '<span>' + ico + 'Este celular recibe el aviso de pagos cada mañana a las 7, si hay vencidos o por vencer.</span>' +
       '<button class="b3" type="button" data-pg-push="probar">Probar</button>' +
       '<button class="link-chico" type="button" data-pg-push="apagar">Apagar en este celular</button>';
   } else {
-    b.innerHTML = '<span>' + ico + '¿Querés que te avise al celular? Cada mañana a las 9, si hay pagos vencidos o por vencer.</span>' +
+    b.innerHTML = '<span>' + ico + '¿Querés que te avise al celular? Cada mañana a las 7, si hay pagos vencidos o por vencer.</span>' +
       '<button class="b2" type="button" data-pg-push="prender">Avisarme en este celular</button>';
   }
   b.hidden = false;
@@ -24556,12 +24672,14 @@ function productoDeGbp(a){
 function fleteConIva(f){ return +f > 0 ? cent(+f * 1.21) : 0; }
 /** El flete fijo de un artículo de GBP, guardado en el servidor. */
 async function guardarFleteServidor(cod, extras){
+  ART_GUARDADOS++;
   try{
     const r = await fetch(GBP_URL, { method:"PATCH", credentials:"same-origin", cache:"no-store",
       headers:{ "Content-Type":"application/json" }, body: JSON.stringify(Object.assign({ cod }, extras)) });
     const d = await r.json().catch(() => null);
     if(!r.ok || !d || d.error) toast("El flete de " + cod + " no se guardó en el servidor: " + ((d && d.error) || "probá de nuevo."));
   }catch(e){ toast("El flete de " + cod + " no se guardó en el servidor: revisá la conexión."); }
+  ART_GUARDADOS++;
 }
 /* El flete % de cada proveedor (Proveedores), por su razón social: el
    artículo de GBP trae el proveedor en "cat" (la categoría de GBP). */
@@ -24669,10 +24787,10 @@ function pintarGbpGuardados(d){
     reiniciando, se cortó internet...), prueba de nuevo hasta 3 veces y, si
     sigue sin poder, lo dice arriba: antes la pantalla quedaba sin ellos sin
     avisar nada (23/11/2026, Damián: "los artículos no se ven"). */
-async function traerDeGbp(){
+async function traerDeGbp(libre){
   for(let vez = 1; vez <= 4; vez++){
-    const r = await traerDeGbpUnaVez();
-    if(r === true) return true;
+    const r = await traerDeGbpUnaVez(libre);
+    if(r === true || r === "ocupado") return r;
     GBP.reintentos = vez;
     if(vez === 4){
       toast("No pude traer los artículos de GBP (" + r + "). Recargá la página; si sigue, avisá.");
@@ -24682,7 +24800,9 @@ async function traerDeGbp(){
     await esperar(3000 * vez);
   }
 }
-async function traerDeGbpUnaVez(){
+/** libre (V.0.12.94): se pregunta recién cuando ya llegaron; si dice que no,
+    no se toca la pantalla y devuelve "ocupado". */
+async function traerDeGbpUnaVez(libre){
   const pedidoA = Date.now();
   try{
     const [r, rp] = await Promise.all([
@@ -24693,9 +24813,10 @@ async function traerDeGbpUnaVez(){
     if(!r.ok) return "el servidor contestó " + r.status;
     let dp = null;
     try{ dp = rp && rp.ok ? await rp.json() : null; }catch(x){ dp = null; }
+    const d = await r.json();
+    if(libre && !libre()) return "ocupado";
     // Sin proveedores no hay flete %: se avisa y se vuelve a probar (ver ponerFletesProv).
     ponerFletesProv(dp);
-    const d = await r.json();
     GBP.ok = true;
     const f = d && d.fecha ? Date.parse(d.fecha) : NaN;
     GBP.fechaMs = isFinite(f) ? f : 0;
