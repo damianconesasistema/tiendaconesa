@@ -5,8 +5,8 @@
 // comprobantes" y "el recibo que se emite, uno que cuente una y otra lo
 // otro". Cada caja se abre y se cierra con su propio conteo ("Sí, conteo
 // separado") y la S.R.L. se parte igual ("No, partila igual"): se decide por
-// el tipo de comprobante, no por el CAE (la S.R.L. no factura por ARCA desde
-// Punto). Diseño: docs/superpowers/specs/2026-12-10-dos-cajas-de-efectivo-design.md
+// el tipo de comprobante, no por el CAE (la S.R.L. factura por ARCA desde
+// Punto recién desde la V.0.12.87). Diseño: docs/superpowers/specs/2026-12-10-dos-cajas-de-efectivo-design.md
 //
 // - La factura (con CAE o interna) y sus notas van a la caja marcada "arca";
 //   el Recibo X ("sin-comprobante") y el pedido interno, a la marcada "x".

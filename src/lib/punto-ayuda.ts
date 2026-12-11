@@ -130,7 +130,7 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["cobrar", "facturar", "factura", "recibo", "pagar", "efectivo", "vuelto", "emitir", "por cobrar", "dolares"],
     permisos: ["cobrar"],
     pasos: [
-      "La caja tiene que estar abierta hoy (mirá «Abrir y cerrar la caja»).",
+      "Tiene que estar abierta hoy la caja de lo que vas a emitir: **EFECTIVO** para la factura, **EFECTIVO 2** para el Recibo X (mirá «Abrir y cerrar las cajas»).",
       "Entrá a **Comprobantes**: arriba están los **Pedidos por cobrar**. Tocá **Abrir y cobrar** en el del cliente.",
       "Se abre en la pantalla de venta. Revisá el cliente, el documento y la forma de pago. Si querés el remito impreso con la factura, tildá **Sale con remito**.",
       "Tocá **Emitir factura**, **Emitir Recibo** (sin factura) o **Cerrar como pedido interno**.",
@@ -138,6 +138,8 @@ export const AYUDA: TemaAyuda[] = [
       "Los presupuestos del día se cobran igual, desde **Presupuestos de hoy**, en Comprobantes.",
     ],
     ojo: [
+      "La plata va sola a su caja: no hay que elegirla. La factura en efectivo entra en EFECTIVO y el Recibo X en EFECTIVO 2.",
+      "La caja tiene que estar abierta aunque pague con tarjeta o transferencia. Si está cerrada, Punto te dice cuál falta abrir y no emite nada.",
       "El stock sale recién cuando se cobra.",
       "Si el cliente se fue sin pagar: **Anular, no se cobra**. Para dejarlo para después: **Devolver a la caja sin cobrar**.",
       "Si quedó abierta la caja de otro día, no deja cobrar: primero cerrala.",
@@ -161,19 +163,21 @@ export const AYUDA: TemaAyuda[] = [
   {
     id: "caja",
     grupo: "Venta y caja",
-    titulo: "Abrir y cerrar la caja",
-    resumen: "El conteo de la mañana, los movimientos y el cierre del día.",
-    palabras: ["caja", "abrir caja", "cerrar caja", "arqueo", "cierre", "billetes", "retiro", "movimiento", "gasto", "apertura"],
+    titulo: "Abrir y cerrar las cajas",
+    resumen: "Las dos cajas de efectivo: el conteo de la mañana, los movimientos y el cierre del día.",
+    palabras: ["caja", "cajas", "dos cajas", "efectivo", "efectivo 2", "recibo x", "abrir caja", "cerrar caja", "arqueo", "cierre", "billetes", "retiro", "movimiento", "gasto", "apertura"],
     permisos: ["caja"],
     pasos: [
-      "Entrá a **Caja**. A la mañana, **Abrir caja**: contá los billetes de cada valor y poné las monedas y los dólares.",
-      "Lo que entra o sale durante el día y no es una venta va con **Anotar movimiento**.",
-      "A la noche, **Cerrar caja**: contá de nuevo, poné cuánto se retira y adónde va.",
+      "Entrá a **Caja**. Cada sucursal tiene dos cajas de efectivo: **EFECTIVO**, para las facturas y sus notas, y **EFECTIVO 2**, para el Recibo X y los pedidos internos. Tocá el nombre de la que querés ver.",
+      "A la mañana, **Abrir caja** en cada una: contá los billetes de cada valor y poné las monedas y los dólares. Los billetes de una no se mezclan con los de la otra.",
+      "Lo que entra o sale durante el día y no es una venta va con **Anotar movimiento**. En **De qué cuenta** elegís de cuál de las dos.",
+      "A la noche, **Cerrar caja** en cada una: contá de nuevo, poné cuánto se retira y adónde va.",
       "Punto te muestra lo contado, lo que tendría que haber, la diferencia y lo que queda para mañana. Imprimilo.",
     ],
     ojo: [
       "Abrir y cerrar la caja lo puede quien tiene Caja y Cobrar, o Cuentas.",
-      "Si queda abierta la caja de otro día, no se puede cobrar hasta cerrarla.",
+      "Si queda abierta una caja de otro día, no se puede cobrar con ella hasta cerrarla y volver a abrirla.",
+      "Si un cierre quedó mal contado, Gerencia puede eliminar el último de esa caja, y se cuenta de nuevo.",
     ],
     capturas: [],
   },
@@ -190,7 +194,10 @@ export const AYUDA: TemaAyuda[] = [
       "Para cobrarle: en **Caja**, **Cobrar cuenta corriente**, o desde el cliente con **Cobrar**. Puede pagar lo que debe o dejar un **Pago a cuenta**.",
       "Si le queda saldo a favor, se le descuenta solo en la próxima compra.",
     ],
-    ojo: ["Habilitarla lo puede solo quien tiene el permiso Habilitar cuenta corriente."],
+    ojo: [
+      "Si paga en efectivo, cada parte va sola a su caja: lo que cancela facturas, a EFECTIVO; lo que cancela Recibos X o pedidos internos, a EFECTIVO 2. En el pago a cuenta, la caja la elegís vos.",
+      "Habilitarla lo puede solo quien tiene el permiso Habilitar cuenta corriente.",
+    ],
     capturas: [],
   },
 
