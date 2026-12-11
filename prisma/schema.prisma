@@ -1075,3 +1075,45 @@ model PuntoDevolucion {
 
   @@index([creadoEn])
 }
+
+/// El acopio (migracion 77, V.0.12.95): lo que el cliente pago y deja en el
+/// deposito para retirar despues, de una vez o en partes. Unido a su
+/// comprobante (documentoId) o cargado a mano (los de GBP o en papel). El
+/// stock ya bajo al cobrar; esto anota lo que sigue fisicamente en el
+/// deposito. Reglas en src/lib/punto-acopio-reglas.ts.
+model PuntoAcopio {
+  id            String    @id @default(cuid())
+  /// El de la carga a mano (doble clic); null en el que sale de un comprobante.
+  idLocal       String?   @unique
+  numero        Int       @unique
+  creadoEn      DateTime  @default(now())
+  actualizadoEn DateTime  @default(now()) @updatedAt
+  version       Int       @default(1)
+  /// srl | cnc | tsl
+  sucursal      String
+  /// BA | TS: donde se retira.
+  dep           String
+  clienteId     String?
+  cliente       String
+  documentoId   String?   @unique
+  /// "Factura B 0006-00000123", o lo que escribio el que lo cargo a mano.
+  origen        String
+  /// [{cod, tit, cant, retirado, piezas?}]
+  renglones     Json
+  pendiente     Float
+  /// abierto | completo | anulado
+  estado        String    @default("abierto")
+  /// [{n, idLocal, en, por, nombre, renglones:[{i, cod, cant}], nota, deshecho?}]
+  retiros       Json      @default("[]")
+  /// [{en, por, tipo, ref?, cambios?, texto}]
+  ajustes       Json      @default("[]")
+  descontoStock Boolean   @default(false)
+  nota          String    @default("")
+  usuario       String
+  anuladoEn     DateTime?
+  anuladoPor    String?
+  motivoAnula   String?
+
+  @@index([sucursal, estado])
+  @@index([clienteId])
+}

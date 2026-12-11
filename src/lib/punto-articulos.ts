@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { piezasDe } from "@/lib/punto-acopio-reglas";
 import {
   type CambioExcel,
   type ColumnasProveedor,
@@ -487,6 +488,31 @@ export async function codigosEnTx(tx: Prisma.TransactionClient, cods: string[]):
     if (a && typeof a.cod === "string" && buscados.has(a.cod)) hay.add(a.cod);
   }
   return hay;
+}
+
+/** V.0.12.95 (el acopio): las piezas de cada codigo, leyendo los articulos
+ *  una sola vez, con la regla de moverStockEnTx (piezasDe, en
+ *  src/lib/punto-acopio-reglas.ts). */
+export async function piezasEnTx(
+  tx: Prisma.TransactionClient,
+  cods: string[],
+): Promise<(cod: string) => { cod: string; cant: number }[] | undefined> {
+  const c = await leerCrudo(tx);
+  const lista = c && Array.isArray(c.d.articulos) ? (c.d.articulos as ArticuloPunto[]) : [];
+  const porCodigo = new Map<string, ArticuloPunto>();
+  for (const a of lista) if (a && typeof a.cod === "string") porCodigo.set(a.cod, a);
+  const pedidos = new Set(cods);
+  return (cod: string) =>
+    pedidos.has(cod)
+      ? piezasDe(
+          cod,
+          (x) => {
+            const pz = porCodigo.get(x)?.combo?.piezas;
+            return Array.isArray(pz) && pz.length ? pz.map((p) => ({ cod: String(p.cod), cant: Number(p.cant) || 1 })) : null;
+          },
+          (x) => porCodigo.has(x),
+        )
+      : undefined;
 }
 
 export async function articuloEnTx(tx: Prisma.TransactionClient, cod: string): Promise<ArticuloPunto | null> {

@@ -429,6 +429,13 @@ export function siguienteDevolucion(tx: Prisma.TransactionClient): Promise<numbe
   return siguiente(tx, `${NUMERADOR}devolucion`, 1);
 }
 
+/** El numero del acopio, "Acopio 12" (V.0.12.95, src/lib/punto-acopio.ts):
+ *  una serie unica, "n2:acopio", que arranca en 1. Adentro de la transaccion
+ *  que lo crea: si no se guarda, no se gasta. */
+export function siguienteAcopio(tx: Prisma.TransactionClient): Promise<number> {
+  return siguiente(tx, `${NUMERADOR}acopio`, 1);
+}
+
 export function siguienteRecibo(tx: Prisma.TransactionClient, sucursal: string): Promise<number> {
   if (!SUCURSALES.includes(sucursal)) throw new Error("Esa razón social no existe.");
   return siguiente(tx, `${NUMERADOR}${sucursal}:recibo`, 1);
