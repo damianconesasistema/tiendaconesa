@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.94";
+export const APP_VERSION = "V.0.12.95";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.95",
+    date: "2026-12-11",
+    changes: [
+      "Acopio: lo que el cliente pagó y retira después. Al cobrar, tildá «Lo retira después (acopio)»; la venta baja el stock y queda anotado lo que falta entregar.",
+      "Comprobantes → En acopio: cada vez que viene a buscar algo, Retiro con las cantidades y sale el remito para que firme. Se puede deshacer el último retiro y reimprimir el remito.",
+      "Si te olvidaste la casilla, en el comprobante está «Pasar a acopio». Los de antes de Punto se cargan con «Cargar acopio».",
+      "En Artículos el stock es lo que hay para vender y al lado dice «+N en acopio»; la ficha muestra de qué cliente es. En Venta y en Clientes se ve lo que el cliente tiene para retirar.",
+      "La nota de crédito de una factura en acopio pregunta si lo devuelto sale de lo que tenía sin retirar.",
+    ],
+  },
   {
     version: "V.0.12.94",
     date: "2026-12-11",

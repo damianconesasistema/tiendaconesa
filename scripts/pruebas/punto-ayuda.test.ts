@@ -68,3 +68,16 @@ test("el Asistente lo ven todos: ya no es un permiso para tildar", () => {
   assert.ok(!AREAS_PUNTO.some((a) => a.id === "asistente"));
   assert.deepEqual(leerPunto("venta,asistente"), ["venta"], "lo guardado con asistente se ignora al leer");
 });
+
+// V.0.12.95: el acopio. Damián, 11/12/2026: "una venta que pagan y no
+// retiran la mercaderia ... que quede como a cuenta".
+test("la ayuda explica el acopio", () => {
+  const t = AYUDA.find((x) => x.id === "acopio");
+  assert.ok(t, "falta el tema acopio");
+  assert.equal(t.grupo, "Comprobantes");
+  const s = textos(t).join(" ");
+  for (const que of ["Lo retira después", "**Retiro**", "remito", "firma", "Pasar a acopio", "Cargar acopio", "en acopio", "para vender", "Nota de crédito", "Anular"])
+    assert.ok(s.includes(que), "acopio: falta " + que);
+  for (const p of ["acopio", "retira despues", "pagado sin retirar"]) assert.ok(t.palabras.includes(p), "el buscador no encuentra: " + p);
+  assert.match(textos(AYUDA.find((x) => x.id === "comprobantes")!).join(" "), /En acopio/, "comprobantes: falta el tipo En acopio");
+});

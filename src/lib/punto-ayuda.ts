@@ -210,7 +210,7 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["comprobantes", "buscar factura", "reimprimir", "pdf", "imprimir", "remito", "historial", "ventas anteriores", "whatsapp"],
     permisos: ["comprobantes"],
     pasos: [
-      "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, Scrap, Eliminados o todo.",
+      "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, En acopio, Scrap, Eliminados o todo.",
       "Elegí el período: de Hoy a Último año (de entrada, los últimos 30 días).",
       "En el buscador poné el cliente, el número, el vendedor o un artículo.",
       "Tocá el renglón para ver los artículos. Ahí están **PDF**, **Imprimir**, **WhatsApp** y **Remito**.",
@@ -252,6 +252,32 @@ export const AYUDA: TemaAyuda[] = [
     ojo: [
       "El stock vuelve al depósito de la factura.",
       "Si la factura tiene CAE, la nota de crédito también va a ARCA.",
+    ],
+    capturas: [],
+  },
+
+  {
+    // V.0.12.95. Damián, 11/12/2026: "una venta que pagan y no retiran la
+    // mercaderia ... que quede como a cuenta".
+    id: "acopio",
+    grupo: "Comprobantes",
+    titulo: "Acopio: lo que pagó y retira después",
+    resumen: "El cliente pagó y se lleva la mercadería de a partes, cada vez con su remito.",
+    palabras: ["acopio", "retira despues", "pagado sin retirar", "a cuenta", "retiro", "remito de retiro", "deja la mercaderia", "entrega parcial"],
+    permisos: ["cobrar", "despachar"],
+    pasos: [
+      "Al cobrar, tildá **Lo retira después (acopio)** y emití como siempre. La venta baja el stock y queda en acopio.",
+      "Te pregunta si se lleva algo ahora: poné cuánto en **Se lleva** y **Guardar retiro**, o **Nada por ahora**.",
+      "Cada vez que viene a buscar algo: **Comprobantes → En acopio**, **Retiro**, las cantidades y **Guardar retiro**. Sale el remito para que lo firme.",
+      "Si te olvidaste la casilla: en el comprobante, **Pasar a acopio**.",
+      "Los de antes de Punto (GBP o en papel): **Cargar acopio**, con el cliente, de dónde viene y los artículos.",
+      "En Artículos, el stock es lo que hay **para vender**; al lado dice **+N en acopio**. En el depósito hay las dos cosas juntas.",
+    ],
+    ojo: [
+      "En Venta y en la ficha del cliente se ve lo que tiene para retirar, con el botón **Retiro**.",
+      "Si devuelve algo, la **Nota de crédito** pregunta si sale de lo que tenía sin retirar.",
+      "Un retiro mal anotado se deshace desde la ventana del acopio. **Anular** un acopio lo hace quien administra los usuarios.",
+      "La cuenta corriente no va en acopio: se lleva firmando el recibo de retiro.",
     ],
     capturas: [],
   },
