@@ -1,4 +1,5 @@
 import { registrar } from "@/lib/actividad";
+import { acopioTrasEliminar } from "@/lib/punto-acopio";
 import { ajustarStockDe, eliminarDocumento } from "@/lib/punto-documentos";
 import { motivoParaLaPantalla } from "@/lib/punto-error";
 import { puedePunto } from "@/lib/punto-permisos";
@@ -59,6 +60,9 @@ export async function POST(req: Request): Promise<Response> {
     if ("error" in r) return json({ error: r.error });
     // Eliminada, lo vendido vuelve al deposito; recuperada, sale otra vez.
     const stock = await ajustarStockDe(r.doc.id);
+    // V.0.12.95: el acopio de la venta se anula (o vuelve); la nota que
+    // había bajado lo pendiente lo devuelve (o lo baja otra vez).
+    await acopioTrasEliminar(r.doc.id, recuperar, quien);
     const total = r.doc.total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     await registrar(
       `Punto: ${recuperar ? "recuperó" : "eliminó"} ${r.doc.comp.replace(/^\d+\./, "")} ${r.doc.nroTexto}`,

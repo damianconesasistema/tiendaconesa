@@ -229,3 +229,8 @@ test("permisos: retira el de Despachar; cargar y anular, solo el admin", () => {
   assert.deepEqual(permisosAcopio((id) => id === "despachar", false), { retira: true, carga: false, anula: false });
   assert.deepEqual(permisosAcopio(() => false, true), { retira: false, carga: true, anula: true });
 });
+
+test("el remito de retiro se llama por acopio y retiro", async () => {
+  const { nombreArchivoRetiro } = await import("../../src/lib/punto-acopio-pdf.ts");
+  assert.equal(nombreArchivoRetiro(12, 3), "Remito-de-retiro-Acopio-12-3.pdf");
+});

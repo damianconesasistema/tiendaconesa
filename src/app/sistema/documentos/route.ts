@@ -12,6 +12,7 @@ import {
   limpiarEdicion,
   listarDocumentos,
 } from "@/lib/punto-documentos";
+import { type ResumenAcopio, acopioTrasEditar, crearDesdeDocumento, resumenesDe, revisarEdicion } from "@/lib/punto-acopio";
 import { motivoParaLaPantalla } from "@/lib/punto-error";
 import { porQueNoCobra } from "@/lib/punto-cierres";
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
@@ -68,6 +69,18 @@ function deOtroUsuario(yo: unknown, quien: string): string | null {
   return `En esta compu ahora entró ${quien}: recargá la página para seguir con tu usuario. No se guardó nada.`;
 }
 
+/** V.0.12.95: el acopio de cada comprobante (o null), para Comprobantes. Si
+ *  no se puede leer, la lista sale igual, sin acopios. */
+async function conAcopio<T extends { id: string }>(docs: T[]): Promise<(T & { acopio: ResumenAcopio | null })[]> {
+  let por: Record<string, ResumenAcopio> = {};
+  try {
+    por = await resumenesDe(docs.map((d) => d.id));
+  } catch {
+    por = {};
+  }
+  return docs.map((d) => ({ ...d, acopio: por[d.id] ?? null }));
+}
+
 export async function GET(req: Request): Promise<Response> {
   if ((await quienEntra()) !== "ok") return json({ error: "Tenés que entrar con tu usuario." }, 401);
   const u = new URL(req.url);
@@ -92,7 +105,7 @@ export async function GET(req: Request): Promise<Response> {
         dni: (u.searchParams.get("dni") ?? "").replace(/\D/g, ""),
       });
       const docs = veRecibos ? r.documentos : r.documentos.filter((d) => d.tipo !== "sin-comprobante");
-      return json({ documentos: docs, hayMas: r.hayMas });
+      return json({ documentos: await conAcopio(docs), hayMas: r.hayMas });
     }
     // V.0.12.04: cada sucursal ve sus comprobantes ("son otras sucursales"),
     // y nadie pide los de una sucursal donde no trabaja.
@@ -108,7 +121,7 @@ export async function GET(req: Request): Promise<Response> {
       contadores(),
     ]);
     const documentos = veRecibos ? lista.documentos : lista.documentos.filter((d) => d.tipo !== "sin-comprobante");
-    return json({ ...lista, documentos, contadores: numeros, dias });
+    return json({ ...lista, documentos: await conAcopio(documentos), contadores: numeros, dias });
   } catch {
     return json({ error: "No pude leer los comprobantes guardados." });
   }
@@ -118,7 +131,7 @@ export async function POST(req: Request): Promise<Response> {
   if ((await quienEntra()) !== "ok")
     return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario. La venta queda en pantalla." }, 401);
 
-  let cuerpo: { documento?: unknown; edita?: unknown; yo?: unknown; ventaId?: unknown };
+  let cuerpo: { documento?: unknown; edita?: unknown; yo?: unknown; ventaId?: unknown; acopio?: unknown };
   try {
     cuerpo = (await req.json()) as typeof cuerpo;
   } catch {
@@ -173,8 +186,13 @@ export async function POST(req: Request): Promise<Response> {
         const mal = original && otraSucursal(original.sucursal);
         if (mal) return json({ error: mal }, 400);
       }
+      // V.0.12.95: con acopio, no puede quedar menos de lo que ya retiró ni
+      // cambiar de depósito con retiros.
+      const noAcopio = await revisarEdicion(ed.id, limpio.doc.renglones, { deposito: limpio.doc.deposito, traida: limpio.doc.traida });
+      if (noAcopio) return json({ error: noAcopio });
       const r = await editarPresupuesto(ed, limpio.doc, quien);
       if ("error" in r) return json({ error: r.error });
+      if (!r.repetido) await acopioTrasEditar(r.doc.id, quien);
       if (!r.repetido) {
         const total = r.doc.total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         await registrar(
@@ -212,6 +230,20 @@ export async function POST(req: Request): Promise<Response> {
     // El stock sale al cobrar. Tambien en el repetido: si el primero se
     // corto antes de moverlo, lo hace este; si ya salio, no hace nada.
     const stock = await ajustarStockDe(doc.id, true);
+    // V.0.12.95: "Lo retira después (acopio)". Después de que el comprobante
+    // quedó guardado, aparte: si no se puede, la venta vale igual y la
+    // pantalla avisa que se pase desde Comprobantes.
+    let conAcopioNuevo: Record<string, unknown> = {};
+    if (cuerpo.acopio === true) {
+      try {
+        const a = await crearDesdeDocumento(doc.id, quien);
+        conAcopioNuevo = typeof a === "string" ? { acopioError: a } : { acopio: a.acopio };
+        if (typeof a !== "string" && !a.yaEstaba)
+          await registrar(`Punto: acopio ${a.acopio.numero}`, `${a.acopio.origen} · ${a.acopio.cliente} · lo retira después`, quien);
+      } catch {
+        conAcopioNuevo = { acopioError: "No se pudo crear el acopio." };
+      }
+    }
     if (!repetido) {
       const total = doc.total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       await registrar(
@@ -220,7 +252,7 @@ export async function POST(req: Request): Promise<Response> {
         quien,
       );
     }
-    return json({ ok: true, documento: doc, repetido, stock });
+    return json({ ok: true, documento: doc, repetido, stock, ...conAcopioNuevo });
   } catch (e) {
     return json({ error: "No se pudo guardar el comprobante: " + motivoParaLaPantalla(e, "error del servidor") + "." });
   }

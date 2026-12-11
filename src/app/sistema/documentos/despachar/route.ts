@@ -1,5 +1,6 @@
 import { registrar } from "@/lib/actividad";
 import { despacharDocumento } from "@/lib/punto-documentos";
+import { abiertoDe } from "@/lib/punto-acopio";
 import { puedePunto } from "@/lib/punto-permisos";
 import { yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../../clave";
@@ -69,6 +70,9 @@ export async function POST(req: Request): Promise<Response> {
   const deshacer = cuerpo.deshacer === true;
 
   try {
+    // V.0.12.95: con acopio abierto la mercadería sale con los retiros.
+    if (!deshacer && (await abiertoDe(id)))
+      return json({ error: "Ese comprobante está en acopio: lo entregan los retiros (Comprobantes → En acopio)." });
     const r = await despacharDocumento(
       id,
       { usuario: yo.usuario, nombre: yo.nombre, admin: yo.adminUsuarios },

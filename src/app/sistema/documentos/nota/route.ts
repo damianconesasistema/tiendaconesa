@@ -1,4 +1,5 @@
 import { registrar } from "@/lib/actividad";
+import { acopioTrasNota } from "@/lib/punto-acopio";
 import { ajustarStockDe, crearNota, limpiarNota } from "@/lib/punto-documentos";
 import { motivoParaLaPantalla } from "@/lib/punto-error";
 import { puedePunto } from "@/lib/punto-permisos";
@@ -57,6 +58,9 @@ export async function POST(req: Request): Promise<Response> {
     if ("error" in r) return json({ error: r.error });
     const { doc, repetido } = r;
     const stock = await ajustarStockDe(doc.id, true);
+    // V.0.12.95: si la factura tiene acopio, "lo devuelto sale de lo que
+    // tenía sin retirar" (tildado si no viene). Aparte: nunca corta la nota.
+    if (doc.tipo === "nota-credito") await acopioTrasNota(doc.id, cuerpo.acopioPendiente !== false, quien);
     if (!repetido) {
       const total = doc.total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const dt = (doc.datos ?? {}) as { facturaNro?: string; motivo?: string };
