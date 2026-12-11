@@ -62,7 +62,8 @@ export async function POST(req: Request): Promise<Response> {
     const stock = await ajustarStockDe(r.doc.id);
     // V.0.12.95: el acopio de la venta se anula (o vuelve); la nota que
     // había bajado lo pendiente lo devuelve (o lo baja otra vez).
-    await acopioTrasEliminar(r.doc.id, recuperar, quien);
+    // Si el acopio se había anulado con "vuelve a para vender", se compensa.
+    stock.push(...(await acopioTrasEliminar(r.doc.id, recuperar, quien)));
     const total = r.doc.total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     await registrar(
       `Punto: ${recuperar ? "recuperó" : "eliminó"} ${r.doc.comp.replace(/^\d+\./, "")} ${r.doc.nroTexto}`,

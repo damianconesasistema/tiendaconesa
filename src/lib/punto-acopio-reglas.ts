@@ -36,7 +36,7 @@ export type CambioNota = { i: number; cod: string; baja: number };
 export type Ajuste = {
   en: string;
   por: string;
-  tipo: "nota" | "nota-eliminada" | "nota-recuperada" | "edicion" | "anulado" | "eliminado" | "recuperado";
+  tipo: "nota" | "nota-eliminada" | "nota-recuperada" | "edicion" | "anulado" | "eliminado" | "recuperado" | "compensado" | "compensado-vuelto";
   /** La nota de crédito (o lo que lo causó). */
   ref?: string;
   cambios?: CambioNota[];
@@ -218,9 +218,19 @@ export function deshacerUltimoRetiro(
   if (ult.por !== yo.usuario && !yo.admin)
     return `Lo entregó ${ult.nombre || ult.por}: solo esa persona o quien administra los usuarios lo puede deshacer.`;
   const renglones = a.renglones.map((r) => ({ ...r }));
+  // Por su posición si sigue ahí; si el comprobante se editó (se sacó o se
+  // movió un renglón), por código: en los renglones de ese código que tengan
+  // retirado, del último para atrás.
   for (const x of ult.renglones) {
-    const r = renglones[x.i];
-    if (r) r.retirado = Math.max(0, r3((Number(r.retirado) || 0) - x.cant));
+    let falta = r3(x.cant);
+    const saca = (r: RenglonAcopio | undefined) => {
+      if (!r || r.cod !== x.cod || !(falta > 0)) return;
+      const baja = Math.min(falta, Number(r.retirado) || 0);
+      r.retirado = r3((Number(r.retirado) || 0) - baja);
+      falta = r3(falta - baja);
+    };
+    saca(renglones[x.i]);
+    for (let j = renglones.length - 1; j >= 0 && falta > 0; j--) if (j !== x.i) saca(renglones[j]);
   }
   const retiros = a.retiros.map((r, j) => (j === k ? { ...r, deshecho: { en: ahora, por: yo.usuario } } : r));
   return { renglones, retiros };
@@ -250,6 +260,73 @@ export function aplicarNota(
     }
   });
   return { renglones, cambios, falto };
+}
+
+/** Pasar a acopio una factura que ya tenía notas de crédito: cada nota baja
+ *  lo que devolvió (por posición, como la nota), en orden. Queda por nota
+ *  lo que bajó, para que si después se elimina, vuelva. */
+export function aplicarNotasPrevias(
+  rs: readonly RenglonAcopio[],
+  notas: readonly { ref: string; cants: readonly number[] }[],
+): { renglones: RenglonAcopio[]; notas: { ref: string; cambios: CambioNota[] }[] } {
+  let renglones = rs.map((r) => ({ ...r }));
+  const hechas: { ref: string; cambios: CambioNota[] }[] = [];
+  for (const n of notas) {
+    const r = aplicarNota(renglones, n.cants, true);
+    renglones = r.renglones;
+    if (r.cambios.length) hechas.push({ ref: n.ref, cambios: r.cambios });
+  }
+  return { renglones, notas: hechas };
+}
+
+/** Lo que volvió a para vender al anular (por posición) y todavía no se
+ *  compensó: si después se elimina el comprobante o se hace una nota de
+ *  crédito, eso ya está en el stock y no tiene que volver otra vez. */
+export function restanteDevuelto(ajustes: readonly Ajuste[]): CambioNota[] {
+  let k = -1;
+  for (let j = ajustes.length - 1; j >= 0; j--)
+    if (ajustes[j].tipo === "anulado") {
+      k = j;
+      break;
+    }
+  if (k < 0) return [];
+  const resto = (ajustes[k].cambios ?? []).map((c) => ({ ...c }));
+  for (const x of ajustes.slice(k + 1)) {
+    if (x.tipo !== "compensado" && x.tipo !== "compensado-vuelto") continue;
+    for (const c of x.cambios ?? []) {
+      const r = resto.find((y) => y.i === c.i && y.cod === c.cod);
+      if (r) r.baja = r3(r.baja + (x.tipo === "compensado" ? -c.baja : c.baja));
+    }
+  }
+  return resto.filter((c) => c.baja > 0);
+}
+
+/** Cuánto se saca de nuevo del stock: todo lo que quedaba (al eliminar el
+ *  comprobante, `cants` null) o, con una nota, hasta lo devuelto en cada
+ *  posición. */
+export function aCompensar(resto: readonly CambioNota[], cants: readonly number[] | null): CambioNota[] {
+  return resto
+    .map((c) => ({ i: c.i, cod: c.cod, baja: r3(cants ? Math.min(c.baja, Math.max(0, Number(cants[c.i]) || 0)) : c.baja) }))
+    .filter((c) => c.baja > 0);
+}
+
+/** El remito de un retiro: lo que se llevó y lo que le quedaba después de
+ *  ese retiro, por código (el comprobante pudo editarse y moverse los
+ *  renglones). */
+export function remitoDeRetiro(
+  rs: readonly RenglonAcopio[],
+  retiros: readonly Retiro[],
+  n: number,
+): { lleva: { cod: string; tit: string; cant: number }[]; queda: { cod: string; tit: string; cant: number }[] } {
+  const ret = retiros.find((r) => r.n === n);
+  const titDe = (cod: string, i?: number) => (i != null && rs[i]?.cod === cod ? rs[i].tit : (rs.find((r) => r.cod === cod)?.tit ?? ""));
+  const lleva = (ret?.renglones ?? []).map((x) => ({ cod: x.cod, tit: titDe(x.cod, x.i), cant: r3(x.cant) }));
+  const total = new Map<string, number>();
+  for (const r of rs) total.set(r.cod, r3((total.get(r.cod) ?? 0) + (Number(r.cant) || 0)));
+  for (const r of retiros)
+    if (!r.deshecho && r.n <= n) for (const x of r.renglones) total.set(x.cod, r3((total.get(x.cod) ?? 0) - x.cant));
+  const queda = [...total].filter(([, c]) => c > 0).map(([cod, cant]) => ({ cod, tit: titDe(cod), cant }));
+  return { lleva, queda };
 }
 
 /** La nota se eliminó: lo que bajó vuelve a estar pendiente. */

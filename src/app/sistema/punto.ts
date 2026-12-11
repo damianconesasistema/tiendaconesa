@@ -15208,7 +15208,7 @@ function trasEmitir(res){
     return;
   }
   const chkR = document.getElementById("chkRemito");
-  const conRemito = !!(chkR && chkR.checked) && !!(g && g.id && !g.eliminado) && ["factura", "sin-comprobante", "pedido-interno"].indexOf(g.tipo) >= 0;
+  const conRemito = !!(chkR && chkR.checked) && !(document.getElementById("chkAcopio") || {}).checked && !!(g && g.id && !g.eliminado) && ["factura", "sin-comprobante", "pedido-interno"].indexOf(g.tipo) >= 0;
   if(chkR) chkR.checked = false;
   // V.0.12.95: «Lo retira después (acopio)», antes de limpiar la venta.
   const chkA = document.getElementById("chkAcopio");
@@ -15633,6 +15633,27 @@ function accionesCp(d, vendido){
       : "") +
     (puede("eliminar") && !((d.datos || {}).arca || {}).cae ? bt("eliminar", "Eliminar", "b3", "Sale de la lista y de la Caja; se puede recuperar") : "");
 }
+/* [notaCuerpo:ini] V.0.12.95 (revisión final): lo que se manda al hacer la
+   nota. La de crédito va con las cantidades y, si la factura tiene acopio
+   abierto, si lo devuelto sale de lo que tenía sin retirar; la de débito,
+   con el monto y el motivo (scripts/pruebas/punto-acopio-pantalla.test.ts). */
+function cuerpoNota(o){
+  const c = Object.assign({}, o.base);
+  if(o.nc){
+    c.cants = o.cants || [];
+    if(!c.cants.some(x => x > 0)) return { error: "Marcá cuántos de cada artículo se devuelven." };
+    if(o.ac){
+      if(o.exceso) return { error: o.exceso };
+      c.acopioPendiente = !!o.acopioPend;
+    }
+    return { cuerpo: c };
+  }
+  c.monto = o.monto;
+  if(!(c.monto > 0)) return { error: "Poné el monto de la nota de débito.", foco: "ndMonto" };
+  if(!o.motivo) return { error: "Poné el motivo de la nota de débito.", foco: "notaMotivo" };
+  return { cuerpo: c };
+}
+/* [notaCuerpo:fin] */
 /* V.0.99.96: la nota de crédito o de débito de una factura A o B. La de
    crédito devuelve artículos (vuelven al stock del depósito de la factura);
    la de débito suma un monto. Las dos internas, como la factura: sin CAE. */
@@ -15698,17 +15719,13 @@ function abrirNota(d, clase){
   document.getElementById("notaHacer").addEventListener("click", async e => {
     const b = e.currentTarget;
     const motivo = document.getElementById("notaMotivo").value.replace(/[<>]/g, "").trim();
-    const cuerpoPost = { facturaId: d.id, clase, idLocal, motivo, puesto: S.puesto, yo: soyYo() };
-    if(nc){ cuerpoPost.cants = cants(); if(!cuerpoPost.cants.some(x => x > 0)){ toast("Marcá cuántos de cada artículo se devuelven."); return; } }
-    if(ac){
-      const ex = excesoAc(cuerpoPost.cants); if(ex){ toast(ex); return; }
-      cuerpoPost.acopioPendiente = !!(fondo.querySelector("#notaAcopio") || {}).checked;
-    }
-    else {
-      cuerpoPost.monto = aNum(document.getElementById("ndMonto").value);
-      if(!(cuerpoPost.monto > 0)){ toast("Poné el monto de la nota de débito."); document.getElementById("ndMonto").focus(); return; }
-      if(!motivo){ toast("Poné el motivo de la nota de débito."); document.getElementById("notaMotivo").focus(); return; }
-    }
+    const cs = nc ? cants() : [];
+    const arma = cuerpoNota({ nc, ac: !!ac, cants: cs, exceso: ac ? excesoAc(cs) : "",
+      acopioPend: !!(fondo.querySelector("#notaAcopio") || {}).checked,
+      monto: nc ? 0 : aNum(document.getElementById("ndMonto").value), motivo,
+      base: { facturaId: d.id, clase, idLocal, motivo, puesto: S.puesto, yo: soyYo() } });
+    if(arma.error){ toast(arma.error); const fo = arma.foco && document.getElementById(arma.foco); if(fo) fo.focus(); return; }
+    const cuerpoPost = arma.cuerpo;
     b.disabled = true;
     try{
       const r = await fetch(DOCS_URL + "/nota", { method:"POST", credentials:"same-origin", cache:"no-store",
@@ -24939,6 +24956,13 @@ async function traerRetiroPdf(a, n, boton){
     if(boton) boton.disabled = false;
   }
 }
+// «Sale con remito» y «Lo retira después» no van juntas: con el remito el
+// cliente firma que se llevó todo; en acopio, no se lo lleva.
+document.addEventListener("change", e => {
+  const t = e.target; if(!t || !t.checked || (t.id !== "chkAcopio" && t.id !== "chkRemito")) return;
+  const otra = document.getElementById(t.id === "chkAcopio" ? "chkRemito" : "chkAcopio");
+  if(otra && otra.checked){ otra.checked = false; toast(t.id === "chkAcopio" ? "Sin remito: en acopio lo retira de a partes, cada vez con su remito." : "Sin acopio: con el remito se lleva todo ahora."); }
+});
 document.addEventListener("click", e => {
   const t = e.target; if(!t || !t.closest) return;
   const b = t.closest("[data-acopio-ret]");

@@ -60,7 +60,8 @@ export async function POST(req: Request): Promise<Response> {
     const stock = await ajustarStockDe(doc.id, true);
     // V.0.12.95: si la factura tiene acopio, "lo devuelto sale de lo que
     // tenía sin retirar" (tildado si no viene). Aparte: nunca corta la nota.
-    if (doc.tipo === "nota-credito") await acopioTrasNota(doc.id, cuerpo.acopioPendiente !== false, quien);
+    // Con el acopio anulado, lo devuelto ya estaba en el stock: se compensa.
+    if (doc.tipo === "nota-credito") stock.push(...(await acopioTrasNota(doc.id, cuerpo.acopioPendiente !== false, quien)));
     if (!repetido) {
       const total = doc.total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const dt = (doc.datos ?? {}) as { facturaNro?: string; motivo?: string };

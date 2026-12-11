@@ -6,9 +6,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  type Ajuste,
   type Pieza,
   type Retiro,
+  aCompensar,
   aplicarNota,
+  aplicarNotasPrevias,
   aplicarRetiro,
   depDeRetiro,
   deshacerNota,
@@ -23,7 +26,9 @@ import {
   piezasDe,
   porQueNoAcopio,
   rehacerTrasEditar,
+  remitoDeRetiro,
   renglonesDeDocumento,
+  restanteDevuelto,
   revisarCambioDeposito,
 } from "../../src/lib/punto-acopio-reglas.ts";
 
@@ -233,4 +238,66 @@ test("permisos: retira el de Despachar; cargar y anular, solo el admin", () => {
 test("el remito de retiro se llama por acopio y retiro", async () => {
   const { nombreArchivoRetiro } = await import("../../src/lib/punto-acopio-pdf.ts");
   assert.equal(nombreArchivoRetiro(12, 3), "Remito-de-retiro-Acopio-12-3.pdf");
+});
+
+// ------------------------------------------- revisión final (V.0.12.95)
+
+// Se editó el Recibo X y se sacó el primer renglón: el retiro guardado
+// apunta a una posición que ya no está. Deshacer y el remito van por código.
+test("después de editar, deshacer el retiro y el remito van por código", () => {
+  const a0 = de([{ cod: "A", tit: "Artículo A", cant: 2 }, { cod: "B", tit: "Artículo B", cant: 10 }]);
+  const r = aplicarRetiro(a0, { idLocal: "ret-0001", renglones: [{ i: 1, cant: 4 }], nota: "" }, ANA, "2026-12-11T10:00:00Z");
+  assert.ok(typeof r === "object");
+  if (typeof r !== "object") return;
+  const editado = rehacerTrasEditar(r.renglones, [{ cod: "B", tit: "Artículo B", cant: 10 }], sinPiezas);
+  assert.ok(Array.isArray(editado));
+  if (!Array.isArray(editado)) return;
+  assert.equal(editado[0].retirado, 4);
+  const rem = remitoDeRetiro(editado, [r.retiro], 1);
+  assert.deepEqual(rem.lleva, [{ cod: "B", tit: "Artículo B", cant: 4 }]);
+  assert.deepEqual(rem.queda, [{ cod: "B", tit: "Artículo B", cant: 6 }]);
+  const d = deshacerUltimoRetiro({ renglones: editado, retiros: [r.retiro] }, { usuario: "ana", admin: false }, "2026-12-11T11:00:00Z");
+  assert.ok(typeof d === "object");
+  if (typeof d === "object") assert.equal(d.renglones[0].retirado, 0, "vuelve a quedar todo pendiente");
+});
+
+test("el remito sin edición: lo que lleva y lo que le quedaba después de ese retiro", () => {
+  const a0 = de([{ cod: "A", tit: "Artículo A", cant: 2 }, { cod: "B", tit: "Artículo B", cant: 10 }]);
+  const r1 = aplicarRetiro(a0, { idLocal: "ret-0001", renglones: [{ i: 1, cant: 4 }], nota: "" }, ANA, "2026-12-11T10:00:00Z");
+  assert.ok(typeof r1 === "object");
+  if (typeof r1 !== "object") return;
+  const r2 = aplicarRetiro({ renglones: r1.renglones, retiros: [r1.retiro] }, { idLocal: "ret-0002", renglones: [{ i: 0, cant: 2 }], nota: "" }, ANA, "2026-12-12T10:00:00Z");
+  assert.ok(typeof r2 === "object");
+  if (typeof r2 !== "object") return;
+  const viejo = remitoDeRetiro(r2.renglones, [r1.retiro, r2.retiro], 1);
+  assert.deepEqual(viejo.queda, [{ cod: "A", tit: "Artículo A", cant: 2 }, { cod: "B", tit: "Artículo B", cant: 6 }]);
+  const ult = remitoDeRetiro(r2.renglones, [r1.retiro, r2.retiro], 2);
+  assert.deepEqual(ult.lleva, [{ cod: "A", tit: "Artículo A", cant: 2 }]);
+  assert.deepEqual(ult.queda, [{ cod: "B", tit: "Artículo B", cant: 6 }]);
+});
+
+// Factura de 5 con nota de crédito por 2: si después se pasa a acopio, le
+// quedan 3 por retirar, no 5.
+test("pasar a acopio una factura que ya tenía nota de crédito", () => {
+  const base = renglonesDeDocumento([{ cod: "A", tit: "Inodoro", cant: 5 }, { cod: "B", tit: "Caño", cant: 1 }], sinPiezas);
+  const r = aplicarNotasPrevias(base, [{ ref: "nota1", cants: [2, 0] }, { ref: "nota2", cants: [0, 1] }]);
+  assert.deepEqual(r.renglones.map((x) => x.cant), [3, 0]);
+  assert.deepEqual(r.notas, [{ ref: "nota1", cambios: [{ i: 0, cod: "A", baja: 2 }] }, { ref: "nota2", cambios: [{ i: 1, cod: "B", baja: 1 }] }]);
+  assert.equal(pendienteTotal(r.renglones), 3);
+});
+
+// Anulado con "vuelve a para vender" y después se elimina el Recibo o se
+// hace la nota: lo que ya volvió al anular no vuelve otra vez.
+test("lo que volvió al anular no vuelve dos veces", () => {
+  const anulado: Ajuste = { en: "2026-12-11T10:00:00Z", por: "ana", tipo: "anulado", texto: "x", cambios: [{ i: 0, cod: "A", baja: 3 }, { i: 1, cod: "B", baja: 1.5 }] };
+  assert.deepEqual(restanteDevuelto([anulado]), [{ i: 0, cod: "A", baja: 3 }, { i: 1, cod: "B", baja: 1.5 }]);
+  assert.deepEqual(aCompensar(restanteDevuelto([anulado]), null), [{ i: 0, cod: "A", baja: 3 }, { i: 1, cod: "B", baja: 1.5 }], "eliminar: todo");
+  assert.deepEqual(aCompensar(restanteDevuelto([anulado]), [5, 0]), [{ i: 0, cod: "A", baja: 3 }], "nota: hasta lo que volvió");
+  assert.deepEqual(aCompensar(restanteDevuelto([anulado]), [1, 1]), [{ i: 0, cod: "A", baja: 1 }, { i: 1, cod: "B", baja: 1 }]);
+  const nota: Ajuste = { en: "2026-12-12T10:00:00Z", por: "ana", tipo: "compensado", ref: "n1", texto: "x", cambios: [{ i: 0, cod: "A", baja: 1 }] };
+  assert.deepEqual(restanteDevuelto([anulado, nota]), [{ i: 0, cod: "A", baja: 2 }, { i: 1, cod: "B", baja: 1.5 }], "la segunda nota ve lo que quedó");
+  const vuelta: Ajuste = { ...nota, tipo: "compensado-vuelto", en: "2026-12-13T10:00:00Z" };
+  assert.deepEqual(restanteDevuelto([anulado, nota, vuelta]), [{ i: 0, cod: "A", baja: 3 }, { i: 1, cod: "B", baja: 1.5 }], "se eliminó la nota");
+  const sinDevolver: Ajuste = { ...anulado, cambios: undefined };
+  assert.deepEqual(restanteDevuelto([sinDevolver]), [], "anulado sin devolver: nada que compensar");
 });

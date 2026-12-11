@@ -4,6 +4,7 @@ import { type StockArticulo, moverStockEnTx, piezasEnTx } from "@/lib/punto-arti
 import { siguienteAcopio } from "@/lib/punto-documentos";
 import {
   type Ajuste,
+  type CambioNota,
   type CargaAcopio,
   type Dep,
   type EstadoAcopio,
@@ -11,7 +12,9 @@ import {
   type RenglonAcopio,
   type Retiro,
   MOTIVO_ELIMINADO,
+  aCompensar,
   aplicarNota,
+  aplicarNotasPrevias,
   aplicarRetiro,
   depDeRetiro,
   deshacerNota,
@@ -24,6 +27,7 @@ import {
   porQueNoAcopio,
   rehacerTrasEditar,
   renglonesDeDocumento,
+  restanteDevuelto,
   revisarCambioDeposito,
 } from "@/lib/punto-acopio-reglas";
 
@@ -37,8 +41,10 @@ import {
 // - Cada cambio bloquea el renglon del acopio (FOR UPDATE): dos retiros a la
 //   vez esperan uno al otro y el segundo ve lo que quedo. Despues, si hace
 //   falta, el del comprobante (siempre en ese orden).
-// - El stock no se mueve aca, salvo la carga a mano con "descontar" y anular
-//   con "vuelve a para vender".
+// - El stock no se mueve aca, salvo la carga a mano con "descontar", anular
+//   con "vuelve a para vender" y, despues de eso, la compensacion: si se
+//   elimina el comprobante o se le hace una nota de credito, lo que ya volvio
+//   al anular sale otra vez (si no, volveria dos veces).
 // - Nada se borra.
 
 const TIEMPO = { maxWait: 15_000, timeout: 60_000 };
@@ -80,6 +86,8 @@ const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object"
 const lista = (x: unknown): Record<string, unknown>[] =>
   Array.isArray(x) ? x.filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r)) : [];
 const json = (x: unknown) => x as Prisma.InputJsonValue;
+/** Las cantidades de una nota (por posicion de la factura). */
+const cantsDe = (x: unknown): number[] => (Array.isArray(x) ? x.map((c) => Number(c) || 0) : []);
 
 function renglonesDe(x: unknown): RenglonAcopio[] {
   return lista(x).map((r) => {
@@ -314,7 +322,28 @@ export async function crearDesdeDocumento(documentoId: string, quien: string): P
       if (no) throw new NoSePudo(no);
       const base = lista(datos.renglones).map((x) => ({ cod: String(x.cod ?? "").trim(), tit: String(x.tit ?? ""), cant: Number(x.cant) || 0 }));
       if (!base.some((x) => x.cant > 0)) throw new NoSePudo("Ese comprobante no tiene artículos para retirar.");
-      const renglones = renglonesDeDocumento(base, await piezasEnTx(tx, base.map((x) => x.cod)));
+      const enteros = renglonesDeDocumento(base, await piezasEnTx(tx, base.map((x) => x.cod)));
+      // Una factura que ya tenia notas de credito: cada una baja lo que
+      // devolvio (si no, le quedaria para retirar lo que ya devolvio).
+      const notas =
+        doc.tipo === "factura"
+          ? await tx.puntoDocumento.findMany({
+              where: { tipo: "nota-credito", eliminadoEn: null, datos: { path: ["facturaId"], equals: documentoId } },
+              orderBy: { createdAt: "asc" },
+              select: { id: true, letra: true, pv: true, numero: true, pedido: true, datos: true },
+            })
+          : [];
+      const previas = aplicarNotasPrevias(
+        enteros,
+        notas.map((n) => ({ ref: n.id, cants: cantsDe(obj(n.datos).cants) })),
+      );
+      const renglones = previas.renglones;
+      if (!(pendienteTotal(renglones) > 0)) throw new NoSePudo("Esa factura ya se devolvió entera con nota de crédito: no queda nada por retirar.");
+      const en = new Date().toISOString();
+      const ajustes: Ajuste[] = previas.notas.map((x) => {
+        const n = notas.find((y) => y.id === x.ref);
+        return { en, por: quien, tipo: "nota", ref: x.ref, cambios: x.cambios, texto: `Nota de crédito ${n ? nroDoc(n) : ""} (de antes del acopio): no queda para retirar lo que devolvió` };
+      });
       const cli = obj(datos.cliente);
       const clienteId = typeof cli.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(cli.id.trim()) ? cli.id.trim() : null;
       const cliente = (doc.cliente || String(cli.n ?? "") || "Consumidor final").replace(/[<>]/g, "").slice(0, 160);
@@ -330,6 +359,7 @@ export async function crearDesdeDocumento(documentoId: string, quien: string): P
           renglones: json(renglones),
           pendiente: pendienteTotal(renglones),
           estado: estadoSegun(renglones, false),
+          ajustes: json(ajustes),
           usuario: quien,
         },
       });
@@ -450,8 +480,8 @@ export async function anularAcopio(
       if (a.estado !== "abierto") throw new NoSePudo(`Ese acopio ya está ${a.estado}: no se anula.`);
       const renglones = renglonesDe(a.renglones);
       const dep: Dep = esDep(a.dep) ? a.dep : "BA";
-      const vuelve = renglones.map((x) => ({ cod: x.cod, cant: pendienteDe(x) })).filter((x) => x.cant > 0);
-      const stock = devolver && vuelve.length ? await moverStockEnTx(tx, dep, vuelve) : [];
+      const devuelto: CambioNota[] = renglones.map((x, i) => ({ i, cod: x.cod, baja: pendienteDe(x) })).filter((x) => x.baja > 0);
+      const stock = devolver && devuelto.length ? await moverCompensado(tx, dep, devuelto, 1) : [];
       const en = new Date();
       const ajustes = [
         ...ajustesDe(a.ajustes),
@@ -459,6 +489,8 @@ export async function anularAcopio(
           en: en.toISOString(),
           por: quien,
           tipo: "anulado" as const,
+          // Lo que volvió, para no devolverlo otra vez (restanteDevuelto).
+          ...(devolver && devuelto.length ? { cambios: devuelto } : {}),
           texto: `${motivo} · ${devolver ? "lo que faltaba retirar volvió a para vender" : "no se movió el stock"}`,
         },
       ];
@@ -472,6 +504,13 @@ export async function anularAcopio(
   }
 }
 
+/** Mueve del stock del deposito lo anotado por posicion: +1 suma (vuelve a
+ *  para vender), -1 resta. */
+async function moverCompensado(tx: Prisma.TransactionClient, dep: Dep, cambios: readonly CambioNota[], signo: 1 | -1): Promise<StockArticulo[]> {
+  const movs = cambios.filter((c) => c.baja > 0).map((c) => ({ cod: c.cod, cant: signo * c.baja }));
+  return movs.length ? moverStockEnTx(tx, dep, movs) : [];
+}
+
 // --------------------------------------------- ENGANCHES CON COMPROBANTES
 
 const nroDoc = (d: { letra: string | null; pv: string; numero: number | null; pedido: number }) =>
@@ -479,26 +518,37 @@ const nroDoc = (d: { letra: string | null; pv: string; numero: number | null; pe
 const cantTxt = (n: number) => String(r3(n)).replace(".", ",");
 
 /** La nota de credito ya emitida: si su factura tiene acopio abierto y lo
- *  devuelto sale de lo que tenia sin retirar, baja lo pendiente. Un
- *  reintento no lo baja dos veces. */
-export async function acopioTrasNota(notaId: string, desdePendiente: boolean, quien: string): Promise<void> {
-  if (!ID_VALIDO.test(notaId)) return;
+ *  devuelto sale de lo que tenia sin retirar, baja lo pendiente. Con el
+ *  acopio anulado con "vuelve a para vender", lo devuelto ya estaba en el
+ *  stock: sale de nuevo (compensa). Un reintento no hace nada dos veces.
+ *  Devuelve como quedo el stock que movio. */
+export async function acopioTrasNota(notaId: string, desdePendiente: boolean, quien: string): Promise<StockArticulo[]> {
+  if (!ID_VALIDO.test(notaId)) return [];
   try {
-    await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx): Promise<StockArticulo[]> => {
       const nota = await tx.puntoDocumento.findUnique({ where: { id: notaId } });
-      if (!nota || nota.tipo !== "nota-credito" || nota.eliminadoEn) return;
+      if (!nota || nota.tipo !== "nota-credito" || nota.eliminadoEn) return [];
       const nd = obj(nota.datos);
       const facturaId = typeof nd.facturaId === "string" ? nd.facturaId : "";
-      if (!ID_VALIDO.test(facturaId)) return;
+      if (!ID_VALIDO.test(facturaId)) return [];
       const a0 = await tx.puntoAcopio.findUnique({ where: { documentoId: facturaId }, select: { id: true } });
-      if (!a0) return;
+      if (!a0) return [];
       const a = await bloquear(tx, a0.id);
-      if (!a || a.estado !== "abierto") return;
+      if (!a) return [];
       const ajustes = ajustesDe(a.ajustes);
-      if (ajustes.some((x) => x.ref === notaId)) return;
-      const cants = Array.isArray(nd.cants) ? nd.cants.map((c) => Number(c) || 0) : [];
-      const res = aplicarNota(renglonesDe(a.renglones), cants, desdePendiente);
+      if (ajustes.some((x) => x.ref === notaId)) return [];
+      const cants = cantsDe(nd.cants);
       const nro = `Nota de crédito ${nroDoc(nota)}`;
+      if (a.estado === "anulado") {
+        const saca = aCompensar(restanteDevuelto(ajustes), cants);
+        if (!saca.length) return [];
+        const stock = await moverCompensado(tx, esDep(a.dep) ? a.dep : "BA", saca, -1);
+        ajustes.push({ en: new Date().toISOString(), por: quien, tipo: "compensado", ref: notaId, cambios: saca, texto: `${nro}: lo devuelto ya había vuelto a para vender al anular el acopio; no se suma otra vez` });
+        await guardar(tx, a, { ajustes });
+        return stock;
+      }
+      if (a.estado !== "abierto") return [];
+      const res = aplicarNota(renglonesDe(a.renglones), cants, desdePendiente);
       const texto = !desdePendiente
         ? `${nro}: lo devuelto era de lo que ya se había llevado`
         : res.cambios.length
@@ -507,34 +557,60 @@ export async function acopioTrasNota(notaId: string, desdePendiente: boolean, qu
       ajustes.push({ en: new Date().toISOString(), por: quien, tipo: "nota", ref: notaId, cambios: res.cambios, texto });
       const fila = await guardar(tx, a, { renglones: res.renglones, ajustes, estado: estadoSegun(res.renglones, false) });
       await sincronizarDespacho(tx, fila, ultimoQueEntrego(retirosDe(a.retiros)));
+      return [];
     }, TIEMPO);
   } catch (e) {
     console.error("Punto: no se pudo ajustar el acopio por la nota", notaId, e);
+    return [];
   }
 }
 
 /** Se elimino (o se recupero) un comprobante. Una venta con acopio: al
  *  eliminar, el acopio se anula (el stock lo devuelve ajustarStockDe); al
  *  recuperar, vuelve como estaba. Una nota de credito que habia bajado lo
- *  pendiente: al eliminarla vuelve; al recuperarla, baja otra vez. */
-export async function acopioTrasEliminar(documentoId: string, recuperar: boolean, quien: string): Promise<void> {
-  if (!ID_VALIDO.test(documentoId)) return;
+ *  pendiente: al eliminarla vuelve; al recuperarla, baja otra vez. Con el
+ *  acopio anulado con "vuelve a para vender", la compensacion: eliminar saca
+ *  otra vez del stock lo que ya habia vuelto; recuperar (o eliminar la nota
+ *  que compenso) lo devuelve. Devuelve como quedo el stock que movio. */
+export async function acopioTrasEliminar(documentoId: string, recuperar: boolean, quien: string): Promise<StockArticulo[]> {
+  if (!ID_VALIDO.test(documentoId)) return [];
   try {
-    await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx): Promise<StockArticulo[]> => {
       const doc = await tx.puntoDocumento.findUnique({ where: { id: documentoId } });
-      if (!doc) return;
+      if (!doc) return [];
       const ahora = new Date();
+      // La ultima compensacion hecha por este comprobante (o nota).
+      const ultComp = (ajustes: Ajuste[]) =>
+        [...ajustes].reverse().find((x) => x.ref === documentoId && (x.tipo === "compensado" || x.tipo === "compensado-vuelto"));
       if (doc.tipo === "nota-credito") {
         const facturaId = String(obj(doc.datos).facturaId ?? "");
-        if (!ID_VALIDO.test(facturaId)) return;
+        if (!ID_VALIDO.test(facturaId)) return [];
         const a0 = await tx.puntoAcopio.findUnique({ where: { documentoId: facturaId }, select: { id: true } });
-        if (!a0) return;
+        if (!a0) return [];
         const a = await bloquear(tx, a0.id);
-        if (!a || a.estado === "anulado") return;
+        if (!a) return [];
         const ajustes = ajustesDe(a.ajustes);
-        const ult = [...ajustes].reverse().find((x) => x.ref === documentoId);
-        if (!ult) return;
         const nro = `Nota de crédito ${nroDoc(doc)}`;
+        if (a.estado === "anulado") {
+          const uc = ultComp(ajustes);
+          const dep: Dep = esDep(a.dep) ? a.dep : "BA";
+          let stock: StockArticulo[];
+          if (!recuperar && uc?.tipo === "compensado") {
+            const cambios = uc.cambios ?? [];
+            stock = await moverCompensado(tx, dep, cambios, 1);
+            ajustes.push({ en: ahora.toISOString(), por: quien, tipo: "compensado-vuelto", ref: documentoId, cambios, texto: `${nro} eliminada: lo que había compensado vuelve a para vender` });
+          } else if (recuperar && uc?.tipo === "compensado-vuelto") {
+            const cants = cantsDe(obj(doc.datos).cants);
+            const saca = aCompensar(restanteDevuelto(ajustes), cants);
+            if (!saca.length) return [];
+            stock = await moverCompensado(tx, dep, saca, -1);
+            ajustes.push({ en: ahora.toISOString(), por: quien, tipo: "compensado", ref: documentoId, cambios: saca, texto: `${nro} recuperada: lo devuelto ya estaba en para vender; no se suma otra vez` });
+          } else return [];
+          await guardar(tx, a, { ajustes });
+          return stock;
+        }
+        const ult = [...ajustes].reverse().find((x) => x.ref === documentoId);
+        if (!ult) return [];
         let renglones = renglonesDe(a.renglones);
         if (!recuperar && (ult.tipo === "nota" || ult.tipo === "nota-recuperada")) {
           renglones = deshacerNota(renglones, ult.cambios ?? []);
@@ -545,16 +621,17 @@ export async function acopioTrasEliminar(documentoId: string, recuperar: boolean
           const res = aplicarNota(renglones, cants, true);
           renglones = res.renglones;
           ajustes.push({ en: ahora.toISOString(), por: quien, tipo: "nota-recuperada", ref: documentoId, cambios: res.cambios, texto: `${nro} recuperada: baja otra vez lo que faltaba retirar` });
-        } else return;
+        } else return [];
         const fila = await guardar(tx, a, { renglones, ajustes, estado: estadoSegun(renglones, false) });
         await sincronizarDespacho(tx, fila, ultimoQueEntrego(retirosDe(a.retiros)));
-        return;
+        return [];
       }
       const a0 = await tx.puntoAcopio.findUnique({ where: { documentoId }, select: { id: true } });
-      if (!a0) return;
+      if (!a0) return [];
       const a = await bloquear(tx, a0.id);
-      if (!a) return;
+      if (!a) return [];
       const ajustes = ajustesDe(a.ajustes);
+      const dep: Dep = esDep(a.dep) ? a.dep : "BA";
       if (!recuperar && a.estado !== "anulado") {
         ajustes.push({ en: ahora.toISOString(), por: quien, tipo: "eliminado", texto: "Se eliminó el comprobante: el stock volvió con él" });
         await guardar(tx, a, { ajustes, estado: "anulado", anulado: { en: ahora, por: quien, motivo: MOTIVO_ELIMINADO } });
@@ -562,10 +639,29 @@ export async function acopioTrasEliminar(documentoId: string, recuperar: boolean
         const renglones = renglonesDe(a.renglones);
         ajustes.push({ en: ahora.toISOString(), por: quien, tipo: "recuperado", texto: "Se recuperó el comprobante: el acopio vuelve como estaba" });
         await guardar(tx, a, { renglones, ajustes, estado: estadoSegun(renglones, false), anulado: null });
+      } else if (!recuperar && a.estado === "anulado" && ultComp(ajustes)?.tipo !== "compensado") {
+        // Anulado antes con "vuelve a para vender": eso ya está en el stock y
+        // ajustarStockDe acaba de devolver todo el comprobante otra vez.
+        const saca = aCompensar(restanteDevuelto(ajustes), null);
+        if (!saca.length) return [];
+        const stock = await moverCompensado(tx, dep, saca, -1);
+        ajustes.push({ en: ahora.toISOString(), por: quien, tipo: "compensado", ref: documentoId, cambios: saca, texto: "Se eliminó el comprobante: lo que había vuelto a para vender al anular el acopio no se suma otra vez" });
+        await guardar(tx, a, { ajustes });
+        return stock;
+      } else if (recuperar && a.estado === "anulado") {
+        const uc = ultComp(ajustes);
+        if (uc?.tipo !== "compensado") return [];
+        const cambios = uc.cambios ?? [];
+        const stock = await moverCompensado(tx, dep, cambios, 1);
+        ajustes.push({ en: ahora.toISOString(), por: quien, tipo: "compensado-vuelto", ref: documentoId, cambios, texto: "Se recuperó el comprobante: lo que había compensado vuelve a para vender" });
+        await guardar(tx, a, { ajustes });
+        return stock;
       }
+      return [];
     }, TIEMPO);
   } catch (e) {
     console.error("Punto: no se pudo ajustar el acopio del comprobante", documentoId, e);
+    return [];
   }
 }
 

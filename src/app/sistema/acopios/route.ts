@@ -11,7 +11,7 @@ import {
   retirar,
 } from "@/lib/punto-acopio";
 import { generarRetiroPdf, nombreArchivoRetiro } from "@/lib/punto-acopio-pdf";
-import { NOMBRE_DEP, limpiarCarga, limpiarRetiro, pendienteDe, permisosAcopio } from "@/lib/punto-acopio-reglas";
+import { NOMBRE_DEP, limpiarCarga, limpiarRetiro, pendienteDe, permisosAcopio, remitoDeRetiro } from "@/lib/punto-acopio-reglas";
 import { documentoPorId } from "@/lib/punto-documentos";
 import { emisorDe } from "@/lib/punto-emisor";
 import { esSucursalPunto, fueraDeSucursal, nombreSucursalPunto, puedePunto } from "@/lib/punto-permisos";
@@ -107,11 +107,9 @@ export async function GET(req: Request): Promise<Response> {
       const vigentes = a.retiros.filter((r) => !r.deshecho);
       const ret = Number.isInteger(pedido) && pedido > 0 ? a.retiros.find((r) => r.n === pedido) : vigentes[vigentes.length - 1];
       if (!ret) return json({ error: "Ese acopio todavía no tiene retiros." });
-      // Lo que le quedaba después de ESE retiro (para reimprimir uno viejo).
-      const hasta = a.retiros.filter((r) => !r.deshecho && r.n <= ret.n);
-      const queda = a.renglones
-        .map((r, i) => ({ cod: r.cod, tit: r.tit, cant: Math.max(0, Math.round((r.cant - hasta.reduce((s, x) => s + x.renglones.filter((y) => y.i === i).reduce((t, y) => t + y.cant, 0), 0)) * 1000) / 1000) }))
-        .filter((x) => x.cant > 0);
+      // Lo que se llevó y lo que le quedaba después de ESE retiro (para
+      // reimprimir uno viejo), por código: el Recibo pudo editarse.
+      const { lleva, queda } = remitoDeRetiro(a.renglones, a.retiros, ret.n);
       const archivo = await generarRetiroPdf(
         {
           numero: a.numero,
@@ -121,7 +119,7 @@ export async function GET(req: Request): Promise<Response> {
           cliente: a.cliente,
           origen: a.origen,
           entrego: ret.nombre || ret.por,
-          lleva: ret.renglones.map((x) => ({ cod: x.cod, tit: a.renglones[x.i]?.tit ?? "", cant: x.cant })),
+          lleva,
           queda,
           nota: ret.nota,
           deshecho: !!ret.deshecho,
