@@ -552,6 +552,10 @@ section[hidden]{display:none}
 .b3{background:none; color:var(--ink-2); border-color:var(--line); font-weight:500; font-size:13px; padding:8px}
 .b3:hover{color:var(--ink); border-color:var(--line-2)}
 .b1:disabled,.b2:disabled{opacity:.42; cursor:not-allowed; filter:none}
+/* V.0.12.91 (Damián: "ponelo en naranja para que se vea bien"). */
+#fActualizar{background:#f7941d; border-color:#f7941d; color:#1c1207; font-weight:700}
+#fActualizar:hover{background:#ea850c; border-color:#ea850c}
+#fActualizar:disabled{opacity:.75}
 /* V.0.12.78. Damián: "el botón eliminar de los artículos que sea en rojo y
    más visible". Rojo de aviso (más oscuro que el de la marca, para que no se
    confunda con el botón principal) y con un tachito. */
