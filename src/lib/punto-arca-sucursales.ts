@@ -13,7 +13,11 @@
 // el servidor (AFIP_CERT_CNC, deploy/arca-cargar-certificado.sh ... cnc):
 // hasta entonces sigue con comprobantes internos, como antes.
 //
-// La S.R.L. (srl) no factura por ARCA desde Punto.
+// V.0.12.87. Damian, 11/12/2026: "no habia punto de venta facturando por ARCA,
+// pero esta la tienda. Tenes que usar el mismo". CONESA SRL (srl) factura con
+// el certificado (AFIP_CERT_BSAS) y el punto de venta 6 "TIENDA ONLINE" que ya
+// usa la tienda de Buenos Aires: la numeracion es una sola entre las dos. El 5
+// de la S.R.L. es de GBP y no se toca.
 
 export type ConfArca = {
   /** El sufijo de las variables del servidor (AFIP_CERT_CNC...). */
@@ -31,6 +35,7 @@ export type ConfArca = {
 export const ARCA_DE: Record<string, ConfArca> = {
   tsl: { slug: "traslasierra", cuit: "20275870685", pv: 6, nombre: "Traslasierra" },
   cnc: { slug: "cnc", cuit: "20102997752", pv: 12, nombre: "Sanitarios CNC", soloConClavePropia: true },
+  srl: { slug: "bsas", cuit: "30711321647", pv: 6, nombre: "Conesa S.R.L.", soloConClavePropia: true },
 };
 
 /** Como factura esa sucursal por ARCA, o null si no factura por ARCA.
@@ -40,4 +45,17 @@ export function confArcaDe(sucursal: string, clavePropia: (slug: string) => bool
   if (!c) return null;
   if (c.soloConClavePropia && !clavePropia(c.slug)) return null;
   return c;
+}
+
+/** Se corto la respuesta de ARCA y se pregunto por ese numero: ¿lo que tiene es
+ *  el comprobante que pidio Punto? Mismo total y mismo documento, y que no sea
+ *  un pedido de la tienda, que en la S.R.L. factura en el mismo punto de venta
+ *  (a consumidor final y por el mismo total, coincidiria todo lo demas). */
+export function esLaMisma(
+  enArca: { cae: string; total: number; docNro: string } | null,
+  pedida: { total: number; docNro: string },
+  esDeLaTienda: boolean,
+): boolean {
+  if (!enArca || !enArca.cae || esDeLaTienda) return false;
+  return Math.abs(enArca.total - pedida.total) < 0.01 && enArca.docNro === pedida.docNro;
 }

@@ -31,8 +31,7 @@ test("Traslasierra sigue igual, con o sin certificado propio", () => {
   }
 });
 
-test("la S.R.L. y lo que no es una sucursal no facturan por ARCA", () => {
-  assert.equal(confArcaDe("srl", conClaveDe("srl")), null);
+test("lo que no es una sucursal no factura por ARCA", () => {
   assert.equal(confArcaDe("toString", sinClaves), null);
   assert.equal(confArcaDe("", sinClaves), null);
 });

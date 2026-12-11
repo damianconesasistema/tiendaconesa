@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { afipClavePropia, afipConfigurado, cuitSiHay, puntoVenta } from "@/lib/afip/config";
 import { consultarComprobante, solicitarCae, ultimoAutorizado } from "@/lib/afip/wsfe";
-import { confArcaDe } from "@/lib/punto-arca-sucursales";
+import { confArcaDe, esLaMisma } from "@/lib/punto-arca-sucursales";
 
 // Las facturas de Punto con CAE de ARCA (V.0.99.98).
 //
@@ -31,6 +31,11 @@ import { confArcaDe } from "@/lib/punto-arca-sucursales";
 // V.0.12.02: tambien SANITARIOS CNC (CUIT de Carlos Nicolas, punto de venta
 // 12), cuando su certificado esta cargado. Quien factura por ARCA y con que
 // datos esta en src/lib/punto-arca-sucursales.ts.
+//
+// V.0.12.87: tambien CONESA SRL, en el mismo punto de venta que la tienda (6).
+// La tienda no toma este lock: si las dos piden a la vez, ARCA autoriza una y a
+// la otra la rechaza por el numero, sin emitir nada. Por eso el CAE se pide con
+// el numero que quedo anotado en el intento y no con otro leido despues.
 
 /** Como factura esa sucursal por ARCA, o null si no factura por ARCA. */
 const confArca = (sucursal: string) => confArcaDe(sucursal, afipClavePropia);
@@ -254,7 +259,10 @@ export async function caeParaPunto(
           error: `No pude preguntarle a ARCA si salió la de recién (${(e as Error).message}). Probá de nuevo en un rato: no se pidió otra.`,
         };
       }
-      if (ya && ya.cae && Math.abs(ya.total - p.total) < 0.01 && ya.docNro === rec.docNro) {
+      const deLaTienda = ya?.cae
+        ? !!(await prisma.order.findFirst({ where: { OR: [{ cae: ya.cae }, { ncCae: ya.cae }] }, select: { id: true } }))
+        : false;
+      if (ya && esLaMisma(ya, { total: p.total, docNro: rec.docNro }, deLaTienda)) {
         await ponerNumeroDeArca(tx, p.sucursal, p.tipo, p.letra, ya.cbteNro, p.claveSerie);
         return armar({ cae: ya.cae, caeVto: ya.caeVto, cbteNro: ya.cbteNro, fecha: ya.fecha });
       }
@@ -281,6 +289,7 @@ export async function caeParaPunto(
       sucursal: conf.slug,
       ptoVta: pv,
       cbteTipo,
+      cbteNro: ultimo + 1,
       docTipo: rec.docTipo,
       docNro: rec.docNro,
       fecha: hoy,

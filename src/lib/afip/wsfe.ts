@@ -102,6 +102,10 @@ export type Comprobante = {
   sucursal?: string | null;
   ptoVta: number;
   cbteTipo: number;
+  /** Opcional (Punto, V.0.12.87): el numero que va, ya leido de ARCA. Si otro
+   *  lo uso en el medio, ARCA lo rechaza en vez de darle el siguiente. Sin
+   *  esto (la tienda), se lee aca, como siempre. */
+  cbteNro?: number;
   /** 80 = CUIT, 96 = DNI, 99 = consumidor final */
   docTipo: number;
   docNro: string;
@@ -191,8 +195,7 @@ export async function consultarComprobante(
 /** Emite el comprobante y devuelve el CAE. */
 export async function solicitarCae(c: Comprobante): Promise<Autorizacion> {
   const a = await auth(c.sucursal);
-  const ultimo = await ultimoAutorizado(c.ptoVta, c.cbteTipo, c.sucursal);
-  const nro = ultimo + 1;
+  const nro = c.cbteNro ?? (await ultimoAutorizado(c.ptoVta, c.cbteTipo, c.sucursal)) + 1;
   const fecha = yyyymmdd(c.fecha ?? new Date());
 
   const asoc = c.asociado
