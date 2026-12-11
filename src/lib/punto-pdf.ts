@@ -199,12 +199,11 @@ const DENSIDADES: Densidad[] = [
   { letra: 7.5, aire: 3.5, minimo: 0, justo: true },
 ];
 
-/** El PDF, en la menor cantidad de hojas posible. La factura con CAE sale
- *  siempre con los renglones comodos, como hasta ahora. */
+/** El PDF, en la menor cantidad de hojas posible. La factura con CAE tambien
+ *  (V.0.12.93, Damian: "Sí, aplicalo"): cambia el papel, no lo que tiene ARCA. */
 export async function generarPdfPunto(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones = {}): Promise<Buffer> {
-  const fija = !opciones.remito && !!arcaDe(d.datos);
   let mejor: { pdf: Buffer; hojas: number } | null = null;
-  for (const den of fija ? DENSIDADES.slice(0, 1) : DENSIDADES) {
+  for (const den of DENSIDADES) {
     const r = await armarPdf(d, emisor, opciones, den);
     if (!mejor || r.hojas < mejor.hojas) mejor = r;
     if (mejor.hojas === 1) break;
@@ -470,7 +469,7 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
       .fontSize(8)
       .text(`${tituloDe(d)} ${numeroDe(d)} · sigue (hoja ${pagina})`, M, y, { width: anchoUtil });
     y += 18;
-    if (conTabla || arca) cabeceraTabla();
+    if (conTabla) cabeceraTabla();
   };
 
   cabeceraTabla();
@@ -614,9 +613,10 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
   if (arca && letra === "B") filas.push(["IVA contenido (Ley 27.743)", pesos(arca.iva), false]);
 
   // Lo que ocupan de verdad (cada fila 14; el total, con su raya, 27).
-  const altoTotales = arca ? filas.length * 15 + 30 : filas.length * 14 + 13;
-  // "Descuento 12% ya aplicado en cada articulo" en una linea y no en dos.
-  const anchoEtq = arca ? 125 : 225;
+  const altoTotales = filas.length * 14 + 13;
+  // "Descuento 12% ya aplicado en cada articulo (sin IVA)" en una linea: en
+  // dos, la segunda caia encima de "IVA contenido (Ley 27.743)".
+  const anchoEtq = 280;
   if (y + 14 + altoTotales > PIE) otraHoja(false);
   y += 14;
   const tx = der - 230;
@@ -639,7 +639,7 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
 
   // --------------------------------------------------------- CAE Y QR (ARCA)
   if (arca) {
-    if (y + 96 > PIE) otraHoja();
+    if (y + 96 > PIE) otraHoja(false);
     y += 10;
     doc.rect(M, y, anchoUtil, 84).strokeColor(BORDE).lineWidth(1).stroke();
     try {

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.92";
+export const APP_VERSION = "V.0.12.93";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.93",
+    date: "2026-12-11",
+    changes: [
+      "Las facturas y notas con CAE también juntan los renglones para entrar en una hoja, con el total y el CAE.",
+      "Factura B con descuento: el renglón del descuento ya no se pisa con el del IVA contenido.",
+    ],
+  },
   {
     version: "V.0.12.92",
     date: "2026-12-11",
