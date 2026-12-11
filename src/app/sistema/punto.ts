@@ -1345,6 +1345,11 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .cs-rec .acc button + button{margin-left:6px}
 /* V.0.11.290: la cuenta corriente del cliente y la ventana de cobro. */
 #csCC{margin:16px 16px 0;padding-top:12px;border-top:1px solid var(--line)}
+/* V.0.12.95: el acopio del cliente y sus ventanas. */
+#csAcopio{margin:16px 16px 0;padding-top:12px;border-top:1px solid var(--line)}
+#acForm .campo input, #acCarga .campo input, #acAnula .campo input{text-align:left}
+#acForm .ac-h5, #csAcopio .ac-h5{margin:0 0 6px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-2)}
+#acForm td small, #csAcopio td small{display:block; margin-top:1px; font-size:11.5px; color:var(--ink-3)}
 /* V.0.11.291: el dólar de los artículos en dólares (Blue o BNA, compra). */
 .dol-art{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap;margin-top:3px;font-size:11.5px;color:var(--ink-2);white-space:nowrap}
 .dol-art select{font-size:11.5px;padding:1px 4px;border:1px solid var(--line-2);border-radius:5px;background:var(--surface)}
@@ -2262,6 +2267,8 @@ footer{
         <!-- V.0.12.04. Damián: "cuando vas a pagar un comprobante emitís una
              factura, podés poner un check que diga que salga con remito". -->
         <label class="chk-remito" id="chkRemitoL" hidden><input type="checkbox" id="chkRemito"> Sale con remito</label>
+        <!-- V.0.12.95: lo pagó y lo retira después (acopio). -->
+        <label class="chk-remito" id="chkAcopioL" hidden title="Lo pagó y lo retira después: queda en acopio y sale de a partes, cada vez con su remito para firmar"><input type="checkbox" id="chkAcopio"> Lo retira después (acopio)</label>
         <button class="b2" id="btnSinFacturaC" type="button" hidden>Emitir Recibo</button>
         <button class="b2" id="btnPedInt" type="button" hidden title="Sin factura: queda anotado como pedido interno y pasa a preparación">Cerrar como pedido interno</button>
         <button class="b1 suave" id="btnPresu">Emitir presupuesto</button>
@@ -2458,6 +2465,7 @@ footer{
       <option value="nota-credito">Notas de crédito</option>
       <option value="nota-debito">Notas de débito</option>
       <option value="preparacion">En preparación (sin despachar)</option>
+      <option value="acopio">En acopio (lo pagado que retira después)</option>
       <option value="eliminados">Eliminados</option>
     </select>
     <select id="cpSuc" aria-label="Sucursal" hidden></select>
@@ -2881,6 +2889,11 @@ footer{
           <div class="sub-campo" id="aScrapCaja" hidden>
             <span class="por" id="aScrapInfo"></span>
             <button class="b2" id="aScrapBtn" type="button" style="align-self:flex-start;padding:5px 14px">Pasar a scrap</button>
+          </div>
+          <!-- V.0.12.95: lo vendido que espera que el cliente lo retire. -->
+          <div class="sub-campo" id="aAcopioCaja" hidden>
+            <span class="por" id="aAcopioInfo"></span>
+            <div id="aAcopioCli" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div>
           </div>
           <div class="sub-campo dos-chicos">
             <div><label for="aMinBA">Stock mínimo en Buenos Aires</label>
@@ -3452,6 +3465,11 @@ footer{
           <button class="b3" type="button" id="csDesCC" style="padding:5px 14px;color:var(--bad)" hidden>Deshabilitar</button></div>
         <!-- V.0.12.19: lo que dejó a cuenta, con su recibo a mano. -->
         <div class="cs-rec" id="csCCRec" hidden></div>
+      </div>
+      <!-- V.0.12.95: lo que pagó y todavía no retiró (acopio). -->
+      <div id="csAcopio" hidden>
+        <div class="cs-compras-h"><h4>Acopio</h4><span class="sub" id="csAcopioSub"></span></div>
+        <div id="csAcopioLista"></div>
       </div>
       <!-- V.0.11.242: lo que compró, con el PDF de cada uno. -->
       <div id="csCompras" hidden>
@@ -4367,6 +4385,23 @@ function paraVenderDe(p, dep){
   const v = Math.round((t - s) * 1000) / 1000;
   return v > 0 ? v : 0;
 }
+/* V.0.12.95: el acopio. Damián: "una venta que pagan y no retiran la
+   mercadería ... que quede descontando del stock pero en el artículo que
+   diga tengo 1 artículo vendido de tal sku y que quede como a cuenta". La
+   venta ya bajó el stock (p.dep); ACOPIO.por[cod] = {BA, TS} es lo que
+   espera retiro (de todas las razones sociales, un combo por sus piezas) y
+   ACOPIO.abiertos, los acopios abiertos de la razón social en la que se
+   está. Todo de /sistema/acopios. */
+const ACOPIO_URL = "/sistema/acopios";
+const ACOPIO = { por:{}, abiertos:[], listo:false, puede:{}, firma:"", suc:"" };
+function acopioDe(p, dep){ const x = p && ACOPIO.por[p.cod]; return x ? (+x[dep] || 0) : 0; }
+/** El "+N en acopio" debajo del stock de Artículos. */
+function acCelda(p, d){
+  const n = acopioDe(p, d); if(!(n > 0)) return "";
+  return '<small style="display:block;color:var(--ink-2);font-weight:600;white-space:nowrap" title="' +
+    atrib(cantTxt(n) + " vendidos esperando retiro (acopio): en el depósito hay " + cantTxt(((p.dep && +p.dep[d]) || 0) + n)) +
+    '">+' + cantTxt(n) + ' en acopio</small>';
+}
 /** El stock contesta por el depósito de la sucursal en la que se está.
     V.0.12.39: lo que hay para vender (sin lo que está en scrap). */
 // Uno solo para todos los artículos: uno nuevo por cada artículo dejaba a los
@@ -4895,6 +4930,7 @@ const ICO = {
   package:'<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12M3.29 7 12 12l8.71-5M7.5 4.27l9 5.15"/>',
   packageCheck:'<path d="m16 16 2 2 4-4"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15M3.29 7 12 12l8.71-5M12 22V12"/>',
   packagePlus:'<path d="M16 16h6M19 13v6"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15M3.29 7 12 12l8.71-5M12 22V12"/>',
+  warehouse:'<path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/>',
   clipboard:'<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
   send:'<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.03.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.93"/>',
   more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
@@ -4992,6 +5028,8 @@ const CP_ACC = [
   ["nota-credito", "Notas de crédito", "minusCircle"],
   ["nota-debito", "Notas de débito", "plusCircle"],
   ["preparacion", "Sin despachar", "clock"],
+  // V.0.12.95: lo pagado que el cliente retira después.
+  ["acopio", "En acopio", "warehouse"],
   // V.0.12.40: Damián, "esto del scrap debería aparecer en comprobante en el
   // recuadro de las opciones". V.0.12.44: abre la ventana flotante de Pasar a
   // scrap ahí mismo ("pongas la flotante dentro de comprobantes sin que
@@ -5369,7 +5407,9 @@ function pintarCamposVenta(){
       (c.id && c.srv && puede("habilitarcc")
         ? ' <button class="link-chico" type="button" data-habcc="'+atrib(c.id)+'">'+(c.cc ? 'Editar cuenta corriente' : 'Habilitar cuenta corriente')+'</button>' : '')+
       (ccAca(c) && c.srv && (puede("caja") || puede("cuentas"))
-        ? ' <button class="link-chico" type="button" data-acuenta="'+atrib(c.id)+'">Pago a cuenta</button>' : '');
+        ? ' <button class="link-chico" type="button" data-acuenta="'+atrib(c.id)+'">Pago a cuenta</button>' : '')+
+      // V.0.12.95: lo que pagó y todavía no retiró (se repinta solo, aparte).
+      '<span id="vtaAcopio">'+avisoAcopioVta(c)+'</span>';
   }
 
   const su = sucAct();
@@ -5465,6 +5505,7 @@ function pintarCamposVenta(){
   // que habia ya no existe, hay que volver a ponerle las opciones.
   pintarDtos();
   pintarAcciones();
+  pintarChkAcopio();
 }
 document.getElementById("btnCambiarVta").addEventListener("click",()=>{
   S.verComp = !S.verComp;
@@ -8156,6 +8197,7 @@ for(const id of ["aContDias", "xContDias"]){
 /** V.0.12.39: en la ficha, lo que está en scrap de cada depósito. Solo un
     artículo ya guardado y que no es combo (el combo pasa sus piezas). */
 function pintarScrapFicha(p){
+  try{ pintarAcopioFicha(p); }catch(e){ /* es una ayuda */ }
   const caja = document.getElementById("aScrapCaja"); if(!caja) return;
   const ok = !!(p && p.gbp && !esComboArt(p));
   caja.hidden = !ok; if(!ok) return;
@@ -13318,11 +13360,11 @@ const CLIENTES = [];
 /** V.0.12.39: la columna Stock de Artículos: el total y, si hay algo en
     scrap, cuánto y lo que queda para vender. */
 function stockCeldaArt(p){
-  const d = depAct(), s = scrapDe(p, d);
-  if(!(s > 0)) return String(p.stock);
+  const d = depAct(), s = scrapDe(p, d), ac = acCelda(p, d);
+  if(!(s > 0)) return String(p.stock) + ac;
   return cantTxt(+p.dep[d] || 0) + '<small style="display:block;color:var(--warn);font-weight:600;white-space:nowrap" ' +
     'title="Roto o fallado, apartado para devolver al proveedor: sigue contando pero no está para vender">' +
-    cantTxt(s) + ' en scrap · ' + cantTxt(p.stock) + ' para vender</small>';
+    cantTxt(s) + ' en scrap · ' + cantTxt(p.stock) + ' para vender</small>' + ac;
 }
 function stockOtro(p){ return paraVenderDe(p, otroDep()); }
 
@@ -13334,8 +13376,10 @@ function stockPill(p){
   const cls = aca > 10 ? "stk-ok" : (aca > 0 ? "stk-poco" : "stk-no");
   const enScrap = scrapDe(p, depAct());
   const porque = (aca > 10 ? "hay de sobra" : (aca > 0 ? "quedan pocos" : "no hay en este depósito")) +
-    (enScrap > 0 ? " · " + cantTxt(enScrap) + " en scrap, no se venden" : "");
+    (enScrap > 0 ? " · " + cantTxt(enScrap) + " en scrap, no se venden" : "") +
+    (acopioDe(p, depAct()) > 0 ? " · " + cantTxt(acopioDe(p, depAct())) + " vendidos esperando retiro (acopio)" : "");
   return '<span class="stk '+cls+'" title="'+porque+'">'+aca+'</span>'+
+    (acopioDe(p, depAct()) > 0 ? '<span class="stk-otro" title="Vendidos y pagados que el cliente retira después: ya no están para vender">+'+cantTxt(acopioDe(p, depAct()))+' en acopio</span>' : '')+
     (vendeDeOtro() ? '<span class="stk-otro">'+alla+' en '+DEPOSITOS[otroDep()]+'</span>' : '');
 }
 
@@ -14339,7 +14383,7 @@ const serieXlsx = dia => dia ? Date.parse(dia + "T00:00:00Z") / 864e5 + 25569 : 
    cómo estaba cada artículo al bajarlo: la celda que quedó igual a esa foto no
    la tocó nadie y no se usa. */
 const FOTO_HOJA = "_punto";
-const FOTO_CALC = ["costo s/iva", "costo c/iva", "contado", "margen %"];
+const FOTO_CALC = ["costo s/iva", "costo c/iva", "contado", "margen %", "en acopio bs. as.", "en acopio traslasierra"];
 const fotoTit = t => plano(cxT(t));
 /** Los descuentos (Desc. 1, Desc. 2…) se miran juntos, y los recargos también. */
 const fotoGrupo = t => /^desc\\.? ?\\d+$/.test(t) ? "descuentos" : /^rec\\.? ?\\d+$/.test(t) ? "recargos" : t;
@@ -14516,7 +14560,10 @@ const COLS_ART = [{ k:"cod", t:"Código", w:12 }, { k:"fab", t:"Cód. fabricante
   // cambio algo que suba los cambios"): el mínimo. V.0.12.80: sin las
   // columnas «al bajar» (Damián: "si en stock dice 1 y le pongo 5 debería
   // cambiarlo, pero sin esas columnas").
-  { k:"mba", t:"Mínimo Bs. As.", w:14, num:true }, { k:"mts", t:"Mínimo Traslasierra", w:19, num:true }];
+  { k:"mba", t:"Mínimo Bs. As.", w:14, num:true }, { k:"mts", t:"Mínimo Traslasierra", w:19, num:true },
+  // V.0.12.95: lo vendido que espera retiro. Solo para ver: al subir el
+  // Excel no se lee (no está en cxColsPunto) y no cuenta como cambio.
+  { k:"aba", t:"En acopio Bs. As.", w:17, num:true }, { k:"ats", t:"En acopio Traslasierra", w:21, num:true }];
 const ixArt = k => COLS_ART.findIndex(c => c.k === k);
 const vendeTxtArt = p => p.vendeSuelto !== false && p.vendeCombo !== false ? "suelto y en combo" : p.vendeSuelto !== false ? "solo suelto" : "solo en combo";
 function filasArtExport(lista){
@@ -14530,7 +14577,7 @@ function filasArtExport(lista){
       p.dtoGbp ? r2(p.l1) : "", lista1De(p), r2(p.l2), cent(+p.unPago || 0),
       cent(+p.contado || 0), Math.round(margen(p) * 10) / 10,
       +p.bulto > 1 ? +p.bulto : 1, vendeTxtArt(p), +p.dep.BA || 0, +p.dep.TS || 0,
-      Math.floor(+p.minBA || 0), Math.floor(+p.minTS || 0)];
+      Math.floor(+p.minBA || 0), Math.floor(+p.minTS || 0), acopioDe(p, "BA") || "", acopioDe(p, "TS") || ""];
   });
 }
 function nombreArt(ext){
@@ -14559,7 +14606,7 @@ function xlsxArtSeparado(lista){
   });
   // V.0.12.45: sin la columna de Córdoba para el que no la ve. Al subirlo,
   // sin esa columna no se toca el stock de allá.
-  if(!veDep("TS")){ const k = cols.findIndex(c => c.k === "sts"); if(k >= 0){ cols.splice(k, 1); filas.forEach(f => f.splice(k, 1)); } }
+  if(!veDep("TS")) for(const kk of ["sts", "ats"]){ const k = cols.findIndex(c => c.k === kk); if(k >= 0){ cols.splice(k, 1); filas.forEach(f => f.splice(k, 1)); } }
   return { cols, filas };
 }
 document.getElementById("fXlsx").addEventListener("click", () => {
@@ -14986,7 +15033,7 @@ async function emitirEnServidor(doc){
         headers:{ "Content-Type":"application/json" },
         // Si se está cambiando un presupuesto ya emitido, va aparte: el
         // servidor lo guarda con el mismo número.
-        body: JSON.stringify(Object.assign({ documento: doc, yo: soyYo() }, doc.edita ? { edita: doc.edita } : {}))
+        body: JSON.stringify(Object.assign({ documento: doc, yo: soyYo() }, doc.edita ? { edita: doc.edita } : {}, quiereAcopio(doc) ? { acopio: true } : {}))
       });
       clearTimeout(t);
       d = await r.json().catch(() => null);
@@ -14999,7 +15046,7 @@ async function emitirEnServidor(doc){
     }
     break;
     }
-    if(d && d.documento){ ponerStockServidor(d.stock); return { g:d.documento, previo:false, igual:true }; }
+    if(d && d.documento){ ponerStockServidor(d.stock); return { g:d.documento, previo:false, igual:true, acopio: d.acopio || null, acopioError: d.acopioError || "" }; }
     if(d && d.error){
       S.emision.enviada = false; guardarLocal();
       toast("No se guardó: " + d.error + " La venta sigue acá: probá de nuevo.");
@@ -15163,6 +15210,11 @@ function trasEmitir(res){
   const chkR = document.getElementById("chkRemito");
   const conRemito = !!(chkR && chkR.checked) && !!(g && g.id && !g.eliminado) && ["factura", "sin-comprobante", "pedido-interno"].indexOf(g.tipo) >= 0;
   if(chkR) chkR.checked = false;
+  // V.0.12.95: «Lo retira después (acopio)», antes de limpiar la venta.
+  const chkA = document.getElementById("chkAcopio");
+  const conAcopio = !!(chkA && chkA.checked) && !!(g && g.id && !g.eliminado) && (g.tipo === "factura" || g.tipo === "sin-comprobante") && !(g.datos || {}).editado;
+  if(chkA) chkA.checked = false;
+  if(conAcopio && res.acopio) g.acopio = resumenAcopio(res.acopio);
   limpiarVentaEmitida();
   // V.0.11.302 (Damián: "la persona retira no paga pero se lleva el
   // producto ... tiene que firmar el recibo de retiro"): la venta nueva en
@@ -15186,6 +15238,7 @@ function trasEmitir(res){
   // [Editar, PDF, WhatsApp, Imprimir, Remito, Despachado] además de abrirse
   // automáticamente para imprimir".
   if(g && g.id && !g.eliminado){ try{ mostrarEmitido(g); }catch(e){ /* la ventana es una ayuda: si falla, lo emitido ya está */ } }
+  if(conAcopio) acopioTrasEmitir(g, res).catch(() => {});
 }
 /** La ventana "Emitido": qué salió y los mismos botones que en Comprobantes. */
 function mostrarEmitido(g){
@@ -15331,6 +15384,8 @@ document.getElementById("cpSuc").innerHTML = '<option value="">Las tres sucursal
 async function pintarComprobantes(silencioso){
   const dias = +document.getElementById("cpDias").value || 30;
   const tipo = document.getElementById("cpTipo").value;
+  // V.0.12.95: «En acopio» lista los acopios, no los comprobantes.
+  if(tipo === "acopio"){ await cargarAcopiosCp(silencioso); return; }
   // V.0.12.04. Damián: "no tengo que ver los comprobantes de Traslasierra en
   // la sucursal de Sanitarios CNC, y así viceversa ... porque son otras
   // sucursales". Solo los de la sucursal en la que estás (la de la caja).
@@ -15349,7 +15404,8 @@ async function pintarComprobantes(silencioso){
     if(!r.ok || d.error) throw new Error(d.error || "No se pudo leer.");
     CP.docs = d.documentos || []; CP.hayMas = !!d.hayMas; CP.error = "";
     // En preparación: lo emitido (no presupuestos) que todavía nadie despachó.
-    if(tipo === "preparacion") CP.docs = CP.docs.filter(x => x && x.tipo !== "presupuesto" && !(x.datos && x.datos.despacho));
+    // V.0.12.95: lo que está en acopio sale con los retiros, no espera despacho.
+    if(tipo === "preparacion") CP.docs = CP.docs.filter(x => x && x.tipo !== "presupuesto" && !(x.datos && x.datos.despacho) && !x.acopio);
     if(d.contadores) sincronizarNumeros(d.contadores);
   }catch(e){
     if(este !== CP.pedido) return;
@@ -15361,7 +15417,7 @@ async function pintarComprobantes(silencioso){
   try{ if(CP.docs.some(esVentaCC) && (!SALDOS_CC.en || Date.now() - SALDOS_CC.en > 15000)) await traerSaldosCC(true); }catch(e){}
   if(este !== CP.pedido) return;
   CP.cargando = false;
-  CP.firma = JSON.stringify(CP.docs.map(x => [x.id, x.total, !!x.eliminado, x.vendidoEn ? 1 : 0, (x.datos || {}).despacho ? 1 : 0, (x.datos || {}).ed || 0,
+  CP.firma = JSON.stringify(CP.docs.map(x => [x.id, x.total, !!x.eliminado, x.vendidoEn ? 1 : 0, (x.datos || {}).despacho ? 1 : 0, (x.datos || {}).ed || 0, x.acopio ? x.acopio.estado + ":" + x.acopio.pendiente : "",
     (SALDOS_CC && SALDOS_CC.docs && SALDOS_CC.docs[x.id]) ? SALDOS_CC.docs[x.id].debe : ""]));
   if(silencioso && CP.firma === antes) return;
   pintarListaCp();
@@ -15375,6 +15431,9 @@ function nombreDoc(g){
 const numeroCorto = g => String(g.nroTexto || "").replace(/^[A-Z] /, "");
 
 function pintarListaCp(){
+  // V.0.12.95: «En acopio» es otra lista (los acopios, no los comprobantes).
+  if(document.getElementById("cpTipo").value === "acopio"){ pintarListaAcopioCp(); return; }
+  ponerCabCp(false);
   const tb = document.getElementById("tbCp"), cuenta = document.getElementById("cpCount");
   const tbP = document.getElementById("tbPresu"), cuentaP = document.getElementById("cpCountPresu");
   const vacio = t => '<tr><td colspan="6" class="vacio">' + t + '</td></tr>';
@@ -15426,6 +15485,7 @@ function pintarListaCp(){
       (dt.editado ? ' <span class="pill p-n">cambiado</span>' : "") +
       (d.actualizadoEn ? ' <span class="pill p-n">actualizado en ' + txt(numeroCorto(d.actualizadoEn)) + '</span>' : "") +
       (dt.actualizaDe ? ' <span class="pill p-n">actualiza ' + (porId[dt.actualizaDe] ? "al " + txt(numeroCorto(porId[dt.actualizaDe])) : "a uno anterior") + '</span>' : "") +
+      pillAcopio(d) +
       (d.eliminado ? ' <span class="pill p-bad">eliminado</span>' : "");
     const abierto = CP.abierto === d.id;
     let h = '<tr class="cp-fila' + (abierto ? " cp-abierta" : "") + (d.eliminado ? " cp-elim" : "") + '" data-cp="' + txt(d.id) + '">' +
@@ -15456,6 +15516,7 @@ function pintarListaCp(){
         ' · vendió ' + txt(d.vendedor) + (d.tipo !== "presupuesto" ? ' · cobró ' + txt(d.cobroNombre || d.usuario) : ' · lo hizo ' + txt(d.cobroNombre || d.usuario)) +
         (dt.despacho ? ' · despachó ' + txt(dt.despacho.nombre || dt.despacho.por) + ' el ' + fechaAR(dt.despacho.en) + ' a las ' + horaAR(dt.despacho.en) +
           (dt.despacho.nota ? ' (' + txt(dt.despacho.nota) + ')' : '') : '') +
+        detalleAcopio(d) +
         (cli.t ? ' · cliente ' + txt(cli.t) : '') +
         (dt.editado ? ' · cambiado ' + (+dt.editado.veces || 1) + ((+dt.editado.veces || 1) > 1 ? ' veces' : ' vez') +
           ', la última el ' + fechaAR(dt.editado.en) + ' a las ' + horaAR(dt.editado.en) + ' por ' + txt(dt.editado.por) : '') +
@@ -15471,6 +15532,7 @@ function pintarListaCp(){
 
 /* Los clics de las dos listas (Comprobantes y Presupuestos), en un solo lugar. */
 function clicCp(e){
+  if(document.getElementById("cpTipo").value === "acopio"){ clicAcopioCp(e); return; }
   const b = e.target.closest("[data-pasar]");
   if(b){ const d = CP.docs.find(x => x.id === b.dataset.pasar); if(d) pasarAVenta(d); return; }
   const acc = e.target.closest("[data-acc]");
@@ -15502,6 +15564,8 @@ function accionCp(d, a, acc){
     if(a === "nc") abrirNota(d, "credito");
     if(a === "nd") abrirNota(d, "debito");
     if(a === "facturar") facturarPedido(d);
+    if(a === "retiro" && d.acopio) abrirAcopioPorId(d.acopio.id);
+    if(a === "pasaracopio") pasarAAcopio(d, acc);
     if(a === "cobrarcc" || a === "vercc"){
       const cli = (d.datos || {}).cliente || {};
       const abrir = () => abrirCobranza({ id: cli.id || "", doc: cli.doc || "", n: cli.n || d.cliente }, a === "cobrarcc" ? d.id : null, d.sucursal);
@@ -15552,11 +15616,17 @@ function accionesCp(d, vendido){
     (["factura", "sin-comprobante", "pedido-interno"].indexOf(d.tipo) >= 0
       ? bt("remito", "Remito", "b2", "Imprime el remito de esta venta, sin precios, para que firme el que recibe") : "") +
     (d.tipo === "presupuesto" && puede("venta") ? bt("actualizar", "Precios de hoy", "b2", "Hace un presupuesto nuevo con los precios de hoy; este queda como está") : "") +
+    // V.0.12.95: con acopio abierto la mercadería sale con los retiros, no
+    // con «Despachado»; el despacho que puso el acopio se deshace desde ahí.
+    (d.acopio ? bt("retiro", d.acopio.estado === "abierto" && puede("despachar") ? "Retiro" : "Acopio " + d.acopio.numero, "b2",
+      d.acopio.estado === "abierto" ? "Está en acopio: lo que se lleva se anota en un retiro, con su remito para firmar" : "Los retiros y sus remitos") : "") +
+    (d.acopio && d.acopio.estado === "abierto" ? "" :
     (d.tipo !== "presupuesto" && d.tipo !== "nota-credito" && d.tipo !== "nota-debito" && puede("despachar")
       ? ((d.datos || {}).despacho
-          ? (((d.datos.despacho.por === soyYo()) || esAdminUsuarios()) ? bt("nodespachar", "Deshacer despacho", "b3", "Si se marcó por error") : "")
+          ? ((((d.datos.despacho.por === soyYo()) || esAdminUsuarios()) && !d.datos.despacho.acopio) ? bt("nodespachar", "Deshacer despacho", "b3", "Si se marcó por error") : "")
           : bt("despachar", "Despachado", "b2", "Anota que la mercadería salió del depósito y quién la entregó"))
-      : "") +
+      : "")) +
+    (puedePasarAcopio(d) ? bt("pasaracopio", "Pasar a acopio", "b2", "Lo pagó y lo retira después: queda anotado y sale de a partes, con remito de retiro") : "") +
     (d.tipo === "factura" && (d.letra === "A" || d.letra === "B") && puede("cobrar")
       ? bt("nc", "Nota de crédito", "b2", "Devuelve artículos de esta factura: vuelven al stock") +
         bt("nd", "Nota de débito", "b2", "Le suma un monto a esta factura (interés, diferencia de precio...)")
@@ -15570,6 +15640,8 @@ function abrirNota(d, clase){
   if(document.getElementById("notaFondo")) return;
   const dt = d.datos || {}, ren = dt.renglones || [];
   const nc = clase === "credito";
+  // V.0.12.95: de una factura con acopio abierto, ¿sale de lo que no retiró?
+  const ac = nc && d.acopio && d.acopio.estado === "abierto" ? d.acopio : null;
   const idLocal = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
     : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
   const cuerpo = nc
@@ -15585,6 +15657,8 @@ function abrirNota(d, clase){
     '<div class="card" style="max-width:660px;width:100%;max-height:90vh;overflow:auto;padding:18px">'+
     '<h3 style="margin:0 0 2px">'+(nc ? "Nota de crédito " : "Nota de débito ")+txt(d.letra)+'</h3>'+
     '<div class="por" style="margin-bottom:12px">De la factura '+txt(d.nroTexto)+' · '+txt(d.cliente)+' · '+fmt(d.total)+'</div>'+cuerpo+
+    (ac ? '<label class="cs-tilde" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="notaAcopio" checked> '+
+      'Lo devuelto sale de lo que tenía sin retirar (acopio '+ac.numero+')</label>' : '')+
     '<label style="display:block;margin-top:10px">Motivo <input id="notaMotivo" type="text" maxlength="200" autocomplete="off" style="width:100%" placeholder="'+
       (nc ? "Devolución, cambio, error en la factura..." : "Interés, diferencia de precio...")+'"></label>'+
     '<div id="notaTotal" class="por" style="margin-top:8px"></div>'+
@@ -15593,13 +15667,28 @@ function abrirNota(d, clase){
       '<button class="b1" type="button" id="notaHacer">'+(nc ? "Hacer la nota de crédito" : "Hacer la nota de débito")+'</button></div></div></div>');
   const fondo = document.getElementById("notaFondo");
   const cants = () => ren.map((r, i) => { const e = fondo.querySelector('[data-nc="'+i+'"]'); return e ? Math.max(0, Math.min(+r.cant || 0, cantDe(e.value))) : 0; });
+  // Tildada: no puede devolver más de lo que le quedaba sin retirar;
+  // destildada, más de lo que ya se llevó.
+  const excesoAc = c => {
+    if(!ac) return "";
+    const desde = !!(fondo.querySelector("#notaAcopio") || {}).checked;
+    for(let i = 0; i < c.length; i++){
+      const r = (ac.renglones || [])[i]; if(!r || !(c[i] > 0)) continue;
+      const lim = desde ? acPend(r) : (+r.retirado || 0);
+      if(c[i] > lim + 0.0005) return "Ojo: de " + r.cod + (desde
+        ? " le quedaban sin retirar " + cantTxt(lim) + " (destildá la casilla si devuelve algo que ya se llevó)."
+        : " se llevó " + cantTxt(lim) + " (tildá la casilla si devuelve de lo que tenía sin retirar).");
+    }
+    return "";
+  };
   const cuenta = () => {
     if(!nc){ const m = aNum(document.getElementById("ndMonto").value); document.getElementById("notaTotal").textContent = m > 0 ? "Total de la nota: " + fmt(m) : ""; return; }
     const c = cants();
     const peso = cs => ren.reduce((a, r, i) => a + (+r.contado || 0) * cs[i], 0);
     const todo = peso(ren.map(r => +r.cant || 0));
     const t = todo > 0 ? Math.round(d.total * peso(c) / todo * 100) / 100 : 0;
-    document.getElementById("notaTotal").textContent = "Total de la nota: aprox. " + fmt(t) + " (lo calcula el servidor con lo que ya se devolvió de esta factura).";
+    const ex = excesoAc(c);
+    document.getElementById("notaTotal").textContent = "Total de la nota: aprox. " + fmt(t) + " (lo calcula el servidor con lo que ya se devolvió de esta factura)." + (ex ? " " + ex : "");
   };
   fondo.addEventListener("input", cuenta);
   cuenta();
@@ -15611,6 +15700,10 @@ function abrirNota(d, clase){
     const motivo = document.getElementById("notaMotivo").value.replace(/[<>]/g, "").trim();
     const cuerpoPost = { facturaId: d.id, clase, idLocal, motivo, puesto: S.puesto, yo: soyYo() };
     if(nc){ cuerpoPost.cants = cants(); if(!cuerpoPost.cants.some(x => x > 0)){ toast("Marcá cuántos de cada artículo se devuelven."); return; } }
+    if(ac){
+      const ex = excesoAc(cuerpoPost.cants); if(ex){ toast(ex); return; }
+      cuerpoPost.acopioPendiente = !!(fondo.querySelector("#notaAcopio") || {}).checked;
+    }
     else {
       cuerpoPost.monto = aNum(document.getElementById("ndMonto").value);
       if(!(cuerpoPost.monto > 0)){ toast("Poné el monto de la nota de débito."); document.getElementById("ndMonto").focus(); return; }
@@ -15628,6 +15721,7 @@ function abrirNota(d, clase){
       cerrar();
       repintarInformes();
       pintarComprobantes();
+      if(ac) traerAcopio(true).catch(() => {});
       toast("Lista la " + j.documento.comp + " " + String(j.documento.nroTexto).replace(/^[AB] /, "") + " por " + fmt(j.documento.total) + "." + conCaeTxt(j.documento) +
         (nc ? " Lo devuelto volvió al stock." : ""));
     }catch(x){ toast("Sin conexión: probá de nuevo."); }
@@ -15744,7 +15838,7 @@ async function eliminarDoc(d, boton, recuperar){
   const nombre = nombreDoc(d) + " " + numeroCorto(d);
   if(!recuperar){
     const fiscal = d.tipo !== "presupuesto";
-    if(!confirm("¿Eliminar " + nombre + " de " + d.cliente + " por " + fmt(d.total) + "?\\n\\n" +
+    if(!confirm(avisoAcopioElim(d) + "¿Eliminar " + nombre + " de " + d.cliente + " por " + fmt(d.total) + "?\\n\\n" +
       "Sale de la lista" + (fiscal ? " y de la Caja" : "") + ". No se borra del todo: queda en “Eliminados”, con tu usuario y la hora, y de ahí se recupera." +
       (fiscal ? " El número no se vuelve a usar." : ""))) return;
   }
@@ -15759,6 +15853,7 @@ async function eliminarDoc(d, boton, recuperar){
     const j = await r.json().catch(() => null);
     if(!j || j.error || !j.documento){ toast((j && j.error) || "No se pudo. Probá de nuevo."); return; }
     ponerStockServidor(j.stock);
+    if(d.acopio) traerAcopio(true).catch(() => {});
     // La Caja, la Rentabilidad y el Contable de esta pantalla.
     if(recuperar){
       if(j.documento.tipo === "nota-credito"){ if(esDeHoy(j.documento.createdAt)) sumarNota(j.documento); }
@@ -17550,6 +17645,7 @@ function abrirFormCls(c){
   clsG("clsForm").hidden = false;
   if(c) traerComprasCls(c); else { CS_COMPRAS++; clsG("csCompras").hidden = true; }
   pintarCCCls(c);
+  pintarAcopioCls(c);
   clsG(c ? "csNom" : "csCuit").focus();
 }
 function cerrarFormCls(){ CS_PIDIENDO++; clsG("clsForm").hidden = true; }
@@ -19941,7 +20037,7 @@ function aplicarCobrar(){
   const bg = document.getElementById("btnGuardarEd");
   if(bg){ bg.hidden = !ed; if(ed) bg.textContent = "Guardar cambios · " + (S.editando.comp || "").replace(/^\\d+\\./, "") + " " + S.editando.nro; }
   if(ed){
-    for(const id of ["btnFactura","chkRemitoL","btnSinFacturaC","btnPedInt","btnPresu","btnCaja","btnBorrador","btnMasAcc","masAcc","btnWhatsVta","btnOtraSuc","cajaElige"]){ const b = document.getElementById(id); if(b) b.hidden = true; }
+    for(const id of ["btnFactura","chkRemitoL","chkAcopioL","btnSinFacturaC","btnPedInt","btnPresu","btnCaja","btnBorrador","btnMasAcc","masAcc","btnWhatsVta","btnOtraSuc","cajaElige"]){ const b = document.getElementById(id); if(b) b.hidden = true; }
     return;
   }
   // V.0.11.223: sin "Otras opciones"; WhatsApp, a la vista.
@@ -19958,6 +20054,7 @@ function aplicarCobrar(){
     const bf = document.getElementById("btnFactura"); if(bf) bf.hidden = !c;
     const cr = document.getElementById("chkRemitoL"); if(cr) cr.hidden = !c;
   }
+  pintarChkAcopio();
 }
 /** V.0.11.302: la venta de la pantalla es la factura de un pedido interno. */
 function facturandoPedido(){
@@ -20711,6 +20808,9 @@ function cxRevisarPunto(m){
       if(Math.floor(v) !== v || v < 0){ mal("el stock de " + nombreDep(dep) + " va en unidades enteras, de 0 en adelante"); continue; }
       if(esComboArt(p)){ r.avisos.push("es un combo: su stock sale de sus piezas (no se usa)"); continue; }
       if(v !== Math.round(+a["stock" + dep] || 0)) d["stock" + dep] = v;
+      // V.0.12.95: el stock es lo que hay para vender; lo del acopio ya salió.
+      if(d["stock" + dep] !== undefined && acopioDe(p, dep) > 0)
+        r.avisos.push("tiene " + cantTxt(acopioDe(p, dep)) + " en acopio en " + nombreDep(dep) + ": el stock es lo que hay para vender, no sumes lo que está en acopio");
     }
     if(col.mba >= 0 || col.mts >= 0){
       const h = minimoDe(a);
@@ -24449,6 +24549,555 @@ async function traerScrap(forzar){
 }
 setInterval(() => { traerScrap().catch(() => {}); }, 10 * 60e3);
 
+/* ======================================= V.0.12.95: EL ACOPIO
+   Lo vendido y pagado que el cliente deja para retirar después. La venta ya
+   bajó el stock; el acopio anota lo que falta y cada retiro sale con su
+   remito para firmar (docs/superpowers/specs/2026-12-11-acopio-design.md,
+   servidor en src/app/sistema/acopios/route.ts). */
+function acPend(r){ const p = Math.round(((+(r && r.cant) || 0) - (+(r && r.retirado) || 0)) * 1000) / 1000; return p > 0 ? p : 0; }
+function acPendTotal(a){ return Math.round(((a && a.renglones) || []).reduce((s, r) => s + acPend(r), 0) * 1000) / 1000; }
+function acIdLocal(){
+  return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "ac" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+}
+/** Lo que le falta retirar, corto: "2 × Inodoro…, 10 × Caño… y 3 más". */
+function acFaltaTxt(a, max){
+  const l = ((a && a.renglones) || []).filter(r => acPend(r) > 0), n = max || 3;
+  return l.slice(0, n).map(r => cantTxt(acPend(r)) + " × " + String(r.tit || r.cod).slice(0, 34)).join(", ") +
+    (l.length > n ? " y " + (l.length - n) + " más" : "");
+}
+/** Cuánto de ese código espera retiro en ese acopio (un combo, por sus piezas). */
+function acCantDe(a, cod){
+  let s = 0;
+  for(const r of ((a && a.renglones) || [])){
+    const p = acPend(r); if(!(p > 0)) continue;
+    if(r.piezas && r.piezas.length){ for(const z of r.piezas) if(z && z.cod === cod) s += p * (+z.cant || 1); }
+    else if(r.cod === cod) s += p;
+  }
+  return Math.round(s * 1000) / 1000;
+}
+function acHace(iso){
+  const n = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 864e5));
+  return n === 0 ? "hoy" : n === 1 ? "hace 1 día" : "hace " + n + " días";
+}
+/** Lo que va en cada comprobante (como lo manda /sistema/documentos). */
+function resumenAcopio(a){ return { id:a.id, numero:a.numero, estado:a.estado, pendiente:a.pendiente, renglones:a.renglones }; }
+/** La regla del servidor (porQueNoAcopio, src/lib/punto-acopio-reglas.ts), copiada. */
+function porQueNoAcopio(d){
+  const dt = (d && d.datos) || {};
+  if(!d || (d.tipo !== "factura" && d.tipo !== "sin-comprobante")) return "Solo una factura o un Recibo cobrados quedan en acopio.";
+  if(d.eliminado) return "Ese comprobante está eliminado.";
+  if(formaEsCC(dt.forma)) return "Es una venta en cuenta corriente: se lleva firmando el recibo de retiro, no queda en acopio.";
+  if(dt.dePedido) return "Esa factura es de un pedido interno: la mercadería ya salió con el pedido.";
+  if(dt.despacho) return "Ese comprobante ya está despachado: la mercadería ya salió.";
+  return null;
+}
+/** «Pasar a acopio»: el que despacha, o el cajero que lo cobró (se olvidó de la casilla). */
+function puedePasarAcopio(d){
+  return !!d && !d.acopio && !porQueNoAcopio(d) && (puede("despachar") || (puede("cobrar") && d.usuario === soyYo()));
+}
+function acRetira(){ return !!(ACOPIO.puede && ACOPIO.puede.retira) || puede("despachar"); }
+/** Los abiertos del cliente en esta razón social (por su ficha o, si el
+    acopio no la tiene, por el nombre), el más viejo primero. */
+function acopiosDeCliente(c){
+  if(!c) return [];
+  const suc = sucDeCaja();
+  // Cambió la sucursal: los de la otra no sirven, se piden de nuevo.
+  if(ACOPIO.listo && ACOPIO.suc !== suc && !ACOPIO.yendo){
+    ACOPIO.yendo = true;
+    traerAcopio().catch(() => {}).finally(() => { ACOPIO.yendo = false; });
+  }
+  return (ACOPIO.abiertos || []).filter(a => a && a.estado === "abierto" && a.sucursal === suc &&
+    (a.clienteId ? a.clienteId === c.id : plano(a.cliente || "") === plano(c.n || "")))
+    .sort((x, y) => Date.parse(x.creadoEn) - Date.parse(y.creadoEn));
+}
+/** En Venta, al lado del cliente: lo que tiene para retirar. */
+function avisoAcopioVta(c){
+  const l = acopiosDeCliente(c);
+  if(!l.length) return "";
+  const todo = { renglones: [].concat(...l.map(a => a.renglones || [])) };
+  return ' · <b>tiene para retirar:</b> ' + txt(acFaltaTxt(todo, 3)) + (l.length > 1 ? ' (' + l.length + ' acopios)' : '') +
+    ' <button class="link-chico" type="button" data-acopio-ret="' + atrib(l[0].id) + '">Retiro</button>';
+}
+function pintarAvisoAcopioVta(){
+  const s = document.getElementById("vtaAcopio"); if(!s) return;
+  let c = null; try{ c = clienteVta(); }catch(e){ c = null; }
+  s.innerHTML = avisoAcopioVta(c);
+}
+/** «Lo retira después (acopio)»: al cobrar, como «Sale con remito», pero no
+    al facturar un pedido interno, ni editando, ni en cuenta corriente. */
+function pintarChkAcopio(){
+  const l = document.getElementById("chkAcopioL"), c = document.getElementById("chkAcopio"); if(!l || !c) return;
+  let ve = false;
+  try{
+    const cobrando = !!VSRV.caja || !!(S && S.cobrarPresu);
+    ve = puedeCobrar() && cobrando && !(S.editando && S.editando.tipo) && !facturandoPedido() && !formaEsCC(S.forma);
+  }catch(e){ ve = false; }
+  l.hidden = !ve;
+  if(!ve) c.checked = false;
+}
+function quiereAcopio(doc){
+  const c = document.getElementById("chkAcopio"), l = document.getElementById("chkAcopioL");
+  return !!(c && c.checked && l && !l.hidden && doc && !doc.edita && !/presupuesto|pedido interno|remito/i.test(String(doc.comp || "")));
+}
+
+/* Lo que está en acopio y los acopios abiertos de esta razón social.
+   Repinta con la misma regla que el scrap: solo si cambió algo y nadie está
+   escribiendo (forzar: después de algo que hizo el mismo usuario). El aviso
+   del cliente en Venta se pinta aparte (no repinta los casilleros). */
+async function traerAcopio(forzar){
+  const suc = sucDeCaja();
+  let d = suc ? await pedirJson("GET", ACOPIO_URL + "?suc=" + encodeURIComponent(suc)) : null;
+  let abiertos = [];
+  if(d && !d.error && d.enAcopio && typeof d.enAcopio === "object"){ abiertos = Array.isArray(d.acopios) ? d.acopios : []; ACOPIO.puede = d.puede || {}; }
+  else {
+    // Sin la lista (no la ve): igual el "+N en acopio" de los artículos.
+    d = await pedirJson("GET", ACOPIO_URL + "?enAcopio=1");
+    if(!d || d.error || !d.enAcopio || typeof d.enAcopio !== "object") return false;
+    ACOPIO.puede = {};
+  }
+  const firma = JSON.stringify([d.enAcopio, abiertos.map(a => [a.id, a.version])]);
+  const cambio = !ACOPIO.listo || firma !== ACOPIO.firma;
+  ACOPIO.por = d.enAcopio; ACOPIO.abiertos = abiertos; ACOPIO.suc = suc; ACOPIO.listo = true; ACOPIO.firma = firma;
+  if(cambio) ACOPIO.sinPintar = true;
+  try{ pintarAvisoAcopioVta(); }catch(e){}
+  if(!ACOPIO.sinPintar) return true;
+  const foco = document.activeElement;
+  const ocupado = EMITIENDO || ventanitaAbierta() || !!(foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName || ""));
+  if(ocupado && !forzar) return true;
+  ACOPIO.sinPintar = false;
+  try{
+    if(vistaActual() === "productos") pintarProd();
+    if(vistaActual() === "comprobantes" && document.getElementById("cpTipo").value === "acopio") pintarListaCp();
+    buscar();
+  }catch(e){ /* que no frene la venta */ }
+  return true;
+}
+setInterval(() => { traerAcopio().catch(() => {}); }, 10 * 60e3);
+/** Después de algo que hizo este usuario: todo lo que muestra el acopio. */
+function trasCambioAcopio(){
+  traerAcopio(true).then(() => { try{ if(CS_ACOPIO_CLI && !clsG("clsForm").hidden) pintarAcopioCls(CS_ACOPIO_CLI); }catch(e){} }).catch(() => {});
+  try{
+    if(vistaActual() === "comprobantes"){
+      if(document.getElementById("cpTipo").value === "acopio") cargarAcopiosCp(true);
+      else pintarComprobantes(true);
+    }
+  }catch(e){}
+}
+
+/* ---- Comprobantes → En acopio */
+function ponerCabCp(ac){
+  const tb = document.getElementById("tbCp"); if(!tb) return;
+  const card = tb.closest(".card"), tr = card && card.querySelector("thead tr"), h = card && card.querySelector(".card-h h3");
+  if(!tr) return;
+  const modo = ac ? "acopio" : "cp";
+  if(tr.dataset.modo === modo) return;
+  tr.dataset.modo = modo;
+  tr.innerHTML = ac
+    ? '<th>Desde</th><th>Acopio</th><th>Cliente</th><th>Falta retirar</th><th class="r">Unid.</th><th></th>'
+    : '<th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th></th>';
+  if(h) h.textContent = ac ? "En acopio" : "Comprobantes";
+}
+async function cargarAcopiosCp(silencioso){
+  const este = ++CP.pedido;
+  if(!silencioso){ CP.cargando = true; pintarListaCp(); }
+  const suc = sucDeCaja();
+  const dias = +document.getElementById("cpDias").value || 30;
+  const d = await pedirJson("GET", ACOPIO_URL + "?suc=" + encodeURIComponent(suc) + (CP.acTodos ? "&todos=1&dias=" + dias : ""));
+  if(este !== CP.pedido) return;
+  CP.cargando = false;
+  if(!d || d.error){
+    if(silencioso) return;
+    CP.acopios = []; CP.error = (d && d.error) || "No pude leer los acopios."; pintarListaCp(); return;
+  }
+  CP.error = ""; CP.acopios = Array.isArray(d.acopios) ? d.acopios : [];
+  ACOPIO.puede = d.puede || {};
+  if(d.enAcopio && typeof d.enAcopio === "object") ACOPIO.por = d.enAcopio;
+  if(!CP.acTodos){ ACOPIO.abiertos = CP.acopios; ACOPIO.suc = suc; ACOPIO.listo = true; }
+  pintarListaCp();
+}
+function pintarListaAcopioCp(){
+  const tb = document.getElementById("tbCp"), cuenta = document.getElementById("cpCount");
+  tb.closest(".card").hidden = false;
+  document.getElementById("cardPresu").hidden = true;
+  ponerCabCp(true);
+  const vacio = t => '<tr><td colspan="6" class="vacio">' + t + '</td></tr>';
+  const barra = '<tr class="ac-barra"><td colspan="6"><div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center">' +
+    '<label class="cs-tilde" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="acTodos"' + (CP.acTodos ? ' checked' : '') + '> Ver también los completos y anulados</label>' +
+    (ACOPIO.puede && ACOPIO.puede.carga ? '<button class="b2" type="button" data-ac-cargar style="padding:5px 14px;margin-left:auto">Cargar acopio</button>' : '') +
+    '</div></td></tr>';
+  if(CP.cargando && !(CP.acopios || []).length){ tb.innerHTML = barra + vacio("Buscando…"); cuenta.textContent = ""; return; }
+  if(CP.error){ tb.innerHTML = barra + vacio(txt(CP.error)); cuenta.textContent = ""; return; }
+  const toks = plano(document.getElementById("cpBusca").value).split(/\\s+/).filter(Boolean);
+  const lista = (CP.acopios || []).filter(a => {
+    if(!toks.length) return true;
+    const t = plano("acopio " + a.numero + " " + a.cliente + " " + a.origen + " " + (a.renglones || []).map(r => r.cod + " " + r.tit).join(" "));
+    return toks.every(x => t.indexOf(x) >= 0);
+  });
+  const ab = lista.filter(a => a.estado === "abierto");
+  cuenta.textContent = sucDe(sucDeCaja()).n + " · " + ab.length + (ab.length === 1 ? " acopio abierto" : " acopios abiertos") +
+    (lista.length > ab.length ? " · " + (lista.length - ab.length) + " completos o anulados" : "");
+  const fila = a => {
+    const est = a.estado === "abierto" ? '<span class="pill p-warn">falta retirar</span>'
+      : a.estado === "completo" ? '<span class="pill p-ok">se llevó todo</span>' : '<span class="pill p-n">anulado</span>';
+    const hayRet = (a.retiros || []).some(x => !x.deshecho);
+    const bt = (acc, t, cl, ti) => '<button class="' + (cl || "b2") + '" type="button" data-ac-acc="' + acc + '" data-id="' + atrib(a.id) + '"' +
+      (ti ? ' title="' + atrib(ti) + '"' : '') + '>' + t + '</button>';
+    return '<tr class="cp-fila" data-ac-fila="' + atrib(a.id) + '">' +
+      '<td class="num" style="font-size:12.5px">' + fechaAR(a.creadoEn) + '<small>' + acHace(a.creadoEn) + '</small></td>' +
+      '<td><b>Acopio ' + a.numero + '</b> ' + est + '<small>' + txt(a.origen) + ' · retira en ' + txt(DEPOSITOS[a.dep] || a.dep) + '</small></td>' +
+      '<td>' + txt(a.cliente) + '</td>' +
+      '<td>' + (a.estado === "abierto" ? txt(acFaltaTxt(a, 3)) : a.estado === "anulado" ? txt(a.motivoAnula || "") : '—') + '</td>' +
+      '<td class="r" style="font-weight:600">' + (a.estado === "abierto" ? cantTxt(acPendTotal(a)) : '—') + '</td>' +
+      '<td class="r cp-acc">' +
+        (a.estado === "abierto" && acRetira() ? bt("retiro", "Retiro", "b1", "Anotar lo que se lleva ahora: sale el remito para que firme") : bt("ver", "Ver")) +
+        (hayRet ? bt("remito", "Remito", "b2", "Reimprime el remito del último retiro") : "") +
+        (a.estado === "abierto" && ACOPIO.puede && ACOPIO.puede.anula ? bt("anular", "Anular", "b3", "Si se cargó por error o se resolvió de otra forma") : "") +
+      '</td></tr>';
+  };
+  tb.innerHTML = barra + (lista.length ? lista.map(fila).join("")
+    : vacio((CP.acopios || []).length ? "Nada coincide con lo que buscás." : CP.acTodos ? "No hay acopios en este período." : "No hay nada en acopio: lo pagado ya se retiró."));
+}
+function clicAcopioCp(e){
+  if(e.target.id === "acTodos"){ CP.acTodos = !!e.target.checked; cargarAcopiosCp(); return; }
+  if(e.target.closest("[data-ac-cargar]")){ abrirCargaAcopio(); return; }
+  const b = e.target.closest("[data-ac-acc]");
+  const f = b ? null : e.target.closest("tr[data-ac-fila]");
+  const id = b ? b.dataset.id : f ? f.dataset.acFila : "";
+  if(!id) return;
+  const a = (CP.acopios || []).find(x => x.id === id); if(!a) return;
+  const acc = b ? b.dataset.acAcc : "ver";
+  if(acc === "remito"){ traerRetiroPdf(a, 0, b); return; }
+  if(acc === "anular"){ abrirAnularAcopio(a); return; }
+  abrirAcopioPorId(a.id);
+}
+function pillAcopio(d){
+  const a = d && d.acopio; if(!a) return "";
+  return a.estado === "abierto" ? ' <span class="pill p-warn" title="Lo pagó y lo retira después">en acopio · falta ' + cantTxt(acPendTotal(a)) + '</span>'
+    : a.estado === "completo" ? ' <span class="pill p-ok">acopio retirado</span>' : ' <span class="pill p-n">acopio anulado</span>';
+}
+function detalleAcopio(d){
+  const a = d && d.acopio; if(!a) return "";
+  return a.estado === "abierto" ? ' · <b>en acopio ' + a.numero + ': falta retirar ' + txt(acFaltaTxt(a, 6)) + '</b>'
+    : a.estado === "completo" ? ' · acopio ' + a.numero + ': se llevó todo' : ' · acopio ' + a.numero + ' anulado';
+}
+function avisoAcopioElim(d){
+  const a = d && d.acopio; if(!a || a.estado === "anulado") return "";
+  const ret = (a.renglones || []).reduce((s, r) => s + (+r.retirado || 0), 0), tot = (a.renglones || []).reduce((s, r) => s + (+r.cant || 0), 0);
+  return ret > 0
+    ? "Ya retiró " + cantTxt(ret) + " de " + cantTxt(tot) + ": al eliminar vuelve al stock todo, también lo que se llevó.\\n\\n"
+    : "Está en acopio (" + a.numero + "): el acopio se anula.\\n\\n";
+}
+
+/* ---- pasar a acopio y el retiro */
+async function pasarAAcopio(d, boton){
+  const no = porQueNoAcopio(d); if(no){ toast(no); return; }
+  if(!confirm("¿Pasar " + nombreDoc(d) + " " + numeroCorto(d) + " de " + d.cliente + " a acopio?\\n\\n" +
+    "La mercadería ya salió del stock con la venta: queda anotada para que la retire después, de a partes si quiere, cada vez con su remito para firmar.")) return;
+  if(boton) boton.disabled = true;
+  const r = await pedirJson("POST", ACOPIO_URL, { accion:"pasar", yo: soyYo(), documentoId: d.id });
+  if(boton) boton.disabled = false;
+  if(!r || r.error || !r.acopio){ toast((r && r.error) || "No se pudo. Probá de nuevo."); return; }
+  toast((r.yaEstaba ? "Ya estaba en acopio: " : "Listo: queda en ") + "el acopio " + r.acopio.numero + ".");
+  trasCambioAcopio();
+  if(acRetira()) abrirRetiro(r.acopio, true);
+}
+/** Después de cobrar con «Lo retira después»: el acopio, y si se lleva algo ya. */
+async function acopioTrasEmitir(g, res){
+  let a = res && res.acopio;
+  if(!a){
+    // No quedó (o no se sabe: el comprobante ya estaba). Se pasa una vez más.
+    const r = await pedirJson("POST", ACOPIO_URL, { accion:"pasar", yo: soyYo(), documentoId: g.id });
+    if(r && r.acopio) a = r.acopio;
+    else { toast("La venta está, pero no quedó el acopio" + (r && r.error ? " (" + r.error + ")" : "") + ": pasala desde Comprobantes."); return; }
+  }
+  g.acopio = resumenAcopio(a);
+  trasCambioAcopio();
+  if(acRetira()) abrirRetiro(a, true);
+  else toast("Quedó en el acopio " + a.numero + ": lo que se lleve lo anota el que despacha (Comprobantes → En acopio).");
+}
+/** Siempre fresco del servidor: el retiro se anota sobre lo de ahora. */
+async function abrirAcopioPorId(id, alCobrar){
+  const d = await pedirJson("GET", ACOPIO_URL + "?id=" + encodeURIComponent(id));
+  if(!d || d.error || !d.acopio){ toast((d && d.error) || "No pude traer el acopio."); return; }
+  if(d.puede) ACOPIO.puede = d.puede;
+  abrirRetiro(d.acopio, alCobrar);
+}
+function abrirRetiro(a, alCobrar){
+  const viejo = document.getElementById("acForm"); if(viejo) viejo.remove();
+  const edita = a.estado === "abierto" && acRetira();
+  const idLocal = acIdLocal();
+  const pend = (a.renglones || []).map((r, i) => ({ r, i, p: acPend(r) })).filter(x => x.p > 0);
+  const vig = (a.retiros || []).filter(x => !x.deshecho);
+  const ult = vig[vig.length - 1];
+  const deshace = !!ult && a.estado !== "anulado" && acRetira() && (ult.por === soyYo() || esAdminUsuarios());
+  const fra = cod => { try{ const p = prod(cod); return !!(p && fraccionable(p)); }catch(e){ return false; } };
+  const titulo = alCobrar ? "¿Se lleva algo ahora?" : "Acopio " + a.numero;
+  const est = a.estado === "anulado" ? '<span class="pill p-n">anulado</span>'
+    : a.estado === "completo" ? '<span class="pill p-ok">se llevó todo</span>' : '<span class="pill p-warn">falta retirar</span>';
+  const filas = pend.map(x => '<tr><td><span class="num">' + txt(x.r.cod) + '</span> ' + txt(String(x.r.tit || "").slice(0, 60)) + '</td>' +
+    '<td class="r">' + cantTxt(x.p) + '</td>' +
+    (edita ? '<td class="r"><input type="text" inputmode="decimal" data-sin-miles autocomplete="off" value="0" data-ac-i="' + x.i + '" data-ac-max="' + x.p + '"' +
+      (fra(x.r.cod) ? ' data-ac-fr="1"' : '') + ' style="width:72px;text-align:right" aria-label="Se lleva"></td>' : '') + '</tr>').join("");
+  const hist = (a.retiros || []).slice().reverse().map(x => '<tr' + (x.deshecho ? ' style="opacity:.55"' : '') + '><td><b>Retiro ' + x.n + '</b>' +
+      (x.deshecho ? ' <span class="pill p-n">deshecho</span>' : '') +
+      '<small>' + fechaAR(x.en) + ' ' + horaAR(x.en) + ' · entregó ' + txt(x.nombre || x.por) + (x.nota ? ' · ' + txt(x.nota) : '') + '</small></td>' +
+      '<td>' + txt((x.renglones || []).map(y => cantTxt(y.cant) + " × " + y.cod).join(", ")) + '</td>' +
+      '<td class="r"><button class="b2" type="button" data-ac-pdf="' + x.n + '" style="padding:4px 12px">Reimprimir</button></td></tr>').join("");
+  const ajustes = (a.ajustes || []).map(j => '<li>' + fechaAR(j.en) + ' · ' + txt(j.texto || "") + '</li>').join("");
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "acForm";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(680px,100%)" role="dialog" aria-label="' + atrib(titulo) + '">' +
+    '<div class="envio-h"><h3>' + txt(titulo) + '</h3><button class="x" type="button" data-ac-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n"><b>' + txt(a.cliente) + '</b> · Acopio ' + a.numero + ' ' + est + '<br>' + txt(a.origen) + ' · retira en ' + txt(DEPOSITOS[a.dep] || a.dep) +
+      ' · desde el ' + fechaAR(a.creadoEn) + ' (' + acHace(a.creadoEn) + ')' +
+      (a.estado === "anulado" ? '<br>Anulado' + (a.motivoAnula ? ': ' + txt(a.motivoAnula) : '') : '') +
+      (a.nota ? '<br>' + txt(a.nota) : '') + '</p>' +
+    (pend.length
+      ? '<div class="tabla-wrap" style="margin:10px 16px 0"><table class="densa"><thead><tr><th>Artículo</th><th class="r">Falta</th>' + (edita ? '<th class="r">Se lleva</th>' : '') +
+          '</tr></thead><tbody>' + filas + '</tbody></table></div>' +
+        (edita ? '<div style="padding:8px 16px 0"><button class="link-chico" type="button" data-ac-todo>Retira todo</button></div>' +
+          '<div class="campos" style="padding:8px 16px 0"><div class="campo ancho"><label for="acNota">Nota</label>' +
+          '<input id="acNota" type="text" maxlength="200" autocomplete="off" placeholder="Quién lo retiró, en qué lo llevó…"></div></div>' : '')
+      : (a.estado === "completo" ? '<p class="envio-n"><b>No le queda nada por retirar.</b></p>' : '')) +
+    (!edita && a.estado === "abierto" ? '<p class="envio-n">Los retiros los anota el que despacha (le falta Despachar a tu usuario).</p>' : '') +
+    (hist ? '<div style="padding:12px 16px 0"><h5 class="ac-h5">Retiros</h5><div class="tabla-wrap"><table class="densa"><tbody>' + hist + '</tbody></table></div></div>' : '') +
+    (ajustes ? '<div style="padding:12px 16px 0"><h5 class="ac-h5">Cambios</h5><ul class="por" style="margin:0;padding-left:18px">' + ajustes + '</ul></div>' : '') +
+    '<div class="envio-acc">' +
+      '<button class="b3" type="button" data-ac-no>' + (alCobrar ? 'Nada por ahora' : 'Cerrar') + '</button>' +
+      (deshace ? '<button class="b3" type="button" data-ac-deshacer>Deshacer el último retiro</button>' : '') +
+      (edita && pend.length ? '<button class="b1" type="button" id="acOk">Guardar retiro</button>' : '') +
+    '</div></div>';
+  document.body.appendChild(fondo);
+  const fin = () => fondo.remove();
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  fondo.addEventListener("click", async ev => {
+    if(ev.target === fondo || ev.target.closest("[data-ac-no]")){ fin(); return; }
+    if(ev.target.closest("[data-ac-todo]")){ for(const e of fondo.querySelectorAll("[data-ac-i]")) e.value = cantTxt(+e.dataset.acMax); return; }
+    const pdf = ev.target.closest("[data-ac-pdf]");
+    if(pdf){ traerRetiroPdf(a, +pdf.dataset.acPdf, pdf); return; }
+    const dh = ev.target.closest("[data-ac-deshacer]");
+    if(dh){ deshacerRetiroAc(a, ult, dh, fin); return; }
+    const ok = ev.target.closest("#acOk"); if(!ok) return;
+    const ren = [];
+    for(const e of fondo.querySelectorAll("[data-ac-i]")){
+      const v = String(e.value || "").trim();
+      const n = cantDe(v);
+      if(!n){ if(!v || /^[0,. ]+$/.test(v)) continue; toast("Revisá la cantidad: va de 0 a lo que falta."); e.focus(); return; }
+      if(n > +e.dataset.acMax + 0.0005){ toast("No se puede llevar más de lo que falta (" + cantTxt(+e.dataset.acMax) + ")."); e.focus(); return; }
+      if(!e.dataset.acFr && !esEntera(n)){ toast("Ese artículo no se fracciona: va en unidades enteras."); e.focus(); return; }
+      ren.push({ i: +e.dataset.acI, cant: n });
+    }
+    if(!ren.length){ toast(alCobrar ? "Poné cuánto se lleva, o tocá «Nada por ahora»." : "Poné cuánto se lleva de cada artículo."); return; }
+    ok.disabled = true;
+    const nota = String((fondo.querySelector("#acNota") || {}).value || "").replace(/[<>]/g, "").trim();
+    // El mismo idLocal mientras la ventana esté abierta: un doble clic o un
+    // corte de la respuesta no retira dos veces.
+    const d = await pedirJson("POST", ACOPIO_URL, { accion:"retirar", yo: soyYo(), id: a.id, idLocal, renglones: ren, nota });
+    if(!document.body.contains(ok)) return;
+    ok.disabled = false;
+    if(!d || d.error || !d.acopio || !d.retiro){ toast((d && d.error) || "No se pudo guardar el retiro. Probá de nuevo."); return; }
+    fin();
+    toast("Listo el retiro " + d.retiro.n + " del acopio " + d.acopio.numero +
+      (d.acopio.estado === "completo" ? ": se llevó todo." : ". Le queda: " + acFaltaTxt(d.acopio, 4) + ".") + " Sale el remito para que firme.");
+    traerRetiroPdf(d.acopio, d.retiro.n, null);
+    trasCambioAcopio();
+  });
+  const pri = fondo.querySelector("[data-ac-i]") || fondo.querySelector("#acOk") || fondo.querySelector("[data-ac-no]");
+  if(pri){ pri.focus(); try{ if(pri.select) pri.select(); }catch(e){} }
+}
+async function deshacerRetiroAc(a, ult, boton, fin){
+  if(!ult) return;
+  if(!confirm("¿Deshago el retiro " + ult.n + " del acopio " + a.numero + " (" + (ult.renglones || []).map(y => cantTxt(y.cant) + " × " + y.cod).join(", ") + ")?\\n\\n" +
+    "Vuelve a quedar para retirar. El remito de ese retiro queda marcado como deshecho.")) return;
+  boton.disabled = true;
+  const d = await pedirJson("POST", ACOPIO_URL, { accion:"deshacer", yo: soyYo(), id: a.id });
+  if(document.body.contains(boton)) boton.disabled = false;
+  if(!d || d.error || !d.acopio){ toast((d && d.error) || "No se pudo. Probá de nuevo."); return; }
+  if(fin) fin();
+  toast("Deshecho el retiro " + ult.n + ": vuelve a quedar para retirar.");
+  trasCambioAcopio();
+}
+/** El remito de un retiro (0: el último), a la impresora: es para que firme. */
+async function traerRetiroPdf(a, n, boton){
+  if(boton) boton.disabled = true;
+  try{
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30000);
+    const r = await fetch(ACOPIO_URL + "?pdf=" + encodeURIComponent(a.id) + (n ? "&retiro=" + n : ""), { cache:"no-store", credentials:"same-origin", signal:ctl.signal });
+    clearTimeout(t);
+    if(r.status === 401){ toast("Se cerró tu sesión: entrá de nuevo con tu usuario."); return; }
+    const tipo = r.headers.get("Content-Type") || "";
+    if(!r.ok || tipo.indexOf("application/pdf") < 0){
+      const j = await r.json().catch(() => null);
+      toast((j && j.error) || "No pude armar el remito. Probá de nuevo.");
+      return;
+    }
+    mandarAImprimir(URL.createObjectURL(await r.blob()));
+  }catch(e){
+    toast("No pude traer el remito: revisá la conexión y probá de nuevo.");
+  }finally{
+    if(boton) boton.disabled = false;
+  }
+}
+document.addEventListener("click", e => {
+  const t = e.target; if(!t || !t.closest) return;
+  const b = t.closest("[data-acopio-ret]");
+  if(b){ e.preventDefault(); abrirAcopioPorId(b.dataset.acopioRet); }
+});
+
+/* ---- la ficha del artículo y la del cliente */
+function pintarAcopioFicha(p){
+  const caja = document.getElementById("aAcopioCaja"); if(!caja) return;
+  const deps = p ? ["BA","TS"].filter(d => veDep(d) && acopioDe(p, d) > 0) : [];
+  caja.hidden = !deps.length; if(!deps.length) return;
+  document.getElementById("aAcopioInfo").innerHTML = "<b>" + txt(deps.map(d => "En acopio en " + DEPOSITOS[d] + ": " + cantTxt(acopioDe(p, d)) +
+    " · en el depósito: " + cantTxt(((p.dep && +p.dep[d]) || 0) + acopioDe(p, d))).join(" · ")) +
+    ".</b> Vendidos y pagados, esperando que el cliente los retire: ya no están en el stock para vender.";
+  const suc = sucDeCaja();
+  const mios = (ACOPIO.abiertos || []).filter(a => a && a.estado === "abierto" && a.sucursal === suc && deps.indexOf(a.dep) >= 0)
+    .map(a => ({ a, n: acCantDe(a, p.cod) })).filter(x => x.n > 0);
+  const total = deps.reduce((s, d) => s + acopioDe(p, d), 0), vistos = mios.reduce((s, x) => s + x.n, 0);
+  const otra = Math.round((total - vistos) * 1000) / 1000;
+  document.getElementById("aAcopioCli").innerHTML = mios.map(x => '<button class="b2" type="button" data-acopio-ret="' + atrib(x.a.id) +
+      '" style="padding:4px 12px" title="' + atrib("Acopio " + x.a.numero + " · " + x.a.origen) + '">' + txt(x.a.cliente) + ' · ' + cantTxt(x.n) + '</button>').join("") +
+    (otra > 0 ? '<span class="por">' + cantTxt(otra) + ' de otra sucursal</span>' : '');
+}
+let CS_ACOPIO_CLI = null;
+function pintarAcopioCls(c){
+  const box = document.getElementById("csAcopio"); if(!box) return;
+  CS_ACOPIO_CLI = c || null;
+  const l = c ? acopiosDeCliente(c) : [];
+  box.hidden = !l.length; if(!l.length) return;
+  document.getElementById("csAcopioSub").textContent = sucDe(sucDeCaja()).n + " · " + l.length + (l.length === 1 ? " acopio abierto" : " acopios abiertos");
+  document.getElementById("csAcopioLista").innerHTML = '<div class="tabla-wrap"><table class="densa"><tbody>' + l.map(a =>
+    '<tr><td><b>Acopio ' + a.numero + '</b><small>desde el ' + fechaAR(a.creadoEn) + ' (' + acHace(a.creadoEn) + ') · ' + txt(a.origen) + '</small></td>' +
+    '<td>' + txt(acFaltaTxt(a, 4)) + '</td>' +
+    '<td class="r"><button class="b2" type="button" data-acopio-ret="' + atrib(a.id) + '" style="padding:4px 12px">Retiro</button></td></tr>').join("") +
+    '</tbody></table></div>';
+}
+
+/* ---- cargar a mano y anular (quien administra los usuarios) */
+function abrirCargaAcopio(){
+  if(!(ACOPIO.puede && ACOPIO.puede.carga)){ toast("Cargar un acopio a mano lo hace quien administra los usuarios de Punto."); return; }
+  const viejo = document.getElementById("acCarga"); if(viejo) viejo.remove();
+  const deps = ["BA","TS"].filter(d => veDep(d));
+  const depIni = deps.indexOf(depAct()) >= 0 ? depAct() : deps[0];
+  const idLocal = acIdLocal();
+  const ren = [];
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "acCarga";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(680px,100%)" role="dialog" aria-label="Cargar acopio">' +
+    '<div class="envio-h"><h3>Cargar acopio</h3><button class="x" type="button" data-ac-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n">Uno de antes de Punto (GBP o en papel): lo que el cliente ya pagó y todavía no retiró, en <b>' + txt(sucDe(sucDeCaja()).n) + '</b>.</p>' +
+    '<div class="campos">' +
+      '<div class="campo ancho"><label for="acCli">Cliente *</label><input id="acCli" type="text" list="acCliL" maxlength="160" autocomplete="off" placeholder="Nombre o razón social">' +
+        '<datalist id="acCliL">' + CLIENTES.filter(x => x && x.n).slice(0, 3000).map(x => '<option value="' + atrib(x.n) + '">').join("") + '</datalist></div>' +
+      '<div class="campo"><label for="acOri">De dónde viene *</label><input id="acOri" type="text" maxlength="160" autocomplete="off" placeholder="Factura de GBP, recibo en papel…"></div>' +
+      '<div class="campo"><label for="acDep">Retira en *</label><select id="acDep">' +
+        deps.map(d => '<option value="' + d + '"' + (d === depIni ? ' selected' : '') + '>' + txt(DEPOSITOS[d]) + '</option>').join("") + '</select></div>' +
+      '<div class="campo ancho"><label for="acArt">Artículos *</label><div style="position:relative">' +
+        '<input id="acArt" type="text" placeholder="Buscá: nombre, código o código de fabricante" autocomplete="off" spellcheck="false" style="width:100%">' +
+        '<div class="combo-res" id="acArtRes" hidden></div></div><div id="acRen"></div></div>' +
+      '<div class="campo ancho"><label class="cs-tilde"><input type="checkbox" id="acDesc"> Descontar del stock (esta venta no pasó por GBP ni por Punto)</label>' +
+        '<span class="por">Si la venta ya bajó el stock (en GBP o en Punto), dejala sin tildar.</span></div>' +
+      '<div class="campo ancho"><label for="acNotaC">Nota</label><input id="acNotaC" type="text" maxlength="200" autocomplete="off"></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-ac-no>Cancelar</button><button class="b1" type="button" id="acCargarOk">Cargar el acopio</button></div></div>';
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id);
+  const fin = () => fondo.remove();
+  const pintarRen = () => {
+    $("acRen").innerHTML = ren.length
+      ? '<table class="densa" style="margin-top:8px"><tbody>' + ren.map((r, i) => '<tr><td><span class="num">' + txt(r.cod) + '</span> ' + txt(String(r.tit).slice(0, 50)) + '</td>' +
+          '<td class="r"><input type="text" inputmode="decimal" data-sin-miles autocomplete="off" value="' + cantTxt(r.cant) + '" data-acr="' + i + '" style="width:72px;text-align:right" aria-label="Cantidad"></td>' +
+          '<td class="r"><button class="link-chico" type="button" data-acr-x="' + i + '">Sacar</button></td></tr>').join("") + '</tbody></table>'
+      : '<span class="por">Buscá cada artículo y poné cuántos le quedan por retirar.</span>';
+  };
+  pintarRen();
+  const q = $("acArt"), res = $("acArtRes");
+  let hits = [];
+  const elegir = x => {
+    if(!x) return;
+    const ya = ren.find(r => r.cod === x.cod);
+    if(ya) ya.cant = Math.round((ya.cant + 1) * 1000) / 1000; else ren.push({ cod:x.cod, tit:x.tit || "", cant:1 });
+    q.value = ""; res.hidden = true; pintarRen();
+    const e = fondo.querySelector('[data-acr="' + ren.indexOf(ya || ren[ren.length - 1]) + '"]'); if(e){ e.focus(); try{ e.select(); }catch(er){} }
+  };
+  q.addEventListener("input", () => {
+    const t = plano(q.value.trim());
+    if(t.length < 2){ res.hidden = true; hits = []; return; }
+    hits = PRODUCTOS.filter(x => x && !x.aMano &&
+      (plano(x.cod).indexOf(t) >= 0 || String(x.blob || "").indexOf(t) >= 0 || plano(x.codProv || "").indexOf(t) >= 0)).slice(0, 12);
+    res.innerHTML = hits.length ? hits.map((x, i) => '<button type="button" data-ac-hit="' + i + '">' + txt(x.cod + " · " + x.tit) + '</button>').join("")
+      : '<div class="vacio">No encontré ese artículo.</div>';
+    res.hidden = false;
+  });
+  q.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); if(hits.length) elegir(hits[0]); } });
+  fondo.addEventListener("input", e => { const x = e.target.closest("[data-acr]"); if(x && ren[+x.dataset.acr]) ren[+x.dataset.acr].cant = cantDe(x.value); });
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  fondo.addEventListener("click", async ev => {
+    if(ev.target === fondo || ev.target.closest("[data-ac-no]")){ fin(); return; }
+    const h = ev.target.closest("[data-ac-hit]"); if(h){ elegir(hits[+h.dataset.acHit]); return; }
+    const x = ev.target.closest("[data-acr-x]"); if(x){ ren.splice(+x.dataset.acrX, 1); pintarRen(); return; }
+    const ok = ev.target.closest("#acCargarOk"); if(!ok) return;
+    const cliente = $("acCli").value.replace(/[<>]/g, "").trim(), origen = $("acOri").value.replace(/[<>]/g, "").trim();
+    if(!cliente){ toast("Falta el cliente."); $("acCli").focus(); return; }
+    if(!origen){ toast("Escribí de dónde viene (la factura o el recibo de GBP)."); $("acOri").focus(); return; }
+    const rs = ren.filter(r => r.cant > 0);
+    if(!rs.length){ toast("Cargá al menos un artículo con cantidad."); q.focus(); return; }
+    const dep = $("acDep").value, descontar = $("acDesc").checked;
+    if(descontar && !confirm("Va a bajar el stock de " + DEPOSITOS[dep] + " en lo que cargaste. ¿Seguro que esa venta no bajó el stock en GBP ni en Punto?")) return;
+    const cl = CLIENTES.find(y => y && y.n && plano(y.n) === plano(cliente));
+    ok.disabled = true;
+    const d = await pedirJson("POST", ACOPIO_URL, { accion:"cargar", yo: soyYo(), idLocal, sucursal: sucDeCaja(), dep,
+      clienteId: cl ? cl.id : null, cliente: cl ? cl.n : cliente, origen, renglones: rs.map(r => ({ cod:r.cod, tit:r.tit, cant:r.cant })),
+      descontar, nota: $("acNotaC").value.replace(/[<>]/g, "").trim() });
+    if(!document.body.contains(ok)) return;
+    ok.disabled = false;
+    if(!d || d.error || !d.acopio){ toast((d && d.error) || "No se pudo. Probá de nuevo."); return; }
+    ponerStockServidor(d.stock);
+    fin();
+    toast((d.yaEstaba ? "Ya estaba cargado: " : "Listo: ") + "acopio " + d.acopio.numero + " de " + d.acopio.cliente + "." + (descontar && !d.yaEstaba ? " Bajó el stock." : ""));
+    trasCambioAcopio();
+  });
+  $("acCli").focus();
+}
+function abrirAnularAcopio(a){
+  if(!(ACOPIO.puede && ACOPIO.puede.anula)){ toast("Anular un acopio lo hace quien administra los usuarios de Punto."); return; }
+  const viejo = document.getElementById("acAnula"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "acAnula";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(560px,100%)" role="dialog" aria-label="Anular el acopio">' +
+    '<div class="envio-h"><h3>Anular el acopio ' + a.numero + '</h3><button class="x" type="button" data-ac-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n"><b>' + txt(a.cliente) + '</b> · ' + txt(a.origen) + '<br>Falta retirar: ' + txt(acFaltaTxt(a, 6) || "nada") + '</p>' +
+    '<div class="campos">' +
+      '<div class="campo ancho"><label for="acMot">Por qué se anula *</label><input id="acMot" type="text" maxlength="200" autocomplete="off" placeholder="Se cargó por error, se le devolvió la plata…"></div>' +
+      '<div class="campo ancho"><label class="cs-tilde"><input type="checkbox" id="acDev" checked> Lo que faltaba retirar vuelve a para vender</label>' +
+        '<span class="por">Sin tildar, el stock no se mueve.</span></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-ac-no>Cancelar</button><button class="b1" type="button" id="acAnOk">Anular el acopio</button></div></div>';
+  document.body.appendChild(fondo);
+  const fin = () => fondo.remove();
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  fondo.addEventListener("click", async ev => {
+    if(ev.target === fondo || ev.target.closest("[data-ac-no]")){ fin(); return; }
+    const ok = ev.target.closest("#acAnOk"); if(!ok) return;
+    const motivo = fondo.querySelector("#acMot").value.replace(/[<>]/g, "").trim();
+    if(!motivo){ toast("Escribí por qué se anula."); fondo.querySelector("#acMot").focus(); return; }
+    const devolver = fondo.querySelector("#acDev").checked;
+    ok.disabled = true;
+    const d = await pedirJson("POST", ACOPIO_URL, { accion:"anular", yo: soyYo(), id: a.id, motivo, devolver });
+    if(!document.body.contains(ok)) return;
+    ok.disabled = false;
+    if(!d || d.error || !d.acopio){ toast((d && d.error) || "No se pudo. Probá de nuevo."); return; }
+    ponerStockServidor(d.stock);
+    fin();
+    toast("Anulado el acopio " + a.numero + "." + (devolver ? " Lo que faltaba retirar volvió a para vender." : ""));
+    trasCambioAcopio();
+  });
+  fondo.querySelector("#acMot").focus();
+}
+
 async function arrancar(){
   const pGbp = traerDeGbp();
   await Promise.race([pGbp, esperar(8000)]);
@@ -24456,6 +25105,7 @@ async function arrancar(){
   const aTiempo = !!GBP.ok;
   restaurarLocalDespues();
   traerScrap().catch(() => {});
+  traerAcopio().catch(() => {});
   await verificarPendiente();
   await traerDocumentosDeHoy();
   await sincronizarServidor();

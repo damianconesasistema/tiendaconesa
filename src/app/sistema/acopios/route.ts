@@ -28,6 +28,7 @@ import { quienEntra } from "../clave";
 // GET ?suc=srl[&todos=1&dias=180] -> {acopios, enAcopio, puede}: los
 //   abiertos de esa razón social (con todos, también completos y anulados).
 //   Solo una de sus sucursales.
+// GET ?id=ID -> {acopio, puede}: uno solo, de una de sus sucursales.
 // GET ?pdf=ID[&retiro=N] -> el remito de retiro (sin retiro: el último).
 // POST {yo, accion}:
 //   - "pasar" {documentoId}: un comprobante ya emitido pasa a acopio.
@@ -87,6 +88,15 @@ export async function GET(req: Request): Promise<Response> {
   try {
     if (u.searchParams.get("enAcopio")) return json({ enAcopio: await enAcopio() });
     if (!veAcopios(yo)) return json({ error: "Tu usuario no ve los acopios." });
+    // Uno solo (el de un comprobante, completo o anulado también).
+    const uno = idDe(u.searchParams.get("id"));
+    if (uno) {
+      const a = await acopioPorId(uno);
+      if (!a) return json({ error: "No encontré ese acopio." });
+      const mal = deOtra(yo, a.sucursal);
+      if (mal) return json({ error: mal });
+      return json({ acopio: a, puede: permisosDe(yo) });
+    }
     const pdf = idDe(u.searchParams.get("pdf"));
     if (pdf) {
       const a = await acopioPorId(pdf);
