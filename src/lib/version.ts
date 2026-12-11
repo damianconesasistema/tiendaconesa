@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.89";
+export const APP_VERSION = "V.0.12.90";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.90",
+    date: "2026-12-11",
+    changes: [
+      "Subir Excel: solo se modifica la columna que tocaste. Si agregás un descuento, el markup queda igual y la Lista 1 y la 2 se recalculan; antes, con un Excel bajado un rato antes, tomaba las listas viejas y cambiaba el markup.",
+      "El Excel de Artículos recuerda cómo estaba cada artículo al bajarlo (no se ve, no agrega columnas). Al subirlo dice cuándo se bajó y qué cambió en Punto desde entonces; si los dos cambiaron lo mismo, lo muestra y no va tildado.",
+      "Con un Excel bajado antes de esta versión, avisa si es viejo.",
+      "Tanques de ROTAR: los bicapa y tricapa de 550, 850 y 1100 muestran la regla 10 + 1 en la lista y en la ficha, con la cuenta hecha (precio de la lista × 10 ÷ 11).",
+    ],
+  },
   {
     version: "V.0.12.89",
     date: "2026-12-11",

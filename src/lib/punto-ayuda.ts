@@ -331,6 +331,7 @@ export const AYUDA: TemaAyuda[] = [
       "Para cambiar uno: abrilo con el lápiz, cambiá lo que haga falta y **Guardar los cambios**.",
       "Para uno nuevo: **Crear uno**. Para varios que se venden juntos: **Armar un combo**.",
       "**Cambios masivos** cambia muchos a la vez; **Subir Excel** trae los cambios de una planilla. Hay que tocar **Aplicar** y esperar el **Listo**: un reloj dice cuánto va.",
+      "Del Excel solo se toma la columna que cambiaste. Si cambiás un descuento o la lista del proveedor, el markup queda igual y la Lista 1 y la 2 se recalculan.",
       "Si lo cambió otra persona, **Actualizar** (al lado de los filtros) trae los cambios sin recargar la página.",
       "**Eliminar el artículo** lo saca; se ven con **Ver los eliminados**.",
     ],

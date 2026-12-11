@@ -820,6 +820,11 @@ table.cx-t td small{display:block; color:var(--ink-3); font-size:11.5px}
 .cx-baja{color:var(--ok); font-weight:600}
 .cx-av{font-size:12px; color:var(--warn); display:block; margin-top:2px}
 .cx-av.mal{color:var(--bad)}
+/* V.0.12.90: la regla de precio de un proveedor, en la ficha del artículo. */
+.regla-art{margin:10px 0 4px; padding:11px 13px; border-radius:9px; background:var(--warn-soft); color:var(--ink); font-size:13.5px; line-height:1.5}
+.regla-art .t{display:block; font-weight:700; color:var(--warn); margin-bottom:2px}
+.regla-art .c{display:block; margin-top:6px}
+.regla-art .p{display:block; margin-top:6px; font-size:12.5px; color:var(--ink-2)}
 .cx-hist{font-size:13px}
 .cx-hist div{display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:5px 0; border-bottom:1px solid var(--line)}
 .cx-hist div:last-child{border-bottom:0}
@@ -2896,6 +2901,7 @@ footer{
               <input type="checkbox" id="aDolarPropio" hidden>
               <span class="por" id="aDolarAviso"></span></div>
           </div>
+          <div class="regla-art" id="aRegla" hidden></div>
           <span class="por" style="display:block;margin:6px 0 14px">Antes de descuentos. La coma y el punto valen igual.</span>
           <div class="sub-campo">
             <label>Descuentos que te hace, hasta ocho</label>
@@ -7970,7 +7976,18 @@ function pintarDolarTipo(){
       : "Todavía no llegó la cotización: por ahora va " + (v > 0 ? fmt2(v) : "sin dólar") + ".");
 }
 
-document.addEventListener("input", e => { if(e.target && /^(aFlete|aOtro|aOtroNom)$/.test(e.target.id)) altaCuenta(); });
+document.addEventListener("input", e => { if(e.target && /^(aFlete|aOtro|aOtroNom|aMarca|aTit)$/.test(e.target.id)) altaCuenta(); });
+/** V.0.12.90: la regla del proveedor (ROTAR: 10 + 1), con la cuenta hecha con
+    el precio que está puesto. */
+function pintarReglaAlta(lista){
+  const e = document.getElementById("aRegla"), v = id => document.getElementById(id).value;
+  const r = document.getElementById("aEsCombo").checked ? null : reglaVista({ prov: v("aMarca"), tit: v("aTit"), rub: "" });
+  e.hidden = !r; if(!r){ e.innerHTML = ""; return; }
+  const f = r.factor({ tit: v("aTit") });
+  e.innerHTML = '<span class="t">Regla de ' + r.nombre + ': ' + r.corta + '</span>' + r.leyenda +
+    (lista > 0 ? '<span class="c">Hoy: ' + fmt2(cent(lista / f)) + ' en la lista de ' + r.nombre + ' × 10 ÷ 11 = <b>' + fmt2(lista) + '</b> acá.</span>' : '') +
+    '<span class="p">' + r.pie + '</span>';
+}
 function altaCuenta(){
   const usd = enDolares();
   const dol = dolarAlta();
@@ -8005,6 +8022,7 @@ function altaCuenta(){
   const mayDesde = Math.max(1, +document.getElementById("aMayDesde").value || 1);
   const mayPrecio = cent(costo * (1 + mayPct/100));
   const mayL2 = cent(mayPrecio * (1 + l2/100));
+  pintarReglaAlta(lista);
   document.getElementById("aSeisAviso").innerHTML = lista > 0
     ? "<b>"+cadenaTxt(ds)+" = "+pTxt(Math.round(descEquiv(ds)*10)/10)+"%</b>"+
       ", uno sobre otro · te saca "+fmt2(lista-netoD)+" de la lista"+
@@ -9232,19 +9250,20 @@ async function filasXlsx(buf, tipado){
   // que dice el libro y, si no se puede, cualquier hoja.
   let hojas = [];
   const libro = await texto("xl/workbook.xml"), rels = await texto("xl/_rels/workbook.xml.rels");
-  const rid = (libro.match(/<sheet\\b[^>]*\\br:id="([^"]+)"/) || [])[1];
-  if(rid){
-    const rel = [...rels.matchAll(/<Relationship\\b[^>]*>/g)].map(m=>m[0]).find(r=>r.indexOf('Id="'+rid+'"') >= 0);
+  const rutaDe = rid => {
+    const rel = rid && [...rels.matchAll(/<Relationship\\b[^>]*>/g)].map(m=>m[0]).find(r=>r.indexOf('Id="'+rid+'"') >= 0);
     const destino = rel && (rel.match(/Target="([^"]+)"/) || [])[1];
-    if(destino){
-      const n = destino.replace(/^\\//, "").replace(/^(?!xl\\/)/, "xl/");
-      if(zip[n]) hojas = [n];
-    }
-  }
+    const n = destino ? destino.replace(/^\\//, "").replace(/^(?!xl\\/)/, "xl/") : "";
+    return zip[n] ? n : "";
+  };
+  const etiquetas = (libro.match(/<sheet\\b[^>]*>/g) || []).map(t => ({ nombre: (t.match(/\\bname="([^"]*)"/) || [])[1] || "", rid: (t.match(/\\br:id="([^"]+)"/) || [])[1] }));
+  // V.0.12.90: la hoja oculta con cómo estaba cada artículo no es la de los datos.
+  const etFoto = etiquetas.find(t => t.nombre === FOTO_HOJA), etDatos = etiquetas.find(t => t.rid && t !== etFoto);
+  if(etDatos){ const n = rutaDe(etDatos.rid); if(n) hojas = [n]; }
   if(!hojas.length) hojas = Object.keys(zip).filter(n=>/^xl\\/worksheets\\/[^\\/]+\\.xml$/.test(n))
     .sort((x, y) => x.localeCompare(y, "en", { numeric: true }));
   if(!hojas.length) throw new Error("Ese Excel no tiene ninguna hoja.");
-  const hoja = await texto(hojas[0]);
+  const leerHoja = hoja => {
   const filas = [];
   for(const fm of hoja.matchAll(/<row[^>]*>([\\s\\S]*?)<\\/row>/g)){
     const f = [];
@@ -9270,8 +9289,14 @@ async function filasXlsx(buf, tipado){
     }
     filas.push(f);
   }
+  return filas;
+  };
+  const filas = leerHoja(await texto(hojas[0]));
   if(!filas.length) throw new Error("Ese Excel está vacío.");
-  return arreglarRotos(filas.filter(x => x.some(c => String(c).trim())));
+  const salen = arreglarRotos(filas.filter(x => x.some(c => String(c).trim())));
+  const rutaFoto = tipado && etFoto ? rutaDe(etFoto.rid) : "";
+  if(rutaFoto) salen.foto = leerHoja(await texto(rutaFoto));
+  return salen;
 }
 
 /* ------------------------------------------------ leer un PDF de verdad
@@ -11467,6 +11492,7 @@ function pintarProd(){
   const conSel = puede("importar"), selArt = (typeof SEL_ART === "object" && SEL_ART) || null;
   document.getElementById("tbProd").innerHTML = lista.map(p=>{
     const m = margen(p), tild = !!(selArt && selArt.has(p.cod));
+    const regla = reglaVista(p);
     return '<tr'+(tild?' class="sel"':'')+'><td class="num" style="font-size:12.5px">'+
       (conSel?'<input type="checkbox" class="sel-art" data-sel-art="'+atrib(p.cod)+'"'+(tild?' checked':'')+' aria-label="tildar '+atrib(p.cod)+'" title="Tildalo para los cambios masivos">':'')+
       p.cod.split("+")[0]+
@@ -11476,10 +11502,12 @@ function pintarProd(){
         (esNuevoArt(p)?' <span class="pill p-warn" title="creado hace menos de 7 días">nuevo</span>':'')+
         (!p.combo && p.vendeSuelto === false ? ' <span class="pill p-warn">solo en combo</span>' : '')+
         (!p.combo && p.vendeCombo === false ? ' <span class="pill p-n">solo suelto</span>' : '')+
+        (regla ? ' <span class="pill p-warn" style="white-space:nowrap" title="'+atrib(regla.ojo)+'">'+regla.nombre+' '+regla.corta+'</span>' : '')+
         '<small>'+p.rub+'</small>'+
         (REV.sel && REV.res[REV.sel].has(p.cod) ? '<span class="rev-motivo">'+txt(REV.res[REV.sel].get(p.cod))+'</span>' : '')+'</td>'+
       '<td>'+p.prov+(p.cat && p.gbp ? '<small style="display:block;color:var(--ink-3);font-size:11.5px">'+txt(String(p.cat).trim())+'</small>' : '')+'</td>'+
       '<td class="r"><input class="ed" type="text" inputmode="decimal" data-cod="'+p.cod+'" value="'+plata2(netoProdDe(p))+'" aria-label="costo sin IVA">'+
+        (regla ? '<small style="display:block;color:var(--warn);font-weight:600" title="'+atrib(regla.ojo)+'">'+regla.cuenta+'</small>' : '')+
         (p.dtoGbp && (p.seis.some(d=>limD(d)>0) || (p.recs && p.recs.length))
           ? '<small style="display:block;color:var(--ink-3)" title="los descuentos de GBP sobre la lista del proveedor">'+
               cadenaTxt(p.seis)+(p.recs && p.recs.length ? " · rec. "+recsTxt(p.recs) : "")+
@@ -14281,8 +14309,71 @@ function bajarBlob(nombre, blob){
 /** V.0.12.85: un día (YYYY-MM-DD) como lo guarda Excel, para una columna con
     fecha:true: así se ordena, se filtra y se cambia como cualquier fecha. */
 const serieXlsx = dia => dia ? Date.parse(dia + "T00:00:00Z") / 864e5 + 25569 : "";
-/** Un Excel (.xlsx) con una hoja. cols: [{t, w, plata, num, fecha}]; filas: arrays. */
-function bajarXlsx(nombre, hoja, cols, filas, fijas){
+/* [foto:ini] V.0.12.90. Un Excel de Artículos bajado antes de otro cambio
+   volvía todo atrás: traía la Lista 1 y la 2 de antes y Punto las tomaba como
+   puestas a mano (PRECONS, 11/12/2026: con el 9 % más de descuento el markup
+   pasó de 25 a 33). Damián: "los markups deberían quedar iguales; se modifica
+   lo que se sube en las columnas". Ahora el Excel lleva, en una hoja oculta,
+   cómo estaba cada artículo al bajarlo: la celda que quedó igual a esa foto no
+   la tocó nadie y no se usa. */
+const FOTO_HOJA = "_punto";
+const FOTO_CALC = ["costo s/iva", "costo c/iva", "contado", "margen %"];
+const fotoTit = t => plano(cxT(t));
+/** Los descuentos (Desc. 1, Desc. 2…) se miran juntos, y los recargos también. */
+const fotoGrupo = t => /^desc\\.? ?\\d+$/.test(t) ? "descuentos" : /^rec\\.? ?\\d+$/.test(t) ? "recargos" : t;
+function fotoArmar(cols, filas, cuando){
+  const ix = cols.findIndex(c => c.k === "cod");
+  return [["punto-foto", cuando, JSON.stringify(cols.map(c => c.t))]].concat(filas.map(f => [f[ix], JSON.stringify(f)]));
+}
+function fotoLeer(filas){
+  const c = filas && filas[0]; if(!c || c[0] !== "punto-foto") return null;
+  let tits; try{ tits = JSON.parse(c[2]); }catch(e){ return null; }
+  const de = new Map();
+  for(const f of filas.slice(1)){ try{ const v = JSON.parse(f[1]); if(Array.isArray(v)) de.set(cxT(f[0]), v); }catch(e){} }
+  return Array.isArray(tits) && de.size ? { cuando: cxT(c[1]), tits, de } : null;
+}
+function fotoIgual(a, b){
+  if(typeof a === "number" || typeof b === "number"){ const x = cxN(a), y = cxN(b); if(x != null && y != null) return Math.abs(x - y) < 0.005; }
+  return cxT(a) === cxT(b);
+}
+/** Los valores de un renglón por grupo, sin los vacíos. */
+function fotoGrupos(tits, vals){
+  const g = new Map();
+  tits.forEach((t, i) => {
+    const k = fotoGrupo(fotoTit(t)); if(!k) return;
+    if(!g.has(k)) g.set(k, []);
+    const v = (vals || [])[i]; if(v != null && cxT(v) !== "") g.get(k).push(v);
+  });
+  return g;
+}
+/** Un renglón del Excel (cab, fila) contra cómo estaba al bajarlo (la foto) y
+    cómo está hoy (hoyCab, hoy). tocadas: lo que cambió la persona; choques: lo
+    que además cambió en Punto; cambio: si el artículo cambió en Punto desde
+    que se bajó (el stock no cuenta: se mueve con cada venta). */
+function fotoComparar(foto, cab, cod, fila, hoyCab, hoy){
+  const de = foto && foto.de.get(cod); if(!de || !hoy) return null;
+  const A = fotoGrupos(foto.tits, de), T = fotoGrupos(cab, fila), H = fotoGrupos(hoyCab, hoy);
+  const igual = (x, y) => !!x && !!y && x.length === y.length && x.every((v, i) => fotoIgual(v, y[i]));
+  const tocadas = new Set(), choques = [];
+  let cambio = false;
+  for(const [g, v] of T) if(!igual(v, A.get(g))) tocadas.add(g);
+  for(const [g, h] of H){
+    const a = A.get(g); if(!a || FOTO_CALC.includes(g) || igual(a, h)) continue;
+    if(!/^stock /.test(g)) cambio = true;
+    if(tocadas.has(g) && !igual(T.get(g), h)) choques.push({ g, antes: a, hoy: h, tuyo: T.get(g) });
+  }
+  return { tocadas, choques, cambio };
+}
+/** Un Excel sin foto (bajado antes de la V.0.12.90): la Lista 1 que es
+    justo el costo × su markup, los tres de ese Excel, no la escribió nadie. */
+function listasSolas(costo, mk1, l1, mk2, l2){
+  const es = (base, mk, l) => base > 0 && mk != null && l > 0 && Math.abs(base * (1 + mk / 100) - l) <= Math.max(0.05, base * 0.00006);
+  return { l1: es(costo, mk1, l1), l2: es(l1, mk2, l2) };
+}
+/* [foto:fin] */
+/** Un Excel (.xlsx) con una hoja. cols: [{t, w, plata, num, fecha}]; filas:
+    arrays. conFoto: suma la hoja oculta con cómo está cada artículo. */
+function bajarXlsx(nombre, hoja, cols, filas, fijas, conFoto){
   const hj = String(hoja).replace(/[\\[\\]:*?\\/\\\\']/g, " ").slice(0, 31) || "Hoja1";
   const celda = (v, r, c, est) => {
     const ref = colLetra(c) + r, s = est ? ' s="' + est + '"' : "";
@@ -14301,20 +14392,26 @@ function bajarXlsx(nombre, hoja, cols, filas, fijas){
     filas.map((f, j) => '<row r="' + (j + 2) + '">' + f.map((v, i) => celda(v, j + 2, i, cols[i].plata ? 2 : cols[i].fecha ? 3 : 0)).join("") + '</row>').join("") +
     '</sheetData><autoFilter ref="A1:' + ult + '"/></worksheet>';
   const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  const fotoXml = !conFoto ? "" : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet ' + ns + '><sheetData>' +
+    fotoArmar(cols, filas, new Date().toISOString()).map((f, j) => '<row r="' + (j + 1) + '">' + f.map((v, i) => celda(v == null ? "" : String(v), j + 1, i, 0)).join("") + '</row>').join("") +
+    '</sheetData></worksheet>';
   const archivos = [
     { nombre: "[Content_Types].xml", texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
       '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      (conFoto ? '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' : '') +
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
     { nombre: "_rels/.rels", texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
     { nombre: "xl/workbook.xml", texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ' + ns +
-      ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + xmlEsc(hj) + '" sheetId="1" r:id="rId1"/></sheets>' +
+      ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + xmlEsc(hj) + '" sheetId="1" r:id="rId1"/>' +
+      (conFoto ? '<sheet name="' + FOTO_HOJA + '" sheetId="2" state="veryHidden" r:id="rId3"/>' : '') + '</sheets>' +
       '<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\\'' + xmlEsc(hj) + '\\'!$A$1:$' + colLetra(cols.length - 1) + '$' + (filas.length + 1) + '</definedName></definedNames></workbook>' },
     { nombre: "xl/_rels/workbook.xml.rels", texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      (conFoto ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' : '') + '</Relationships>' },
     { nombre: "xl/styles.xml", texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ' + ns + '>' +
       '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
       '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
@@ -14325,7 +14422,7 @@ function bajarXlsx(nombre, hoja, cols, filas, fijas){
       '<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
       '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>' },
     { nombre: "xl/worksheets/sheet1.xml", texto: hojaXml }
-  ];
+  ].concat(conFoto ? [{ nombre: "xl/worksheets/sheet2.xml", texto: fotoXml }] : []);
   bajarBlob(nombre, zipSimple(archivos, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
   toast("Bajó " + nombre + " (" + filas.length + " renglones).");
 }
@@ -14445,7 +14542,7 @@ function xlsxArtSeparado(lista){
 }
 document.getElementById("fXlsx").addEventListener("click", () => {
   const x = xlsxArtSeparado(); if(!x.filas.length){ toast("No hay artículos con esos filtros."); return; }
-  bajarXlsx(nombreArt("xlsx"), "Artículos", x.cols, x.filas, 3);
+  bajarXlsx(nombreArt("xlsx"), "Artículos", x.cols, x.filas, 3, true);
 });
 document.getElementById("fPdf").addEventListener("click", () => {
   const f = filasArtExport(); if(!f.length){ toast("No hay artículos con esos filtros."); return; }
@@ -20394,10 +20491,11 @@ function cxArmar(a, d, acompanar){
   if(!a2) return { error:"tiene demasiados descuentos y recargos juntos (entran 8)" };
   let p2 = productoDeGbp(a2);
   const tocaCosto = ["lista", "cadena", "recargos", "iva", "contado"].some(k => d[k] !== undefined);
-  if(acompanar && tocaCosto && d.lista1 === undefined && d.lista2 === undefined && p.costoProducto > 0 && p2.costoProducto > 0){
+  if(acompanar && tocaCosto && (d.lista1 === undefined || d.lista2 === undefined) && p.costoProducto > 0 && p2.costoProducto > 0){
     const r = p2.costoProducto / p.costoProducto;
     if(Math.abs(r - 1) > 1e-9){
-      d.lista1 = cent(+a.lista1 * r); d.lista2 = cent(+a.lista2 * r);
+      if(d.lista1 === undefined) d.lista1 = cent(+a.lista1 * r);
+      if(d.lista2 === undefined) d.lista2 = cent(+a.lista2 * r);
       a2 = cxAplicar(a, d); p2 = productoDeGbp(a2);
     }
   }
@@ -20449,6 +20547,17 @@ function cxRevisarPunto(m){
     const cod = cxT(f[col.cod]); if(!cod) continue;
     vistos.set(cod, (vistos.get(cod) || 0) + 1);
   }
+  // V.0.12.90: cómo está hoy cada uno, con las mismas columnas que baja el
+  // Excel, para comparar con cómo estaba al bajarlo.
+  const cab = m.filas[0] || [], hoyDe = new Map();
+  let hoyCab = [];
+  m.cambiaron = [];
+  if(m.foto){
+    const deProd = new Map(PRODUCTOS.map(p => [p.cod, p])), ps = [];
+    for(const cod of vistos.keys()){ const a = buscar(cod); if(a && m.foto.de.has(cod)) ps.push(deProd.get(a.cod) || productoDeGbp(a)); }
+    const x = xlsxArtSeparado(ps); hoyCab = x.cols.map(c => c.t);
+    x.filas.forEach((f, i) => hoyDe.set(ps[i].cod, f));
+  }
   for(const f of filas){
     const cod = cxT(f[col.cod]); if(!cod) continue;
     const a = buscar(cod);
@@ -20458,53 +20567,62 @@ function cxRevisarPunto(m){
     if(vistos.get(cod) > 1){ r.estado = "error"; r.avisos.push("el código está repetido en el Excel"); continue; }
     const p = productoDeGbp(a), d = r.d, mal = t => { r.estado = "error"; r.avisos.push(t); };
     const usd = a.mon === "USD";
-    if(col.lista >= 0){
+    const cmp = m.foto ? fotoComparar(m.foto, cab, cod, f, hoyCab, hoyDe.get(a.cod)) : null;
+    const toco = i => i >= 0 && (!cmp || cmp.tocadas.has(fotoGrupo(fotoTit(cab[i]))));
+    const tocoAlgo = is => is.some(i => i != null && toco(i));
+    if(cmp && cmp.cambio && !usd) m.cambiaron.push(a.cod);
+    // Sin foto, el costo del Excel (se calcula solo) dice si es de antes.
+    const ccX = !cmp && col.ccon >= 0 ? cxN(f[col.ccon]) : null;
+    r.viejo = ccX != null && !cxIgual(ccX, cent(+p.costo || 0));
+    const solas = r.viejo ? listasSolas(ccX, cxN(f[col.mk1]), cxN(f[col.l1]), cxN(f[col.mk2]), cxN(f[col.l2])) : { l1:false, l2:false };
+    if(toco(col.lista)){
       const v = cxN(f[col.lista]);
       if(v != null && !cxIgual(v, cent(+p.lista))){ if(!(v > 0)) mal("la lista del proveedor quedó en cero o negativa"); else d.lista = cent(v); }
     }
     let nueva = null;
-    if(col.desc.length) nueva = col.desc.map(i => i == null ? null : cxN(f[i]));
-    else if(col.descTxt >= 0) nueva = cxPartes(f[col.descTxt]);
+    if(col.desc.length){ if(tocoAlgo(col.desc)) nueva = col.desc.map(i => i == null ? null : cxN(f[i])); }
+    else if(toco(col.descTxt)) nueva = cxPartes(f[col.descTxt]);
     if(nueva){
       if(nueva.some(v => v != null && (v < 0 || v >= 100))) mal("un descuento está fuera de 0 a 99,99 %");
       else { const c = cxCad(nueva); if(!cxMismaCad(c, cxCad(p.seis))) d.cadena = c; }
     }
     let recs = null;
-    if(col.rec.length) recs = col.rec.map(i => i == null ? null : cxN(f[i]));
-    else if(col.recTxt >= 0) recs = cxPartes(f[col.recTxt]);
+    if(col.rec.length){ if(tocoAlgo(col.rec)) recs = col.rec.map(i => i == null ? null : cxN(f[i])); }
+    else if(toco(col.recTxt)) recs = cxPartes(f[col.recTxt]);
     if(recs){
       if(recs.some(v => v != null && (v < 0 || v > 1000))) mal("un recargo está fuera de 0 a 1000 %");
       else { const c = cxCad(recs); if(!cxMismaCad(c, cxCad(p.recs))) d.recargos = c; }
     }
-    if(col.iva >= 0){
+    if(toco(col.iva)){
       const v = cxN(f[col.iva]);
       if(v != null && !cxIgual(v, ivaDe(p), 0.001)){ if([0, 10.5, 21, 27].indexOf(v) < 0) mal("el IVA tiene que ser 0, 10,5, 21 o 27"); else d.iva = v; }
     }
     const t = cxT(f[col.tit]).replace(/[<>]/g, "");
-    if(t && t !== cxT(p.tit)) d.tit = t.slice(0, 200);
-    if(col.fab >= 0){ const x = cxT(f[col.fab]).toUpperCase().replace(/[<>]/g, "").slice(0, 40); if(x !== cxT(p.codProv).toUpperCase()) d.fab = x; }
+    if(t && toco(col.tit) && t !== cxT(p.tit)) d.tit = t.slice(0, 200);
+    if(toco(col.fab)){ const x = cxT(f[col.fab]).toUpperCase().replace(/[<>]/g, "").slice(0, 40); if(x !== cxT(p.codProv).toUpperCase()) d.fab = x; }
     // V.0.11.284: subrubro, pago contado, flete, de a cuántos se compra y cómo se vende.
-    if(col.sub >= 0){ const x = cxT(f[col.sub]).toUpperCase().replace(/[<>]/g, "").slice(0, 40); if(x !== cxT(p.subrubro).toUpperCase()) d.subrubro = x || null; }
-    if(col.flete >= 0){
+    if(toco(col.sub)){ const x = cxT(f[col.sub]).toUpperCase().replace(/[<>]/g, "").slice(0, 40); if(x !== cxT(p.subrubro).toUpperCase()) d.subrubro = x || null; }
+    if(toco(col.flete)){
       const v = cxN(f[col.flete]), nv = v == null ? 0 : v;
       if(nv < 0) mal("el flete no puede ser negativo"); else if(!cxIgual(nv, +p.fleteFijo || 0, 0.005)) d.flete = nv > 0 ? cent(nv) : null;
     }
-    if(col.bulto >= 0){
+    if(toco(col.bulto)){
       const v = cxN(f[col.bulto]), nv = v == null ? 1 : v;
       if(Math.floor(nv) !== nv || nv < 1 || nv > 10000) mal("«Se compra de a» va de 1 a 10.000 unidades");
       else if(nv !== (+p.bulto > 1 ? +p.bulto : 1)) d.bulto = nv > 1 ? nv : null;
     }
-    if(col.vende >= 0){
+    if(toco(col.vende)){
       const s = plano(cxT(f[col.vende]));
       if(s){
         const ns = !/solo\\s+(en\\s+)?combo/.test(s), nc = !/solo\\s+suelto/.test(s);
         if(ns !== (p.vendeSuelto !== false) || nc !== (p.vendeCombo !== false)) d.vende = ns && nc ? null : { suelto: ns, combo: nc };
       }
     }
-    if(col.cpct >= 0){
-      const v = cxN(f[col.cpct]), pct = v == null ? 0 : v;
+    if(toco(col.cpct) || (col.cpct >= 0 && toco(col.cdias))){
+      const v = cxN(f[col.cpct]), pct = !toco(col.cpct) ? +p.dctoCont || 0 : v == null ? 0 : v;
       let dias = 60, cheques = null;
-      if(col.cdias >= 0){
+      if(cmp && !toco(col.cdias)){ if(+p.dctoCont > 0){ dias = +p.contDias || 60; cheques = p.contCheques || null; } }
+      else if(col.cdias >= 0){
         const s = cxT(f[col.cdias]);
         if(/^\\d+(\\s*-\\s*\\d+)+$/.test(s)){ cheques = s.split("-").map(x => parseInt(x, 10)); dias = cheques[cheques.length - 1]; }
         else { const dv = cxN(f[col.cdias]); if(dv != null) dias = dv; }
@@ -20516,13 +20634,14 @@ function cxRevisarPunto(m){
         d.contado = pct > 0 ? Object.assign({ pct: Math.round(pct * 100) / 100, dias }, cheques ? { cheques } : {}) : null;
     }
     const fac = cxFacFlete(p);
-    if(col.l1 >= 0){ const v = cxN(f[col.l1]); if(v != null && !cxIgual(v, lista1De(p))){ if(!(v > 0)) mal("la Lista 1 quedó en cero"); else d.lista1 = cent(v / fac); } }
-    if(col.l2 >= 0){ const v = cxN(f[col.l2]); if(v != null && !cxIgual(v, cent(+p.unPago || 0))){ if(!(v > 0)) mal("la Lista 2 quedó en cero"); else d.lista2 = cent(v / fac); } }
+    // Las listas que no escribió nadie siguen al costo con su mismo markup.
+    if(toco(col.l1) && !solas.l1){ const v = cxN(f[col.l1]); if(v != null && !cxIgual(v, lista1De(p))){ if(!(v > 0)) mal("la Lista 1 quedó en cero"); else d.lista1 = cent(v / fac); } }
+    if(toco(col.l2) && !(solas.l1 && solas.l2)){ const v = cxN(f[col.l2]); if(v != null && !cxIgual(v, cent(+p.unPago || 0))){ if(!(v > 0)) mal("la Lista 2 quedó en cero"); else d.lista2 = cent(v / fac); } }
     // V.0.11.282: el markup de la Lista 1 (sobre el costo sin flete) y el de
     // la 2 (sobre la 1). Las listas se arman en cxCompletar, sobre el costo
     // nuevo si también cambió la lista del proveedor.
     if(col.mk1 >= 0 || col.mk2 >= 0){
-      const v1 = col.mk1 >= 0 ? cxN(f[col.mk1]) : null, v2 = col.mk2 >= 0 ? cxN(f[col.mk2]) : null, k = {};
+      const v1 = toco(col.mk1) ? cxN(f[col.mk1]) : null, v2 = toco(col.mk2) ? cxN(f[col.mk2]) : null, k = {};
       if(v1 != null && Math.abs(v1 - p.l1) > 0.005){
         if(!p.dtoGbp) r.avisos.push("cambiaste el «Markup L1 %», pero no tiene la lista y los descuentos del proveedor: no se usa");
         else if(v1 < 0 || v1 > 1000) mal("el markup de la Lista 1 va de 0 a 1000 %"); else k.l1 = v1;
@@ -20537,12 +20656,13 @@ function cxRevisarPunto(m){
     // Lo que se calcula solo: si lo cambiaron, se avisa y no se usa.
     const calc = [[col.csin, cent(netoProdDe(p)), "Costo s/IVA"], [col.ccon, cent(+p.costo || 0), "Costo c/IVA"],
       [col.cont, cent(+p.contado || 0), "Contado"], [col.marg, Math.round(margen(p) * 10) / 10, "Margen %", 0.15]];
-    for(const [i, hoy, n, tol] of calc){
-      if(i < 0) continue; const v = cxN(f[i]);
+    if(r.viejo) r.avisos.push("en el Excel el costo es " + fmt2(ccX) + " y hoy es " + fmt2(cent(+p.costo || 0)) + ": se bajó antes de otro cambio (el costo se calcula solo, no se usa)");
+    else for(const [i, hoy, n, tol] of calc){
+      if(!toco(i)) continue; const v = cxN(f[i]);
       if(v != null && !cxIgual(v, hoy, tol)) r.avisos.push("cambiaste «" + n + "», que se calcula solo: no se usa (cambiá la lista o los descuentos)");
     }
     // V.0.12.76: el rubro, el proveedor, el stock y el mínimo también suben.
-    if(col.rubC >= 0){
+    if(toco(col.rubC)){
       const x = limpiarRub(cxT(f[col.rubC]));
       if(x && x !== p.rub){
         if(esComboArt(p)) r.avisos.push("es un combo: su rubro es COMBO (el rubro del Excel no se usa)");
@@ -20550,7 +20670,7 @@ function cxRevisarPunto(m){
         else d.rubro = x;
       }
     }
-    if(col.prvC >= 0){
+    if(toco(col.prvC)){
       const x = cxT(f[col.prvC]);
       if(x && claveAs(x) !== claveAs(a.cat || "")){
         const real = msPrvReal(x);
@@ -20563,7 +20683,7 @@ function cxRevisarPunto(m){
     // el nuevo. Se compara con lo mismo que baja el Excel (sin negativos), así
     // un stock negativo que no tocaste no se pisa con 0.
     for(const [dep, ci] of [["BA", col.sba], ["TS", col.sts]]){
-      if(ci < 0) continue;
+      if(!toco(ci)) continue;
       const v = cxN(f[ci]); if(v == null) continue;
       if(v === (+p.dep[dep] || 0)) continue;
       if(Math.floor(v) !== v || v < 0){ mal("el stock de " + nombreDep(dep) + " va en unidades enteras, de 0 en adelante"); continue; }
@@ -20572,7 +20692,7 @@ function cxRevisarPunto(m){
     }
     if(col.mba >= 0 || col.mts >= 0){
       const h = minimoDe(a);
-      const leerMin = (ci, hv) => { if(ci < 0) return hv; const v = cxN(f[ci]); return v == null ? 0 : v; };
+      const leerMin = (ci, hv) => { if(!toco(ci)) return hv; const v = cxN(f[ci]); return v == null ? 0 : v; };
       const nv = { BA: leerMin(col.mba, h.BA), TS: leerMin(col.mts, h.TS) };
       if([nv.BA, nv.TS].some(x => Math.floor(x) !== x || x < 0)) mal("el stock mínimo va en unidades enteras, de 0 en adelante");
       else if(nv.BA !== h.BA || nv.TS !== h.TS) d.minimo = nv.BA || nv.TS ? nv : null;
@@ -20581,9 +20701,19 @@ function cxRevisarPunto(m){
     if(usd && ["lista", "cadena", "recargos", "lista1", "lista2", "iva", "contado"].some(k => d[k] !== undefined)){
       mal("tiene el costo en dólares: cambialo en la ficha"); continue;
     }
+    if(cmp) for(const c of cmp.choques){ r.choque = true; r.avisos.push(cxChoqueTxt(c)); }
+    const regla = d.lista !== undefined ? reglaDeArt(a) : null;
+    if(regla) r.avisos.push(regla.ojo);
     cxCompletar(r, m);
   }
   return out;
+}
+/** V.0.12.90: lo que cambiaste en el Excel y también cambió en Punto. */
+function cxChoqueTxt(c){
+  const col = COLS_ART.find(x => fotoTit(x.t) === c.g);
+  const v = vs => vs.length ? vs.map(x => typeof x === "number" ? (col && col.plata ? fmt2(x) : pTxt(x)) : cxT(x)).join(" + ") : "vacío";
+  return "«" + (c.g === "descuentos" ? "Descuentos" : c.g === "recargos" ? "Recargos" : col ? col.t : c.g) + "» también cambió en Punto: al bajar el Excel era " +
+    v(c.antes) + ", hoy es " + v(c.hoy) + " y vos pusiste " + v(c.tuyo);
 }
 
 /* ---- leer: la lista de un proveedor */
@@ -20600,6 +20730,7 @@ function cxRevisarPunto(m){
    - factor: lo que se multiplica al precio de la lista. Los tanques bicapa y
      tricapa de 550, 850 y 1100 se compran siempre de a 10 y viene 1 de
      regalo: el costo de 10 se reparte en 11. */
+/* [reglas:ini] */
 const CX_COSAS = ["desgrasadora", "ramal", "oring", "tapa", "biodigestor", "cisterna", "camara", "tanque"];
 const CX_VARIANTES = ["bicapa", "tricapa", "cuatricapa", "chato", "horizontal"];
 /** Qué es un artículo o un renglón de la lista: la cosa (la primera que
@@ -20627,8 +20758,22 @@ const CX_REGLAS = {
         k.nums.some(n => n === 550 || n === 850 || n === 1100) ? 10 / 11 : 1;
     },
     aviso: "vienen 11 por cada 10: el precio de la lista va × 10 ÷ 11 (regla de ROTAR)",
+    // V.0.12.90 (Damián: "ponémelo en el artículo que cada uno aplica, la
+    // leyenda, para que cualquiera que haga un cambio entienda la regla").
+    nombre: "ROTAR", corta: "10 + 1", cuenta: "lista × 10 ÷ 11",
+    ojo: "regla de ROTAR (10 + 1): acá va el precio de su lista × 10 ÷ 11, no el de la lista. Fijate que la cuenta esté hecha",
+    leyenda: "De este tanque se compran 10 y vienen 11: uno es de regalo. Por eso acá va el precio de la lista de ROTAR <b>× 10 ÷ 11</b>, no el de la lista.",
+    pie: "Si subís la lista de ROTAR en Proveedores, Punto hace esta cuenta solo.",
   },
 };
+/** La regla de precio que le toca a un artículo, o null. */
+function reglaDeArt(a){
+  const r = a && CX_REGLAS[plano(cxT(a.prov))];
+  return r && r.factor && r.factor(a) !== 1 ? r : null;
+}
+/* [reglas:fin] */
+/** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
+function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
 /** La lista sin códigos, pasada a renglones con el código de Punto. Los
     renglones de la lista que no son de ningún artículo quedan como "no
     cargados"; un artículo que encaja en más de un renglón no se toca. */
@@ -20881,7 +21026,12 @@ function cxCompletar(r, m){
     const hoy = cxCadenaDe(r.a).cadena;
     if(hoy.length && !cxMismaCad(cxCad(hoy), r.d.cadena)) r.cambiaDesc = true;
   }
-  if(!(r.a.cod in m.tilde)) m.tilde[r.a.cod] = !r.salto;
+  // V.0.12.90: tampoco va tildado lo que también cambió en Punto ni lo de un
+  // Excel viejo. Si el aviso aparece después (otro lo cambió mientras
+  // revisabas), se destilda una vez.
+  const ojo = r.salto || r.choque || r.viejo, yaAvisado = (m.alertado = m.alertado || {})[r.a.cod];
+  if(!(r.a.cod in m.tilde) || (ojo && !yaAvisado)) m.tilde[r.a.cod] = !ojo;
+  if(ojo) m.alertado[r.a.cod] = true;
 }
 
 /* ---- la ventana */
@@ -20981,6 +21131,7 @@ async function cxLeer(file){
   }
   catch(e){ cxPintar(); toast("No pude leer " + file.name + ": " + (e && e.message ? e.message : (pdf ? "¿es un PDF?" : "¿es un Excel?"))); return; }
   m.filas = filas; m.archivo = file.name; m.tilde = {}; m.mk = {}; m.bolsaNo = {}; m.cajaNo = {}; m.resultado = null; m.hecho = false; m.avisado = false;
+  m.foto = fotoLeer(filas.foto); m.cambiaron = []; m.alertado = {};
   m.colP = cxColsPunto(filas[0] || []);
   if(m.colP){ m.modo = "excel"; m.filtro = "cambia"; }
   else {
@@ -21043,6 +21194,14 @@ function cxResumenHtml(m){
   const li = [];
   if(s.saltos) li.push('<li class="mal">' + n(s.saltos, "tiene", "tienen") + ' un salto de costo de más del ' + CX_SALTO + ' %: fijate antes de aplicar (no van tildados).' +
     ' <button class="link-chico" type="button" data-cx-f="sintilde">ver cuáles</button></li>');
+  // V.0.12.90: lo que cambió en Punto después de bajar el Excel.
+  const camb = (m.renglones || []).filter(r => r.estado === "cambia"), choca = camb.filter(r => r.choque).length, viejos = (m.renglones || []).filter(r => r.viejo).length;
+  if(choca) li.push('<li class="mal">' + n(choca, "lo cambiaste en el Excel y también cambió", "los cambiaste en el Excel y también cambiaron") + ' en Punto después de que lo bajaste: ' + (choca === 1 ? 'no va tildado' : 'no van tildados') + '.' +
+    ' <button class="link-chico" type="button" data-cx-f="sintilde">ver cuáles</button></li>');
+  if(m.modo === "excel" && m.cambiaron && m.cambiaron.length) li.push('<li>Después de bajar este Excel ' + n(m.cambiaron.length, "artículo cambió", "artículos cambiaron") + ' en Punto (' + txt(m.cambiaron.slice(0, 8).map(c => c.split("+")[0]).join(", ")) +
+    (m.cambiaron.length > 8 ? '…' : '') + '): lo que no tocaste en el Excel queda como está hoy.</li>');
+  if(viejos) li.push('<li class="mal"><b>Este Excel es viejo:</b> ' + n(viejos, "artículo cambió", "artículos cambiaron") + ' en Punto después de que lo bajaste. ' +
+    (camb.some(r => r.viejo) ? 'No van tildados: bajá uno nuevo y volvé a hacer el cambio, así no se vuelve nada atrás.' : 'No hay nada de esos para cambiar.') + '</li>');
   // V.0.12.83: la lista sin códigos (ROTAR), cruzada por la descripción.
   if(m.porDescr) li.push('<li>La lista no trae códigos: ' + n(m.porDescr.cruzados, "artículo se encontró", "artículos se encontraron") + ' por lo que es y sus litros.' +
     (m.porDescr.dudosos.length ? ' <b>' + txt(m.porDescr.dudosos.join(", ")) + '</b> ' + (m.porDescr.dudosos.length === 1 ? 'encaja' : 'encajan') + ' en más de un precio: no se ' + (m.porDescr.dudosos.length === 1 ? 'toca' : 'tocan') + '.' : '') + '</li>');
@@ -21087,7 +21246,8 @@ function cxPintar(){
     return;
   }
   let html = '<p class="cx-nota" style="margin-top:12px"><b>' + txt(m.archivo) + '</b> · ' +
-    (m.modo === "excel" ? "el Excel de Artículos de Punto" : "la lista de un proveedor") + ' · ' + (m.filas.length - 1) + ' renglones</p>';
+    (m.modo === "excel" ? "el Excel de Artículos de Punto" : "la lista de un proveedor") + ' · ' + (m.filas.length - 1) + ' renglones' +
+    (m.modo === "excel" && m.foto && isFinite(Date.parse(m.foto.cuando)) ? ' · bajado el ' + new Date(m.foto.cuando).toLocaleDateString("es-AR", { day:"numeric", month:"numeric" }) + ' a las ' + ecHora(m.foto.cuando) : '') + '</p>';
   // V.0.11.286: el resumen, arriba de todo, y un aviso la primera vez.
   if(m.renglones.length && !m.hecho && (m.modo === "excel" || m.marca)){
     html += cxResumenHtml(m);
@@ -21105,8 +21265,8 @@ function cxPintar(){
   }
   if(m.modo === "proveedor" && !m.marca) html += '<p class="cx-res mal">Elegí de qué marca son los artículos de esta lista.</p>';
   else {
-    html += '<div class="cx-opc"><label><input type="checkbox" id="cxAcomp"' + (m.acompanar ? ' checked' : '') + '> La Lista 1 y la 2 acompañan al costo (queda el mismo margen)</label>' +
-      '<span class="cx-nota" style="margin:0">Si en el Excel cambiaste la Lista 1 o la 2 a mano, manda lo tuyo.</span></div>';
+    html += '<div class="cx-opc"><label><input type="checkbox" id="cxAcomp"' + (m.acompanar ? ' checked' : '') + '> La Lista 1 y la 2 acompañan al costo (queda el mismo markup)</label>' +
+      '<span class="cx-nota" style="margin:0">' + (m.modo === "excel" && m.foto ? 'Solo cambia la columna que tocaste. ' : '') + 'Si en el Excel cambiaste la Lista 1 o la 2 a mano, manda lo tuyo.</span></div>';
     // V.0.11.284: cómo están hoy los de la marca (Damián: "bajar artículos para ver cómo tiene todo seteado").
     if(m.modo === "proveedor"){
       const nM = PRODUCTOS.filter(p => plano(p.prov || "").trim() === plano(m.marca).trim()).length;
@@ -21319,7 +21479,7 @@ async function cxClic(e){
     if(!ps.length){ toast("No hay artículos de esa marca."); return; }
     const x = xlsxArtSeparado(ps);
     const nombre = "Articulos-" + nombreArchivo(m.marca || "marca") + "-" + hoyArchivo() + ".xlsx";
-    bajarXlsx(nombre, "Artículos " + m.marca, x.cols, x.filas, 3);
+    bajarXlsx(nombre, "Artículos " + m.marca, x.cols, x.filas, 3, true);
     return;
   }
   // V.0.11.280: el Excel de "Cargados y no están en la lista", en el formato
@@ -21330,7 +21490,7 @@ async function cxClic(e){
     if(!ps.length){ toast("No hay artículos para bajar."); return; }
     const x = xlsxArtSeparado(ps);
     const nombre = nombreArchivo(m.marca || "proveedor") + "-cargados-que-no-estan-en-la-lista-" + hoyArchivo() + ".xlsx";
-    bajarXlsx(nombre, "No están en la lista", x.cols, x.filas, 3);
+    bajarXlsx(nombre, "No están en la lista", x.cols, x.filas, 3, true);
     toast("Bajando " + nombre + " (" + ps.length + " artículos).");
     return;
   }
@@ -21431,7 +21591,8 @@ document.addEventListener("click", async e => {
   b.disabled = true; b.textContent = "Trayendo los cambios…";
   if(await traerDeGbp()){
     if(cx && CX.m && CX.m.filas && !CX.m.hecho){
-      CX.m.resultado = '<p class="cx-res mal">Tu Excel ya está comparado con lo último. Fijate en «Cambian» antes de aplicar: si lo bajaste antes, puede volver atrás lo que cambió ' + txt(de) + '.</p>';
+      CX.m.resultado = CX.m.foto ? '<p class="cx-res">Listo: ya está comparado con lo último. Lo que no tocaste en tu Excel queda como lo dejó ' + txt(de) + '.</p>'
+        : '<p class="cx-res mal">Ya está comparado con lo último. Fijate en «Cambian» antes de aplicar: si lo bajaste antes, puede volver atrás lo que cambió ' + txt(de) + '.</p>';
       cxRevisar(); cxPintar();
     } else if(ms && MS){ msCalcular(); msPintar(); toast("Listo: ya se ve lo que cambió " + de + "."); }
   } else { b.disabled = false; b.textContent = "Ver los cambios"; }
@@ -21511,7 +21672,8 @@ async function cxAplicarYa(){
       (saltos ? "\\n\\nOJO: " + saltos + " tienen un salto de costo de más del " + CX_SALTO + " %." : "") +
       (bolsas ? "\\n" + bolsas + " son bolsas: el precio de la lista se multiplica por la cantidad de la bolsa." : "") +
       (cajas ? "\\n" + cajas + " vienen por caja en la lista: el precio se divide por la cantidad de la caja." : "") +
-      (m.acompanar ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo margen)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el margen).") +
+      (van.some(r => r.choque || r.viejo) ? "\\n\\nOJO: " + van.filter(r => r.choque || r.viejo).length + " ya habían cambiado en Punto después de que bajaste el Excel: se pisa lo de hoy con lo tuyo." : "") +
+      (m.acompanar ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo markup)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el markup).") +
       ecOjo() +
       "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
   m.aplicando = true; cxPintarPie();
