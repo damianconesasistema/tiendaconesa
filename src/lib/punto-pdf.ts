@@ -170,18 +170,49 @@ const num = (v: unknown) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** remito (V.0.11.229): el remito de esa venta, para que firme el que recibe:
- *  los mismos articulos y cantidades, sin precios. No es otro comprobante (no
- *  tiene numero propio ni mueve stock: eso ya lo hizo la venta). */
-export async function generarPdfPunto(
-  d: DocumentoGuardado,
-  emisor: Emisor,
-  opciones: {
-    remito?: boolean;
-    /** V.0.11.239: el domicilio del cliente (de su ficha), para el remito. */
-    entrega?: { domicilio?: string; localidad?: string; provincia?: string; cuit?: string } | null;
-  } = {},
-): Promise<Buffer> {
+type Opciones = {
+  /** V.0.11.229: el remito de esa venta, para que firme el que recibe: los
+   *  mismos articulos y cantidades, sin precios. No es otro comprobante (no
+   *  tiene numero propio ni mueve stock: eso ya lo hizo la venta). */
+  remito?: boolean;
+  /** V.0.11.239: el domicilio del cliente (de su ficha), para el remito. */
+  entrega?: { domicilio?: string; localidad?: string; provincia?: string; cuit?: string } | null;
+};
+
+// V.0.12.92. Damian, 11/12/2026, con un presupuesto de 19 articulos que salia
+// en dos hojas y la segunda traia solo el total: "hay forma de que salga todo
+// en una hoja, evitemos que sean 2". Se arma con los renglones comodos; si no
+// entra en una hoja, se van juntando de a poco. La letra nunca baja de 7,5.
+type Densidad = {
+  letra: number;
+  /** Lo que se suma al alto del texto, y el alto minimo del texto. */
+  aire: number;
+  minimo: number;
+  /** El codigo ocupa lo justo, y la descripcion gana ese lugar. */
+  justo: boolean;
+};
+const DENSIDADES: Densidad[] = [
+  { letra: 8, aire: 8, minimo: 16, justo: false },
+  { letra: 8, aire: 8, minimo: 0, justo: true },
+  { letra: 8, aire: 5, minimo: 0, justo: true },
+  { letra: 7.5, aire: 6, minimo: 0, justo: true },
+  { letra: 7.5, aire: 3.5, minimo: 0, justo: true },
+];
+
+/** El PDF, en la menor cantidad de hojas posible. La factura con CAE sale
+ *  siempre con los renglones comodos, como hasta ahora. */
+export async function generarPdfPunto(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones = {}): Promise<Buffer> {
+  const fija = !opciones.remito && !!arcaDe(d.datos);
+  let mejor: { pdf: Buffer; hojas: number } | null = null;
+  for (const den of fija ? DENSIDADES.slice(0, 1) : DENSIDADES) {
+    const r = await armarPdf(d, emisor, opciones, den);
+    if (!mejor || r.hojas < mejor.hojas) mejor = r;
+    if (mejor.hojas === 1) break;
+  }
+  return mejor!.pdf;
+}
+
+async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones, den: Densidad): Promise<{ pdf: Buffer; hojas: number }> {
   const dt = (d.datos && typeof d.datos === "object" ? d.datos : {}) as Datos;
   const renglones = Array.isArray(dt.renglones) ? dt.renglones : [];
   const cli = dt.cliente ?? {};
@@ -384,9 +415,15 @@ export async function generarPdfPunto(
   const anchoUnit = porItem ? 70 : 80;
   const anchoDto = porItem ? 70 : 0;
   const anchoCant = porItem ? 32 : 40;
+  // El codigo mas largo manda: con codigos de 4 o 5 numeros sobraba medio
+  // renglon y las descripciones se partian en dos.
+  doc.font("Helvetica").fontSize(den.letra - 1);
+  const anchoCod = den.justo
+    ? Math.min(78, Math.max(40, ...renglones.map((r) => Math.ceil(doc.widthOfString(String(r.cod ?? ""))) + 2)))
+    : 78;
   const col = {
     cod: remito ? M + 92 : M + 10,
-    desc: remito ? M + 180 : M + 92,
+    desc: remito ? M + 102 + anchoCod : M + 14 + anchoCod,
     // El remito: sin precios; la cantidad adelante, como en los remitos.
     cant: remito ? M + 4 : der - anchoTot - anchoDto - anchoUnit - anchoCant - (porItem ? 20 : 15),
     unit: der - anchoTot - anchoDto - anchoUnit - (porItem ? 15 : 10),
@@ -394,7 +431,7 @@ export async function generarPdfPunto(
     tot: der - anchoTot - 8,
   };
   const anchoDesc = remito ? der - col.desc - 10 : col.cant - col.desc - 10;
-  const PIE = H - 70; // hasta donde puede llegar un renglon
+  const PIE = H - (den.justo ? 58 : 70); // hasta donde puede llegar un renglon (el pie va en H - 50)
 
   const cabeceraTabla = () => {
     doc.rect(M, y, anchoUtil, 20).fillColor("#F5F5F5").fill();
@@ -420,7 +457,9 @@ export async function generarPdfPunto(
     y += 20;
   };
   let pagina = 1;
-  const otraHoja = () => {
+  /** conTabla = false: para el total o la firma, sin titulos de columnas
+   *  arriba de nada. */
+  const otraHoja = (conTabla = true) => {
     doc.addPage({ size: "A4", margin: 0 });
     pagina++;
     marcaDeAgua();
@@ -431,7 +470,7 @@ export async function generarPdfPunto(
       .fontSize(8)
       .text(`${tituloDe(d)} ${numeroDe(d)} · sigue (hoja ${pagina})`, M, y, { width: anchoUtil });
     y += 18;
-    cabeceraTabla();
+    if (conTabla || arca) cabeceraTabla();
   };
 
   cabeceraTabla();
@@ -461,23 +500,25 @@ export async function generarPdfPunto(
     const importe = importesCent ? importesCent[i] / 100 : unit * cant;
     netoRenglones += importe;
     const tit = String(r.tit ?? "");
-    doc.font("Helvetica").fontSize(8);
-    const alto = Math.max(16, doc.heightOfString(tit, { width: anchoDesc })) + 8;
+    doc.font("Helvetica").fontSize(den.letra);
+    const alto = Math.max(den.minimo, doc.heightOfString(tit, { width: anchoDesc })) + den.aire;
     if (y + alto > PIE) otraHoja();
+    // Despues de otraHoja(), que cambia la altura.
+    const yt = y + den.aire / 2;
     doc
       .fillColor(GRIS)
       .font("Helvetica")
-      .fontSize(7)
-      .text(String(r.cod ?? ""), col.cod, y + 5, { width: 78, lineBreak: false, ellipsis: true });
-    doc.fillColor(NEGRO).fontSize(8).text(tit, col.desc, y + 4, { width: anchoDesc });
+      .fontSize(den.letra - 1)
+      .text(String(r.cod ?? ""), col.cod, yt + 1, { width: anchoCod, lineBreak: false, ellipsis: true });
+    doc.fillColor(NEGRO).fontSize(den.letra).text(tit, col.desc, yt, { width: anchoDesc });
     // V.0.12.26: con decimales, como se escribe acá (0,5).
-    doc.text(cant.toLocaleString("es-AR", { maximumFractionDigits: 3 }), col.cant, y + 4, { width: anchoCant, align: "right" });
-    if (remito) doc.fillColor(GRIS).fontSize(7.5).text("UNI", M + 54, y + 5, { width: 34 }).fillColor(NEGRO).fontSize(8);
+    doc.text(cant.toLocaleString("es-AR", { maximumFractionDigits: 3 }), col.cant, yt, { width: anchoCant, align: "right" });
+    if (remito) doc.fillColor(GRIS).fontSize(den.letra - 0.5).text("UNI", M + 54, yt + 1, { width: 34 }).fillColor(NEGRO).fontSize(den.letra);
     if (!remito) {
-      doc.text(pesos(unit), col.unit, y + 4, { width: anchoUnit, align: "right" });
+      doc.text(pesos(unit), col.unit, yt, { width: anchoUnit, align: "right" });
       if (porItem)
-        doc.text(pesos(Math.round(unit * (1 - pctDto / 100) * 100) / 100), col.dto, y + 4, { width: anchoDto, align: "right" });
-      doc.text(pesos(importe), col.tot, y + 4, { width: anchoTot, align: "right" });
+        doc.text(pesos(Math.round(unit * (1 - pctDto / 100) * 100) / 100), col.dto, yt, { width: anchoDto, align: "right" });
+      doc.text(pesos(importe), col.tot, yt, { width: anchoTot, align: "right" });
     }
     y += alto;
     doc.moveTo(M, y).lineTo(der, y).strokeColor("#EEEEEE").lineWidth(0.5).stroke();
@@ -486,7 +527,7 @@ export async function generarPdfPunto(
   // ------------------------------------------- EL REMITO: UNIDADES Y FIRMA
   if (remito) {
     const unidades = renglones.reduce((a, r) => a + num(r.cant), 0);
-    if (y + 160 > PIE) otraHoja();
+    if (y + 160 > PIE) otraHoja(false);
     y += 12;
     doc
       .font("Helvetica-Bold")
@@ -572,8 +613,11 @@ export async function generarPdfPunto(
   }
   if (arca && letra === "B") filas.push(["IVA contenido (Ley 27.743)", pesos(arca.iva), false]);
 
-  const altoTotales = filas.length * 15 + 30;
-  if (y + 14 + altoTotales > PIE) otraHoja();
+  // Lo que ocupan de verdad (cada fila 14; el total, con su raya, 27).
+  const altoTotales = arca ? filas.length * 15 + 30 : filas.length * 14 + 13;
+  // "Descuento 12% ya aplicado en cada articulo" en una linea y no en dos.
+  const anchoEtq = arca ? 125 : 225;
+  if (y + 14 + altoTotales > PIE) otraHoja(false);
   y += 14;
   const tx = der - 230;
   for (const [etq, valor, fuerte] of filas) {
@@ -585,7 +629,7 @@ export async function generarPdfPunto(
       .font(fuerte ? "Helvetica-Bold" : "Helvetica")
       .fontSize(fuerte ? 12 : 8.5)
       .fillColor(fuerte ? NEGRO : GRIS)
-      .text(etq, tx, y, { width: 125, align: "right" })
+      .text(etq, tx + 125 - anchoEtq, y, { width: anchoEtq, align: "right" })
       .fillColor(NEGRO)
       .text(valor, tx + 130, y, { width: 100, align: "right" });
     y += fuerte ? 20 : 14;
@@ -637,7 +681,7 @@ export async function generarPdfPunto(
   // retiro". El detalle con precios y el total ya estan arriba; aca, lo que
   // firma. La factura que sale despues de ese pedido (al pagar) no lo lleva.
   if (!remito && !d.eliminado && VENTAS_CC.includes(d.tipo) && esFormaCC(dt.forma) && !dt.dePedido) {
-    if (y + 118 > PIE) otraHoja();
+    if (y + 118 > PIE) otraHoja(false);
     y += 14;
     doc.rect(M, y, anchoUtil, 104).strokeColor(NEGRO).lineWidth(1).stroke();
     doc.font("Helvetica-Bold").fontSize(9.5).fillColor(NEGRO).text("RECIBO DE RETIRO · CUENTA CORRIENTE", M + 12, y + 10);
@@ -673,7 +717,7 @@ export async function generarPdfPunto(
   if (notaPie) {
     doc.font("Helvetica").fontSize(8.5);
     const alto = Math.ceil(doc.heightOfString(notaPie, { width: anchoUtil - 24, lineGap: 1 })) + 30;
-    if (y + 14 + alto > PIE) otraHoja();
+    if (y + 14 + alto > PIE) otraHoja(false);
     const yn = Math.max(y + 14, PIE - alto);
     doc.rect(M, yn, anchoUtil, alto).strokeColor(BORDE).lineWidth(1).stroke();
     doc.fillColor(GRIS).font("Helvetica-Bold").fontSize(7).text("OBSERVACIONES", M + 12, yn + 9);
@@ -684,6 +728,7 @@ export async function generarPdfPunto(
   // ------------------------------------------------------------------- PIE
   // En todas las hojas: que es y que no es este papel.
   const rango = doc.bufferedPageRange();
+  const hojas = rango.count;
   for (let i = rango.start; i < rango.start + rango.count; i++) {
     doc.switchToPage(i);
     doc
@@ -704,5 +749,5 @@ export async function generarPdfPunto(
   }
 
   doc.end();
-  return listo;
+  return { pdf: await listo, hojas };
 }

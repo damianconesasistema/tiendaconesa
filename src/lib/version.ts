@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.91";
+export const APP_VERSION = "V.0.12.92";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.92",
+    date: "2026-12-11",
+    changes: [
+      "Presupuestos, Recibos X, pedidos y remitos: el PDF junta los renglones para que todo entre en una hoja, con el total. Entran unos 30 artículos.",
+      "Si igual hacen falta dos hojas, la que trae solo el total ya no repite los títulos de las columnas.",
+      "Artículos: el botón Actualizar lleva el naranja del logo.",
+    ],
+  },
   {
     version: "V.0.12.91",
     date: "2026-12-11",
