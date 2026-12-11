@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.88";
+export const APP_VERSION = "V.0.12.89";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.89",
+    date: "2026-12-11",
+    changes: [
+      "Artículos: el proveedor, la marca, el rubro, la búsqueda, el orden y los tildados siguen al recargar la página, también cuando Punto se recarga solo por una versión nueva. Limpiar filtros también saca Solo combos, En dólares y lo de Revisar.",
+      "Subir Excel y Cambios masivos: mientras se aplica, un reloj dice «Aplicando cambios» con el tiempo que va, la ventana no se cierra a la mitad y al final dice cuánto tardó.",
+      "Artículos: botón Actualizar, que trae los últimos precios y stock sin recargar la página y dice qué cambió. Al lado, la hora de los datos que se ven.",
+      "Cuando alguien está subiendo un Excel o en Cambios masivos, a los demás les aparece «Se está subiendo un Excel», con quién y desde cuándo. Cuando termina, un botón trae los cambios. No deja aplicar encima de cambios que todavía no viste.",
+    ],
+  },
   {
     version: "V.0.12.88",
     date: "2026-12-11",

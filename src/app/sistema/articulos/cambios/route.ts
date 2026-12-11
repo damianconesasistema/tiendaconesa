@@ -4,10 +4,13 @@ import {
   deshacerCambiosExcel,
   guardarColumnasProveedor,
   ingresarStockFactura,
+  leerEnCurso,
   leerHistorialCambios,
+  marcarEnCurso,
   MAXIMO_ARTICULOS,
 } from "@/lib/punto-articulos";
 import { type CambioExcel, limpiarCambioExcel, limpiarColumnas } from "@/lib/punto-cambios-excel";
+import { limpiarEnCurso } from "@/lib/punto-en-curso";
 import { motivoParaLaPantalla } from "@/lib/punto-error";
 import { puedePunto } from "@/lib/punto-permisos";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
@@ -23,6 +26,8 @@ import { quienEntra } from "../../clave";
 //
 // GET -> {historial (las ultimas subidas, sin renglones), columnas (las de la
 //   lista de cada proveedor, por marca)}
+// GET ?encurso=1 -> {enCurso (quien esta subiendo un Excel o en Cambios
+//   masivos ahora), ultima (lo ultimo que se aplico), ahora} (V.0.12.89)
 // POST {yo, accion}:
 //   - "aplicar" {origen: "excel"|"proveedor"|"masivo", marca, archivo, columnas?,
 //     cambios: [{cod, antes: {lista, lista1, lista2}, despues: {...}}]}:
@@ -30,6 +35,8 @@ import { quienEntra } from "../../clave";
 //     actualizados, noEstan, cambiados, malos}.
 //   - "deshacer" {id}: vuelve atras esa subida (menos lo tocado despues).
 //   - "columnas" {marca, columnas}: recuerda como se lee su lista.
+//   - "encurso" {ventana, que, detalle, n, fase}: esa ventana sigue abierta;
+//     con fase "fin", se cerro. Devuelve lo mismo que GET ?encurso=1.
 // Los errores van con 200 y {error}: Cloudflare tapa los 5xx.
 
 export const dynamic = "force-dynamic";
@@ -68,9 +75,16 @@ async function quienSoy(): Promise<YoPunto | Response> {
   return yo;
 }
 
-export async function GET(): Promise<Response> {
+export async function GET(req: Request): Promise<Response> {
   const yo = await quienSoy();
   if (yo instanceof Response) return yo;
+  if (new URL(req.url).searchParams.get("encurso")) {
+    try {
+      return json(await leerEnCurso());
+    } catch {
+      return json({ error: "No pude ver si alguien está subiendo un Excel." });
+    }
+  }
   try {
     return json(await leerHistorialCambios());
   } catch {
@@ -196,6 +210,14 @@ export async function POST(req: Request): Promise<Response> {
         quien,
       );
       return json({ ok: true, ...r });
+    }
+
+    if (cuerpo.accion === "encurso") {
+      const quienEs = { usuario: quien, nombre: yo.nombre };
+      if (cuerpo.fase === "fin") return json(await marcarEnCurso({ cerrar: texto(cuerpo.ventana, 40) }, quienEs));
+      const aviso = limpiarEnCurso(cuerpo);
+      if (!aviso) return json({ error: "No entendí qué se está haciendo." });
+      return json(await marcarEnCurso(aviso, quienEs));
     }
 
     if (cuerpo.accion === "columnas") {

@@ -791,6 +791,28 @@ table.cx-t td:last-child{min-width:0}
 .cx-nota{font-size:13px; color:var(--ink-2); margin:6px 0}
 .cx-res{margin:10px 0; padding:10px 12px; border-radius:9px; background:var(--ok-soft); color:var(--ok); font-size:13.5px}
 .cx-res.mal{background:var(--bad-soft); color:var(--bad)}
+/* V.0.12.89: el reloj que tapa la ventana mientras se aplican los cambios. */
+.cx-caja{position:relative}
+.cx-caja.con-apli{min-height:330px}
+.apli{position:absolute; inset:0; z-index:5; background:var(--surface); display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:10px; padding:24px; text-align:center; outline:none}
+.apli-r{width:44px; height:44px; border-radius:50%; border:4px solid var(--line); border-top-color:var(--accent); animation:apli-gira 1s linear infinite}
+@keyframes apli-gira{to{transform:rotate(360deg)}}
+.apli-q{font-size:17px}
+.apli-t{font-family:var(--font-d); font-size:46px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; color:var(--accent)}
+.apli-p{font-size:14px; color:var(--ink-2)}
+@media (prefers-reduced-motion:reduce){.apli-r{animation:none}}
+/* V.0.12.89: "Se está subiendo un Excel", para los demás. */
+.ec-aviso{display:grid; gap:8px}
+.ec-aviso[hidden]{display:none}
+.ec-aviso > div{display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; padding:10px 14px; border-radius:10px;
+  border:1px solid rgba(0,0,0,.08); background:var(--warn-soft); color:var(--warn); font-size:14px; line-height:1.45}
+.ec-aviso > div.nuevo{background:var(--accent-soft); color:var(--ink)}
+.ec-aviso .b1{padding:6px 16px; font-size:13px}
+#ecAviso{margin-bottom:16px}
+.cx-caja > .ec-aviso{padding:10px 16px 0}
+.art-act{margin-left:auto; display:flex; align-items:center; gap:10px}
+.art-act .b2{padding:8px 16px; font-size:13.5px; font-variant-numeric:tabular-nums; white-space:nowrap}
 table.cx-t td{vertical-align:top}
 table.cx-t td:last-child{min-width:0}
 table.cx-t td small{display:block; color:var(--ink-3); font-size:11.5px}
@@ -2945,6 +2967,8 @@ footer{
     </div>
   </div>
 
+  <!-- V.0.12.89: alguien está subiendo un Excel o cambiando en masa, o cambió algo que acá todavía no se ve. -->
+  <div class="ec-aviso" id="ecAviso" data-ec-caja role="status" hidden></div>
   <!-- V.0.11.244: lo que llama la atención en los artículos (Damián: "un verificador de renta"). -->
   <div class="card" id="revCard" style="margin-bottom:16px">
     <div class="card-h"><h3>Revisar</h3><span class="sub" id="revSub"></span></div>
@@ -2983,6 +3007,9 @@ footer{
         <label style="flex-direction:row;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="fCombos"> Solo combos</label>
         <label style="flex-direction:row;align-items:center;gap:6px;cursor:pointer" title="Los que tienen la lista del proveedor en dólares"><input type="checkbox" id="fUsd"> En dólares <span id="fUsdN"></span></label>
         <button class="link-chico art-elim" type="button" id="fEliminados" hidden>Ver los eliminados</button>
+        <!-- V.0.12.89 (Damián: "tener un botón de recargar para ver cambios ... sin refrescar"). -->
+        <span class="art-act"><span class="por" id="fActHora" title="A qué hora llegaron del servidor los artículos que ves"></span>
+          <button class="b2" type="button" id="fActualizar" title="Trae los últimos precios y stock del servidor, sin recargar la página: los filtros y los tildados quedan">Actualizar</button></span>
       </div>
       <div class="art-chips" id="fChips"></div>
     </div>
@@ -4896,7 +4923,7 @@ const ICO_EN = [
   ["printer", '[data-acc="imprimir"], [data-imp-presu]'],
   ["trash", '[data-acc="eliminar"], [data-del-presu]'],
   ["undo", '[data-acc="recuperar"], [data-acc="nodespachar"]'],
-  ["refresh", '[data-acc="actualizar"]'],
+  ["refresh", '[data-acc="actualizar"], #fActualizar'],
   ["packageCheck", '[data-acc="despachar"]'],
   ["minusCircle", '[data-acc="nc"]'],
   ["plusCircle", '[data-acc="nd"]'],
@@ -11215,11 +11242,48 @@ function contarPor(k){
   for(const p of PRODUCTOS){ const v = String(p[k] || "").trim(); if(v) m.set(v, (m.get(v) || 0) + 1); }
   return m;
 }
+/* V.0.12.89: lo elegido en Artículos (proveedor, marca, rubro, búsqueda,
+   orden, "Revisar" y los tildados) sigue al recargar la página, también
+   cuando Punto se recarga solo por una versión nueva. Damián: "cuando refresco
+   por alguna razón no debería perder la selección". Es de esta pestaña y de
+   este usuario, y dura 12 horas. Al abrir, los artículos tardan un momento en
+   llegar: lo guardado espera en "pend" hasta que están. */
+const ART_GUARDA = "punto.articulos.v1";
+var ART_VISTA = { lista:false, pend:null };
+function artGuardarVista(){
+  if(!ART_VISTA.lista) return;
+  const v = id => document.getElementById(id).value, t = id => document.getElementById(id).checked;
+  try{
+    sessionStorage.setItem(ART_GUARDA, JSON.stringify({ u:soyYo(), t:Date.now(), fCat:v("fCat"), fProv:v("fProv"), fRub:v("fRub"),
+      busca:v("fBusca"), combos:t("fCombos"), usd:t("fUsd"), ord:S.ordProd, rev:REV.sel, sel:[...SEL_ART] }));
+  }catch(e){ /* sin lugar o sin permiso: queda como antes */ }
+}
+/** Al abrir la página: lo que se puede poner ya; lo demás espera. */
+function artRestaurarVista(){
+  let d = null;
+  try{ d = JSON.parse(sessionStorage.getItem(ART_GUARDA) || "null"); }catch(e){}
+  if(!d || typeof d !== "object" || d.u !== soyYo() || !(Date.now() - d.t < 12 * 3600e3)) return;
+  ART_VISTA.pend = d;
+  document.getElementById("fBusca").value = String(d.busca || "");
+  document.getElementById("fCombos").checked = !!d.combos;
+  document.getElementById("fUsd").checked = !!d.usd;
+  if(d.ord && ORD_PROD[d.ord.col]) S.ordProd = { col:d.ord.col, asc:!!d.ord.asc };
+}
+/** Llegaron los artículos: se ponen los tildados (los que siguen estando) y
+    lo de "Revisar". El proveedor, la marca y el rubro los pone llenarFiltro. */
+function artLlegaron(){
+  const d = ART_VISTA.pend;
+  ART_VISTA.lista = true;
+  if(!d) return;
+  const hay = new Set(PRODUCTOS.map(p => p.cod));
+  for(const c of (Array.isArray(d.sel) ? d.sel : [])) if(hay.has(c)) SEL_ART.add(c);
+  if(d.rev && !REV.sel && REV_TIPOS.some(x => x.k === d.rev)) REV.sel = d.rev;
+}
 /** Una lista de filtro con "Todas", cada valor con cuántos tiene, y lo que
     estaba elegido sigue elegido (antes se perdía al importar o repintar). */
 function llenarFiltro(id, cuenta, todos){
   const sel = document.getElementById(id); if(!sel) return;
-  const antes = sel.value;
+  const antes = sel.value || (ART_VISTA.pend && ART_VISTA.pend[id]) || "";
   const vals = [...cuenta.keys()].sort((a, b) => COLL_ES.compare(a, b));
   sel.innerHTML = '<option value="">'+todos+'</option>' +
     vals.map(v => '<option value="'+atrib(v)+'">'+txt(v)+' · '+cuenta.get(v)+'</option>').join("");
@@ -11532,7 +11596,8 @@ function textoBuscaArt(p){
 /** Las marcas a un toque, cuántos coinciden y lo que está puesto resaltado. */
 function pintarFiltrosArt(fp, fr, fc, toks, n){
   for(const [id, v] of [["fProv", fp], ["fRub", fr], ["fCat", fc]]){ const e = document.getElementById(id); if(e) e.classList.toggle("puesto", !!v); }
-  const hay = !!(fp || fr || fc || toks.length);
+  // V.0.12.89: también con Solo combos, En dólares o un filtro de Revisar.
+  const hay = !!(fp || fr || fc || toks.length || REV.sel || document.getElementById("fCombos").checked || document.getElementById("fUsd").checked);
   document.getElementById("fLimpiar").hidden = !hay;
   document.getElementById("fCuenta").textContent = hay
     ? n.toLocaleString("es-AR") + " de " + PRODUCTOS.length.toLocaleString("es-AR") + " artículos con estos filtros"
@@ -11580,6 +11645,8 @@ document.getElementById("fLimpiar").addEventListener("click", () => {
   for(const id of ["fProv", "fRub", "fCat"]) document.getElementById(id).value = "";
   document.getElementById("fBusca").value = "";
   document.getElementById("fCombos").checked = false;
+  document.getElementById("fUsd").checked = false;
+  REV.sel = "";
   pintarProd();
   document.getElementById("fBusca").focus();
 });
@@ -20829,10 +20896,11 @@ async function abrirCambiosExcel(desde){
   fondo.innerHTML = '<div class="envio-caja cx-caja" role="dialog" aria-label="Subir cambios de precios por Excel">' +
     '<div class="envio-h"><h3>' + (desde === "proveedor" ? "Lista de precios del proveedor" : "Subir cambios por Excel") + '</h3>' +
       '<button class="x" type="button" data-cx-no aria-label="cerrar">×</button></div>' +
+    '<div class="ec-aviso" data-ec-caja role="status" hidden></div>' +
     '<div class="cx-cuerpo" id="cxCuerpo"></div>' +
     '<div class="cx-pie" id="cxPie"></div></div>';
   document.body.appendChild(fondo);
-  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fondo.remove(); } });
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); if(!APLI) fondo.remove(); } });
   fondo.addEventListener("click", cxClic);
   fondo.addEventListener("change", cxCambio);
   fondo.addEventListener("dragover", e => { if(e.target.closest("#cxZona")){ e.preventDefault(); e.target.closest("#cxZona").classList.add("encima"); } });
@@ -20842,7 +20910,7 @@ async function abrirCambiosExcel(desde){
     e.preventDefault(); z.classList.remove("encima");
     const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if(f) cxLeer(f);
   });
-  cxPintar();
+  cxPintar(); ecPintar(); ecYa();
   cxTraerHist().then(() => { if(CX.m && !CX.m.filas) cxPintar(); });
 }
 async function cxTraerHist(){
@@ -20925,7 +20993,7 @@ async function cxLeer(file){
     m.recordada = m.col === g ? false : true;
     m.filtro = "cambia";
   }
-  cxRevisar(); cxPintar();
+  cxRevisar(); cxPintar(); ecYa();
 }
 function cxRevisar(){
   const m = CX.m; if(!m || !m.filas) return;
@@ -21221,11 +21289,11 @@ function cxPintarPie(){
   const m = CX.m, b = document.querySelector("#cxPie [data-cx-aplicar]"); if(!b) return;
   const n = cxCuenta();
   b.disabled = !n.tildados || m.aplicando;
-  b.textContent = "Aplicar " + n.tildados + (n.tildados === 1 ? " cambio" : " cambios");
+  b.textContent = m.aplicando ? "Aplicando…" : "Aplicar " + n.tildados + (n.tildados === 1 ? " cambio" : " cambios");
   const s = document.querySelector("#cxPie .cx-nota"); if(s) s.textContent = n.tildados + " de " + n.cambia + " tildados";
 }
 async function cxClic(e){
-  const m = CX.m; if(!m) return;
+  const m = CX.m; if(!m || APLI) return;
   const t = e.target;
   if(t.closest("[data-cx-no]")){ document.getElementById("cxModal").remove(); return; }
   if(t.closest("[data-cx-elegir]")){ document.getElementById("cxFile").click(); return; }
@@ -21268,34 +21336,204 @@ async function cxClic(e){
   }
   if(t.closest("[data-cx-aplicar]")) cxAplicarYa();
 }
+/* V.0.12.89: avisar a los demás que alguien está subiendo un Excel o en
+   Cambios masivos. Damián: "cuando alguien esté subiendo un Excel o aplicando
+   cambios, que se diga: se está subiendo un Excel, para que no se pise
+   información". Mientras la ventana está abierta con algo para aplicar, esta
+   compu se lo dice al servidor cada 20 segundos (si se apaga, deja de figurar
+   sola: src/lib/punto-en-curso.ts). Las demás lo preguntan cada 15 segundos,
+   solo con Artículos o una de esas ventanas a la vista. Cuando termina, les
+   ofrece traer los cambios. */
+var EC = { d:null, ventana:"", firma:"", ult:0, skew:0, cola:Promise.resolve() };
+/** Lo que se está haciendo en esta compu, o null. */
+function ecInfo(){
+  if(document.getElementById("cxModal") && CX.m && CX.m.filas){
+    const m = CX.m, n = cxCuenta().tildados;
+    if(!APLI && (m.hecho || (m.resultado && !n))) return null;      // ya terminó
+    return { que:"excel", detalle: m.modo === "proveedor" && m.marca ? "lista de " + m.marca : m.archivo, n, fase: APLI ? "aplicando" : "revisando" };
+  }
+  if(document.getElementById("msModal") && MS){
+    if(!APLI && MS.resultado) return null;
+    return { que:"masivo", detalle: MS.filtros, n: MS.total, fase: APLI ? "aplicando" : "revisando" };
+  }
+  return null;
+}
+/** Un pedido por vez, en orden: el "ya cerré" no puede llegar antes que el "sigo acá". */
+function ecPedir(metodo, url, cuerpo){
+  EC.ult = Date.now();
+  EC.cola = EC.cola.then(() => pedirJson(metodo, url, cuerpo)).then(ecTomar, () => {});
+  return EC.cola;
+}
+function ecTomar(d){
+  if(!d || d.error || !Array.isArray(d.enCurso)) return;
+  EC.d = d; EC.skew = (+d.ahora || Date.now()) - Date.now();
+  ecPintar();
+}
+function ecTic(){
+  if(!puede("importar")) return;
+  const i = ecInfo();
+  if(i){
+    if(!EC.ventana){ EC.ventana = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); EC.firma = ""; }
+    const firma = i.que + i.fase + i.detalle;
+    if(firma === EC.firma && Date.now() - EC.ult < (ecOtros().length ? 7000 : 20000)) return;
+    EC.firma = firma;
+    ecPedir("POST", CX_URL, Object.assign({ accion:"encurso", yo: soyYo(), ventana: EC.ventana }, i));
+    return;
+  }
+  if(EC.ventana){
+    const v = EC.ventana; EC.ventana = "";
+    ecPedir("POST", CX_URL, { accion:"encurso", yo: soyYo(), ventana: v, fase:"fin" });
+    return;
+  }
+  const viendo = !document.hidden && (vistaActual() === "productos" || document.getElementById("cxModal") || document.getElementById("msModal"));
+  // Con alguien en eso, más seguido: que el cartel se vaya apenas termina.
+  if(!viendo || Date.now() - EC.ult < (ecOtros().length ? 5000 : 15000)) return;
+  ecPedir("GET", CX_URL + "?encurso=1");
+}
+/** Ahora mismo, sin esperar la próxima vuelta. */
+function ecYa(){ EC.ult = 0; try{ ecTic(); }catch(e){} }
+setInterval(() => { try{ ecTic(); }catch(e){} }, 2000);
+addEventListener("pagehide", () => {
+  if(!EC.ventana) return;
+  try{ fetch(CX_URL, { method:"POST", credentials:"same-origin", keepalive:true, headers:{ "Content-Type":"application/json" },
+    body: JSON.stringify({ accion:"encurso", yo: soyYo(), ventana: EC.ventana, fase:"fin" }) }); }catch(e){}
+});
+const ecOtros = () => ((EC.d && EC.d.enCurso) || []).filter(x => x && x.ventana !== EC.ventana);
+/** Lo último que aplicó alguien, si los artículos que se ven son de antes. */
+function ecSinVer(){
+  const u = EC.d && EC.d.ultima; if(!u || !GBP.pedidoA) return null;
+  // La hora es la del servidor. Con lo propio, los artículos ya se trajeron al terminar.
+  const margen = u.por === soyYo() ? -1500 : 2000;
+  return Date.parse(u.fecha) + margen > GBP.pedidoA + EC.skew ? u : null;
+}
+const ecHora = iso => new Date(iso).toLocaleTimeString("es-AR", { hour:"2-digit", minute:"2-digit", hour12:false });
+const ecMay = s => { s = String(s || "Alguien"); return s.charAt(0).toUpperCase() + s.slice(1); };
+const ecQuien = x => x.usuario === soyYo() ? "Tu usuario, en otra ventana," : ecMay(x.nombre || x.usuario);
+const ecArts = n => (+n || 0).toLocaleString("es-AR") + (+n === 1 ? " artículo" : " artículos");
+function ecPintar(){
+  const filas = ecOtros().map(x => '<div><span><b>' + (x.que === "masivo" ? 'Se están cambiando artículos en masa.' : 'Se está subiendo un Excel.') + '</b> ' +
+    txt(ecQuien(x)) + (x.fase === "aplicando" ? ' está aplicando los cambios' : x.que === "masivo" ? ' está en Cambios masivos' : ' lo está revisando') +
+    ' (' + txt(x.detalle) + (x.n ? (x.detalle ? ' · ' : '') + ecArts(x.n) : '') + ') desde las ' + ecHora(x.desde) +
+    '. No cambies artículos hasta que termine, así no se pisa información.</span></div>');
+  const u = ecSinVer();
+  if(u) filas.push('<div class="nuevo"><span><b>' + txt(u.por === soyYo() ? "Tu usuario, en otra ventana," : ecMay(u.por)) + ' ' +
+    (u.deshecho ? 'deshizo una subida' : u.origen === "masivo" ? 'hizo un cambio masivo' : u.origen === "factura" ? 'cambió precios con una factura' : 'subió un Excel') +
+    ' a las ' + ecHora(u.fecha) + '</b>: ' + (u.n === 1 ? 'cambió ' : 'cambiaron ') + ecArts(u.n) + (u.marca ? ' (' + txt(u.marca) + ')' : '') +
+    '. Lo que ves acá es de antes.</span><button class="b1" type="button" data-ec-ver>Ver los cambios</button></div>');
+  const html = filas.join("");
+  for(const c of document.querySelectorAll("[data-ec-caja]")) if(c._ec !== html){ c._ec = html; c.innerHTML = html; c.hidden = !html; }
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-ec-ver]"); if(!b) return;
+  const cx = !!document.getElementById("cxModal"), ms = !!document.getElementById("msModal");
+  if(!cx && !ms){ actualizarArticulos(); return; }
+  const u = ecSinVer(), de = u ? ecMay(u.por) : "el otro";
+  b.disabled = true; b.textContent = "Trayendo los cambios…";
+  if(await traerDeGbp()){
+    if(cx && CX.m && CX.m.filas && !CX.m.hecho){
+      CX.m.resultado = '<p class="cx-res mal">Tu Excel ya está comparado con lo último. Fijate en «Cambian» antes de aplicar: si lo bajaste antes, puede volver atrás lo que cambió ' + txt(de) + '.</p>';
+      cxRevisar(); cxPintar();
+    } else if(ms && MS){ msCalcular(); msPintar(); toast("Listo: ya se ve lo que cambió " + de + "."); }
+  } else { b.disabled = false; b.textContent = "Ver los cambios"; }
+});
+/** Antes de aplicar: por qué conviene esperar, o "". Sin conexión no frena (el servidor igual no pisa lo que cambió en el medio). */
+async function ecFreno(){
+  await ecPedir("GET", CX_URL + "?encurso=1");
+  const ap = ecOtros().find(x => x.fase === "aplicando");
+  if(ap) return ecQuien(ap) + " está aplicando cambios en este momento: esperá a que termine y probá de nuevo.";
+  if(ecSinVer()) return "Cambiaron artículos mientras revisabas: tocá «Ver los cambios», arriba, y después aplicá.";
+  return "";
+}
+/** En la pregunta de Aplicar, si otro está en lo mismo. */
+function ecOjo(){
+  const o = ecOtros(); if(!o.length) return "";
+  return "\\n\\nOJO: " + o.map(ecQuien).join(" y ") + (o.length === 1 ? " también está" : " también están") + " por cambiar artículos. Si son los mismos, queda lo último que se aplique.";
+}
+
+/* V.0.12.89: el reloj mientras se aplican los cambios de un Excel o los
+   masivos. Damián: "subieron un Excel con modificaciones y volvieron a mirar y
+   no los tomó ... ponele un timer ahí diciendo aplicando cambios y que diga el
+   conteo". Tapa la ventana hasta que los artículos volvieron del servidor con
+   los cambios: antes no se veía nada y se podía cerrar a la mitad. */
+var APLI = null;
+function apliReloj(ms){ const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function apliTardo(ms){ const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? s + (s === 1 ? " segundo" : " segundos") : apliReloj(s * 1000) + " minutos"; }
+function apliEmpezar(idModal, n){
+  const caja = document.querySelector("#" + idModal + " .envio-caja"), box = document.createElement("div");
+  box.className = "apli"; box.tabIndex = -1;
+  box.innerHTML = '<div class="apli-r" aria-hidden="true"></div><b class="apli-q">Aplicando cambios…</b>' +
+    '<div class="apli-t" aria-hidden="true">0:00</div><div class="apli-p" role="status"></div>' +
+    '<div class="por" data-apli-nota>No cierres esta ventana: cuando termina te lo digo acá.</div>' +
+    '<button class="b3" type="button" data-apli-cerrar hidden>Cerrar y mirar después</button>';
+  const ap = { t0: Date.now(), box, caja, tic: 0 };
+  ap.tic = setInterval(() => {
+    const ms = Date.now() - ap.t0;
+    box.querySelector(".apli-t").textContent = apliReloj(ms);
+    if(ms > 60000 && box.querySelector("[data-apli-cerrar]").hidden){
+      box.querySelector("[data-apli-cerrar]").hidden = false;
+      box.querySelector("[data-apli-nota]").textContent = "Está tardando más de lo común. Si cerrás, fijate después en «Últimas subidas» si quedó aplicado antes de subirlo de nuevo.";
+    }
+  }, 250);
+  box.querySelector("[data-apli-cerrar]").addEventListener("click", e => {
+    e.stopPropagation(); apliTerminar(ap);
+    const f = document.getElementById(idModal); if(f) f.remove();
+  });
+  if(caja){ caja.classList.add("con-apli"); caja.appendChild(box); box.focus(); }
+  APLI = ap;
+  apliPaso(ap, "Guardando " + n.toLocaleString("es-AR") + (n === 1 ? " artículo" : " artículos") + " en el servidor…");
+  return ap;
+}
+function apliPaso(ap, t){ const p = ap.box.querySelector(".apli-p"); if(p) p.textContent = t; }
+/** Saca el reloj y dice cuánto tardó. */
+function apliTerminar(ap){
+  clearInterval(ap.tic); ap.box.remove();
+  if(ap.caja) ap.caja.classList.remove("con-apli");
+  if(APLI === ap) APLI = null;
+  return Date.now() - ap.t0;
+}
+/** Cómo terminó: cuánto tardó y dónde se ven. */
+const apliVer = trajo => trajo
+  ? "Ya se ven en Artículos. A las otras compus que tengan Artículos abierto les sale el aviso para traerlos."
+  : "Quedaron guardados, pero no pude traerlos a esta pantalla: tocá «Actualizar» en Artículos.";
+// Si se va de la página mientras se aplican, el navegador pregunta.
+addEventListener("beforeunload", e => { if(APLI){ e.preventDefault(); e.returnValue = ""; } });
 async function cxAplicarYa(){
   const m = CX.m; if(!m || m.aplicando) return;
   const van = m.renglones.filter(r => r.estado === "cambia" && m.tilde[r.a.cod]);
   if(!van.length) return;
   const saltos = van.filter(r => r.salto).length, bolsas = van.filter(r => r.bolsa && !m.bolsaNo[r.a.cod]).length;
   const cajas = van.filter(r => r.caja && !(m.cajaNo || {})[r.a.cod]).length;
+  m.aplicando = true; cxPintarPie();
+  const freno = await ecFreno();
+  m.aplicando = false; cxPintarPie();
+  if(freno){ alert(freno); return; }
   if(!confirm("Se van a cambiar " + van.length + " artículos" + (m.modo === "proveedor" ? " de " + m.marca : "") + "." +
       (saltos ? "\\n\\nOJO: " + saltos + " tienen un salto de costo de más del " + CX_SALTO + " %." : "") +
       (bolsas ? "\\n" + bolsas + " son bolsas: el precio de la lista se multiplica por la cantidad de la bolsa." : "") +
       (cajas ? "\\n" + cajas + " vienen por caja en la lista: el precio se divide por la cantidad de la caja." : "") +
       (m.acompanar ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo margen)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el margen).") +
+      ecOjo() +
       "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
   m.aplicando = true; cxPintarPie();
+  const ap = apliEmpezar("cxModal", van.length); ecYa();
   const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
   const cuerpo = { accion:"aplicar", yo: soyYo(), origen: m.modo, marca: m.marca, archivo: m.archivo, cambios };
   if(m.modo === "proveedor") cuerpo.columnas = Object.assign({}, m.col, { titulos: cxTitulos(m.filas, m.col.fila) });
   const r = await pedirJson("POST", CX_URL, cuerpo);
   m.aplicando = false;
-  if(r.error){ m.resultado = '<p class="cx-res mal">No se aplicó: ' + txt(r.error) + '</p>'; cxPintar(); return; }
-  const partes = ["<b>Listo: " + r.actualizados + (r.actualizados === 1 ? " artículo actualizado" : " artículos actualizados") + ".</b>"];
+  if(r.error){ apliTerminar(ap); m.resultado = '<p class="cx-res mal">No se aplicó: ' + txt(r.error) + '</p>'; cxPintar(); return; }
+  const partes = [];
   if(r.cambiados.length) partes.push(r.cambiados.length + " no se pisaron porque alguien los cambió mientras tanto: " + txt(r.cambiados.slice(0, 12).join(", ")) + (r.cambiados.length > 12 ? "…" : "") + ".");
   if(r.malos.length) partes.push("No se pudieron: " + txt(r.malos.slice(0, 8).map(x => x.cod + " (" + x.motivo + ")").join(", ")) + (r.malos.length > 8 ? "…" : "") + ".");
   if(r.noEstan.length) partes.push(r.noEstan.length + " ya no estaban cargados.");
   partes.push("Abajo, en Últimas subidas, la podés deshacer.");
-  toast("Listo: " + r.actualizados + " artículos actualizados.");
-  await traerDeGbp();
+  apliPaso(ap, "Ya quedó guardado. Trayendo los artículos con los cambios…");
+  const trajo = await traerDeGbp();
   try{ pintarProd(); }catch(e){}
   await cxTraerHist();
+  const tardo = apliTardo(apliTerminar(ap)), nAct = r.actualizados + (r.actualizados === 1 ? " artículo actualizado" : " artículos actualizados");
+  partes.unshift("<b>Listo en " + tardo + ": " + nAct + ".</b>", ...(r.actualizados ? [apliVer(trajo)] : []));
+  toast("Listo en " + tardo + ": " + nAct + ".");
   const hc = document.getElementById("cxHist"); if(hc) hc.innerHTML = cxHistHtml();
   // Con el Excel de Artículos no se vuelve a comparar: ese archivo tiene las
   // Listas 1 y 2 de antes y propondría volverlas atrás. Para seguir, se baja
@@ -22304,16 +22542,17 @@ function abrirMasivo(){
   fondo.innerHTML = '<div class="envio-caja cx-caja" role="dialog" aria-label="Cambios masivos">' +
     '<div class="envio-h"><h3>Cambios masivos · ' + total.toLocaleString("es-AR") + (total === 1 ? ' artículo' : ' artículos') + '</h3>' +
       '<button class="x" type="button" data-ms-no aria-label="cerrar">×</button></div>' +
+    '<div class="ec-aviso" data-ec-caja role="status" hidden></div>' +
     '<div class="cx-cuerpo" id="msCuerpo"></div><div class="cx-pie" id="msPie"></div></div>';
   document.body.appendChild(fondo);
-  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fondo.remove(); } });
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); if(!APLI) fondo.remove(); } });
   fondo.addEventListener("click", msClic);
   fondo.addEventListener("change", msCambio);
   fondo.addEventListener("input", e => {
     if(e.target.id === "msVal"){ MS.val = e.target.value; msCalcular(); msPintarTabla(); }
     if(e.target.id === "msDias"){ MS.dias = e.target.value; msCalcular(); msPintarTabla(); }
   });
-  msCalcular(); msPintar();
+  msCalcular(); msPintar(); ecPintar(); ecYa();
   cxTraerHist().then(() => { const h = document.getElementById("msHist"); if(h) h.innerHTML = cxHistHtml(); });
 }
 /** Lo que se escribe o se elige, según lo que se cambia. */
@@ -22450,7 +22689,7 @@ function msCambio(e){
   if(t.dataset.msT){ MS.tilde[t.dataset.msT] = t.checked; msPintarTabla(); }
 }
 async function msClic(e){
-  const t = e.target; if(!MS) return;
+  const t = e.target; if(!MS || APLI) return;
   if(t.closest("[data-ms-no]")){ document.getElementById("msModal").remove(); return; }
   const fb = t.closest("[data-ms-f]"); if(fb){ MS.filtro = fb.dataset.msF; msPintarTabla(); return; }
   const td = t.closest("[data-ms-todos]");
@@ -22486,22 +22725,30 @@ async function msAplicar(){
   if(!van.length) return;
   const md = MS_MODOS.find(x => x.k === MS.modo), que = msQueTxt();
   const pierden = MS_PRECIO.indexOf(MS.modo) >= 0 ? van.filter(r => margen(r.p2) < 0).length : 0;
+  MS.aplicando = true; msPintarTabla();
+  const freno = await ecFreno();
+  MS.aplicando = false; msPintarTabla();
+  if(freno){ alert(freno); return; }
   if(!confirm(que + ": se cambian " + van.length + (van.length === 1 ? " artículo" : " artículos") + " (" + MS.filtros + ")." +
       (md.acomp ? (MS.acomp ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo margen)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el margen).") : "") +
-      (pierden ? "\\n\\nOJO: " + pierden + " quedan perdiendo plata." : "") + "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
+      (pierden ? "\\n\\nOJO: " + pierden + " quedan perdiendo plata." : "") + ecOjo() + "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
   MS.aplicando = true; msPintarTabla();
+  const ap = apliEmpezar("msModal", van.length); ecYa();
   const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
   const r = await pedirJson("POST", CX_URL, { accion:"aplicar", yo: soyYo(), origen:"masivo", marca: MS.filtros.slice(0, 60), archivo: que.slice(0, 120), cambios });
   MS.aplicando = false;
-  if(r.error){ MS.resultado = '<p class="cx-res mal">No se aplicó: ' + txt(r.error) + '</p>'; msPintar(); return; }
-  const partes = ["<b>Listo: " + r.actualizados + (r.actualizados === 1 ? " artículo cambiado" : " artículos cambiados") + "</b> (" + txt(que) + ")."];
+  if(r.error){ apliTerminar(ap); MS.resultado = '<p class="cx-res mal">No se aplicó: ' + txt(r.error) + '</p>'; msPintar(); return; }
+  const partes = [];
   if(r.cambiados.length) partes.push(r.cambiados.length + " no se pisaron porque alguien los cambió mientras tanto.");
   if(r.malos.length) partes.push("No se pudieron: " + txt(r.malos.slice(0, 8).map(x => x.cod + " (" + x.motivo + ")").join(", ")) + ".");
   partes.push("Abajo, en Últimas subidas, lo podés deshacer.");
-  toast("Listo: " + r.actualizados + " artículos cambiados.");
-  await traerDeGbp();
+  apliPaso(ap, "Ya quedó guardado. Trayendo los artículos con los cambios…");
+  const trajo = await traerDeGbp();
   try{ pintarProd(); }catch(e){}
   await cxTraerHist();
+  const tardo = apliTardo(apliTerminar(ap)), nAct = r.actualizados + (r.actualizados === 1 ? " artículo cambiado" : " artículos cambiados");
+  partes.unshift("<b>Listo en " + tardo + ": " + nAct + "</b> (" + txt(que) + ").", ...(r.actualizados ? [apliVer(trajo)] : []));
+  toast("Listo en " + tardo + ": " + nAct + ".");
   MS.tilde = {}; msCalcular();
   MS.resultado = '<p class="cx-res' + (r.cambiados.length || r.malos.length ? ' mal' : '') + '">' + partes.join("<br>") + '</p>';
   msPintar();
@@ -22512,6 +22759,7 @@ async function msAplicar(){
 var SEL_ART = new Set();   // var: pintarProd puede correr antes de esta línea al abrir.
 function pintarSelArt(){
   if(!SEL_ART) return;
+  artGuardarVista();
   const n = SEL_ART.size, bar = document.getElementById("selArtBarra");
   if(bar){
     bar.hidden = !n;
@@ -23941,6 +24189,7 @@ document.getElementById("formaEntrega").addEventListener("click", guardarLocalPr
 restaurarLocalAntes();
 cargarSeis(); pintarCadena();
 pintarSucs(); pintarUsuarios(); ponerPuesto(); pintarEscritorio(); aplicarPermisos(); aplicarCobrar();
+artRestaurarVista();
 pintarCamposVenta(); pintarDtos(); pintarTicket(); buscar(); pintarProd(); pintarWeb();
 // Si la direccion termina en #productos, abre ahi. Es lo que hace que
 // "abrir en una pestana nueva" sirva para algo.
@@ -24267,6 +24516,7 @@ async function traerDeGbp(){
   }
 }
 async function traerDeGbpUnaVez(){
+  const pedidoA = Date.now();
   try{
     const [r, rp] = await Promise.all([
       fetch(GBP_URL, { cache: "no-store", credentials: "same-origin" }),
@@ -24286,11 +24536,63 @@ async function traerDeGbpUnaVez(){
     if(d && d.error) return d.error;
     aplicarGbp(d.articulos);
     restaurarCatalogo();
+    artLlegaron();
     repintarTodo();
+    ART_VISTA.pend = null;
+    GBP.vienen = new Set((d.articulos || []).map(a => a && a.cod));
+    GBP.traidoA = Date.now(); GBP.pedidoA = pedidoA;
+    pintarActHora(); ecPintar();
     pintarGbpGuardados(d);
     return true;
   }catch(e){ return (e && e.message) ? e.message : "sin conexión"; }
 }
+
+/* V.0.12.89: traer lo último sin recargar la página. Damián: "estaría bueno
+   tener un botón de recargar para ver cambios ... sin refrescar". Lo que se
+   aplica en una compu (un Excel, un cambio masivo, una venta) no se ve en otra
+   que ya tenía Punto abierto hasta que trae los artículos de nuevo. */
+let ACT_YENDO = false;
+/** Un artículo del servidor como texto, para ver si cambió. */
+const artFirma = a => Object.keys(a).filter(k => a[k] != null && k !== "gbpId").sort().map(k => k + ":" + JSON.stringify(a[k])).join("|");
+function pintarActHora(){
+  const e = document.getElementById("fActHora"); if(!e) return;
+  e.textContent = GBP.traidoA ? "Datos de las " + new Date(GBP.traidoA).toLocaleTimeString("es-AR", { hour:"2-digit", minute:"2-digit", hour12:false }) : "";
+}
+async function actualizarArticulos(){
+  if(ACT_YENDO) return;
+  if(CAT_SUBIENDO){ toast("Se está guardando un cambio tuyo: esperá un segundo y probá de nuevo."); return; }
+  if(CAT_PEND.size){ toast("Tenés un cambio sin guardar en un artículo: guardalo antes de actualizar, así no se pierde."); return; }
+  if(!document.getElementById("altaCuerpo").hidden){ toast("Estás editando un artículo: guardalo o cerralo antes de actualizar."); return; }
+  ACT_YENDO = true;
+  const b = document.getElementById("fActualizar"), t0 = Date.now();
+  const reloj = () => { b.textContent = "Actualizando… " + apliReloj(Date.now() - t0); };
+  b.disabled = true; reloj();
+  const tic = setInterval(reloj, 250);
+  try{
+    const antes = new Map(Object.keys(GBP_CRUDO).map(c => [c, artFirma(GBP_CRUDO[c])]));
+    if(!(await traerDeGbp())) return;      // ya avisó por qué no pudo
+    // Los que se eliminaron en otra compu. Los de la venta abierta quedan.
+    const enVenta = new Set((S.linea || []).map(l => l.cod));
+    const fuera = GBP.vienen && GBP.vienen.size ? [...antes.keys()].filter(c => !GBP.vienen.has(c) && !enVenta.has(c)) : [];
+    if(fuera.length) sacarArtsDePantalla(fuera);
+    const cambiaron = [], nuevos = [];
+    for(const c of Object.keys(GBP_CRUDO)){
+      if(!antes.has(c)) nuevos.push(c);
+      else if(antes.get(c) !== artFirma(GBP_CRUDO[c])) cambiaron.push(c);
+    }
+    const de = (ls, uno, varios) => ls.length.toLocaleString("es-AR") + " " + (ls.length === 1 ? uno : varios) +
+      (ls.length <= 8 ? " (" + ls.join(", ") + ")" : "");
+    const partes = [];
+    if(cambiaron.length) partes.push(de(cambiaron, "artículo cambió", "artículos cambiaron"));
+    if(nuevos.length) partes.push(de(nuevos, "nuevo", "nuevos"));
+    if(fuera.length) partes.push(de(fuera, "eliminado", "eliminados"));
+    toast(partes.length ? "Actualizado: " + partes.join(" · ") + "." : "Actualizado: no había cambios nuevos.");
+  } finally {
+    clearInterval(tic); ACT_YENDO = false;
+    b.disabled = false; b.textContent = "Actualizar";
+  }
+}
+document.getElementById("fActualizar").addEventListener("click", actualizarArticulos);
 
 function gbpEstado(html, clase){
   gbpG("gbpEstado").innerHTML = html ? '<div class="adj-est'+(clase ? " "+clase : "")+'">'+html+'</div>' : "";

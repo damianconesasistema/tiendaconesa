@@ -325,15 +325,19 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Artículos",
     titulo: "Cambiar, crear o armar un combo",
     resumen: "Corregir un artículo, cargar uno nuevo o cambiar muchos a la vez.",
-    palabras: ["editar articulo", "cambiar precio", "crear articulo", "nuevo articulo", "combo", "cambios masivos", "subir excel", "eliminar articulo"],
+    palabras: ["editar articulo", "cambiar precio", "crear articulo", "nuevo articulo", "combo", "cambios masivos", "subir excel", "actualizar", "no tomo los cambios", "eliminar articulo"],
     permisos: ["productos"],
     pasos: [
       "Para cambiar uno: abrilo con el lápiz, cambiá lo que haga falta y **Guardar los cambios**.",
       "Para uno nuevo: **Crear uno**. Para varios que se venden juntos: **Armar un combo**.",
-      "**Cambios masivos** cambia muchos a la vez; **Subir Excel** trae los cambios de una planilla.",
+      "**Cambios masivos** cambia muchos a la vez; **Subir Excel** trae los cambios de una planilla. Hay que tocar **Aplicar** y esperar el **Listo**: un reloj dice cuánto va.",
+      "Si lo cambió otra persona, **Actualizar** (al lado de los filtros) trae los cambios sin recargar la página.",
       "**Eliminar el artículo** lo saca; se ven con **Ver los eliminados**.",
     ],
-    ojo: ["Guardar cambios en artículos necesita el permiso Importar."],
+    ojo: [
+      "Guardar cambios en artículos necesita el permiso Importar.",
+      "Si arriba dice **Se está subiendo un Excel**, esperá a que esa persona termine, así no se pisa información.",
+    ],
     capturas: [],
   },
   {

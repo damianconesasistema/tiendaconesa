@@ -10,6 +10,7 @@ import {
   mismaFoto,
   volverAFoto,
 } from "@/lib/punto-cambios-excel";
+import { anotarEnCurso, type AvisoEnCurso, type EnCurso, sacarEnCurso, vigentesEnCurso } from "@/lib/punto-en-curso";
 
 // Los articulos de verdad del sistema Punto: los que se traen del Excel que
 // exporta GlobalBluePoint (codigo, descripcion, costo, Lista 1, Lista 2,
@@ -989,6 +990,52 @@ export async function guardarColumnasProveedor(marca: string, c: ColumnasProveed
   });
 }
 
+/* ---- quien esta subiendo algo ahora, y lo ultimo que se aplico (V.0.12.89).
+   En un renglon aparte y chico: se consulta cada pocos segundos, y el
+   historial trae los renglones de cada subida. */
+export const CLAVE_EN_CURSO = "punto.articulos.encurso";
+export type UltimoCambio = { id: string; fecha: string; por: string; origen: OrigenCambios; marca: string; n: number; deshecho?: boolean };
+type GuardadoEnCurso = { enCurso: EnCurso[]; ultima: UltimoCambio | null };
+export type EstadoEnCurso = GuardadoEnCurso & { ahora: number };
+
+async function leerGuardadoEnCurso(db: Pick<Prisma.TransactionClient, "setting">): Promise<GuardadoEnCurso> {
+  const fila = await db.setting.findUnique({ where: { key: CLAVE_EN_CURSO } });
+  try {
+    const d = fila ? (JSON.parse(fila.value) as Partial<GuardadoEnCurso>) : {};
+    return { enCurso: Array.isArray(d.enCurso) ? d.enCurso : [], ultima: d.ultima && typeof d.ultima === "object" ? d.ultima : null };
+  } catch {
+    return { enCurso: [], ultima: null };
+  }
+}
+/** Cambia ese renglon, de a uno (hasta el COMMIT). */
+async function cambiarEnCurso(tx: Prisma.TransactionClient, f: (g: GuardadoEnCurso) => GuardadoEnCurso): Promise<GuardadoEnCurso> {
+  await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${CLAVE_EN_CURSO}))`;
+  const g = f(await leerGuardadoEnCurso(tx));
+  const value = JSON.stringify(g);
+  await tx.setting.upsert({ where: { key: CLAVE_EN_CURSO }, update: { value }, create: { key: CLAVE_EN_CURSO, value } });
+  return g;
+}
+/** Quien esta en eso ahora y lo ultimo que se aplico. */
+export async function leerEnCurso(): Promise<EstadoEnCurso> {
+  const g = await leerGuardadoEnCurso(prisma);
+  const ahora = Date.now();
+  return { enCurso: vigentesEnCurso(g.enCurso, ahora), ultima: g.ultima, ahora };
+}
+/** Una ventana avisa que sigue abierta (aviso) o que se cerro (ventana). */
+export async function marcarEnCurso(
+  que: AvisoEnCurso | { cerrar: string },
+  quien: { usuario: string; nombre: string },
+): Promise<EstadoEnCurso> {
+  const ahora = Date.now();
+  const g = await prisma.$transaction((tx) =>
+    cambiarEnCurso(tx, (x) => ({
+      ...x,
+      enCurso: "cerrar" in que ? sacarEnCurso(x.enCurso, que.cerrar, quien.usuario, ahora) : anotarEnCurso(x.enCurso, que, quien, ahora),
+    })),
+  );
+  return { ...g, ahora };
+}
+
 export type ResultadoCambios = {
   id: string;
   actualizados: number;
@@ -1078,6 +1125,8 @@ export async function aplicarCambiosExcel(
         { id: r.id, fecha: new Date().toISOString(), por, origen: info.origen, marca: info.marca, archivo: info.archivo, n: renglones.length, renglones },
         ...g.historial,
       ].slice(0, HISTORIAL_MAXIMO);
+      const ultima: UltimoCambio = { id: r.id, fecha: new Date().toISOString(), por, origen: info.origen, marca: info.marca, n: renglones.length };
+      await cambiarEnCurso(tx, (x) => ({ ...x, ultima }));
     }
     await escribirCambios(tx, g);
     return r;
@@ -1123,6 +1172,10 @@ export async function deshacerCambiosExcel(
       await tx.setting.update({ where: { key: CLAVE_ARTICULOS }, data: { value } });
     }
     s.deshecho = { fecha: new Date().toISOString(), por, n: deshechos };
+    if (deshechos) {
+      const ultima: UltimoCambio = { id: `${s.id}-d`, fecha: s.deshecho.fecha, por, origen: s.origen, marca: s.marca, n: deshechos, deshecho: true };
+      await cambiarEnCurso(tx, (x) => ({ ...x, ultima }));
+    }
     await escribirCambios(tx, g);
     return { deshechos, tocadosDespues, noEstan, subida: sinRenglones(s) };
   }, TIEMPO);
