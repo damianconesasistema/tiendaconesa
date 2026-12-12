@@ -210,7 +210,7 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["comprobantes", "buscar factura", "reimprimir", "pdf", "imprimir", "remito", "historial", "ventas anteriores", "whatsapp"],
     permisos: ["comprobantes"],
     pasos: [
-      "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, En acopio, Scrap, Eliminados o todo.",
+      "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, En acopio, Envíos a Córdoba, Scrap, Eliminados o todo.",
       "Elegí el período: de Hoy a Último año (de entrada, los últimos 30 días).",
       "En el buscador poné el cliente, el número, el vendedor o un artículo.",
       "Tocá el renglón para ver los artículos. Ahí están **PDF**, **Imprimir**, **WhatsApp** y **Remito**.",
@@ -278,6 +278,33 @@ export const AYUDA: TemaAyuda[] = [
       "Si devuelve algo, la **Nota de crédito** pregunta si sale de lo que tenía sin retirar.",
       "Un retiro mal anotado se deshace desde la ventana del acopio. **Anular** un acopio lo hace quien administra los usuarios.",
       "La cuenta corriente no va en acopio: se lleva firmando el recibo de retiro.",
+    ],
+    capturas: [],
+  },
+
+  {
+    // Damián, 12/12/2026: "necesito armar una tranferencia de depositos de
+    // mercaderia", "es cuando se pasa mercaderia de buenos aires a cordoba".
+    id: "envios",
+    grupo: "Comprobantes",
+    titulo: "Enviar mercadería a Córdoba",
+    resumen: "Sale del stock de Buenos Aires, viaja con su remito y entra en el de Córdoba cuando la reciben.",
+    palabras: ["transferencia de depositos", "envio a cordoba", "cordoba", "traslasierra", "pasar mercaderia", "entre depositos", "en camino", "faltante", "remito interno", "recibir mercaderia"],
+    permisos: ["envios"],
+    pasos: [
+      "**Comprobantes → Envíos a Córdoba → Armar envío**. Buscá cada artículo por nombre, código o código de barras y poné la cantidad.",
+      "Poné **quién lo lleva** (y la patente, si querés) y tocá **Confirmar el envío**. Baja el stock de Buenos Aires y sale el remito para que viaje con la mercadería.",
+      "Mientras viaja queda **en camino**: no cuenta en ninguno de los dos depósitos. En Artículos, el stock de Córdoba dice **+N en camino**.",
+      "Cuando llega, en Córdoba abrí el envío (está en el aviso de arriba) y tocá **Llegó todo**. Recién ahí suma el stock de Córdoba.",
+      "Si no coincide, tocá **Llegó distinto** y cambiá solo lo que no llegó completo (0 si no llegó nada).",
+      "Lo que faltó queda a la vista hasta que alguien toque **Resolver**: llegó después, vuelve a Buenos Aires, o se perdió o se rompió.",
+    ],
+    ojo: [
+      "Va valorizado al **costo con IVA**. Es un movimiento interno: no pasa por ARCA ni mueve la caja.",
+      "Si en Buenos Aires no alcanza el stock, avisa, pero se puede enviar igual.",
+      "Lo que vas cargando queda guardado en esa compu hasta que confirmes: se puede cerrar y seguir después.",
+      "**Anular** un envío en camino devuelve todo a Buenos Aires. Si Córdoba ya lo recibió, solo lo anula quien administra los usuarios.",
+      "Hace falta el permiso **Envíos entre depósitos**, que se tilda en Usuarios.",
     ],
     capturas: [],
   },
