@@ -1117,3 +1117,44 @@ model PuntoAcopio {
   @@index([sucursal, estado])
   @@index([clienteId])
 }
+
+/// Envio de mercaderia del deposito de Buenos Aires al de Cordoba, un
+/// movimiento interno al costo con IVA (no pasa por ARCA). Damian,
+/// 12/12/2026: "es cuando se pasa mercaderia de buenos aires a cordoba". Baja
+/// Buenos Aires al enviar y sube Cordoba al recibir. Reglas en
+/// src/lib/punto-transferencia-reglas.ts.
+model PuntoTransferencia {
+  id             String    @id @default(cuid())
+  /// Lo pone la pagina: un doble toque o un corte no lo guardan dos veces.
+  idLocal        String    @unique
+  /// TR-00000001
+  numero         Int       @unique
+  creadoEn       DateTime  @default(now())
+  actualizadoEn  DateTime  @default(now()) @updatedAt
+  /// srl | cnc: a nombre de quien sale el remito.
+  sucursal       String
+  usuario        String
+  nombre         String
+  lleva          String
+  patente        String    @default("")
+  nota           String    @default("")
+  /// [{cod, fab, tit, cant, costo, fr?, piezas?}]
+  renglones      Json
+  unidades       Float
+  total          Float
+  /// camino | recibido | faltante | anulado
+  estado         String    @default("camino")
+  /// [cantidad que llego de cada renglon]; null = en camino.
+  recibido       Json?
+  recibidoEn     DateTime?
+  recibidoPor    String?
+  recibidoNombre String?
+  /// [{idLocal, i, cod, cant, que: llego|vuelve|perdido, motivo, por, nombre, en}]
+  resoluciones   Json      @default("[]")
+  anuladoEn      DateTime?
+  anuladoPor     String?
+  motivoAnula    String?
+
+  @@index([estado])
+  @@index([creadoEn])
+}

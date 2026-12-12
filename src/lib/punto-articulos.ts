@@ -523,6 +523,18 @@ export async function articuloEnTx(tx: Prisma.TransactionClient, cod: string): P
   return a && !a.eliminado ? a : null;
 }
 
+/** Varios artículos de una vez (los envíos a Córdoba), leyendo la lista una
+ *  sola vez. Los que no están o están eliminados no vienen. */
+export async function articulosEnTx(tx: Prisma.TransactionClient, cods: string[]): Promise<Map<string, ArticuloPunto>> {
+  const hay = new Map<string, ArticuloPunto>();
+  const c = await leerCrudo(tx);
+  if (!c || !Array.isArray(c.d.articulos)) return hay;
+  const buscados = new Set(cods);
+  for (const a of c.d.articulos as ArticuloPunto[])
+    if (a && typeof a.cod === "string" && buscados.has(a.cod) && !a.eliminado) hay.set(a.cod, a);
+  return hay;
+}
+
 export async function leerArticulos(): Promise<Guardados> {
   const c = await leerCrudo(prisma);
   if (!c) return { articulos: [], fecha: null, por: null };

@@ -436,6 +436,14 @@ export function siguienteAcopio(tx: Prisma.TransactionClient): Promise<number> {
   return siguiente(tx, `${NUMERADOR}acopio`, 1);
 }
 
+/** El numero del envio de Buenos Aires a Cordoba, TR-00000001
+ *  (src/lib/punto-transferencia.ts): una serie unica, "n2:transferencia", que
+ *  arranca en 1. Adentro de la transaccion que lo crea: si no se guarda, no
+ *  se gasta. */
+export function siguienteTransferencia(tx: Prisma.TransactionClient): Promise<number> {
+  return siguiente(tx, `${NUMERADOR}transferencia`, 1);
+}
+
 export function siguienteRecibo(tx: Prisma.TransactionClient, sucursal: string): Promise<number> {
   if (!SUCURSALES.includes(sucursal)) throw new Error("Esa razón social no existe.");
   return siguiente(tx, `${NUMERADOR}${sucursal}:recibo`, 1);

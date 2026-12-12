@@ -30,6 +30,7 @@ import {
   totalDe,
   unidadesDe,
 } from "../../src/lib/punto-transferencia-reglas.ts";
+import { ACCIONES_PUNTO, permisosEfectivos, puedePunto } from "../../src/lib/punto-permisos.ts";
 
 const ANA = { usuario: "ana", nombre: "Ana" };
 const AHORA = "2026-12-12T12:00:00.000Z";
@@ -196,6 +197,13 @@ test("si se reenvía con otra cosa, se nota", () => {
   assert.equal(mismoPedido(rs, p.renglones), true);
   assert.equal(mismoPedido(rs, p.renglones.slice(0, 1)), false);
   assert.equal(mismoPedido(rs, [{ ...p.renglones[0], cant: 9 }, p.renglones[1]]), false);
+});
+
+test("el permiso: lo tiene el que tiene todo; al resto hay que tildárselo", () => {
+  assert.ok(ACCIONES_PUNTO.some((a) => a.id === "envios" && a.nombre === "Envíos entre depósitos"));
+  assert.ok(permisosEfectivos(null).includes("envios"));
+  assert.equal(puedePunto(["comprobantes", "despachar"], "envios"), false);
+  assert.ok(puedePunto(["comprobantes", "envios"], "envios"));
 });
 
 test("a nombre de quién sale, el número y los permisos", () => {

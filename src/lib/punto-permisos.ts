@@ -90,6 +90,17 @@ export const ACCIONES_PUNTO: readonly DatosPermisoPunto[] = [
     nombre: "Despachar en el depósito",
     ayuda: "Marca que la mercadería de una venta salió del depósito y quién la entregó.",
   },
+  // Envios a Cordoba (12/12/2026). Damian: "necesito armar una tranferencia de
+  // depositos de mercaderia" / "es cuando se pasa mercaderia de buenos aires a
+  // cordoba" (docs/superpowers/specs/2026-12-12-transferencia-design.md).
+  // Mueve el stock de los dos depositos y muestra costos: el que tiene todo
+  // (null) lo tiene; al que tiene una lista hay que tildarselo.
+  {
+    id: "envios",
+    nombre: "Envíos entre depósitos",
+    ayuda:
+      "Arma el envío de mercadería de Buenos Aires a Córdoba, lo recibe y resuelve lo que faltó. Ve el costo de lo que se envía. Está en Comprobantes (hace falta también esa solapa).",
+  },
   // V.0.12.10. Damian, 2/12/2026: "lo que necesito que [el encargado] en su
   // usuario tenga esa opcion de habilitar la cuenta corriente" / "es una
   // decision de gerencia pero no tiene que ver el resto de las cosas de
