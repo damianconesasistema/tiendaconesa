@@ -9,6 +9,7 @@ import {
   cadenaDe,
   factorDe,
   fotoDe,
+  frenaPorDolares,
   limpiarCambioExcel,
   limpiarColumnas,
   mismaFoto,
@@ -211,4 +212,68 @@ test("una foto de antes del mínimo (x: 1) no toca el mínimo", () => {
   const a = { cod: "A1", lista: 100, lista1: 130, lista2: 150, iva: 21, tit: "X", minimo: { BA: 2, TS: 0 } };
   assert.equal(mismaFoto(fotoDe(a), { ...vieja, lista1: 130 }), true);
   assert.deepEqual(volverAFoto(a, vieja).minimo, { BA: 2, TS: 0 });
+});
+
+// V.0.12.96 (Damián: "la lista mayorista no se le puede setear un markup
+// debreria tener para ponerlo"): el % mayorista también se cambia en masa,
+// con deshacer. La foto pasa a x: 3 con el mayor; las de antes no lo tocan.
+test("el markup mayorista se cambia en masa y se deshace", () => {
+  const c = limpiarCambioExcel({ cod: "A1", antes: {}, despues: { mayor: { pct: 18, desde: 1 } } });
+  if (typeof c === "string") throw new Error(c);
+  assert.deepEqual(c.despues, { mayor: { pct: 18, desde: 1 } });
+  const s = limpiarCambioExcel({ cod: "A1", antes: {}, despues: { mayor: null } });
+  if (typeof s === "string") throw new Error(s);
+  assert.deepEqual(s.despues, { mayor: null });
+  for (const mal of [{ pct: -1, desde: 1 }, { pct: 1001, desde: 1 }, { pct: "x", desde: 1 }, { pct: 10, desde: 0 }, { pct: 10, desde: 1.5 }, "x"])
+    assert.equal(typeof limpiarCambioExcel({ cod: "A1", antes: {}, despues: { mayor: mal } }), "string");
+
+  const a = { cod: "A1", lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "X", mayor: { pct: 15, desde: 10 } };
+  const n = aplicarAlArticulo(a, { mayor: { pct: 18, desde: 10 } });
+  if (typeof n === "string") throw new Error(n);
+  assert.deepEqual(n.mayor, { pct: 18, desde: 10 });
+  assert.equal(fotoDe(a).x, 3);
+  assert.deepEqual(fotoDe(a).mayor, { pct: 15, desde: 10 });
+  assert.equal(mismaFoto(fotoDe(a), fotoDe(n)), false);
+  assert.deepEqual(volverAFoto(n, fotoDe(a)), a);
+  // Uno que no tenía: al deshacer vuelve a no tener (usa el 12 % general).
+  const sin = { cod: "A2", lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "Y" };
+  const m = aplicarAlArticulo(sin, { mayor: { pct: 20, desde: 1 } });
+  if (typeof m === "string") throw new Error(m);
+  assert.equal(mismaFoto(fotoDe(sin), fotoDe(m)), false);
+  assert.deepEqual(volverAFoto(m, fotoDe(sin)), sin);
+});
+
+test("una foto de antes del mayorista (x: 2) no toca el mayorista", () => {
+  const vieja = { lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "X", x: 2 as const };
+  const a = { cod: "A1", lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "X", mayor: { pct: 18, desde: 1 } };
+  assert.equal(mismaFoto(fotoDe(a), vieja), true);
+  assert.deepEqual(volverAFoto(a, vieja).mayor, { pct: 18, desde: 1 });
+});
+
+// V.0.12.96 (Damián: "cambiar lista 2 de forma masiva, un porcentaje y que
+// tome todos los articulos del sismtea"). En dólares la Lista 1 y la 2 se
+// guardan con el dólar del import: un Excel no las puede poner tal cual, pero
+// el markup masivo de la Lista 2 sale de la Lista 1 guardada (misma base).
+test("en dólares: pasa el markup masivo de la Lista 2; lo demás de precio, no", () => {
+  assert.equal(frenaPorDolares({ lista2: 150 }, "masivo"), false);
+  assert.equal(frenaPorDolares({ lista2: 150 }, "excel"), true);
+  assert.equal(frenaPorDolares({ lista2: 150 }, "proveedor"), true);
+  assert.equal(frenaPorDolares({ lista1: 120, lista2: 150 }, "masivo"), true);
+  assert.equal(frenaPorDolares({ lista2: 150, iva: 21 }, "masivo"), true);
+  assert.equal(frenaPorDolares({ contado: null }, "masivo"), true);
+  assert.equal(frenaPorDolares({ lista: 90 }, "masivo"), true);
+  // Lo que no es precio no frena.
+  assert.equal(frenaPorDolares({ subrubro: "DUCHA" }, "excel"), false);
+  assert.equal(frenaPorDolares({ mayor: { pct: 18, desde: 1 } }, "masivo"), false);
+});
+
+// V.0.12.96 (revisión): un mayorista viejo con "desde" 0 la página lo toma
+// como "sin uno propio". La foto lo guarda tal cual, así deshacer no le
+// prende un mayorista propio que no tenía.
+test("la foto guarda el «desde» del mayorista tal cual, aunque sea 0", () => {
+  const a = { cod: "A1", lista: 100, lista1: 125, lista2: 150, iva: 21, tit: "X", mayor: { pct: 15, desde: 0 } };
+  assert.deepEqual(fotoDe(a).mayor, { pct: 15, desde: 0 });
+  const n = aplicarAlArticulo(a, { mayor: { pct: 20, desde: 1 } });
+  if (typeof n === "string") throw new Error(n);
+  assert.deepEqual(volverAFoto(n, fotoDe(a)).mayor, { pct: 15, desde: 0 });
 });

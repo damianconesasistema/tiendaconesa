@@ -7,6 +7,7 @@ import {
   type FotoArticulo,
   aplicarAlArticulo,
   fotoDe,
+  frenaPorDolares,
   igualPlata,
   mismaFoto,
   volverAFoto,
@@ -1100,7 +1101,8 @@ export async function aplicarCambiosExcel(
       const a = articulos[i];
       // V.0.11.282: el pago contado tambien va en el costo.
       const tocaPrecio = ["lista", "cadena", "recargos", "lista1", "lista2", "iva", "contado"].some((k) => k in cb.despues);
-      if (tocaPrecio && a.mon === "USD") {
+      // V.0.12.96: en dolares pasa solo el markup masivo de la Lista 2.
+      if (a.mon === "USD" && frenaPorDolares(cb.despues, info.origen)) {
         r.malos.push({ cod: cb.cod, motivo: "tiene el costo en dólares: cambialo en la ficha" });
         continue;
       }

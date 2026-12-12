@@ -840,10 +840,6 @@ table.cx-t td small{display:block; color:var(--ink-3); font-size:11.5px}
 .cx-hist{font-size:13px}
 .cx-hist div{display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:5px 0; border-bottom:1px solid var(--line)}
 .cx-hist div:last-child{border-bottom:0}
-.ms-opc{display:grid; grid-template-columns:minmax(260px,2fr) minmax(120px,1fr); gap:10px 14px; margin:12px 0 4px}
-.ms-opc label{font-size:12px; font-weight:600; color:var(--ink-2); display:block; margin-bottom:4px}
-.ms-opc select, .ms-opc input{width:100%}
-@media (max-width:700px){ .ms-opc{grid-template-columns:1fr} }
 /* V.0.11.282: el markup en la lista del proveedor (editable) y los cambios
    masivos. Cada tabla con sus columnas, siempre en el ancho de la pantalla. */
 table.cx-t.mk th:nth-child(2){width:19%}
@@ -866,6 +862,31 @@ table.cx-t.ms5 th:nth-child(4){width:20%}
 input.cx-mk{width:62px; padding:4px 6px; font-size:13px; text-align:right; border:1.5px solid var(--line-2); border-radius:6px}
 input.cx-mk:focus{border-color:var(--accent); outline:none}
 input.cx-mk:disabled{background:var(--surface-3); color:var(--ink-3)}
+/* V.0.12.96: Cambios masivos en tres pasos. */
+.ms-quien{font-size:13.5px; color:var(--ink-2); margin:12px 0 2px}
+.ms-quien span{color:var(--ink-3)}
+.ms-paso{margin:14px 0 4px}
+.ms-paso-t{display:flex; align-items:center; gap:8px; font-family:var(--font-d); font-weight:700; font-size:14px; margin-bottom:8px}
+.ms-n{display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--ink); color:#fff; font-size:12px; flex:none}
+.ms-modos{display:grid; gap:8px}
+.ms-grupo{display:grid; grid-template-columns:64px 1fr; gap:8px; align-items:start}
+.ms-g{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3); padding-top:7px}
+.ms-chips{display:flex; flex-wrap:wrap; gap:6px}
+.ms-chip{border:1px solid var(--line-2); background:var(--surface); border-radius:999px; padding:5px 12px; font-size:13px; line-height:1.3; cursor:pointer; color:var(--ink)}
+.ms-chip:hover{border-color:var(--ink-3)}
+.ms-chip[aria-pressed="true"]{background:var(--accent-soft); border-color:var(--accent); color:var(--accent-hover); font-weight:600}
+.ms-carga{display:grid; grid-template-columns:minmax(180px,240px) 1fr; gap:10px 18px; align-items:center; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:12px 14px}
+.ms-entrada label{font-size:12px; font-weight:600; color:var(--ink-2); display:block; margin-bottom:4px}
+.ms-entrada select, .ms-entrada input{width:100%}
+.ms-pct{display:flex; align-items:center; gap:6px}
+.ms-pct input{flex:1; min-width:0; font-size:18px; font-weight:600; text-align:right}
+.ms-pct span{font-size:18px; font-weight:700; color:var(--ink-2)}
+.ms-ayuda{font-size:13px; color:var(--ink-2); margin:0}
+.ms-igual{color:var(--ink-2)}
+.ms-hist{margin:14px 0 10px; font-size:13px}
+.ms-hist summary{cursor:pointer; font-weight:600; color:var(--ink-2); padding:4px 0}
+.ms-hist .cx-hist{margin-top:6px}
+@media (max-width:700px){ .ms-carga{grid-template-columns:1fr} .ms-grupo{grid-template-columns:1fr; gap:4px} .ms-g{padding-top:0} }
 .ms-dos{display:flex; align-items:center; gap:6px}
 .ms-dos input{flex:1; min-width:0}
 .ms-dos span{font-size:13px; color:var(--ink-2); white-space:nowrap}
@@ -2240,6 +2261,11 @@ footer{
                cierre eso, o cómo reseteo sin guardar". Antes estaba abajo,
                al final de los botones, y solo con algo cargado. -->
           <button class="b3" id="btnCerrarSG" type="button" style="padding:5px 13px" title="Cerrar sin guardar: la venta queda en blanco y no se guarda nada. Si estabas cambiando un presupuesto, queda como estaba.">Cerrar</button>
+          <!-- V.0.12.96. Damián: "ponelo mas arriba eso para que se vea al lado
+               de cerrar" (lo de dejar el pedido para que lo cobre otra
+               persona). Antes estaba abajo, en el aviso de "Cobrando la venta
+               de...". Solo mientras se cobra un pedido de la caja. -->
+          <button class="b3" id="btnSoltar" type="button" style="padding:5px 13px" hidden title="No lo cobrás vos: vuelve a Pedidos por cobrar sin cobrar y lo puede tomar otra persona">Dejar para que lo cobre otro</button>
           </span>
         </div>
         <!-- La tira de un renglón: lo mismo que los campos, para cuando
@@ -4964,6 +4990,7 @@ const ICO_EN = [
   ["filePlus", '#btnCrearVta'],
   ["eraser", '#btnBorrarDatosVta'],
   ["x", '#btnCerrarSG'],
+  ["undo", '#btnSoltar'],
   ["penLine", '.nota-pie > label'],
   ["pencil", '#btnCambiarVta, [data-acc="editar"]'],
   ["penLine", '#btnAMano'],
@@ -6956,6 +6983,8 @@ function pintarTicket(){
   // V.0.11.234 / V.0.12.35: "Cerrar" (sin guardar), arriba y siempre a la
   // vista; el ticket de caja no: ese se cobra o se devuelve a la caja.
   { const cs = document.getElementById("btnCerrarSG"); if(cs) cs.hidden = !!VSRV.caja; }
+  // V.0.12.96: en su lugar, «Dejar para que lo cobre otro».
+  { const so = document.getElementById("btnSoltar"); if(so) so.hidden = !VSRV.caja; }
   if(vacio){ const ce = document.getElementById("cajaElige"); if(ce) ce.hidden = true; }
   if(S.origenPresu) pintarAcciones();
   pintarBorradores();
@@ -6995,7 +7024,7 @@ document.getElementById("borradores").addEventListener("click",e=>{
   if(!r) return;
   const b = S.borradores.find(y=>y.id === r.dataset.ret); if(!b) return;
   if(b.srvId){ retomarDelServidor(b); return; }
-  if(VSRV.caja){ toast("Estás cobrando un ticket: terminalo o devolvelo a la caja primero."); return; }
+  if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o tocá «Dejar para que lo cobre otro» primero."); return; }
   if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el borrador?")) return;
   S.linea = b.linea.map(l=>({...l}));
   S.cliente = b.cliente; S.desc = b.desc; S.forma = b.forma; S.cond = b.forma; S.comp = null; S.suc = b.suc;
@@ -7420,7 +7449,7 @@ function pedirEfectivo(total){
     stock ni caja. Se ve en Comprobantes y de ahí se pasa a venta. */
 async function guardarPresu(){
   if(EMITIENDO) return;
-  if(VSRV.caja){ toast("Es un ticket de caja: cobralo con o sin comprobante, o devolvelo a la caja."); return; }
+  if(VSRV.caja){ toast("Es un pedido de la caja: cobralo con o sin comprobante, o tocá «Dejar para que lo cobre otro»."); return; }
   if(!S.linea.length){ toast("No hay nada para presupuestar."); return; }
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos y los precios."); return; }
   { const so = sobraDelTope(); if(so){ toast(so); return; } }
@@ -7518,7 +7547,7 @@ document.getElementById("btnPresu").addEventListener("click",()=>{
 });
 document.getElementById("btnBorrador").addEventListener("click",()=>{
   if(EMITIENDO || trabadaPorDuda()) return;
-  if(VSRV.caja){ toast("Es un ticket de caja: cobralo, o devolvelo a la caja sin cobrar."); return; }
+  if(VSRV.caja){ toast("Es un pedido de la caja: cobralo, o tocá «Dejar para que lo cobre otro»."); return; }
   // La venta que volvió de la copia de esta compu todavía no se ató a la suya
   // del servidor (puede ser un ticket de caja): no se copia a un borrador.
   if(PANTALLA_SRV && !VSRV.id){ toast("Esperá un segundo: estoy buscando en el servidor la venta de la pantalla."); return; }
@@ -7612,7 +7641,7 @@ document.getElementById("btnBorrarDatosVta").addEventListener("click", () => {
    siempre. Como está a mano arriba, si había algo cargado pregunta antes. */
 document.getElementById("btnCerrarSG").addEventListener("click", () => {
   if(EMITIENDO || trabadaPorDuda()) return;
-  if(VSRV.caja){ toast("Es un ticket de caja: si no se cobra, devolvelo a la caja."); return; }
+  if(VSRV.caja){ toast("Es un pedido de la caja: si no lo cobrás vos, tocá «Dejar para que lo cobre otro»."); return; }
   const ed = S.editando ? " El " + S.editando.nro + " queda como estaba." : "";
   if((S.linea.length || S.editando) && !confirm("¿Cerrás sin guardar? Lo cargado se pierde." + ed)) return;
   S.cliente = ""; S.cond = null; S.verComp = false;
@@ -7621,7 +7650,7 @@ document.getElementById("btnCerrarSG").addEventListener("click", () => {
 });
 document.getElementById("btnCrearVta").addEventListener("click",()=>{
   if(EMITIENDO || trabadaPorDuda()) return;
-  if(VSRV.caja){ toast("Es un ticket de caja: si no se cobra, devolvelo a la caja."); return; }
+  if(VSRV.caja){ toast("Es un pedido de la caja: si no lo cobrás vos, tocá «Dejar para que lo cobre otro»."); return; }
   const n = S.linea.length;
   if(n && !confirm("¿Crear un comprobante nuevo?\\n\\nSe sacan " + (n === 1 ? "el artículo" : "los " + n + " artículos") +
       " que cargaste. Si lo querés guardar, tocá Cancelar y después Guardar como borrador.")) return;
@@ -16016,7 +16045,7 @@ function editarVenta(d){
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
   if(!esVentaEditable(d)){ toast("Ese comprobante no se puede cambiar."); return; }
   if(!puedeSuc(d.sucursal)){ toast("Ese comprobante es de " + sucDe(d.sucursal).n + ": tu usuario no puede cambiarlo."); return; }
-  if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o devolvelo a la caja antes de cambiar otro comprobante."); return; }
+  if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o tocá «Dejar para que lo cobre otro» antes de cambiar otro comprobante."); return; }
   const dt = d.datos || {}, ren = dt.renglones || [];
   recuperarManuales(ren);
   const hay = ren.filter(r => prod(r.cod)), faltan = ren.length - hay.length;
@@ -16135,7 +16164,7 @@ function facturarPedido(d){
   if(d.tipo !== "pedido-interno" || d.eliminado){ toast("Lo que se factura acá es un pedido interno."); return; }
   if(d.vendidoEn){ toast("Ese pedido ya se facturó: " + d.vendidoEn.comp.replace(/^\\d+\\./, "") + " " + numeroCorto(d.vendidoEn) + "."); return; }
   if(!puedeSuc(d.sucursal)){ toast("Ese pedido es de " + sucDe(d.sucursal).n + ": tu usuario no puede facturarlo."); return; }
-  if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o devolvelo a la caja antes de facturar otro."); return; }
+  if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o tocá «Dejar para que lo cobre otro» antes de facturar otro."); return; }
   const dt = d.datos || {}, ren = dt.renglones || [];
   recuperarManuales(ren);
   const faltan = ren.filter(r => !prod(r.cod));
@@ -19648,9 +19677,8 @@ function pintarCajaTicket(){
     '<b>Cobrando la venta de ' + v + '</b> · se cobra como <b>' + txt(sucDe(VSRV.caja.suc || S.suc).n) + '</b>' +
       (sucursalFija() ? '' : ' (si va con otra razón social, cambiá la sucursal arriba)') +
       '. Emití la factura o el recibo, o cerralo como pedido interno; después pasa a preparación. ' +
-    'el comprobante sale a nombre de ' + v + '.' +
+    'el comprobante sale a nombre de ' + v + '. Si no lo cobrás vos, arriba está <b>Dejar para que lo cobre otro</b>.' +
     '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' +
-    '<button class="b3" id="btnSoltar" type="button" style="padding:5px 12px;font-size:12.5px">Devolver a la caja sin cobrar</button>' +
     '<button class="b3" id="btnAnularTk" type="button" style="padding:5px 12px;font-size:12.5px" title="El cliente no lo paga: sale de la caja">Anular, no se cobra</button>' +
     '</div></div></div>';
 }
@@ -19731,7 +19759,7 @@ async function tirarBorradorSrv(id){
     el servidor lo deja como borrador. */
 async function retomarDelServidor(b){
   if(EMITIENDO || VSRV.cambiando) return;
-  if(VSRV.caja){ toast("Estás cobrando un ticket: terminalo o devolvelo a la caja primero."); return; }
+  if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o tocá «Dejar para que lo cobre otro» primero."); return; }
   if(!GBP.ok){ toast("Esperá: todavía no cargaron los artículos de GBP. Si no cargan, recargá la página."); return; }
   if(PANTALLA_SRV && !VSRV.id){ toast("Esperá un segundo: estoy buscando en el servidor la venta de la pantalla."); return; }
   if(S.linea.length && !confirm("Hay una venta empezada. La dejo como borrador y retomo esta?")) return;
@@ -20038,7 +20066,7 @@ document.addEventListener("click", async e => {
     if(!d.ok){ toast("No se pudo devolver: " + d.error); return; }
     VSRV.id = null; VSRV.version = null; VSRV.caja = null; VSRV.ultimo = "";
     limpiarVentaEmitida();
-    toast("Volvió a la caja sin cobrar: la puede tomar cualquier cajero.");
+    toast("Quedó para que lo cobre otro: volvió a Pedidos por cobrar y lo puede tomar cualquier cajero.");
   } finally { EMITIENDO = false; botonesEmitir(false); traerPorCobrar(); }
 });
 /** Sin permiso de cobrar, la venta se manda a caja: el botón grande es ese. */
@@ -20585,7 +20613,7 @@ function cxAplicar(a, d){
   }
   for(const k of ["lista1", "lista2", "iva", "tit"]) if(d[k] !== undefined) n[k] = d[k];
   // V.0.11.282: los de los cambios masivos; null lo saca.
-  for(const k of ["subrubro", "flete", "contado", "bulto", "vende", "rubro", "minimo", "stockBA", "stockTS"]) if(d[k] !== undefined){ if(d[k] === null) delete n[k]; else n[k] = d[k]; }
+  for(const k of ["subrubro", "flete", "contado", "bulto", "vende", "rubro", "minimo", "stockBA", "stockTS", "mayor"]) if(d[k] !== undefined){ if(d[k] === null) delete n[k]; else n[k] = d[k]; }
   // V.0.11.299: el proveedor propio; null vuelve al de GBP.
   if(d.proveedor !== undefined){
     if(d.proveedor === null){ delete n.proveedor; if(n.catGbp != null) n.cat = n.catGbp; }
@@ -21837,7 +21865,7 @@ function apliSacar(){ for(const b of document.querySelectorAll(".apli")) b.remov
 async function apliTraer(ap){
   ap.guardado = true; ecYa();
   const nota = ap.box.querySelector("[data-apli-nota]");
-  const precios = () => new Map((S.linea || []).filter(l => ap.cods.has(l.cod)).map(l => [l.cod, (p => p ? p.contado + "|" + p.unPago : "")(prod(l.cod))]));
+  const precios = () => new Map((S.linea || []).filter(l => ap.cods.has(l.cod)).map(l => [l.cod, (p => p ? p.contado + "|" + p.unPago + "|" + precioMayor(p) : "")(prod(l.cod))]));
   let trajo = "ocupado", antes = null;
   while(trajo === "ocupado"){
     const t = Date.now();
@@ -22689,43 +22717,47 @@ function inactEnMarco(f){
    flete, el subrubro, de a cuántos se compra y cómo se vende. Mismo camino
    que antes: revisión, solo los tildados de la tabla, Actividad y deshacer. */
 const MS_MODOS = [
-  { k:"l1", g:"Precio", t:"Markup Lista 1: % sobre el costo", costo:true, en:"pct", ph:"25",
+  { k:"l1", g:"Precio", c:"Markup Lista 1", t:"Markup Lista 1: % sobre el costo", costo:true, en:"pct", ph:"25",
     ayuda:"La Lista 1 = costo (sin flete) × (1 + %). La Lista 2 queda con el mismo % sobre la Lista 1 que tenía cada artículo." },
-  { k:"l2", g:"Precio", t:"Markup Lista 2: % sobre la Lista 1", en:"pct", ph:"25",
-    ayuda:"La Lista 2 = Lista 1 × (1 + %). La Lista 1 no se toca." },
-  { k:"margen", g:"Precio", t:"Margen: lo que deja el contado sobre el costo", costo:true, en:"pct", ph:"objetivo",
+  { k:"l2", g:"Precio", c:"Markup Lista 2", t:"Markup Lista 2: % sobre la Lista 1", en:"pct", ph:"25",
+    ayuda:"La Lista 2 = Lista 1 × (1 + %). La Lista 1 no se toca. Vale también para los que tienen el costo en dólares." },
+  // V.0.12.96. Damián: "la lista mayorista no se le puede setear un markup".
+  { k:"may", g:"Precio", c:"Markup Mayorista", t:"Markup Lista Mayorista: % sobre el costo", en:"pct", ph:"12", min:0, max:400,
+    ayuda:"La Lista Mayorista = costo × (1 + %) y encima el % de Lista 2 de cada artículo. Es la que sale cuando en la venta elegís «Lista Mayorista». El que no tiene uno propio usa el 12 % general. La Lista 1 y la 2 no se tocan." },
+  { k:"margen", g:"Precio", c:"Margen", t:"Margen: lo que deja el contado sobre el costo", costo:true, en:"pct", ph:"objetivo",
     ayuda:"La columna Margen de la lista. La Lista 2 se arma para que el contado deje ese % sobre el costo (con flete); la Lista 1 queda a la misma distancia de la 2 que tenía." },
-  { k:"subir", g:"Precio", t:"Subir o bajar los precios (Lista 1 y Lista 2)", en:"pct", ph:"5 o −5",
+  { k:"subir", g:"Precio", c:"Subir o bajar precios", t:"Subir o bajar los precios (Lista 1 y Lista 2)", en:"pct", ph:"5 o −5",
     ayuda:"Las dos listas suben ese %. Con un número negativo (−5) bajan." },
-  { k:"lista", g:"Costo", t:"Lista del proveedor: subir o bajar", en:"pct", ph:"5 o −5", acomp:true, lista:true,
+  { k:"lista", g:"Costo", c:"Lista del proveedor", t:"Lista del proveedor: subir o bajar", en:"pct", ph:"5 o −5", acomp:true, lista:true,
     ayuda:"La lista del proveedor (sin IVA) sube ese %; con un número negativo (−5) baja. El costo sale de nuevo con los descuentos de cada artículo." },
-  { k:"desc", g:"Costo", t:"Descuentos del proveedor", en:"cadena", ph:"25 + 10 + 5", acomp:true, lista:true,
+  { k:"desc", g:"Costo", c:"Descuentos", t:"Descuentos del proveedor", en:"cadena", ph:"25 + 10 + 5", acomp:true, lista:true,
     ayuda:"Los descuentos que te hace el proveedor, uno sobre otro y en ese orden (hasta 8). Reemplazan a los que tiene cada artículo; los recargos quedan. 0 = sin descuentos." },
-  { k:"contado", g:"Costo", t:"Descuento por pago contado", en:"contado", acomp:true, cont:true,
+  { k:"contado", g:"Costo", c:"Pago contado", t:"Descuento por pago contado", en:"contado", acomp:true, cont:true,
     ayuda:"Se aplica sobre lo que queda después de los descuentos, si se le paga en esos días. 0 % lo saca." },
-  { k:"iva", g:"Costo", t:"IVA del artículo", en:"iva", acomp:true,
+  { k:"iva", g:"Costo", c:"IVA", t:"IVA del artículo", en:"iva", acomp:true,
     ayuda:"El IVA de la compra: cambia el costo con IVA." },
-  { k:"flete", g:"Costo", t:"Flete por unidad ($ sin IVA)", en:"plata", ph:"0 = sin flete",
+  { k:"flete", g:"Costo", c:"Flete", t:"Flete por unidad ($ sin IVA)", en:"plata", ph:"0 = sin flete",
     ayuda:"Lo que te cobran por traerlo, por unidad y sin IVA: Punto le suma el 21 %. Se suma al costo y las dos listas suben en la misma proporción (el margen queda). 0 lo saca: vuelve el flete % del proveedor, si tiene." },
   // V.0.12.75. Damián: "acá no me aparece para cambiar el rubro".
-  { k:"rubro", g:"Otros", t:"Rubro", en:"rubro",
+  { k:"rubro", g:"Otros", c:"Rubro", t:"Rubro", en:"rubro",
     ayuda:"El rubro de Punto (SANITARIOS, GRIFERÍA… o uno nuevo, que se escribe). «Volver al que sale de GBP» lo saca. Los combos quedan en COMBO." },
-  { k:"subrubro", g:"Otros", t:"Subrubro", en:"subrubro",
+  { k:"subrubro", g:"Otros", c:"Subrubro", t:"Subrubro", en:"subrubro",
     ayuda:"El subrubro de Punto (LAVATORIO, DUCHA, BIDET…). Sin subrubro lo saca." },
-  { k:"bulto", g:"Otros", t:"Se compra de a (unidades)", en:"entero", ph:"1 = suelto",
+  { k:"bulto", g:"Otros", c:"Se compra de a", t:"Se compra de a (unidades)", en:"entero", ph:"1 = suelto",
     ayuda:"Si el proveedor lo vende solo en caja cerrada (por ejemplo de a 6): el pedido al proveedor se redondea para arriba. 1 = suelto." },
-  { k:"vende", g:"Otros", t:"Cómo se vende (suelto o en combo)", en:"vende",
+  { k:"vende", g:"Otros", c:"Cómo se vende", t:"Cómo se vende (suelto o en combo)", en:"vende",
     ayuda:"Solo en combo: en la venta no se puede sumar suelto. Solo suelto: no se puede usar como pieza de un combo." },
   // V.0.11.299. Damián: "si yo acá le quiero cambiar a los 5 el proveedor".
   // V.0.12.76. Damián: "que permita los cambios masivos cambiar stock y stock mínimo".
-  { k:"stock", g:"Stock", t:"Stock (dejarlo en, o sumar y restar)", en:"stock",
+  { k:"stock", g:"Stock", c:"Stock", t:"Stock (dejarlo en, o sumar y restar)", en:"stock",
     ayuda:"El stock del depósito que elijas. «Dejarlo en» pone esa cantidad; «Sumar o restar» le suma lo que escribas (con un menos adelante, resta). Los combos no: su stock sale de sus piezas. Si alguno se vende mientras tanto, ese no se pisa." },
-  { k:"minimo", g:"Stock", t:"Stock mínimo", en:"minimo",
+  { k:"minimo", g:"Stock", c:"Stock mínimo", t:"Stock mínimo", en:"minimo",
     ayuda:"Desde cuánto avisa que hay que pedirlo, en el depósito que elijas. 0 lo saca." },
-  { k:"proveedor", g:"Otros", t:"Proveedor (de tu lista)", en:"proveedor",
+  { k:"proveedor", g:"Otros", c:"Proveedor", t:"Proveedor (de tu lista)", en:"proveedor",
     ayuda:"El proveedor de tu lista de Proveedores para estos artículos: le gana al que trae GBP y a las asociaciones, y un import de GBP nuevo no lo pisa. Cuenta para el filtro Proveedor, su flete % y los pedidos. «Volver al de GBP» lo saca." }
 ];
-/** Los que tocan el costo o los precios (no van con combos ni en dólares). */
+/** Los que tocan el costo o los precios (no van con combos ni en dólares,
+    salvo el «l2», que sale de la Lista 1 guardada: V.0.12.96). */
 const MS_PRECIO = ["l1", "l2", "margen", "subir", "lista", "desc", "contado", "iva", "flete"];
 let MS = null;
 const msPctTxt = n => (n > 0 ? "" : n < 0 ? "−" : "") + pTxt(Math.round(Math.abs(n) * 10) / 10) + " %";
@@ -22738,7 +22770,11 @@ function msFiltroTxt(){
 /** Lo que escribiste, leído según lo que se cambia. */
 function msLeer(){
   const md = MS_MODOS.find(x => x.k === MS.modo), s = cxT(MS.val);
-  if(md.en === "pct"){ const v = cxN(s); return v == null ? { falta:true } : { v }; }
+  if(md.en === "pct"){
+    const v = cxN(s); if(v == null) return { falta:true };
+    if((md.min != null && v < md.min) || (md.max != null && v > md.max)) return { error:"Va de " + pTxt(md.min) + " a " + pTxt(md.max) + " %." };
+    return { v };
+  }
   if(md.en === "plata"){ const v = cxN(s); if(v == null) return { falta:true }; if(v < 0) return { error:"El flete no puede ser negativo." }; return { v: cent(v) }; }
   if(md.en === "cadena"){
     if(!s) return { falta:true };
@@ -22821,6 +22857,10 @@ function msTxtDe(k, a){
   if(k === "stock") return stockTxtDe(a);
   if(k === "minimo") return minimoTxtDe(a);
   if(k === "bulto") return +a.bulto > 1 ? "de a " + Math.floor(+a.bulto) : "suelto (de a 1)";
+  if(k === "may"){
+    const p = productoDeGbp(a), propio = a.mayor && +a.mayor.desde >= 1;
+    return (propio ? pTxt(+a.mayor.pct || 0) + " %" : pTxt(MAYOR_BASE) + " % (el general)") + (+p.costo > 0 ? " · " + fmt2(precioMayor(p)) : "");
+  }
   if(k === "vende"){
     const s = !(a.vende && a.vende.suelto === false), c = !(a.vende && a.vende.combo === false);
     return s && c ? "suelto y en combo" : s ? "solo suelto" : "solo en combo";
@@ -22841,7 +22881,8 @@ function msCalcular(){
     if(!a || !p0.gbp){ no("no es un artículo guardado en el servidor"); continue; }
     r.a = a;
     const combo = a.combo && Array.isArray(a.combo.piezas) && a.combo.piezas.length;
-    if(precio && a.mon === "USD"){ no("tiene el costo en dólares: cambialo en la ficha"); continue; }
+    // V.0.12.96: el markup de la Lista 2 sí (sale de la Lista 1 guardada, la misma base).
+    if(precio && a.mon === "USD" && k !== "l2"){ no("tiene el costo en dólares: cambialo en la ficha"); continue; }
     if(precio && combo){ no("es un combo: el precio sale de sus piezas"); continue; }
     const p = productoDeGbp(a); r.p = p; r.p2 = p;
     if(md.costo && !p.dtoGbp){ no("no tiene la lista y los descuentos del proveedor (el costo sale de la Lista 1): no se puede calcular sobre el costo"); continue; }
@@ -22859,6 +22900,13 @@ function msCalcular(){
       if(!(n1 > 0) || !(n2 > 0)){ no("el precio quedaría en cero o negativo"); continue; }
       if(!cxIgual(n1, L1, 0.005)) d.lista1 = n1;
       if(!cxIgual(n2, L2, 0.005)) d.lista2 = n2;
+    } else if(k === "may"){
+      // V.0.12.96: el % mayorista de cada uno; el "desde" que tenía queda.
+      if(combo){ no("es un combo: su precio sale de sus piezas"); continue; }
+      if(!(+p.costo > 0)){ no("no tiene costo: la Lista Mayorista sale del costo"); continue; }
+      const h = a.mayor && +a.mayor.desde >= 1 ? a.mayor : null, nv = Math.round(v * 100) / 100;
+      // El que usa el general y se pone al mismo % no cambia de precio: queda igual.
+      if(h ? !cxIgual(+h.pct || 0, nv, 0.001) : !cxIgual(nv, MAYOR_BASE, 0.001)) d.mayor = { pct: nv, desde: h ? Math.floor(+h.desde) : 1 };
     } else if(k === "lista"){
       const nl = cent(+a.lista * (1 + v / 100));
       if(!(nl > 0)){ no("la lista quedaría en cero o negativa"); continue; }
@@ -22910,6 +22958,8 @@ function msCalcular(){
       r.p2 = productoDeGbp(a2);
     }
     r.d = d; r.estado = "cambia";
+    // V.0.12.96: lo mismo que mira Revisar en «Listas al revés».
+    if(k === "may" && r.p2 && r.p2.may && listasMayor(r.p2).lista1 > lista1De(r.p2) + 0.01) r.avisos.push("el mayorista queda más caro que la Lista 1");
     if(precio){
       if(margen(r.p2) < 0) r.avisos.push("pierde plata: el contado queda debajo del costo");
       const n1 = d.lista1 !== undefined ? d.lista1 : L1, n2 = d.lista2 !== undefined ? d.lista2 : L2;
@@ -22963,7 +23013,7 @@ function msEntradaHtml(md){
   const ph = md.ph === "objetivo" ? "objetivo: " + (S.objetivo || 35) : (md.ph || "");
   const caja = (id, val, p) => '<input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" placeholder="' + atrib(p) + '" value="' + atrib(val) + '">';
   const opc = (v, t) => '<option value="' + atrib(v) + '"' + (MS.sel === v ? ' selected' : '') + '>' + txt(t) + '</option>';
-  if(md.en === "pct") return '<label for="msVal">' + (md.k === "subir" || md.k === "lista" ? "Cuánto (%)" : "Porcentaje") + '</label>' + caja("msVal", MS.val, ph);
+  if(md.en === "pct") return '<label for="msVal">' + (md.k === "subir" || md.k === "lista" ? "Cuánto" : "Porcentaje") + '</label><div class="ms-pct">' + caja("msVal", MS.val, ph) + '<span>%</span></div>';
   if(md.en === "plata") return '<label for="msVal">Monto por unidad ($)</label>' + caja("msVal", MS.val, ph);
   if(md.en === "entero") return '<label for="msVal">Unidades</label>' + caja("msVal", MS.val, ph);
   if(md.en === "cadena") return '<label for="msVal">Descuentos (%)</label>' + '<input id="msVal" type="text" autocomplete="off" placeholder="' + atrib(ph) + '" value="' + atrib(MS.val) + '">';
@@ -23001,20 +23051,30 @@ function msEntradaHtml(md){
 function msPintar(){
   const c = document.getElementById("msCuerpo"); if(!c || !MS) return;
   const md = MS_MODOS.find(x => x.k === MS.modo);
-  const grupos = [...new Set(MS_MODOS.map(m => m.g))];
-  c.innerHTML = '<p class="cx-nota" style="margin-top:12px">' + (MS.deTilde
-      ? 'Los <b>' + MS.total.toLocaleString("es-AR") + '</b> artículos que tildaste en la lista.'
-      : 'Los <b>' + MS.total.toLocaleString("es-AR") + '</b> artículos que ves con estos filtros: <b>' + txt(MS.filtros) + '</b>. Para elegir algunos, tildalos en la lista.') +
-      ' Elegí qué cambiarles: antes de aplicar te muestro cómo queda cada uno.</p>' +
-    '<div class="ms-opc"><div><label for="msModo">Qué cambiar</label><select id="msModo">' +
-      grupos.map(g => '<optgroup label="' + atrib(g) + '">' + MS_MODOS.filter(m => m.g === g).map(m =>
-        '<option value="' + m.k + '"' + (m.k === MS.modo ? ' selected' : '') + '>' + txt(m.t) + '</option>').join("") + '</optgroup>').join("") +
-      '</select></div><div>' + msEntradaHtml(md) + '</div></div>' +
-    '<p class="cx-nota" id="msAyuda">' + txt(md.ayuda) + '</p>' +
-    (md.acomp ? '<div class="cx-opc"><label><input type="checkbox" id="msAcomp"' + (MS.acomp ? ' checked' : '') + '> La Lista 1 y la 2 acompañan al costo (queda el mismo margen)</label></div>' : '') +
+  // V.0.12.96 (Damián: "esteticamente se podra mejorar un poco para que
+  // quede mas intuitivo"): en tres pasos, con lo que se puede cambiar a la
+  // vista (antes era una lista desplegable de 17).
+  const grupos = ["Precio", "Costo", "Stock", "Otros"].filter(g => MS_MODOS.some(m => m.g === g));
+  const paso = (n, t) => '<div class="ms-paso-t"><span class="ms-n">' + n + '</span>' + t + '</div>';
+  // Si «Cambios anteriores» estaba abierto (por ejemplo, recién deshizo
+  // uno), queda abierto: así ve que quedó «deshecha».
+  const histAb = !!(c.querySelector(".ms-hist") || {}).open;
+  c.innerHTML = '<p class="ms-quien">' + (MS.deTilde
+      ? (MS.total === 1 ? 'El <b>artículo que tildaste</b>' : 'Los <b>' + MS.total.toLocaleString("es-AR") + '</b> artículos que tildaste') + ' en la lista.'
+      : '<b>' + MS.total.toLocaleString("es-AR") + (MS.total === 1 ? ' artículo' : ' artículos') + '</b> · ' + txt(MS.filtros) +
+        '. <span>Para elegir algunos, tildalos en la lista.</span>') + '</p>' +
+    '<div class="ms-paso">' + paso(1, "Qué querés cambiar") +
+      '<div class="ms-modos" role="group" aria-label="Qué querés cambiar">' + grupos.map(g => '<div class="ms-grupo"><span class="ms-g">' + txt(g) + '</span><div class="ms-chips">' +
+        MS_MODOS.filter(m => m.g === g).map(m => '<button type="button" class="ms-chip" aria-pressed="' + (m.k === MS.modo) + '" data-ms-modo="' + m.k + '" title="' + atrib(m.t) + '">' + txt(m.c || m.t) + '</button>').join("") +
+      '</div></div>').join("") + '</div></div>' +
+    '<div class="ms-paso">' + paso(2, txt(md.t)) +
+      '<div class="ms-carga"><div class="ms-entrada">' + msEntradaHtml(md) + '</div><p class="ms-ayuda" id="msAyuda">' + txt(md.ayuda) + '</p></div>' +
+      (md.acomp ? '<div class="cx-opc"><label><input type="checkbox" id="msAcomp"' + (MS.acomp ? ' checked' : '') + '> La Lista 1 y la 2 acompañan al costo (queda el mismo margen)</label></div>' : '') +
+    '</div>' +
     '<div id="msRes">' + (MS.resultado || '') + '</div>' +
-    '<div id="msTabla"></div>' +
-    '<div class="cx-hist" id="msHist" style="margin:12px 0 10px">' + cxHistHtml() + '</div>';
+    '<div class="ms-paso">' + paso(3, "Revisá cómo queda y aplicá") + '<div id="msTabla"></div></div>' +
+    '<details class="ms-hist"' + (MS.resultado || histAb ? ' open' : '') + '><summary>Cambios anteriores (se pueden deshacer)</summary>' +
+      '<div class="cx-hist" id="msHist">' + cxHistHtml() + '</div></details>';
   // V.0.11.299: el proveedor se elige de la lista, adentro de la ventana.
   if(md.en === "proveedor"){
     const i = document.getElementById("msVal");
@@ -23034,8 +23094,9 @@ function msPintarTabla(){
   else if(!lista.length) html += '<p class="cx-nota">' + (f === "cambia" ? "Con eso no cambia ninguno: ya lo tienen así." : "Ninguno.") + '</p>';
   else {
     const tope = 600;
-    const fl = (h, x, fmt) => cxIgual(h, x, 0.005) ? fmt(h) : '<span style="color:var(--ink-3)">' + fmt(h) + '</span> → <b>' + fmt(x) + '</b>';
-    const flT = (h, x) => h === x ? txt(h) : '<span style="color:var(--ink-3)">' + txt(h) + '</span> → <b>' + txt(x) + '</b>';
+    // V.0.12.96: lo nuevo en negrita y debajo lo que era (antes iba en tres renglones con una flecha).
+    const fl = (h, x, fmt) => cxIgual(h, x, 0.005) ? '<span class="ms-igual">' + fmt(h) + '</span>' : '<b>' + fmt(x) + '</b><small>era ' + fmt(h) + '</small>';
+    const flT = (h, x) => h === x ? '<span class="ms-igual">' + txt(h) + '</span>' : '<b>' + txt(x) + '</b><small>era ' + txt(h) + '</small>';
     const chk = r => r.estado === "cambia" ? '<input type="checkbox" data-ms-t="' + atrib(r.cod) + '"' + (MS.tilde[r.cod] ? ' checked' : '') + ' aria-label="aplicar ' + atrib(r.cod) + '">' : '';
     const aviso = r => r.avisos.map(x => '<span class="cx-av' + (r.estado === "cambia" ? ' mal' : '') + '">' + txt(x) + '</span>').join("");
     const cuerpo = lista.slice(0, tope).map(r => {
@@ -23072,12 +23133,6 @@ function msPintarTabla(){
 }
 function msCambio(e){
   const t = e.target; if(!MS) return;
-  if(t.id === "msModo"){
-    MS.modo = t.value; MS.val = ""; MS.sel = "__"; MS.tilde = {}; MS.resultado = ""; MS.filtro = "cambia";
-    msCalcular(); msPintar();
-    setTimeout(() => { const i = document.getElementById("msVal"), s = document.getElementById("msSel"); const x = i && !i.hidden ? i : s; if(x) x.focus(); }, 30);
-    return;
-  }
   if(t.id === "msSel"){
     MS.sel = t.value; MS.tilde = {};
     const i = document.getElementById("msVal"); if(i && (MS.modo === "subrubro" || MS.modo === "rubro")){ i.hidden = MS.sel !== "__nuevo"; if(!i.hidden) i.focus(); }
@@ -23091,8 +23146,16 @@ function msCambio(e){
   }
   if(t.dataset.msT){ MS.tilde[t.dataset.msT] = t.checked; msPintarTabla(); }
 }
+/** V.0.12.96: qué cambiar, con los botones del paso 1. */
+function msElegirModo(k){
+  if(!MS || MS.modo === k || !MS_MODOS.some(m => m.k === k)) return;
+  MS.modo = k; MS.val = ""; MS.sel = "__"; MS.tilde = {}; MS.resultado = ""; MS.filtro = "cambia";
+  msCalcular(); msPintar();
+  setTimeout(() => { const i = document.getElementById("msVal"), s = document.getElementById("msSel"); const x = i && !i.hidden ? i : s; if(x) x.focus(); }, 30);
+}
 async function msClic(e){
   const t = e.target; if(!MS || APLI) return;
+  const bm = t.closest("[data-ms-modo]"); if(bm){ msElegirModo(bm.dataset.msModo); return; }
   if(t.closest("[data-ms-no]")){ document.getElementById("msModal").remove(); return; }
   const fb = t.closest("[data-ms-f]"); if(fb){ MS.filtro = fb.dataset.msF; msPintarTabla(); return; }
   const td = t.closest("[data-ms-todos]");
@@ -23106,6 +23169,7 @@ function msQueTxt(){
   const k = MS.modo, v = MS.leido && MS.leido.v;
   if(k === "l1") return "Markup Lista 1 al " + pTxt(v) + " % sobre el costo";
   if(k === "l2") return "Markup Lista 2 al " + pTxt(v) + " % sobre la Lista 1";
+  if(k === "may") return "Markup Lista Mayorista al " + pTxt(v) + " % sobre el costo";
   if(k === "margen") return "Margen al " + pTxt(v) + " % sobre el costo";
   if(k === "subir") return (v >= 0 ? "Subir " : "Bajar ") + pTxt(Math.abs(v)) + " % las dos listas";
   if(k === "lista") return "Lista del proveedor " + (v >= 0 ? "+" : "−") + pTxt(Math.abs(v)) + " %";

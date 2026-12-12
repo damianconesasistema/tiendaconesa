@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.95";
+export const APP_VERSION = "V.0.12.96";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.96",
+    date: "2026-12-12",
+    changes: [
+      "Cambios masivos: el «Markup Lista 2» (la Lista 2 un % arriba de la Lista 1) ahora toma también los artículos con el costo en dólares. Sin tildar ni filtrar, van todos.",
+      "Cambios masivos: nuevo «Markup Mayorista», el % sobre el costo de la Lista Mayorista, para ponérselo a muchos de una vez. Avisa si el mayorista queda más caro que la Lista 1, y se puede deshacer.",
+      "La ventana de Cambios masivos va en tres pasos: qué querés cambiar (todo a la vista, en botones), cuánto, y la revisión con lo nuevo en negrita y debajo lo que era. Los cambios anteriores para deshacer quedan plegados abajo.",
+      "Cobrando un pedido de la caja, el botón «Dejar para que lo cobre otro» está arriba, al lado de Crear y Cambiar (antes estaba abajo como «Devolver a la caja sin cobrar»). El pedido vuelve a Pedidos por cobrar y lo toma otra persona.",
+    ],
+  },
   {
     version: "V.0.12.95",
     date: "2026-12-11",

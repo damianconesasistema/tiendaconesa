@@ -56,7 +56,12 @@ export type DespuesExcel = {
    *  masivos cambiar stock y stock mínimo"). */
   stockBA?: number;
   stockTS?: number;
+  /** V.0.12.96: el % mayorista sobre el costo y desde cuantas unidades
+   *  (Damian: "la lista mayorista no se le puede setear un markup"). null lo
+   *  saca (vuelve al 12 % general). */
+  mayor?: MayorArticulo | null;
 };
+export type MayorArticulo = { pct: number; desde: number };
 export type MinimoArticulo = { BA: number; TS: number };
 export type ContadoArticulo = { pct: number; dias: number; cheques?: number[] };
 export type VendeArticulo = { suelto: boolean; combo: boolean };
@@ -65,11 +70,30 @@ export const CAMPOS_MASIVOS = ["subrubro", "flete", "contado", "bulto", "vende",
 /** V.0.12.76: los que entran con las fotos x: 2 (las de antes no los traen:
  *  si no estan, no quiere decir que no tenia). */
 export const CAMPOS_MASIVOS_2 = ["minimo"] as const;
+/** V.0.12.96: el que entra con las fotos x: 3 (las de antes no lo traen). */
+export const CAMPOS_MASIVOS_3 = ["mayor"] as const;
 /** V.0.12.76: el stock va en la foto solo si el cambio lo toca (st: 1): si
  *  no, una venta trabaria el deshacer de un cambio de precios. */
 export const CAMPOS_STOCK = ["stockBA", "stockTS"] as const;
 /** Los de siempre (los del Excel). */
 export const CAMPOS_FOTO = ["lista", "dtos", "recs", "lista1", "lista2", "iva", "tit", "fab"] as const;
+/** Lo que toca el costo o las listas. */
+const CAMPOS_PRECIO = ["lista", "cadena", "recargos", "lista1", "lista2", "iva", "contado"] as const;
+
+/** V.0.12.96: un articulo con el costo en dolares guarda la Lista 1 y la 2 en
+ *  pesos con el dolar del import (dolarRef); la pagina las mueve con el dolar
+ *  de hoy. Un Excel las trae con el dolar de hoy: no se pueden poner tal
+ *  cual, y se frena todo lo de precio. El markup masivo de la Lista 2 sale de
+ *  la Lista 1 guardada (la misma base): ese si pasa. Damian: "cambiar lista 2
+ *  de forma masiva, un porcentaje y que tome todos los articulos".
+ *  Ojo: aca no se sabe de que modo vino. Que margen o "subir precios" (que
+ *  tambien pueden traer solo lista2) no lleguen con dolares lo frena la
+ *  pagina (msCalcular). */
+export function frenaPorDolares(despues: DespuesExcel, origen: string): boolean {
+  const precio = CAMPOS_PRECIO.filter((k) => despues[k] !== undefined);
+  if (!precio.length) return false;
+  return !(origen === "masivo" && precio.every((k) => k === "lista2"));
+}
 
 export type CambioExcel = {
   cod: string;
@@ -91,7 +115,7 @@ export type FotoArticulo = {
   fab?: string;
   /** V.0.11.282: 1 = la foto trae tambien los campos masivos. Las de antes
    *  no los traen: para esas no se miran (si no, ninguna se podria deshacer). */
-  x?: 1 | 2;
+  x?: 1 | 2 | 3;
   /** V.0.12.76: 1 = la foto trae el stock (el cambio lo tocaba). */
   st?: 1;
   minimo?: MinimoArticulo;
@@ -104,6 +128,8 @@ export type FotoArticulo = {
   vende?: VendeArticulo;
   proveedor?: string;
   rubro?: string;
+  /** V.0.12.96: solo en las fotos x: 3. */
+  mayor?: MayorArticulo;
 };
 
 export const IVAS = [0, 10.5, 21, 27] as const;
@@ -262,6 +288,18 @@ export function limpiarCambioExcel(x: unknown): CambioExcel | string {
       despues.vende = o.suelto && o.combo ? null : { suelto: o.suelto, combo: o.combo };
     }
   }
+  if (d.mayor !== undefined) {
+    if (d.mayor === null) despues.mayor = null;
+    else {
+      const m = d.mayor as Record<string, unknown>;
+      const pct = m && typeof m === "object" && typeof m.pct === "number" ? m.pct : Number.NaN;
+      const desde = m && typeof m === "object" ? m.desde : undefined;
+      if (!Number.isFinite(pct) || pct < 0 || pct > 1000) return `${cod}: el markup mayorista va de 0 a 1000 %.`;
+      if (typeof desde !== "number" || !Number.isInteger(desde) || desde < 1 || desde > 100_000)
+        return `${cod}: el "desde" del mayorista va de 1 a 100.000 unidades.`;
+      despues.mayor = { pct: Math.round(pct * 100) / 100, desde };
+    }
+  }
   if (!Object.keys(despues).length) return `${cod}: no dice qué cambiar.`;
   return { cod, antes, despues };
 }
@@ -300,7 +338,7 @@ export function fotoDe(a: Record<string, unknown>, conStock = false): FotoArticu
   for (const k of ["dtos", "recs"] as const) if (Array.isArray(a[k])) f[k] = (a[k] as number[]).slice();
   for (const k of ["tit", "fab"] as const) if (typeof a[k] === "string") f[k] = a[k] as string;
   // V.0.11.282: los campos masivos.
-  f.x = 2;
+  f.x = 3;
   if (typeof a.subrubro === "string" && a.subrubro) f.subrubro = a.subrubro;
   if (typeof a.flete === "number" && a.flete > 0) f.flete = a.flete;
   const c = a.contado as ContadoArticulo | null | undefined;
@@ -314,6 +352,8 @@ export function fotoDe(a: Record<string, unknown>, conStock = false): FotoArticu
   const m = a.minimo as MinimoArticulo | null | undefined;
   if (m && typeof m === "object" && ((Number(m.BA) || 0) > 0 || (Number(m.TS) || 0) > 0))
     f.minimo = { BA: Number(m.BA) || 0, TS: Number(m.TS) || 0 };
+  const my = a.mayor as MayorArticulo | null | undefined;
+  if (my && typeof my === "object" && typeof my.pct === "number") f.mayor = { pct: my.pct, desde: Number.isFinite(Number(my.desde)) ? Number(my.desde) : 0 };
   if (conStock) {
     f.st = 1;
     for (const k of CAMPOS_STOCK) f[k] = typeof a[k] === "number" ? (a[k] as number) : 0;
@@ -325,6 +365,9 @@ const igualContado = (a?: ContadoArticulo, b?: ContadoArticulo): boolean =>
   (!a && !b) || (!!a && !!b && igualPlata(a.pct, b.pct) && a.dias === b.dias && igualLista(a.cheques, b.cheques));
 const minimoTxt = (m?: MinimoArticulo): string => (m ? `${m.BA || 0}|${m.TS || 0}` : "0|0");
 const vendeTxt = (v?: VendeArticulo): string => (v ? `${v.suelto !== false}|${v.combo !== false}` : "true|true");
+const mayorTxt = (m?: MayorArticulo): string => (m ? `${Math.round((Number(m.pct) || 0) * 100)}|${m.desde || 1}` : "");
+/** La version de la foto (las de antes de V.0.11.282 no tienen). */
+const verFoto = (f: FotoArticulo): number => f.x ?? 0;
 
 /** Un articulo vuelto a como estaba en la foto (para deshacer). Con una foto
  *  de antes de V.0.11.282 (sin x), solo los campos del Excel. */
@@ -333,7 +376,8 @@ export function volverAFoto<T extends Record<string, unknown>>(a: T, antes: Foto
   const ks: readonly string[] = [
     ...CAMPOS_FOTO,
     ...(antes.x ? CAMPOS_MASIVOS : []),
-    ...(antes.x === 2 ? CAMPOS_MASIVOS_2 : []),
+    ...(verFoto(antes) >= 2 ? CAMPOS_MASIVOS_2 : []),
+    ...(verFoto(antes) >= 3 ? CAMPOS_MASIVOS_3 : []),
     ...(antes.st ? CAMPOS_STOCK : []),
   ];
   for (const k of ks) {
@@ -367,7 +411,9 @@ export function mismaFoto(a: FotoArticulo, b: FotoArticulo): boolean {
         (a.rubro ?? "") === (b.rubro ?? ""))) &&
     // V.0.12.76: el minimo, si las dos fotos lo traen (x: 2); el stock, si
     // las dos lo llevan (st).
-    (!(a.x === 2 && b.x === 2) || minimoTxt(a.minimo) === minimoTxt(b.minimo)) &&
+    (!(verFoto(a) >= 2 && verFoto(b) >= 2) || minimoTxt(a.minimo) === minimoTxt(b.minimo)) &&
+    // V.0.12.96: el mayorista, si las dos fotos lo traen (x: 3).
+    (!(verFoto(a) >= 3 && verFoto(b) >= 3) || mayorTxt(a.mayor) === mayorTxt(b.mayor)) &&
     (!(a.st && b.st) || (igualPlata(a.stockBA, b.stockBA) && igualPlata(a.stockTS, b.stockTS)))
   );
 }
@@ -392,7 +438,7 @@ export function aplicarAlArticulo<T extends Record<string, unknown>>(a: T, d: De
     else delete n.fab;
   }
   // V.0.11.282: null lo saca.
-  for (const k of [...CAMPOS_MASIVOS, ...CAMPOS_MASIVOS_2]) {
+  for (const k of [...CAMPOS_MASIVOS, ...CAMPOS_MASIVOS_2, ...CAMPOS_MASIVOS_3]) {
     const v = d[k];
     if (v === undefined) continue;
     if (v === null) delete n[k];
