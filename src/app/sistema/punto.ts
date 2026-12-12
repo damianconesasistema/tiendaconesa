@@ -2264,8 +2264,9 @@ footer{
           <!-- V.0.12.96. Damián: "ponelo mas arriba eso para que se vea al lado
                de cerrar" (lo de dejar el pedido para que lo cobre otra
                persona). Antes estaba abajo, en el aviso de "Cobrando la venta
-               de...". Solo mientras se cobra un pedido de la caja. -->
-          <button class="b3" id="btnSoltar" type="button" style="padding:5px 13px" hidden title="No lo cobrás vos: vuelve a Pedidos por cobrar sin cobrar y lo puede tomar otra persona">Dejar para que lo cobre otro</button>
+               de...". Solo mientras se cobra un pedido de la caja.
+               V.0.12.97 (Damián: "ponelo en rojo eso"): rojo, para que se vea. -->
+          <button class="b1" id="btnSoltar" type="button" style="padding:5px 13px" hidden title="No lo cobrás vos: vuelve a Pedidos por cobrar sin cobrar y lo puede tomar otra persona">Dejar para que lo cobre otro</button>
           </span>
         </div>
         <!-- La tira de un renglón: lo mismo que los campos, para cuando
