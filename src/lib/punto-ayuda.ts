@@ -357,7 +357,7 @@ export const AYUDA: TemaAyuda[] = [
       "Para cambiar uno: abrilo con el lápiz, cambiá lo que haga falta y **Guardar los cambios**.",
       "Para uno nuevo: **Crear uno**. Para varios que se venden juntos: **Armar un combo**.",
       "**Cambios masivos** cambia muchos a la vez; **Subir Excel** trae los cambios de una planilla. Hay que tocar **Aplicar** y esperar el **Listo**: una franja arriba dice cuánto va y podés seguir trabajando.",
-      "En **Cambios masivos**, sin tildar nada ni filtrar, van todos los artículos. Tocás qué querés cambiar (por ejemplo **Markup Lista 2** o **Markup Mayorista**), ponés el % y abajo ves cómo queda cada uno antes de aplicar. Se puede deshacer desde **Cambios anteriores**.",
+      "En **Cambios masivos**, sin tildar nada ni filtrar, van todos los artículos. Tocás qué querés cambiar, ponés el % y abajo ves cómo queda cada uno antes de aplicar. En **Markups** están juntos la Lista 1 (% sobre el costo), la Lista 2 (% sobre la Lista 1) y la Lista Mayorista (% sobre el costo): la casilla que dejás vacía no se toca. Se puede deshacer desde **Cambios anteriores**.",
       "Del Excel solo se toma la columna que cambiaste. Si cambiás un descuento o la lista del proveedor, el markup queda igual y la Lista 1 y la 2 se recalculan.",
       "Si lo cambió otra persona, **Actualizar** (al lado de los filtros) trae los cambios sin recargar la página.",
       "**Eliminar el artículo** lo saca; se ven con **Ver los eliminados**.",

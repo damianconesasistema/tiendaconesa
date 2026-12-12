@@ -882,11 +882,16 @@ input.cx-mk:disabled{background:var(--surface-3); color:var(--ink-3)}
 .ms-pct input{flex:1; min-width:0; font-size:18px; font-weight:600; text-align:right}
 .ms-pct span{font-size:18px; font-weight:700; color:var(--ink-2)}
 .ms-ayuda{font-size:13px; color:var(--ink-2); margin:0}
+/* V.0.12.98: los tres markups en fila, con la ayuda abajo. */
+.ms-carga.ms-carga3{grid-template-columns:1fr; align-items:start}
+.ms-mks{display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px 16px}
+.ms-mk label small{display:block; font-weight:500; color:var(--ink-3); margin-top:1px}
+.ms-mk input::placeholder{font-size:13px; font-weight:400}
 .ms-igual{color:var(--ink-2)}
 .ms-hist{margin:14px 0 10px; font-size:13px}
 .ms-hist summary{cursor:pointer; font-weight:600; color:var(--ink-2); padding:4px 0}
 .ms-hist .cx-hist{margin-top:6px}
-@media (max-width:700px){ .ms-carga{grid-template-columns:1fr} .ms-grupo{grid-template-columns:1fr; gap:4px} .ms-g{padding-top:0} }
+@media (max-width:700px){ .ms-carga{grid-template-columns:1fr} .ms-mks{grid-template-columns:1fr} .ms-grupo{grid-template-columns:1fr; gap:4px} .ms-g{padding-top:0} }
 .ms-dos{display:flex; align-items:center; gap:6px}
 .ms-dos input{flex:1; min-width:0}
 .ms-dos span{font-size:13px; color:var(--ink-2); white-space:nowrap}
@@ -22718,13 +22723,12 @@ function inactEnMarco(f){
    flete, el subrubro, de a cuántos se compra y cómo se vende. Mismo camino
    que antes: revisión, solo los tildados de la tabla, Actividad y deshacer. */
 const MS_MODOS = [
-  { k:"l1", g:"Precio", c:"Markup Lista 1", t:"Markup Lista 1: % sobre el costo", costo:true, en:"pct", ph:"25",
-    ayuda:"La Lista 1 = costo (sin flete) × (1 + %). La Lista 2 queda con el mismo % sobre la Lista 1 que tenía cada artículo." },
-  { k:"l2", g:"Precio", c:"Markup Lista 2", t:"Markup Lista 2: % sobre la Lista 1", en:"pct", ph:"25",
-    ayuda:"La Lista 2 = Lista 1 × (1 + %). La Lista 1 no se toca. Vale también para los que tienen el costo en dólares." },
-  // V.0.12.96. Damián: "la lista mayorista no se le puede setear un markup".
-  { k:"may", g:"Precio", c:"Markup Mayorista", t:"Markup Lista Mayorista: % sobre el costo", en:"pct", ph:"12", min:0, max:400,
-    ayuda:"La Lista Mayorista = costo × (1 + %) y encima el % de Lista 2 de cada artículo. Es la que sale cuando en la venta elegís «Lista Mayorista». El que no tiene uno propio usa el 12 % general. La Lista 1 y la 2 no se tocan." },
+  // V.0.12.98. Damián: "alinea eso y pone también de markup lista 2 sobre
+  // lista 1 y markup lista mayorista": los tres markups juntos, en fila, y la
+  // casilla vacía no se toca. Antes eran tres botones (Markup Lista 1, Markup
+  // Lista 2 y, desde la V.0.12.96, Markup Mayorista).
+  { k:"mk", g:"Precio", c:"Markups", t:"Markups: Lista 1, Lista 2 y Lista Mayorista", en:"markups",
+    ayuda:"Poné el % solo en lo que quieras cambiar: la casilla vacía no se toca. Lista 1 = costo (sin flete) × (1 + %); si no ponés la Lista 2, queda con el mismo % sobre la Lista 1 que tenía cada uno. Lista 2 = Lista 1 × (1 + %). Lista Mayorista = costo × (1 + %) y encima el % de Lista 2 de cada uno (la que sale cuando en la venta elegís «Lista Mayorista»; el que no tiene uno propio usa el 12 % general). Con el costo en dólares, la Lista 1 no se cambia acá." },
   { k:"margen", g:"Precio", c:"Margen", t:"Margen: lo que deja el contado sobre el costo", costo:true, en:"pct", ph:"objetivo",
     ayuda:"La columna Margen de la lista. La Lista 2 se arma para que el contado deje ese % sobre el costo (con flete); la Lista 1 queda a la misma distancia de la 2 que tenía." },
   { k:"subir", g:"Precio", c:"Subir o bajar precios", t:"Subir o bajar los precios (Lista 1 y Lista 2)", en:"pct", ph:"5 o −5",
@@ -22759,7 +22763,7 @@ const MS_MODOS = [
 ];
 /** Los que tocan el costo o los precios (no van con combos ni en dólares,
     salvo el «l2», que sale de la Lista 1 guardada: V.0.12.96). */
-const MS_PRECIO = ["l1", "l2", "margen", "subir", "lista", "desc", "contado", "iva", "flete"];
+const MS_PRECIO = ["mk", "margen", "subir", "lista", "desc", "contado", "iva", "flete"];
 let MS = null;
 const msPctTxt = n => (n > 0 ? "" : n < 0 ? "−" : "") + pTxt(Math.round(Math.abs(n) * 10) / 10) + " %";
 const msMkTxt = p => (p.dtoGbp ? pTxt(Math.round(p.l1 * 10) / 10) : "—") + " · " + pTxt(Math.round(p.l2 * 10) / 10);
@@ -22771,6 +22775,20 @@ function msFiltroTxt(){
 /** Lo que escribiste, leído según lo que se cambia. */
 function msLeer(){
   const md = MS_MODOS.find(x => x.k === MS.modo), s = cxT(MS.val);
+  if(md.en === "markups"){
+    const sal = {}, err = [];
+    let alguno = false;
+    for(const [kk, nom, min, max] of [["l1", "Lista 1", -99, 1000], ["l2", "Lista 2", -99, 1000], ["may", "Mayorista", 0, 400]]){
+      const s2 = cxT(MS.mk[kk]); sal[kk] = null;
+      if(!s2) continue;
+      const v = cxN(s2);
+      if(v == null){ err.push(nom + ": escribí un número."); continue; }
+      if(v < min || v > max){ err.push(nom + ": va de " + pTxt(min) + " a " + pTxt(max) + " %."); continue; }
+      sal[kk] = v; alguno = true;
+    }
+    if(err.length) return { error: err.join(" ") };
+    return alguno ? { v: sal } : { falta:true };
+  }
   if(md.en === "pct"){
     const v = cxN(s); if(v == null) return { falta:true };
     if((md.min != null && v < md.min) || (md.max != null && v > md.max)) return { error:"Va de " + pTxt(md.min) + " a " + pTxt(md.max) + " %." };
@@ -22858,10 +22876,6 @@ function msTxtDe(k, a){
   if(k === "stock") return stockTxtDe(a);
   if(k === "minimo") return minimoTxtDe(a);
   if(k === "bulto") return +a.bulto > 1 ? "de a " + Math.floor(+a.bulto) : "suelto (de a 1)";
-  if(k === "may"){
-    const p = productoDeGbp(a), propio = a.mayor && +a.mayor.desde >= 1;
-    return (propio ? pTxt(+a.mayor.pct || 0) + " %" : pTxt(MAYOR_BASE) + " % (el general)") + (+p.costo > 0 ? " · " + fmt2(precioMayor(p)) : "");
-  }
   if(k === "vende"){
     const s = !(a.vende && a.vende.suelto === false), c = !(a.vende && a.vende.combo === false);
     return s && c ? "suelto y en combo" : s ? "solo suelto" : "solo en combo";
@@ -22882,8 +22896,9 @@ function msCalcular(){
     if(!a || !p0.gbp){ no("no es un artículo guardado en el servidor"); continue; }
     r.a = a;
     const combo = a.combo && Array.isArray(a.combo.piezas) && a.combo.piezas.length;
-    // V.0.12.96: el markup de la Lista 2 sí (sale de la Lista 1 guardada, la misma base).
-    if(precio && a.mon === "USD" && k !== "l2"){ no("tiene el costo en dólares: cambialo en la ficha"); continue; }
+    // V.0.12.96: el markup de la Lista 2 sí (sale de la Lista 1 guardada, la
+    // misma base). En «Markups» lo decide cada casilla (V.0.12.98).
+    if(precio && a.mon === "USD" && k !== "mk"){ no("tiene el costo en dólares: cambialo en la ficha"); continue; }
     if(precio && combo){ no("es un combo: el precio sale de sus piezas"); continue; }
     const p = productoDeGbp(a); r.p = p; r.p2 = p;
     if(md.costo && !p.dtoGbp){ no("no tiene la lista y los descuentos del proveedor (el costo sale de la Lista 1): no se puede calcular sobre el costo"); continue; }
@@ -22891,23 +22906,40 @@ function msCalcular(){
     if(md.cont && !p.dtoGbp){ no("no tiene la lista y los descuentos del proveedor: el descuento por pago contado no se aplica"); continue; }
     if(!lee || lee.falta || lee.error) continue;
     const v = lee.v, L1 = +a.lista1, L2 = +a.lista2, d = {};
-    if(k === "l1" || k === "l2" || k === "margen" || k === "subir"){
+    if(k === "mk"){
+      // V.0.12.98: los tres markups juntos; la casilla vacía no se toca. Lo
+      // que no se puede en este artículo se avisa y lo demás se aplica.
+      const salta = [];
+      let n1 = L1, n2 = L2;
+      if(v.l1 != null){
+        if(a.mon === "USD") salta.push("la Lista 1 no: tiene el costo en dólares (cambiala en la ficha)");
+        else if(!p.dtoGbp) salta.push("la Lista 1 no: no tiene la lista y los descuentos del proveedor (el costo sale de la Lista 1)");
+        else { const rel = L1 > 0 && L2 > 0 ? L2 / L1 : 1.25; n1 = cent(p.costoProducto * (1 + v.l1 / 100)); n2 = cent(n1 * rel); }
+      }
+      if(v.l2 != null) n2 = cent(n1 * (1 + v.l2 / 100));
+      if(v.l1 != null || v.l2 != null){
+        if(!(n1 > 0) || !(n2 > 0)){ no("el precio quedaría en cero o negativo"); continue; }
+        if(!cxIgual(n1, L1, 0.005)) d.lista1 = n1;
+        if(!cxIgual(n2, L2, 0.005)) d.lista2 = n2;
+      }
+      if(v.may != null){
+        if(!(+p.costo > 0)) salta.push("el mayorista no: no tiene costo");
+        else {
+          // El "desde" que tenía queda; el que usa el general y se pone al
+          // mismo % no cambia de precio.
+          const h = a.mayor && +a.mayor.desde >= 1 ? a.mayor : null, nv = Math.round(v.may * 100) / 100;
+          if(h ? !cxIgual(+h.pct || 0, nv, 0.001) : !cxIgual(nv, MAYOR_BASE, 0.001)) d.mayor = { pct: nv, desde: h ? Math.floor(+h.desde) : 1 };
+        }
+      }
+      if(salta.length){ if(!Object.keys(d).length){ no(salta.join(" · ")); continue; } r.avisos.push(...salta); }
+    } else if(k === "margen" || k === "subir"){
       const rel = L1 > 0 && L2 > 0 ? L2 / L1 : 1.25;
       let n1, n2;
       if(k === "margen"){ n2 = cent(p.costoProducto * (1 + v / 100) * RECARGO_1PAGO); n1 = cent(n2 / rel); }
-      else if(k === "l1"){ n1 = cent(p.costoProducto * (1 + v / 100)); n2 = cent(n1 * rel); }
-      else if(k === "l2"){ n1 = L1; n2 = cent(L1 * (1 + v / 100)); }
       else { n1 = cent(L1 * (1 + v / 100)); n2 = cent(L2 * (1 + v / 100)); }
       if(!(n1 > 0) || !(n2 > 0)){ no("el precio quedaría en cero o negativo"); continue; }
       if(!cxIgual(n1, L1, 0.005)) d.lista1 = n1;
       if(!cxIgual(n2, L2, 0.005)) d.lista2 = n2;
-    } else if(k === "may"){
-      // V.0.12.96: el % mayorista de cada uno; el "desde" que tenía queda.
-      if(combo){ no("es un combo: su precio sale de sus piezas"); continue; }
-      if(!(+p.costo > 0)){ no("no tiene costo: la Lista Mayorista sale del costo"); continue; }
-      const h = a.mayor && +a.mayor.desde >= 1 ? a.mayor : null, nv = Math.round(v * 100) / 100;
-      // El que usa el general y se pone al mismo % no cambia de precio: queda igual.
-      if(h ? !cxIgual(+h.pct || 0, nv, 0.001) : !cxIgual(nv, MAYOR_BASE, 0.001)) d.mayor = { pct: nv, desde: h ? Math.floor(+h.desde) : 1 };
     } else if(k === "lista"){
       const nl = cent(+a.lista * (1 + v / 100));
       if(!(nl > 0)){ no("la lista quedaría en cero o negativa"); continue; }
@@ -22960,7 +22992,7 @@ function msCalcular(){
     }
     r.d = d; r.estado = "cambia";
     // V.0.12.96: lo mismo que mira Revisar en «Listas al revés».
-    if(k === "may" && r.p2 && r.p2.may && listasMayor(r.p2).lista1 > lista1De(r.p2) + 0.01) r.avisos.push("el mayorista queda más caro que la Lista 1");
+    if(k === "mk" && r.p2 && r.p2.may && listasMayor(r.p2).lista1 > lista1De(r.p2) + 0.01) r.avisos.push("el mayorista queda más caro que la Lista 1");
     if(precio){
       if(margen(r.p2) < 0) r.avisos.push("pierde plata: el contado queda debajo del costo");
       const n1 = d.lista1 !== undefined ? d.lista1 : L1, n2 = d.lista2 !== undefined ? d.lista2 : L2;
@@ -22989,7 +23021,7 @@ function abrirMasivo(){
   if(apliYaHay()) return;
   apliSacar();
   const viejo = document.getElementById("msModal"); if(viejo) viejo.remove();
-  MS = { modo:"l1", val:"", dias:"60", sel:"__", acomp:true, tilde:{}, renglones:[], filtro:"cambia", aplicando:false, resultado:"",
+  MS = { modo:"mk", mk:{ l1:"", l2:"", may:"" }, val:"", dias:"60", sel:"__", acomp:true, tilde:{}, renglones:[], filtro:"cambia", aplicando:false, resultado:"",
     filtros: deTilde ? "tildados a mano" : msFiltroTxt(), total, cods, deTilde };
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "msModal";
@@ -23004,6 +23036,8 @@ function abrirMasivo(){
   fondo.addEventListener("change", msCambio);
   fondo.addEventListener("input", e => {
     if(e.target.id === "msVal"){ MS.val = e.target.value; msCalcular(); msPintarTabla(); }
+    const mk = e.target.dataset && e.target.dataset.msMk;
+    if(mk){ MS.mk[mk] = e.target.value; msCalcular(); msPintarTabla(); }
     if(e.target.id === "msDias"){ MS.dias = e.target.value; msCalcular(); msPintarTabla(); }
   });
   msCalcular(); msPintar(); ecPintar(); ecYa();
@@ -23014,6 +23048,12 @@ function msEntradaHtml(md){
   const ph = md.ph === "objetivo" ? "objetivo: " + (S.objetivo || 35) : (md.ph || "");
   const caja = (id, val, p) => '<input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" placeholder="' + atrib(p) + '" value="' + atrib(val) + '">';
   const opc = (v, t) => '<option value="' + atrib(v) + '"' + (MS.sel === v ? ' selected' : '') + '>' + txt(t) + '</option>';
+  if(md.en === "markups"){
+    const uno = (kk, id, t, sub) => '<div class="ms-mk"><label for="' + id + '">' + t + '<small>' + sub + '</small></label><div class="ms-pct">' +
+      '<input id="' + id + '" data-ms-mk="' + kk + '" type="text" inputmode="decimal" autocomplete="off" placeholder="no se toca" value="' + atrib(MS.mk[kk]) + '"><span>%</span></div></div>';
+    return '<div class="ms-mks">' + uno("l1", "msMk1", "Lista 1", "% sobre el costo") + uno("l2", "msMk2", "Lista 2", "% sobre la Lista 1") +
+      uno("may", "msMkM", "Lista Mayorista", "% sobre el costo") + '</div>';
+  }
   if(md.en === "pct") return '<label for="msVal">' + (md.k === "subir" || md.k === "lista" ? "Cuánto" : "Porcentaje") + '</label><div class="ms-pct">' + caja("msVal", MS.val, ph) + '<span>%</span></div>';
   if(md.en === "plata") return '<label for="msVal">Monto por unidad ($)</label>' + caja("msVal", MS.val, ph);
   if(md.en === "entero") return '<label for="msVal">Unidades</label>' + caja("msVal", MS.val, ph);
@@ -23069,7 +23109,7 @@ function msPintar(){
         MS_MODOS.filter(m => m.g === g).map(m => '<button type="button" class="ms-chip" aria-pressed="' + (m.k === MS.modo) + '" data-ms-modo="' + m.k + '" title="' + atrib(m.t) + '">' + txt(m.c || m.t) + '</button>').join("") +
       '</div></div>').join("") + '</div></div>' +
     '<div class="ms-paso">' + paso(2, txt(md.t)) +
-      '<div class="ms-carga"><div class="ms-entrada">' + msEntradaHtml(md) + '</div><p class="ms-ayuda" id="msAyuda">' + txt(md.ayuda) + '</p></div>' +
+      '<div class="ms-carga' + (md.en === "markups" ? ' ms-carga3' : '') + '"><div class="ms-entrada">' + msEntradaHtml(md) + '</div><p class="ms-ayuda" id="msAyuda">' + txt(md.ayuda) + '</p></div>' +
       (md.acomp ? '<div class="cx-opc"><label><input type="checkbox" id="msAcomp"' + (MS.acomp ? ' checked' : '') + '> La Lista 1 y la 2 acompañan al costo (queda el mismo margen)</label></div>' : '') +
     '</div>' +
     '<div id="msRes">' + (MS.resultado || '') + '</div>' +
@@ -23091,7 +23131,7 @@ function msPintarTabla(){
     .map(([kk, tt, c, mal]) => '<button type="button" data-ms-f="' + kk + '" aria-pressed="' + (f === kk) + '"' + (mal && c ? ' class="mal"' : '') + '>' + tt + ' (' + c.toLocaleString("es-AR") + ')</button>').join("") + '</div>';
   const lista = MS.renglones.filter(r => r.estado === f);
   if(lee.error) html += '<p class="cx-res mal">' + txt(lee.error) + '</p>';
-  else if(lee.falta && f === "cambia") html += '<p class="cx-nota">' + (MS_MODOS.find(x => x.k === k).en === "pct" ? "Escribí el porcentaje" : "Completá arriba lo nuevo") + ' y te muestro cómo queda cada uno antes de aplicar.</p>';
+  else if(lee.falta && f === "cambia") html += '<p class="cx-nota">' + ({ pct: "Escribí el porcentaje", markups: "Escribí al menos un porcentaje" }[MS_MODOS.find(x => x.k === k).en] || "Completá arriba lo nuevo") + ' y te muestro cómo queda cada uno antes de aplicar.</p>';
   else if(!lista.length) html += '<p class="cx-nota">' + (f === "cambia" ? "Con eso no cambia ninguno: ya lo tienen así." : "Ninguno.") + '</p>';
   else {
     const tope = 600;
@@ -23099,6 +23139,8 @@ function msPintarTabla(){
     const fl = (h, x, fmt) => cxIgual(h, x, 0.005) ? '<span class="ms-igual">' + fmt(h) + '</span>' : '<b>' + fmt(x) + '</b><small>era ' + fmt(h) + '</small>';
     const flT = (h, x) => h === x ? '<span class="ms-igual">' + txt(h) + '</span>' : '<b>' + txt(x) + '</b><small>era ' + txt(h) + '</small>';
     const chk = r => r.estado === "cambia" ? '<input type="checkbox" data-ms-t="' + atrib(r.cod) + '"' + (MS.tilde[r.cod] ? ' checked' : '') + ' aria-label="aplicar ' + atrib(r.cod) + '">' : '';
+    // V.0.12.98: con «Markups» se ve también el mayorista (su % y su precio).
+    const conMay = k === "mk", mkT = p => msMkTxt(p) + (conMay ? " · " + pTxt(Math.round(pctMayor(p) * 10) / 10) : "");
     const aviso = r => r.avisos.map(x => '<span class="cx-av' + (r.estado === "cambia" ? ' mal' : '') + '">' + txt(x) + '</span>').join("");
     const cuerpo = lista.slice(0, tope).map(r => {
       const nom = '<td class="nom">' + txt(r.cod) + '<small>' + txt(r.tit || "") + '</small></td>';
@@ -23107,20 +23149,22 @@ function msPintarTabla(){
         return '<tr><td>' + chk(r) + '</td>' + nom + '<td>' + txt(hoy) + '</td><td>' + (r.d ? '<b>' + txt(queda) + '</b>' : '') + '</td><td>' + aviso(r) + '</td></tr>';
       }
       const p = r.p, p2 = r.p2 || r.p;
-      if(!p) return '<tr><td></td>' + nom + '<td colspan="5"></td><td>' + aviso(r) + '</td></tr>';
+      if(!p) return '<tr><td></td>' + nom + '<td colspan="' + (conMay ? 6 : 5) + '"></td><td>' + aviso(r) + '</td></tr>';
       return '<tr><td>' + chk(r) + '</td>' + nom +
         '<td class="r">' + fl(cent(p.costo), cent(p2.costo), fmt2) + '</td>' +
-        '<td class="r">' + flT(msMkTxt(p), msMkTxt(p2)) + '</td>' +
+        '<td class="r">' + flT(mkT(p), mkT(p2)) + '</td>' +
         '<td class="r">' + fl(lista1De(p), lista1De(p2), fmt2) + '</td>' +
         '<td class="r">' + fl(cent(p.unPago), cent(p2.unPago), fmt2) + '</td>' +
+        (conMay ? '<td class="r">' + fl(precioMayor(p), precioMayor(p2), fmt2) + '</td>' : '') +
         '<td class="r">' + fl(margen(p), margen(p2), msPctTxt) + '</td>' +
         '<td>' + aviso(r) + '</td></tr>';
     }).join("");
-    const nCol = precio ? 8 : 5;
+    const nCol = precio ? (conMay ? 9 : 8) : 5;
     html += (f === "cambia" ? '<div class="cx-opc"><button class="b3" type="button" data-ms-todos="1" style="padding:3px 10px">Tildar todos</button>' +
         '<button class="b3" type="button" data-ms-todos="0" style="padding:3px 10px">Destildar todos</button></div>' : '') +
       '<div class="tabla-wrap" style="max-height:46vh;overflow:auto"><table class="densa cx-t ' + (precio ? 'ms8' : 'ms5') + '"><thead><tr><th></th><th>Código / artículo</th>' +
-      (precio ? '<th class="r">Costo c/IVA</th><th class="r">Markup L1 · L2 (%)</th><th class="r">Lista 1</th><th class="r">Lista 2</th><th class="r">Margen</th>'
+      (precio ? '<th class="r">Costo c/IVA</th><th class="r">Markup L1 · L2' + (conMay ? ' · May.' : '') + ' (%)</th><th class="r">Lista 1</th><th class="r">Lista 2</th>' +
+                (conMay ? '<th class="r">Mayorista</th>' : '') + '<th class="r">Margen</th>'
               : '<th>Hoy</th><th>Queda</th>') + '<th>Aviso</th></tr></thead><tbody>' + cuerpo +
       (lista.length > tope ? '<tr><td colspan="' + nCol + '" class="vacio">Se ven los primeros ' + tope + ' de ' + lista.length.toLocaleString("es-AR") + ' (se aplican todos los tildados)</td></tr>' : '') +
       '</tbody></table></div>';
@@ -23150,9 +23194,9 @@ function msCambio(e){
 /** V.0.12.96: qué cambiar, con los botones del paso 1. */
 function msElegirModo(k){
   if(!MS || MS.modo === k || !MS_MODOS.some(m => m.k === k)) return;
-  MS.modo = k; MS.val = ""; MS.sel = "__"; MS.tilde = {}; MS.resultado = ""; MS.filtro = "cambia";
+  MS.modo = k; MS.val = ""; MS.mk = { l1:"", l2:"", may:"" }; MS.sel = "__"; MS.tilde = {}; MS.resultado = ""; MS.filtro = "cambia";
   msCalcular(); msPintar();
-  setTimeout(() => { const i = document.getElementById("msVal"), s = document.getElementById("msSel"); const x = i && !i.hidden ? i : s; if(x) x.focus(); }, 30);
+  setTimeout(() => { const i = document.getElementById("msVal") || document.getElementById("msMk1"), s = document.getElementById("msSel"); const x = i && !i.hidden ? i : s; if(x) x.focus(); }, 30);
 }
 async function msClic(e){
   const t = e.target; if(!MS || APLI) return;
@@ -23168,9 +23212,13 @@ async function msClic(e){
 /** Lo que se hizo, en palabras (para el aviso, Actividad y Últimas subidas). */
 function msQueTxt(){
   const k = MS.modo, v = MS.leido && MS.leido.v;
-  if(k === "l1") return "Markup Lista 1 al " + pTxt(v) + " % sobre el costo";
-  if(k === "l2") return "Markup Lista 2 al " + pTxt(v) + " % sobre la Lista 1";
-  if(k === "may") return "Markup Lista Mayorista al " + pTxt(v) + " % sobre el costo";
+  if(k === "mk"){
+    const x = v || {}, ps = [];
+    if(x.l1 != null) ps.push("Lista 1 al " + pTxt(x.l1) + " % sobre el costo");
+    if(x.l2 != null) ps.push("Lista 2 al " + pTxt(x.l2) + " % sobre la Lista 1");
+    if(x.may != null) ps.push("Mayorista al " + pTxt(x.may) + " % sobre el costo");
+    return "Markups: " + ps.join(" · ");
+  }
   if(k === "margen") return "Margen al " + pTxt(v) + " % sobre el costo";
   if(k === "subir") return (v >= 0 ? "Subir " : "Bajar ") + pTxt(Math.abs(v)) + " % las dos listas";
   if(k === "lista") return "Lista del proveedor " + (v >= 0 ? "+" : "−") + pTxt(Math.abs(v)) + " %";

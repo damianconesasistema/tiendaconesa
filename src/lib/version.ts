@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.97";
+export const APP_VERSION = "V.0.12.98";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.98",
+    date: "2026-12-12",
+    changes: [
+      "Cambios masivos: los tres markups van juntos en «Markups», en fila: Lista 1 (% sobre el costo), Lista 2 (% sobre la Lista 1) y Lista Mayorista (% sobre el costo). Ponés el % solo en lo que querés cambiar; la casilla vacía no se toca. En la revisión se ven también el % y el precio mayorista.",
+    ],
+  },
   {
     version: "V.0.12.97",
     date: "2026-12-12",
