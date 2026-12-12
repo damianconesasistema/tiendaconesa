@@ -135,6 +135,14 @@ async function elEnvio(tx: Prisma.TransactionClient, id: string): Promise<PuntoT
   return f;
 }
 
+/** El stock de ahora de lo que movió ese envío. Es la respuesta a un pedido
+ *  repetido: la página del que lo reintentó (un corte) quedó con el de antes. */
+async function stockDe(tx: Prisma.TransactionClient, renglones: RenglonEnvio[]): Promise<StockArticulo[]> {
+  const cods = movimientos(renglones, renglones.map((r) => r.cant)).map((m) => m.cod);
+  const arts = await articulosEnTx(tx, [...new Set(cods)]);
+  return [...arts.values()].map((a) => ({ cod: a.cod, BA: Number(a.stockBA) || 0, TS: Number(a.stockTS) || 0 }));
+}
+
 /* -------------------------------------------------------------- escribir */
 
 /** Guarda el envío y baja el stock de Buenos Aires. `distinto`: ya estaba
@@ -149,7 +157,7 @@ export async function enviar(
     if (ya) {
       const envio = envioDe(ya);
       const distinto = !mismoPedido(envio.renglones, p.renglones) || envio.lleva !== p.lleva || envio.patente !== p.patente || envio.nota !== p.nota;
-      return { envio, yaEstaba: true, distinto, stock: [] };
+      return { envio, yaEstaba: true, distinto, stock: await stockDe(tx, envio.renglones) };
     }
     const cods = p.renglones.map((r) => r.cod);
     const arts = await articulosEnTx(tx, cods);
@@ -189,7 +197,7 @@ export async function recibirEnvio(p: PedidoLlegada, quien: Quien): Promise<Hech
     const f = await elEnvio(tx, p.id);
     const m = movidoDe(f);
     if (m.anulado) throw new NoSePudo("Ese envío está anulado: no se puede recibir.");
-    if (m.recibido) return { envio: envioDe(f), yaEstaba: true, stock: [] };
+    if (m.recibido) return { envio: envioDe(f), yaEstaba: true, stock: await stockDe(tx, m.renglones) };
     const recibido = recibir(m.renglones, p);
     if (typeof recibido === "string") throw new NoSePudo(recibido);
     const stock = await moverStockEnTx(tx, "TS", movimientos(m.renglones, recibido));
@@ -214,7 +222,7 @@ export async function resolverFaltante(p: PedidoResolucion, quien: Quien): Promi
     const m = movidoDe(f);
     const r = resolver(m, p, quien, new Date().toISOString());
     if (typeof r === "string") throw new NoSePudo(r);
-    if (r.repetido) return { envio: envioDe(f), yaEstaba: true, resolucion: r.resolucion, stock: [] };
+    if (r.repetido) return { envio: envioDe(f), yaEstaba: true, resolucion: r.resolucion, stock: await stockDe(tx, m.renglones) };
     const stock = r.dep ? await moverStockEnTx(tx, r.dep, r.movs) : [];
     const resoluciones = [...m.resoluciones, r.resolucion];
     const listo = await tx.puntoTransferencia.update({
@@ -235,7 +243,7 @@ export async function anularEnvio(
   return conCandado(async (tx) => {
     const f = await elEnvio(tx, p.id);
     const m = movidoDe(f);
-    if (m.anulado) return { envio: envioDe(f), yaEstaba: true, stock: [] };
+    if (m.anulado) return { envio: envioDe(f), yaEstaba: true, stock: await stockDe(tx, m.renglones) };
     const estado = estadoDe(m);
     if (p.estaba !== estado)
       throw new NoSePudo(

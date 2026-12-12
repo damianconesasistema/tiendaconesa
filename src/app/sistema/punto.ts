@@ -1376,6 +1376,37 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 #acForm .campo input, #acCarga .campo input, #acAnula .campo input{text-align:left}
 #acForm .ac-h5, #csAcopio .ac-h5{margin:0 0 6px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-2)}
 #acForm td small, #csAcopio td small{display:block; margin-top:1px; font-size:11.5px; color:var(--ink-3)}
+/* Los envíos a Córdoba: armar, recibir y lo que faltó. */
+.tf-vent .campo input{text-align:left}
+/* En el celular la ventana tapa el lugar de los avisos: con ella, adelante. */
+body:has(.tf-vent) #toast{z-index:3000; pointer-events:none}
+.tf-busca input{font-family:var(--font-b); font-size:14px}
+.tf-fila{display:grid; grid-template-columns:minmax(0,1fr) 84px 124px 28px; gap:6px 10px; align-items:center;
+  margin:0 16px; padding:9px 0; border-bottom:1px solid var(--line); font-size:13.5px}
+.tf-fila input, .tf-vent [data-tf-l], .tf-res input, .tf-res select{width:100%; padding:7px 9px; border:1px solid var(--line-2); border-radius:9px;
+  background:var(--surface); color:var(--ink); font:inherit; font-size:14px}
+.tf-fila input, .tf-vent [data-tf-l]{text-align:right}
+.tf-vent [data-tf-l]{width:78px}
+.tf-fila input:focus, .tf-vent [data-tf-l]:focus, .tf-res input:focus, .tf-res select:focus{border-color:var(--accent); outline:none}
+.tf-fila small, .tf-vent td small{display:block; margin-top:2px; font-size:11.5px; line-height:1.4; color:var(--ink-3)}
+.tf-plata{text-align:right; font-weight:600; white-space:nowrap}
+.tf-fila .x{border:0; background:none; font-size:20px; line-height:1; color:var(--ink-2); cursor:pointer}
+.tf-fila .x:hover{color:var(--accent)}
+.tf-ojo{color:var(--bad)}
+.tf-total{display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; padding:10px 16px 0; font-size:14px}
+.tf-total:empty{display:none}
+.tf-res{display:grid; grid-template-columns:96px minmax(0,1fr); gap:8px 12px; padding:10px 12px; border-radius:10px; background:var(--surface-2)}
+.tf-res > b, .tf-res .tf-ancho{grid-column:1 / -1}
+.tf-res label{display:flex; flex-direction:column; gap:4px; min-width:0; font-size:12px; color:var(--ink-2)}
+.tf-res .tf-der{text-align:right}
+@media (max-width:640px){
+  .tf-fila{grid-template-columns:84px minmax(0,1fr) 28px}
+  .tf-fila .tf-art{grid-column:1 / -1}
+  .tf-fila input, .tf-vent [data-tf-l], .tf-res input, .tf-res select, .tf-busca input{font-size:16px}
+  .tf-vent [data-tf-l]{width:64px}
+  .tf-vent .tabla-wrap th, .tf-vent .tabla-wrap td{padding-left:5px; padding-right:5px}
+  .tf-vent .envio-acc .b1{flex-basis:100%; order:-1}
+}
 /* V.0.11.291: el dólar de los artículos en dólares (Blue o BNA, compra). */
 .dol-art{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap;margin-top:3px;font-size:11.5px;color:var(--ink-2);white-space:nowrap}
 .dol-art select{font-size:11.5px;padding:1px 4px;border:1px solid var(--line-2);border-radius:5px;background:var(--surface)}
@@ -2220,6 +2251,8 @@ footer{
 <div class="pg-aviso" id="ncAviso" hidden></div>
 <!-- V.0.12.40: lo que está en scrap sin devolver, para Gerencia. -->
 <div class="pg-aviso" id="scAviso" hidden></div>
+<!-- Lo que viene en camino de Buenos Aires a Córdoba, y lo que faltó. -->
+<div class="pg-aviso" id="tfAviso" hidden></div>
 
 <main>
 
@@ -2498,6 +2531,7 @@ footer{
       <option value="nota-debito">Notas de débito</option>
       <option value="preparacion">En preparación (sin despachar)</option>
       <option value="acopio">En acopio (lo pagado que retira después)</option>
+      <option value="envios">Envíos a Córdoba</option>
       <option value="eliminados">Eliminados</option>
     </select>
     <select id="cpSuc" aria-label="Sucursal" hidden></select>
@@ -2926,6 +2960,11 @@ footer{
           <div class="sub-campo" id="aAcopioCaja" hidden>
             <span class="por" id="aAcopioInfo"></span>
             <div id="aAcopioCli" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div>
+          </div>
+          <!-- Lo que salió de Buenos Aires y todavía no llegó a Córdoba. -->
+          <div class="sub-campo" id="aEnvioCaja" hidden>
+            <span class="por" id="aEnvioInfo"></span>
+            <div id="aEnvioDe" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"></div>
           </div>
           <div class="sub-campo dos-chicos">
             <div><label for="aMinBA">Stock mínimo en Buenos Aires</label>
@@ -4434,6 +4473,19 @@ function acCelda(p, d){
     atrib(cantTxt(n) + " vendidos esperando retiro (acopio): en el depósito hay " + cantTxt(((p.dep && +p.dep[d]) || 0) + n)) +
     '">+' + cantTxt(n) + ' en acopio</small>';
 }
+/* Los envíos de Buenos Aires a Córdoba (más abajo, LOS ENVÍOS A CÓRDOBA).
+   TF.por[cod] = {n, de:[{numero, en, cant}]}: lo que salió de Buenos Aires y
+   todavía no llegó; no cuenta en ningún depósito. TF.abiertos: los envíos en
+   camino o con faltante, para el aviso de arriba. */
+const TF_URL = "/sistema/transferencias";
+const TF = { por:{}, abiertos:[], puede:{}, firma:"", sinPintar:false };
+function tfEnCamino(p){ const x = p && TF.por[p.cod]; return x ? (+x.n || 0) : 0; }
+/** El "+N en camino" debajo del stock de Córdoba, en Artículos. */
+function tfCelda(p, d){
+  const n = d === "TS" ? tfEnCamino(p) : 0; if(!(n > 0)) return "";
+  return '<small style="display:block;color:var(--ink-2);font-weight:600;white-space:nowrap" title="' +
+    atrib(cantTxt(n) + " que ya salieron de Buenos Aires: entran en este stock cuando se reciba el envío") + '">+' + cantTxt(n) + ' en camino</small>';
+}
 /** El stock contesta por el depósito de la sucursal en la que se está.
     V.0.12.39: lo que hay para vender (sin lo que está en scrap). */
 // Uno solo para todos los artículos: uno nuevo por cada artículo dejaba a los
@@ -5063,6 +5115,9 @@ const CP_ACC = [
   ["preparacion", "Sin despachar", "clock"],
   // V.0.12.95: lo pagado que el cliente retira después.
   ["acopio", "En acopio", "warehouse"],
+  // Damián, 12/12/2026: "es cuando se pasa mercaderia de buenos aires a
+  // cordoba". Solo con el permiso «Envíos entre depósitos».
+  ["envios", "Envíos a Córdoba", "truck"],
   // V.0.12.40: Damián, "esto del scrap debería aparecer en comprobante en el
   // recuadro de las opciones". V.0.12.44: abre la ventana flotante de Pasar a
   // scrap ahí mismo ("pongas la flotante dentro de comprobantes sin que
@@ -5071,7 +5126,7 @@ const CP_ACC = [
   ["eliminados", "Eliminados", "trash"]
 ];
 document.getElementById("accCp").innerHTML = CP_ACC.map(([v, t, k]) =>
-  '<button type="button" data-cp="' + v + '"' + (v === "nuevo" ? ' class="fuerte"' : v === "scrap" ? '' : ' aria-pressed="false"') + (v === "scrap" ? ' hidden' : '') + '>' +
+  '<button type="button" data-cp="' + v + '"' + (v === "nuevo" ? ' class="fuerte"' : v === "scrap" ? '' : ' aria-pressed="false"') + (v === "scrap" || v === "envios" ? ' hidden' : '') + '>' +
   '<span class="ic">' + icoSvg(k) + '</span>' + t + '</button>').join("");
 /** V.0.12.09: los Recibos los ven todos (ya no es un permiso; era "Ver
     Recibo X", V.0.11.236). Damián: "lo dejaría por default a todos". */
@@ -5083,8 +5138,11 @@ function pintarAccCp(){
     if(b.dataset.cp === "nuevo"){ try{ b.hidden = !puede("venta"); }catch(e){} continue; }
     if(b.dataset.cp === "scrap"){ let v = false; try{ v = scPuedePasar(); }catch(e){} b.hidden = !v; continue; }
     if(b.dataset.cp === "sin-comprobante"){ b.hidden = !veRecibosX(); }
+    if(b.dataset.cp === "envios"){ let v = false; try{ v = puede("envios"); }catch(e){} b.hidden = !v; }
     b.setAttribute("aria-pressed", String(b.dataset.cp === sel.value));
   }
+  // Los envíos a Córdoba no van por período: se ven los de 6 meses.
+  document.getElementById("cpDias").hidden = sel.value === "envios";
 }
 document.getElementById("accCp").addEventListener("click", e => {
   const b = e.target.closest("[data-cp]"); if(!b) return;
@@ -8232,7 +8290,7 @@ for(const id of ["aContDias", "xContDias"]){
 /** V.0.12.39: en la ficha, lo que está en scrap de cada depósito. Solo un
     artículo ya guardado y que no es combo (el combo pasa sus piezas). */
 function pintarScrapFicha(p){
-  try{ pintarAcopioFicha(p); }catch(e){ /* es una ayuda */ }
+  try{ pintarAcopioFicha(p); pintarEnvioFicha(p); }catch(e){ /* es una ayuda */ }
   const caja = document.getElementById("aScrapCaja"); if(!caja) return;
   const ok = !!(p && p.gbp && !esComboArt(p));
   caja.hidden = !ok; if(!ok) return;
@@ -13395,7 +13453,7 @@ const CLIENTES = [];
 /** V.0.12.39: la columna Stock de Artículos: el total y, si hay algo en
     scrap, cuánto y lo que queda para vender. */
 function stockCeldaArt(p){
-  const d = depAct(), s = scrapDe(p, d), ac = acCelda(p, d);
+  const d = depAct(), s = scrapDe(p, d), ac = acCelda(p, d) + tfCelda(p, d);
   if(!(s > 0)) return String(p.stock) + ac;
   return cantTxt(+p.dep[d] || 0) + '<small style="display:block;color:var(--warn);font-weight:600;white-space:nowrap" ' +
     'title="Roto o fallado, apartado para devolver al proveedor: sigue contando pero no está para vender">' +
@@ -15421,6 +15479,7 @@ async function pintarComprobantes(silencioso){
   const tipo = document.getElementById("cpTipo").value;
   // V.0.12.95: «En acopio» lista los acopios, no los comprobantes.
   if(tipo === "acopio"){ await cargarAcopiosCp(silencioso); return; }
+  if(tipo === "envios"){ await cargarEnviosCp(silencioso); return; }
   // V.0.12.04. Damián: "no tengo que ver los comprobantes de Traslasierra en
   // la sucursal de Sanitarios CNC, y así viceversa ... porque son otras
   // sucursales". Solo los de la sucursal en la que estás (la de la caja).
@@ -15468,6 +15527,7 @@ const numeroCorto = g => String(g.nroTexto || "").replace(/^[A-Z] /, "");
 function pintarListaCp(){
   // V.0.12.95: «En acopio» es otra lista (los acopios, no los comprobantes).
   if(document.getElementById("cpTipo").value === "acopio"){ pintarListaAcopioCp(); return; }
+  if(document.getElementById("cpTipo").value === "envios"){ pintarListaEnviosCp(); return; }
   ponerCabCp(false);
   const tb = document.getElementById("tbCp"), cuenta = document.getElementById("cpCount");
   const tbP = document.getElementById("tbPresu"), cuentaP = document.getElementById("cpCountPresu");
@@ -15568,6 +15628,7 @@ function pintarListaCp(){
 /* Los clics de las dos listas (Comprobantes y Presupuestos), en un solo lugar. */
 function clicCp(e){
   if(document.getElementById("cpTipo").value === "acopio"){ clicAcopioCp(e); return; }
+  if(document.getElementById("cpTipo").value === "envios"){ clicEnviosCp(e); return; }
   const b = e.target.closest("[data-pasar]");
   if(b){ const d = CP.docs.find(x => x.id === b.dataset.pasar); if(d) pasarAVenta(d); return; }
   const acc = e.target.closest("[data-acc]");
@@ -20862,6 +20923,10 @@ function cxRevisarPunto(m){
       // V.0.12.95: el stock es lo que hay para vender; lo del acopio ya salió.
       if(d["stock" + dep] !== undefined && acopioDe(p, dep) > 0)
         r.avisos.push("tiene " + cantTxt(acopioDe(p, dep)) + " en acopio en " + nombreDep(dep) + ": el stock es lo que hay para vender, no sumes lo que está en acopio");
+      // Lo que está en camino a Córdoba no cuenta en ningún depósito.
+      if(d["stock" + dep] !== undefined && tfEnCamino(p) > 0)
+        r.avisos.push("tiene " + cantTxt(tfEnCamino(p)) + " en camino a Córdoba: " +
+          (dep === "TS" ? "se suman solos al recibir el envío, no los sumes" : "ya salieron del stock de Buenos Aires, no los sumes"));
     }
     if(col.mba >= 0 || col.mts >= 0){
       const h = minimoDe(a);
@@ -24819,13 +24884,15 @@ function ponerCabCp(ac){
   const tb = document.getElementById("tbCp"); if(!tb) return;
   const card = tb.closest(".card"), tr = card && card.querySelector("thead tr"), h = card && card.querySelector(".card-h h3");
   if(!tr) return;
-  const modo = ac ? "acopio" : "cp";
+  const modo = ac === "envios" ? "envios" : ac ? "acopio" : "cp";
   if(tr.dataset.modo === modo) return;
   tr.dataset.modo = modo;
-  tr.innerHTML = ac
+  tr.innerHTML = modo === "envios"
+    ? '<th>Salió</th><th>Envío</th><th>Lo lleva</th><th>Artículos</th><th class="r">Al costo</th><th></th>'
+    : ac
     ? '<th>Desde</th><th>Acopio</th><th>Cliente</th><th>Falta retirar</th><th class="r">Unid.</th><th></th>'
     : '<th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th></th>';
-  if(h) h.textContent = ac ? "En acopio" : "Comprobantes";
+  if(h) h.textContent = modo === "envios" ? "Envíos a Córdoba" : ac ? "En acopio" : "Comprobantes";
 }
 async function cargarAcopiosCp(silencioso){
   const este = ++CP.pedido;
@@ -25235,6 +25302,485 @@ function abrirAnularAcopio(a){
   fondo.querySelector("#acMot").focus();
 }
 
+/* ======================================= LOS ENVÍOS A CÓRDOBA
+   Damián, 12/12/2026: "necesito armar una tranferencia de depositos de
+   mercaderia", "es cuando se pasa mercaderia de buenos aires a cordoba",
+   "internamente al valor de costo mas iva". Buenos Aires arma el envío (baja
+   su stock y sale el remito interno), Córdoba dice qué llegó (sube el suyo) y
+   lo que falta queda a la vista hasta que alguien diga qué pasó
+   (docs/superpowers/specs/2026-12-12-transferencia-design.md, servidor en
+   src/app/sistema/transferencias/route.ts). TF está arriba, con el acopio. */
+/* [envios:ini] Las cuentas, iguales a las de src/lib/punto-transferencia-
+   reglas.ts (scripts/pruebas/punto-transferencia-pantalla.test.ts). */
+function tfR3(n){ return Math.round((+n || 0) * 1000) / 1000; }
+/** Lo que no llegó de ese renglón y todavía nadie dijo qué pasó. */
+function tfFalta(e, i){
+  const r = e && (e.renglones || [])[i];
+  if(!r || !Array.isArray(e.recibido) || e.estado === "anulado") return 0;
+  const resuelto = (e.resoluciones || []).reduce((s, x) => s + (x.i === i ? +x.cant || 0 : 0), 0);
+  const f = tfR3(r.cant - (+e.recibido[i] || 0) - resuelto);
+  return f > 0 ? f : 0;
+}
+function tfFaltaTotal(e){ return tfR3(((e && e.renglones) || []).reduce((s, r, i) => s + tfFalta(e, i), 0)); }
+function tfUnidades(ren){ return tfR3((ren || []).reduce((s, r) => s + (+r.cant || 0), 0)); }
+function tfTotal(ren){
+  const c2 = n => Math.round((+n || 0) * 100) / 100;
+  return c2((ren || []).reduce((s, r) => s + c2((+r.cant || 0) * (+r.costo || 0)), 0));
+}
+/** Si en Buenos Aires no alcanza se avisa, pero se puede mandar igual. */
+function tfAvisoStock(hay, cant){
+  const h = +hay || 0, f = tfR3((+cant || 0) - h);
+  if(!(f > 0)) return "";
+  return h > 0 ? "En Buenos Aires hay " + cantTxt(h) + ": faltan " + cantTxt(f) + "." : "No hay en Buenos Aires según Punto.";
+}
+/** Lo escrito en «Llegó distinto»: de cada artículo hay que decir cuánto
+    llegó (0 si no llegó), y no puede llegar más de lo que salió. */
+function tfLlegada(ren, valores){
+  const llego = [];
+  for(let i = 0; i < ren.length; i++){
+    const r = ren[i], v = String(valores[i] == null ? "" : valores[i]).trim();
+    const que = String(r.tit || r.cod).slice(0, 40);
+    const n = cantDe(v);
+    if(!n && !/^[0,. ]+$/.test(v)) return { i, error: "Poné cuánto llegó de " + que + " (0 si no llegó)." };
+    if(n > r.cant + 0.0005) return { i, error: "De " + que + " salieron " + cantTxt(r.cant) + ": no pueden llegar " + cantTxt(n) + "." };
+    if(n && !r.fr && !esEntera(n)) return { i, error: que + " va en unidades enteras." };
+    llego.push({ i, cant: n });
+  }
+  return { llego };
+}
+/** El envío a medio armar que quedó en esta compu, o null. */
+function tfBorradorLeido(t){
+  let b = null; try{ b = JSON.parse(t); }catch(e){ return null; }
+  if(!b || typeof b !== "object" || typeof b.idLocal !== "string" || !Array.isArray(b.ren)) return null;
+  const s = x => typeof x === "string" ? x : "";
+  return { idLocal: b.idLocal, ren: b.ren.filter(r => r && typeof r.cod === "string" && r.cod).map(r => ({ cod: r.cod, cant: typeof r.cant === "number" && r.cant > 0 ? r.cant : 0 })),
+    lleva: s(b.lleva), patente: s(b.patente), nota: s(b.nota) };
+}
+/* [envios:fin] */
+function tfVe(){ try{ return puede("envios"); }catch(e){ return false; } }
+function tfNro(n){ return "TR-" + String(+n || 0).padStart(8, "0"); }
+function tfUn(n){ return cantTxt(n) + (+n === 1 ? " unidad" : " unidades"); }
+function tfPill(e){
+  return e.estado === "camino" ? '<span class="pill p-warn">en camino</span>'
+    : e.estado === "faltante" ? '<span class="pill p-bad">' + (tfFaltaTotal(e) === 1 ? "falta 1" : "faltan " + cantTxt(tfFaltaTotal(e))) + '</span>'
+    : e.estado === "anulado" ? '<span class="pill p-n">anulado</span>' : '<span class="pill p-ok">recibido</span>';
+}
+function tfQueLleva(e, max){
+  const l = e.renglones || [];
+  return l.slice(0, max).map(r => cantTxt(r.cant) + " × " + String(r.tit || r.cod).slice(0, 34)).join(", ") + (l.length > max ? " y " + (l.length - max) + " más" : "");
+}
+
+/* Lo que está en camino (para Artículos) y lo que sigue abierto (para el
+   aviso de arriba). Repinta con la misma regla que el acopio. */
+async function traerEnvios(forzar){
+  const d = await pedirJson("GET", TF_URL + "?resumen=1");
+  if(!d || d.error || !d.enCamino || typeof d.enCamino !== "object") return false;
+  const firma = JSON.stringify(d.enCamino);
+  if(firma !== TF.firma) TF.sinPintar = true;
+  TF.por = d.enCamino; TF.abiertos = Array.isArray(d.abiertos) ? d.abiertos : []; TF.puede = d.puede || {}; TF.firma = firma;
+  pintarAvisoEnvios();
+  if(!TF.sinPintar) return true;
+  const foco = document.activeElement;
+  const ocupado = EMITIENDO || ventanitaAbierta() || !!(foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName || ""));
+  if(ocupado && !forzar) return true;
+  TF.sinPintar = false;
+  try{ if(vistaActual() === "productos") pintarProd(); }catch(e){ /* es una ayuda */ }
+  return true;
+}
+setInterval(() => { traerEnvios().catch(() => {}); }, 10 * 60e3);
+/** Después de algo que hizo este usuario: todo lo que muestra los envíos. */
+function tfTrasCambio(){
+  traerEnvios(true).catch(() => {});
+  try{ if(vistaActual() === "comprobantes" && document.getElementById("cpTipo").value === "envios") cargarEnviosCp("ya"); }catch(e){}
+}
+
+/* El aviso de arriba: al que trabaja en Traslasierra, lo que viene en camino;
+   a Gerencia, lo que faltó. La X lo oculta por hoy (o hasta que haya otro). */
+const TF_AVISO_KEY = "punto.envios.avisoCerrado";
+function pintarAvisoEnvios(){
+  const b = document.getElementById("tfAviso"); if(!b) return;
+  let cam = [], fal = [];
+  try{
+    if(tfVe() && puedeSuc("tsl")) cam = TF.abiertos.filter(x => x.estado === "camino");
+    if(tfVe() && puede("gerencia")) fal = TF.abiertos.filter(x => x.estado === "faltante");
+  }catch(e){}
+  if(!cam.length && !fal.length){ b.hidden = true; return; }
+  const clave = hoyLocal() + "|" + cam.map(x => x.numero).join(",") + "|" + fal.map(x => x.numero + ":" + x.falta).join(",");
+  let cerrado = ""; try{ cerrado = localStorage.getItem(TF_AVISO_KEY) || ""; }catch(e){}
+  if(cerrado === clave){ b.hidden = true; return; }
+  b.dataset.tfVisto = clave;
+  const bt = (x, t) => ' <button class="b2" type="button" data-tf-abrir="' + atrib(x.id) + '" style="padding:4px 12px">' + txt(tfNro(x.numero) + " · " + t) + '</button>';
+  const sumaF = tfR3(fal.reduce((s, x) => s + (+x.falta || 0), 0));
+  b.innerHTML = '<span>' +
+    (cam.length ? '<b>' + (cam.length === 1 ? 'Hay 1 envío en camino' : 'Hay ' + cam.length + ' envíos en camino') + ' desde Buenos Aires.</b> Cuando ' +
+      (cam.length === 1 ? 'llegue, abrilo' : 'lleguen, abrilos') + ' y tocá «Llegó todo».' + cam.slice(0, 4).map(x => bt(x, tfUn(x.unidades))).join("") : '') +
+    (cam.length && fal.length ? '<br>' : '') +
+    (fal.length ? '<b>' + (sumaF === 1 ? 'Falta 1 unidad' : 'Faltan ' + cantTxt(sumaF) + ' unidades') + '</b> de lo que se mandó a Córdoba.' +
+      fal.slice(0, 4).map(x => bt(x, x.falta === 1 ? "falta 1" : "faltan " + cantTxt(x.falta))).join("") : '') + '</span>' +
+    (puede("comprobantes") ? '<button class="b1 pg-ir" type="button" data-tf-ir>Ver todos</button>' : '') +
+    '<button class="pg-x" type="button" data-tf-cerrar aria-label="Ocultar el aviso" title="Ocultar por hoy">×</button>';
+  b.hidden = false;
+}
+document.getElementById("tfAviso").addEventListener("click", e => {
+  const b = document.getElementById("tfAviso");
+  if(e.target.closest("[data-tf-cerrar]")){ try{ localStorage.setItem(TF_AVISO_KEY, b.dataset.tfVisto || ""); }catch(e2){} b.hidden = true; return; }
+  if(!e.target.closest("[data-tf-ir]")) return;
+  const sel = document.getElementById("cpTipo");
+  if(sel.value !== "envios"){ sel.value = "envios"; pintarAccCp(); CP.abierto = null; }
+  abrirVista("comprobantes");
+  pintarComprobantes();
+});
+document.addEventListener("click", e => {
+  const b = e.target && e.target.closest ? e.target.closest("[data-tf-abrir]") : null;
+  if(b){ e.preventDefault(); tfAbrir(b.dataset.tfAbrir); }
+});
+
+/** En la ficha del artículo: en qué envío está lo que salió y no llegó. */
+function pintarEnvioFicha(p){
+  const caja = document.getElementById("aEnvioCaja"); if(!caja) return;
+  const x = p && TF.por[p.cod], de = (x && x.de) || [];
+  caja.hidden = !de.length; if(!de.length) return;
+  document.getElementById("aEnvioInfo").innerHTML = "<b>En camino a Córdoba: " + cantTxt(x.n) +
+    ".</b> Ya salió del stock de Buenos Aires y entra en el de Córdoba cuando lo reciban.";
+  document.getElementById("aEnvioDe").innerHTML = de.map(v => {
+    const t = tfNro(v.numero) + " · salió el " + fechaAR(v.en) + " · " + cantTxt(v.cant);
+    const ab = TF.abiertos.find(y => y.numero === v.numero);
+    return ab ? '<button class="b2" type="button" data-tf-abrir="' + atrib(ab.id) + '" style="padding:4px 12px">' + txt(t) + '</button>' : '<span class="por">' + txt(t) + '</span>';
+  }).join("");
+}
+
+/* ---- Comprobantes → Envíos a Córdoba */
+async function cargarEnviosCp(silencioso){
+  // El refresco es cada 15 segundos: acá alcanza con uno por minuto.
+  if(silencioso === true && Date.now() - (CP.enviosEn || 0) < 60e3) return;
+  const este = ++CP.pedido;
+  if(!silencioso){ CP.cargando = true; pintarListaCp(); }
+  const d = await pedirJson("GET", TF_URL);
+  if(este !== CP.pedido) return;
+  CP.cargando = false;
+  if(!d || d.error){
+    if(silencioso) return;
+    CP.envios = []; CP.error = (d && d.error) || "No pude leer los envíos."; pintarListaCp(); return;
+  }
+  CP.error = ""; CP.envios = Array.isArray(d.envios) ? d.envios : []; CP.enviosEn = Date.now();
+  TF.puede = d.puede || {};
+  if(d.enCamino && typeof d.enCamino === "object") TF.por = d.enCamino;
+  pintarListaCp();
+}
+function pintarListaEnviosCp(){
+  const tb = document.getElementById("tbCp"), cuenta = document.getElementById("cpCount");
+  tb.closest(".card").hidden = false;
+  document.getElementById("cardPresu").hidden = true;
+  ponerCabCp("envios");
+  const todos = CP.envios || [], ver = CP.tfVer || "todos";
+  const cuantos = k => todos.filter(x => x.estado === k).length;
+  const chip = (k, t) => '<button class="' + (ver === k ? "b1" : "b2") + '" type="button" data-tf-ver="' + k + '" aria-pressed="' + (ver === k) + '" style="padding:5px 14px">' + t + '</button>';
+  const barra = '<tr class="ac-barra"><td colspan="6"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+    chip("todos", "Todos") + chip("camino", "En camino" + (cuantos("camino") ? " (" + cuantos("camino") + ")" : "")) +
+    chip("faltante", "Con faltante" + (cuantos("faltante") ? " (" + cuantos("faltante") + ")" : "")) +
+    (tfVe() ? '<button class="b1" type="button" data-tf-armar style="padding:7px 16px;margin-left:auto">Armar envío</button>' : '') + '</div></td></tr>';
+  const vacio = t => '<tr><td colspan="6" class="vacio">' + t + '</td></tr>';
+  if(CP.cargando && !todos.length){ tb.innerHTML = barra + vacio("Buscando…"); cuenta.textContent = ""; return; }
+  if(CP.error){ tb.innerHTML = barra + vacio(txt(CP.error)); cuenta.textContent = ""; return; }
+  const toks = plano(document.getElementById("cpBusca").value).split(/\\s+/).filter(Boolean);
+  const lista = todos.filter(x => ver === "todos" || x.estado === ver).filter(x => {
+    if(!toks.length) return true;
+    const t = plano(tfNro(x.numero) + " " + x.lleva + " " + x.patente + " " + x.nombre + " " + x.usuario + " " + x.nota + " " +
+      (x.renglones || []).map(r => r.cod + " " + r.fab + " " + r.tit).join(" "));
+    return toks.every(k => t.indexOf(k) >= 0);
+  });
+  cuenta.textContent = "De Buenos Aires a Córdoba · " + lista.length + (lista.length === 1 ? " envío" : " envíos") + " · los últimos 6 meses y lo que sigue abierto";
+  const fila = x => {
+    const bt = (acc, t, cl, ti) => '<button class="' + cl + '" type="button" data-tf-acc="' + acc + '" data-id="' + atrib(x.id) + '"' + (ti ? ' title="' + atrib(ti) + '"' : '') + '>' + t + '</button>';
+    return '<tr class="cp-fila" data-tf-fila="' + atrib(x.id) + '">' +
+      '<td class="num" style="font-size:12.5px">' + fechaAR(x.creadoEn) + '<small>' + horaAR(x.creadoEn) + '</small></td>' +
+      '<td><b>' + tfNro(x.numero) + '</b> ' + tfPill(x) + '<small>' + (x.estado === "camino" ? 'salió ' + acHace(x.creadoEn) : x.estado === "anulado" ? txt(x.motivoAnula || "") : 'recibido el ' + fechaAR(x.recibidoEn)) + '</small></td>' +
+      '<td>' + txt(x.lleva) + (x.patente ? '<small>' + txt(x.patente) + '</small>' : '') + '</td>' +
+      '<td>' + txt(tfQueLleva(x, 2)) + '<small>armó ' + txt(x.nombre || x.usuario) + '</small></td>' +
+      '<td class="r" style="font-weight:600">' + fmt2(x.total) + '<small>' + tfUn(x.unidades) + '</small></td>' +
+      '<td class="r cp-acc">' +
+        (x.estado === "camino" ? bt("ver", "Recibir", "b1", "Decir qué llegó a Córdoba") : x.estado === "faltante" ? bt("ver", "Resolver", "b1", "Decir qué pasó con lo que faltó") : bt("ver", "Ver", "b2")) +
+        bt("remito", "Remito", "b2", "Imprime el remito interno") +
+      '</td></tr>';
+  };
+  tb.innerHTML = barra + (lista.length ? lista.map(fila).join("") : vacio(toks.length ? "Nada coincide con lo que buscás."
+    : ver === "camino" ? "No hay nada en camino." : ver === "faltante" ? "No hay faltantes." : "Todavía no hay envíos. Con «Armar envío» se carga el primero."));
+}
+function clicEnviosCp(e){
+  if(e.target.closest("[data-tf-armar]")){ tfArmar(); return; }
+  const v = e.target.closest("[data-tf-ver]"); if(v){ CP.tfVer = v.dataset.tfVer; pintarListaCp(); return; }
+  const b = e.target.closest("[data-tf-acc]"), f = b ? null : e.target.closest("tr[data-tf-fila]");
+  const id = b ? b.dataset.id : f ? f.dataset.tfFila : "";
+  const x = id && (CP.envios || []).find(y => y.id === id); if(!x) return;
+  if(b && b.dataset.tfAcc === "remito"){ tfPdf(x, b); return; }
+  tfAbrir(x.id);
+}
+
+/** El remito interno, a la impresora. */
+async function tfPdf(x, boton){
+  if(boton) boton.disabled = true;
+  try{
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30000);
+    const r = await fetch(TF_URL + "?pdf=" + encodeURIComponent(x.id), { cache:"no-store", credentials:"same-origin", signal:ctl.signal });
+    clearTimeout(t);
+    if(r.status === 401){ toast("Se cerró tu sesión: entrá de nuevo con tu usuario."); return; }
+    if(!r.ok || (r.headers.get("Content-Type") || "").indexOf("application/pdf") < 0){
+      const j = await r.json().catch(() => null);
+      toast((j && j.error) || "No pude armar el remito. Probá de nuevo.");
+      return;
+    }
+    mandarAImprimir(URL.createObjectURL(await r.blob()));
+  }catch(e){
+    toast("No pude traer el remito: revisá la conexión y probá de nuevo.");
+  }finally{
+    if(boton) boton.disabled = false;
+  }
+}
+/** Una ventana y cómo se cierra. Mientras se guarda no se cierra: si no, no
+    se sabría si quedó. */
+function tfVentana(id, titulo, cuerpo){
+  const viejo = document.getElementById(id); if(viejo) viejo.remove();
+  const f = document.createElement("div");
+  f.className = "envio tf-vent"; f.id = id;
+  f.innerHTML = '<div class="envio-caja" style="width:min(760px,100%)" role="dialog" aria-label="' + atrib(titulo) + '">' +
+    '<div class="envio-h"><h3>' + txt(titulo) + '</h3><button class="x" type="button" data-tf-no aria-label="cerrar">×</button></div>' + cuerpo + '</div>';
+  document.body.appendChild(f);
+  const v = { f, guardando:false, $: s => f.querySelector(s), fin: () => { if(!v.guardando) f.remove(); } };
+  f.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); v.fin(); } });
+  f.addEventListener("click", e => { if(e.target === f || e.target.closest("[data-tf-no]")) v.fin(); });
+  return v;
+}
+/** Guarda algo del envío; null si no se pudo (ya avisó). */
+async function tfGuardar(v, boton, cuerpo){
+  if(v.guardando) return null;
+  v.guardando = true; boton.disabled = true;
+  const d = await pedirJson("POST", TF_URL, Object.assign({ yo: soyYo() }, cuerpo));
+  v.guardando = false; boton.disabled = false;
+  if(!d || d.error || !d.envio){ toast((d && d.error) || "No se pudo guardar. Probá de nuevo: no se duplica."); return null; }
+  ponerStockServidor(d.stock);
+  tfTrasCambio();
+  return d;
+}
+
+/* ---- armar: sale de Buenos Aires */
+const tfClaveBorrador = () => "punto.envio.borrador." + soyYo();
+function tfArmar(){
+  if(!tfVe()){ toast("Tu usuario no tiene «Envíos entre depósitos» (se tilda en Usuarios)."); return; }
+  const nuevo = () => ({ idLocal: acIdLocal(), ren:[], lleva:"", patente:"", nota:"" });
+  let guardado = null; try{ guardado = tfBorradorLeido(localStorage.getItem(tfClaveBorrador())); }catch(e){}
+  let ed = guardado || nuevo();
+  const v = tfVentana("tfArma", "Enviar a Córdoba",
+    '<p class="envio-n">Sale del stock de Buenos Aires y queda <b>en camino</b> hasta que Córdoba lo reciba. Va al costo con IVA. Es un movimiento interno: no pasa por ARCA.</p>' +
+    '<div class="envio-link tf-busca"><label for="tfArt">Artículos *</label><div style="position:relative">' +
+      '<input id="tfArt" type="text" placeholder="Nombre, código o código de barras" autocomplete="off" spellcheck="false">' +
+      '<div class="combo-res" id="tfRes" hidden></div></div></div>' +
+    '<div id="tfRen"></div><div class="tf-total" id="tfTot"></div>' +
+    '<div class="campos">' +
+      '<div class="campo"><label for="tfLleva">Quién lo lleva *</label><input id="tfLleva" type="text" maxlength="80" autocomplete="off"></div>' +
+      '<div class="campo"><label for="tfPat">Patente</label><input id="tfPat" type="text" maxlength="12" autocomplete="off" style="text-transform:uppercase"></div>' +
+      '<div class="campo" style="grid-column:1 / -1"><label for="tfNota">Nota</label><input id="tfNota" type="text" maxlength="300" autocomplete="off"></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-tf-no>Seguir después</button><button class="b3" type="button" id="tfVaciar">Vaciar</button>' +
+      '<button class="b1" type="button" id="tfOk">Confirmar el envío</button></div>');
+  const $ = v.$, q = $("#tfArt"), res = $("#tfRes");
+  // Lo cargado queda en esta compu (sin los costos) hasta confirmar: cerrar
+  // sin querer, o un corte, no lo pierde. Con su marca: si se había guardado y
+  // no llegó la respuesta, confirmar otra vez no manda dos.
+  const guardar = () => { try{ localStorage.setItem(tfClaveBorrador(), JSON.stringify(ed)); }catch(e){} };
+  const conCosto = () => ed.ren.map(r => { const p = prod(r.cod); return { cod:r.cod, cant:r.cant, costo: p ? cent(p.costo) : 0 }; });
+  const cuentas = () => {
+    const cc = conCosto();
+    for(const f of v.f.querySelectorAll("[data-tf-i]")){
+      const i = +f.dataset.tfI, r = ed.ren[i], p = r && prod(r.cod); if(!r) continue;
+      const hay = p ? paraVenderDe(p, "BA") : 0, ya = tfEnCamino(p), ojo = p ? tfAvisoStock(hay, r.cant) : "Ya no está en Artículos: sacalo del envío.";
+      f.querySelector(".tf-info").innerHTML = (p ? 'Buenos Aires: ' + cantTxt(hay) + (veDep("TS") ? ' · Córdoba: ' + cantTxt(paraVenderDe(p, "TS")) : '') +
+        (ya > 0 ? ' · <b>' + cantTxt(ya) + ' ya en camino</b>' : '') + ' · ' + (cc[i].costo > 0 ? fmt2(cc[i].costo) + ' c/u' : 'sin costo') : '') + (ojo ? ' <b class="tf-ojo">' + txt(ojo) + '</b>' : '');
+      f.querySelector(".tf-plata").textContent = cc[i].costo > 0 ? fmt2(cent(r.cant * cc[i].costo)) : "—";
+    }
+    $("#tfTot").innerHTML = ed.ren.length ? '<span>' + ed.ren.length + (ed.ren.length === 1 ? ' artículo' : ' artículos') + ' · ' + tfUn(tfUnidades(cc)) + '</span><b>Total al costo con IVA ' + fmt2(tfTotal(cc)) + '</b>' : '';
+    $("#tfVaciar").hidden = !(ed.ren.length || ed.lleva || ed.patente || ed.nota);
+  };
+  const pintar = () => {
+    $("#tfRen").innerHTML = ed.ren.map((r, i) => { const p = prod(r.cod); return '<div class="tf-fila" data-tf-i="' + i + '">' +
+      '<div class="tf-art"><span class="num">' + txt(r.cod) + '</span> ' + txt(p ? p.tit : "") + '<small class="tf-info"></small></div>' +
+      '<input type="text" inputmode="decimal" data-sin-miles autocomplete="off" data-tf-c value="' + (r.cant > 0 ? cantTxt(r.cant) : '') + '" aria-label="Cantidad de ' + atrib(p ? p.tit : r.cod) + '">' +
+      '<div class="tf-plata"></div><button class="x" type="button" data-tf-x aria-label="Sacar ' + atrib(p ? p.tit : r.cod) + '">×</button></div>'; }).join("");
+    cuentas();
+  };
+  const poner = () => { $("#tfLleva").value = ed.lleva; $("#tfPat").value = ed.patente; $("#tfNota").value = ed.nota; pintar(); };
+  poner();
+  let hits = [];
+  const cerrarRes = () => { res.hidden = true; hits = []; };
+  /** escaneado: el cursor queda en el buscador, para el que sigue. */
+  const sumar = (p, escaneado) => {
+    if(!p || p.aMano) return;
+    let i = ed.ren.findIndex(r => r.cod === p.cod);
+    if(i < 0 && ed.ren.length >= 200){ toast("Son más de 200 artículos: hacelo en dos envíos."); return; }
+    if(i < 0){ ed.ren.push({ cod:p.cod, cant:1 }); i = ed.ren.length - 1; } else ed.ren[i].cant = tfR3(ed.ren[i].cant + 1);
+    q.value = ""; cerrarRes(); guardar(); pintar();
+    if(escaneado){ q.focus(); return; }
+    const c = v.f.querySelector('[data-tf-i="' + i + '"] [data-tf-c]'); if(c){ c.focus(); try{ c.select(); }catch(e){} }
+  };
+  q.addEventListener("input", () => {
+    const t = plano(q.value.trim());
+    if(t.length < 2){ cerrarRes(); return; }
+    hits = PRODUCTOS.filter(x => x && !x.aMano && (plano(x.cod).indexOf(t) >= 0 || String(x.blob || "").indexOf(t) >= 0 || plano(x.codProv || "").indexOf(t) >= 0)).slice(0, 12);
+    res.innerHTML = hits.length ? hits.map((x, i) => '<button type="button" data-tf-hit="' + i + '">' + txt(x.cod + " · " + x.tit) + ' <small>hay ' + cantTxt(paraVenderDe(x, "BA")) + '</small></button>').join("")
+      : '<div class="vacio">No encontré ese artículo.</div>';
+    res.hidden = false;
+  });
+  q.addEventListener("keydown", async e => {
+    if(e.key !== "Enter") return;
+    e.preventDefault(); e.stopPropagation();
+    const escrito = q.value.trim(); if(!escrito) return;
+    // El código justo, el QR de una etiqueta o un código de barras aprendido;
+    // si no es ninguno, el primero de la lista.
+    const lec = codDeLectura(escrito), deLector = !!lec && (!!lec.cod || pareceBarras(lec.codigo));
+    if(deLector && lec.codigo){ try{ await barrasDePunto(); }catch(x){} }
+    if(q.value.trim() !== escrito) return;
+    const p = prod(codDePunto(lec) || "");
+    if(p && !p.aMano) sumar(p, deLector); else if(hits.length) sumar(hits[0]); else { toast("No encontré ese artículo."); q.select(); }
+  });
+  v.f.addEventListener("input", e => {
+    const t = e.target, f = t.closest("[data-tf-i]");
+    if(f && t.matches("[data-tf-c]")) ed.ren[+f.dataset.tfI].cant = cantDe(t.value);
+    else if(t.id === "tfLleva") ed.lleva = t.value; else if(t.id === "tfPat") ed.patente = t.value; else if(t.id === "tfNota") ed.nota = t.value;
+    else return;
+    guardar(); cuentas();
+  });
+  v.f.addEventListener("keydown", e => { if(e.key === "Enter" && e.target.matches("[data-tf-c]")){ e.preventDefault(); e.stopPropagation(); q.focus(); } });
+  v.f.addEventListener("click", async e => {
+    if(v.guardando) return;
+    const h = e.target.closest("[data-tf-hit]"); if(h){ sumar(hits[+h.dataset.tfHit]); return; }
+    const x = e.target.closest("[data-tf-x]"); if(x){ ed.ren.splice(+x.closest("[data-tf-i]").dataset.tfI, 1); guardar(); pintar(); return; }
+    if(e.target.closest("#tfVaciar")){ if(confirm("¿Saco todo lo cargado en este envío?")){ ed = nuevo(); guardar(); poner(); q.focus(); } return; }
+    const ok = e.target.closest("#tfOk"); if(!ok) return;
+    if(!ed.ren.length){ toast("Cargá al menos un artículo."); q.focus(); return; }
+    for(let i = 0; i < ed.ren.length; i++){
+      const r = ed.ren[i], p = prod(r.cod);
+      const mal = !p ? r.cod + " ya no está en Artículos: sacalo del envío." : !(r.cant > 0) ? "Revisá la cantidad de " + String(p.tit).slice(0, 40) + "." : !esEntera(r.cant) && !fraccionable(p) ? avisoNoFracc(p) : "";
+      if(mal){ toast(mal); const c = v.f.querySelector('[data-tf-i="' + i + '"] [data-tf-c]'); if(c) c.focus(); return; }
+    }
+    if(!ed.lleva.trim()){ toast("Escribí quién lo lleva."); $("#tfLleva").focus(); return; }
+    const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, lleva: ed.lleva, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
+    if(!d) return;
+    try{ localStorage.removeItem(tfClaveBorrador()); }catch(x2){}
+    v.fin();
+    if(d.distinto){
+      toast("Ese envío ya estaba guardado: " + tfNro(d.envio.numero) + ".");
+      tfVer(d.envio, "", "Este envío ya se había guardado antes, cuando se cortó la respuesta, y es distinto de lo último que cargaste. Vale lo que ves acá: si está mal, anulalo y armalo de nuevo.");
+      return;
+    }
+    toast((d.yaEstaba ? "Ya estaba guardado: " : "Listo: ") + tfNro(d.envio.numero) + " está en camino. Sale el remito para que viaje con la mercadería.");
+    tfPdf(d.envio, null);
+  });
+  q.focus();
+}
+
+/* ---- ver, recibir, lo que faltó y anular */
+/** Siempre fresco del servidor: se recibe sobre lo de ahora. */
+async function tfAbrir(id){
+  const d = await pedirJson("GET", TF_URL + "?id=" + encodeURIComponent(id));
+  if(!d || d.error || !d.envio){ toast((d && d.error) || "No pude traer el envío."); return; }
+  TF.puede = d.puede || {};
+  tfVer(d.envio);
+}
+const TF_QUE = { llego:"llegó después", vuelve:"volvió a Buenos Aires", perdido:"se perdió o se rompió" };
+/** modo: "distinto" (se escribe cuánto llegó) o el número del renglón que se
+    está resolviendo. aviso: algo para leer antes, arriba. */
+function tfVer(x, modo, aviso){
+  const puedeEnviar = tfVe(), distinto = modo === "distinto" && x.estado === "camino", res = typeof modo === "number" ? modo : -1;
+  const anula = x.estado === "camino" ? puedeEnviar : x.estado !== "anulado" && !!(TF.puede && TF.puede.anulaRecibido);
+  const recibido = Array.isArray(x.recibido), cols = recibido ? 4 : distinto ? 3 : 2;
+  const fila = (r, i) => {
+    const falta = tfFalta(x, i);
+    const hechos = (x.resoluciones || []).filter(y => y.i === i).map(y => '<small>' + cantTxt(y.cant) + ' ' + TF_QUE[y.que] + (y.motivo ? ': ' + txt(y.motivo) : '') + ' · ' + txt(y.nombre || y.por) + ', ' + fechaHoraAR(y.en) + '</small>').join("");
+    return '<tr><td><span class="num">' + txt(r.cod) + '</span> ' + txt(r.tit) + '<small>' + (r.fab ? 'fáb. ' + txt(r.fab) + ' · ' : '') + (r.costo > 0 ? fmt2(r.costo) + ' c/u · ' + fmt2(cent(r.cant * r.costo)) : 'sin costo') + '</small>' + hechos + '</td>' +
+      '<td class="r">' + cantTxt(r.cant) + '</td>' +
+      (recibido ? '<td class="r">' + cantTxt(x.recibido[i]) + '</td><td class="r">' + (falta > 0 ? '<b class="tf-ojo">' + cantTxt(falta) + '</b>' +
+          (puedeEnviar && res !== i ? '<br><button class="b2" type="button" data-tf-res="' + i + '" style="padding:4px 10px;margin-top:4px">Resolver</button>' : '') : '—') + '</td>' : '') +
+      (distinto ? '<td class="r"><input type="text" inputmode="decimal" data-sin-miles autocomplete="off" data-tf-l value="' + cantTxt(r.cant) + '" aria-label="Llegaron de ' + atrib(r.tit) + '"></td>' : '') + '</tr>' +
+      (res === i && falta > 0 ? '<tr><td colspan="' + cols + '"><div class="tf-res"><b>¿Qué pasó con lo que faltó?</b>' +
+        '<label>Cuántos<input id="tfRC" type="text" inputmode="decimal" data-sin-miles autocomplete="off" value="' + cantTxt(falta) + '"></label>' +
+        '<label>Qué pasó<select id="tfRQ"><option value="">Elegí…</option><option value="llego">Llegó después (suma en Córdoba)</option><option value="vuelve">No se cargó: vuelve a Buenos Aires</option><option value="perdido">Se perdió o se rompió</option></select></label>' +
+        '<label class="tf-ancho">Motivo<input id="tfRM" type="text" maxlength="200" autocomplete="off"></label>' +
+        '<div class="tf-ancho tf-der"><button class="b3" type="button" data-tf-volver>Cancelar</button> <button class="b1" type="button" id="tfROk">Guardar</button></div></div></td></tr>' : '');
+  };
+  const v = tfVentana("tfVer", "Envío " + tfNro(x.numero),
+    (aviso ? '<p class="envio-n"><b class="tf-ojo">' + txt(aviso) + '</b></p>' : '') +
+    '<p class="envio-n">' + tfPill(x) + ' De Buenos Aires a Córdoba · salió el ' + fechaHoraAR(x.creadoEn) + ' (' + acHace(x.creadoEn) + ')<br>' +
+      'Lo lleva <b>' + txt(x.lleva) + '</b>' + (x.patente ? ' · ' + txt(x.patente) : '') + ' · lo armó ' + txt(x.nombre || x.usuario) +
+      (recibido ? '<br>Lo recibió ' + txt(x.recibidoNombre || x.recibidoPor) + ' el ' + fechaHoraAR(x.recibidoEn) : '') +
+      (x.estado === "anulado" ? '<br>Lo anuló ' + txt(x.anuladoPor) + ' el ' + fechaHoraAR(x.anuladoEn) + ': ' + txt(x.motivoAnula || "") : '') +
+      (x.nota ? '<br>Nota: ' + txt(x.nota) : '') + '</p>' +
+    (distinto ? '<p class="envio-n"><b>Cambiá solo lo que no coincide.</b> Si de algo no llegó nada, poné 0.</p>' : '') +
+    '<div class="tabla-wrap" style="margin:10px 16px 0"><table class="densa"><thead><tr><th>Artículo</th><th class="r">Salió</th>' +
+      (recibido ? '<th class="r">Llegó</th><th class="r">Falta</th>' : distinto ? '<th class="r">Llegó</th>' : '') + '</tr></thead><tbody>' + x.renglones.map(fila).join("") + '</tbody></table></div>' +
+    '<div class="tf-total"><span>' + tfUn(x.unidades) + '</span><b>Total al costo con IVA ' + fmt2(x.total) + '</b></div>' +
+    '<div class="envio-acc">' + (distinto
+      ? '<button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfLOk">Guardar lo que llegó</button>'
+      : '<button class="b3" type="button" data-tf-no>Cerrar</button>' + (anula ? '<button class="b3" type="button" data-tf-anular>Anular</button>' : '') +
+        '<button class="b2" type="button" data-tf-remito>Remito</button>' +
+        (x.estado === "camino" && puedeEnviar ? '<button class="b2" type="button" data-tf-distinto>Llegó distinto</button><button class="b1" type="button" data-tf-todo>Llegó todo</button>' : '')) + '</div>');
+  const idLocal = acIdLocal();
+  const llego = async (boton, cuerpo) => {
+    const d = await tfGuardar(v, boton, Object.assign({ accion:"recibir", id: x.id }, cuerpo)); if(!d) return;
+    toast(d.yaEstaba ? "Ese envío ya lo había recibido " + (d.envio.recibidoNombre || d.envio.recibidoPor) + ": queda como se cargó esa vez."
+      : d.envio.estado === "faltante" ? "Guardado: lo que llegó ya está en el stock de Córdoba. Lo que faltó queda a la vista." : "Listo: llegó todo y ya está en el stock de Córdoba.");
+    tfVer(d.envio);
+  };
+  v.f.addEventListener("click", async e => {
+    if(v.guardando) return;
+    const t = e.target, r = t.closest("[data-tf-remito]"); if(r){ tfPdf(x, r); return; }
+    if(t.closest("[data-tf-volver]")){ tfVer(x); return; }
+    if(t.closest("[data-tf-distinto]")){ tfVer(x, "distinto"); return; }
+    if(t.closest("[data-tf-anular]")){ tfAnular(x); return; }
+    const rs = t.closest("[data-tf-res]"); if(rs){ tfVer(x, +rs.dataset.tfRes); return; }
+    const todo = t.closest("[data-tf-todo]"); if(todo){ await llego(todo, { todo:true }); return; }
+    const lok = t.closest("#tfLOk");
+    if(lok){
+      const inps = [...v.f.querySelectorAll("[data-tf-l]")], p = tfLlegada(x.renglones, inps.map(i => i.value));
+      if(p.error){ toast(p.error); inps[p.i].focus(); inps[p.i].select(); return; }
+      const faltan = p.llego.filter(y => y.cant < x.renglones[y.i].cant - 0.0005).map(y => cantTxt(tfR3(x.renglones[y.i].cant - y.cant)) + " × " + String(x.renglones[y.i].tit || x.renglones[y.i].cod).slice(0, 50));
+      if(faltan.length && !confirm("Queda anotado que falta:\\n\\n" + faltan.slice(0, 12).join("\\n") + (faltan.length > 12 ? "\\ny " + (faltan.length - 12) + " más" : "") + "\\n\\n¿Guardo lo que llegó?")) return;
+      await llego(lok, { llego: p.llego });
+      return;
+    }
+    const rok = t.closest("#tfROk"); if(!rok) return;
+    const falta = tfFalta(x, res), n = cantDe(v.$("#tfRC").value), que = v.$("#tfRQ").value, motivo = v.$("#tfRM").value.trim();
+    if(!(n > 0) || n > falta + 0.0005){ toast("Poné cuántos: hasta " + cantTxt(falta) + "."); v.$("#tfRC").focus(); return; }
+    if(!que){ toast("Elegí qué pasó con lo que faltó."); v.$("#tfRQ").focus(); return; }
+    if(que === "perdido" && !motivo){ toast("Escribí qué pasó: cómo se perdió o se rompió."); v.$("#tfRM").focus(); return; }
+    const d = await tfGuardar(v, rok, { accion:"resolver", id: x.id, idLocal, i: res, cant: n, que, motivo }); if(!d) return;
+    toast(que === "llego" ? "Guardado: ya está en el stock de Córdoba." : que === "vuelve" ? "Guardado: volvió al stock de Buenos Aires." : "Guardado: no vuelve a ningún stock.");
+    tfVer(d.envio);
+  });
+  // El cursor nunca arranca en «Llegó todo»: un Enter de más no recibe.
+  const pri = v.$("[data-tf-l]") || v.$("#tfRQ") || v.$(".envio-acc [data-tf-no]");
+  if(pri) pri.focus();
+}
+function tfAnular(x){
+  const llego = Array.isArray(x.recibido);
+  const v = tfVentana("tfVer", "Anular el envío " + tfNro(x.numero),
+    '<p class="envio-n">' + (llego
+      ? '<b>Córdoba ya lo recibió.</b> Al anularlo, lo que entró sale del stock de Córdoba y vuelve al de Buenos Aires. Si allá ya se vendió algo, revisá ese stock después.'
+      : 'Todavía está en camino: la mercadería vuelve al stock de Buenos Aires.') + ' El envío no se borra: queda como anulado.</p>' +
+    '<div class="campos"><div class="campo" style="grid-column:1 / -1"><label for="tfMot">Por qué se anula *</label><input id="tfMot" type="text" maxlength="200" autocomplete="off"></div></div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfAOk">Anular el envío</button></div>');
+  v.f.addEventListener("click", async e => {
+    if(v.guardando) return;
+    if(e.target.closest("[data-tf-volver]")){ tfVer(x); return; }
+    const ok = e.target.closest("#tfAOk"); if(!ok) return;
+    const motivo = v.$("#tfMot").value.trim();
+    if(!motivo){ toast("Escribí por qué se anula."); v.$("#tfMot").focus(); return; }
+    const d = await tfGuardar(v, ok, { accion:"anular", id: x.id, motivo, estaba: x.estado }); if(!d) return;
+    v.fin();
+    toast(d.yaEstaba ? "Ese envío ya estaba anulado." : "Anulado " + tfNro(x.numero) + ": la mercadería volvió al stock de Buenos Aires.");
+  });
+  v.$("#tfMot").focus();
+}
+
 async function arrancar(){
   const pGbp = traerDeGbp();
   await Promise.race([pGbp, esperar(8000)]);
@@ -25243,6 +25789,7 @@ async function arrancar(){
   restaurarLocalDespues();
   traerScrap().catch(() => {});
   traerAcopio().catch(() => {});
+  traerEnvios().catch(() => {});
   await verificarPendiente();
   await traerDocumentosDeHoy();
   await sincronizarServidor();
@@ -25838,6 +26385,13 @@ async function leerGbpVarios(files){
 }
 
 /** Lo que se va a guardar, por Excel, con el cruce entre ellos. */
+/** El stock de GBP pisa el de Punto: avisa si algo de lo que se trae está en
+    camino a Córdoba (no cuenta en ningún depósito hasta que se recibe). */
+function avisoEnCaminoGbp(listas){
+  const n = listas ? listas.filas.filter(a => tfEnCamino(a) > 0).length : 0;
+  return !n ? "" : '<br><b style="color:var(--bad)">Ojo:</b> ' + (n === 1 ? "1 de esos artículos tiene" : n + " de esos artículos tienen") +
+    " mercadería en camino a Córdoba. El stock del Excel reemplaza al de Punto: fijate que Buenos Aires ya no la tenga y que Córdoba todavía no la cuente.";
+}
 function pintarLotesGbp(mal){
   const L = GBP.lotes;
   const tipos = GBP_TIPOS.filter(t => L[t]);
@@ -25883,7 +26437,7 @@ function pintarLotesGbp(mal){
   const resumen = (L.listas ? "<b>Vas a cargar "+L.listas.filas.length.toLocaleString("es-AR")+" artículos</b>: código, descripción, costo, Lista 1, Lista 2 y stock de Buenos Aires y Córdoba" : "")+
     (L.descuentos ? (L.listas ? ", con los descuentos de cada uno" : "<b>Vas a cargar los descuentos</b> de "+L.descuentos.filas.length.toLocaleString("es-AR")+" artículos") : "")+
     (L.estructura ? (L.listas || L.descuentos ? ", y el código del fabricante, el mínimo y el óptimo" : "<b>Vas a cargar</b> el código del fabricante, el mínimo y el óptimo") : "")+
-    ". Tocá <b>Guardar en el sistema</b>.";
+    ". Tocá <b>Guardar en el sistema</b>." + avisoEnCaminoGbp(L.listas);
   gbpEstado('<div style="font-size:15px;margin-bottom:6px">'+resumen+'</div>'+
     '<details><summary style="cursor:pointer;color:var(--ink-2)">Ver detalles y avisos</summary><div style="margin-top:6px">'+
     partes.join("<br>")+
