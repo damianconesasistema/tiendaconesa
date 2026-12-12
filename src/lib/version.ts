@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.98";
+export const APP_VERSION = "V.0.12.99";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.99",
+    date: "2026-12-12",
+    changes: [
+      "Envíos a Córdoba: pasar mercadería del depósito de Buenos Aires al de Córdoba. En Comprobantes → Envíos a Córdoba → Armar envío: los artículos, quién lo lleva, y sale el remito interno al costo con IVA. No pasa por ARCA ni mueve la caja.",
+      "Baja el stock de Buenos Aires al confirmar y suma el de Córdoba cuando allá tocan «Llegó todo». Mientras viaja figura «en camino» en Artículos y en un aviso arriba.",
+      "Si falta algo, «Llegó distinto»: lo que faltó queda a la vista hasta que se resuelva (llegó después, vuelve a Buenos Aires, o se perdió o se rompió).",
+      "Permiso nuevo en Usuarios: «Envíos entre depósitos». Al que tiene los permisos elegidos uno por uno hay que tildárselo.",
+    ],
+  },
   {
     version: "V.0.12.98",
     date: "2026-12-12",
