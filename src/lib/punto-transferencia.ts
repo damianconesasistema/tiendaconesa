@@ -171,7 +171,7 @@ export async function enviar(
       piezas,
     );
     if (typeof renglones === "string") throw new NoSePudo(renglones);
-    const stock = await moverStockEnTx(tx, "BA", movimientos(renglones, renglones.map((r) => r.cant), -1));
+    const stock = await moverStockEnTx(tx, "BA", movimientos(renglones, renglones.map((r) => r.cant), -1), true);
     const f = await tx.puntoTransferencia.create({
       data: {
         idLocal: p.idLocal,
@@ -200,7 +200,7 @@ export async function recibirEnvio(p: PedidoLlegada, quien: Quien): Promise<Hech
     if (m.recibido) return { envio: envioDe(f), yaEstaba: true, stock: await stockDe(tx, m.renglones) };
     const recibido = recibir(m.renglones, p);
     if (typeof recibido === "string") throw new NoSePudo(recibido);
-    const stock = await moverStockEnTx(tx, "TS", movimientos(m.renglones, recibido));
+    const stock = await moverStockEnTx(tx, "TS", movimientos(m.renglones, recibido), true);
     const listo = await tx.puntoTransferencia.update({
       where: { id: f.id },
       data: {
@@ -223,7 +223,7 @@ export async function resolverFaltante(p: PedidoResolucion, quien: Quien): Promi
     const r = resolver(m, p, quien, new Date().toISOString());
     if (typeof r === "string") throw new NoSePudo(r);
     if (r.repetido) return { envio: envioDe(f), yaEstaba: true, resolucion: r.resolucion, stock: await stockDe(tx, m.renglones) };
-    const stock = r.dep ? await moverStockEnTx(tx, r.dep, r.movs) : [];
+    const stock = r.dep ? await moverStockEnTx(tx, r.dep, r.movs, true) : [];
     const resoluciones = [...m.resoluciones, r.resolucion];
     const listo = await tx.puntoTransferencia.update({
       where: { id: f.id },
@@ -253,8 +253,8 @@ export async function anularEnvio(
       );
     if (m.recibido && !anulaRecibido) throw new NoSePudo("Ya lo recibió Córdoba: anularlo lo hace quien administra los usuarios de Punto.");
     const v = alAnular(m);
-    const enBA = await moverStockEnTx(tx, "BA", v.BA);
-    const enTS = await moverStockEnTx(tx, "TS", v.TS);
+    const enBA = await moverStockEnTx(tx, "BA", v.BA, true);
+    const enTS = await moverStockEnTx(tx, "TS", v.TS, true);
     // Cada uno trae los dos depósitos: del que cambió en los dos vale el último.
     const stock = [...new Map([...enBA, ...enTS].map((x) => [x.cod, x])).values()];
     const listo = await tx.puntoTransferencia.update({

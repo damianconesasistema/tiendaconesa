@@ -25356,9 +25356,36 @@ function tfBorradorLeido(t){
   return { idLocal: b.idLocal, ren: b.ren.filter(r => r && typeof r.cod === "string" && r.cod).map(r => ({ cod: r.cod, cant: typeof r.cant === "number" && r.cant > 0 ? r.cant : 0 })),
     lleva: s(b.lleva), patente: s(b.patente), nota: s(b.nota) };
 }
+function tfNro(n){ return "TR-" + String(+n || 0).padStart(8, "0"); }
+const TF_QUE = { llego:"llegó después", vuelve:"volvió a Buenos Aires", perdido:"se perdió o se rompió" };
+/** Lo que se dice después de confirmar. salio: lo cargado es ese envío y está
+    en camino. Si no (la marca ya estaba usada: se había cortado la respuesta y
+    cerraron la ventana), no se movió nada: lo cargado sigue en el borrador. */
+function tfTrasEnviar(d){
+  const e = d.envio, n = tfNro(e.numero);
+  if(!d.yaEstaba || (!d.distinto && e.estado === "camino"))
+    return { salio:true, aviso:"", toast:(d.yaEstaba ? "Ya estaba guardado: " : "Listo: ") + n + " está en camino. Sale el remito para que viaje con la mercadería." };
+  const hoy = { recibido:"recibido", faltante:"recibido con faltante", anulado:"anulado" }[e.estado];
+  return { salio:false, toast:"Ahora no se envió nada: " + n + " ya estaba guardado de antes.",
+    aviso: n + " ya se había guardado antes, cuando se cortó la respuesta" + (hoy ? ", y hoy está " + hoy : "") + (d.distinto ? ", y no es igual a lo último que cargaste" : "") +
+      ". Abajo ves lo que salió esa vez; ahora no se movió nada. Lo que cargaste sigue en «Armar envío»: " + (hoy ? "si hay que mandarlo, confirmalo desde ahí; si no, vacialo." : "si es otro viaje, confirmalo desde ahí; si era una corrección de este, primero anulá este.") };
+}
+/** Lo que quedó guardado de un faltante, dicho desde lo guardado: si era un
+    reintento, puede no ser lo que se eligió ahora. */
+function tfTrasResolver(d, idLocal){
+  const r = ((d.envio || {}).resoluciones || []).find(x => x.idLocal === idLocal); if(!r) return "Guardado.";
+  return (d.yaEstaba ? "Ya había quedado guardado antes: " : "Guardado: ") + cantTxt(r.cant) + " × " + r.cod + " " + TF_QUE[r.que] +
+    (r.que === "llego" ? " (está en el stock de Córdoba)" : r.que === "perdido" ? " (no vuelve a ningún stock)" : "") + "." + (d.yaEstaba ? " Ahora no se cambió nada." : "");
+}
+/** Busca como en Artículos: todas las palabras, en cualquier orden; el código
+    justo va primero. textoDe(p): donde se busca, ya sin acentos. */
+function tfBuscar(lista, q, textoDe){
+  const toks = String(q).split(" ").filter(Boolean); if(!toks.length) return [];
+  const junto = toks.join(" "), rango = p => { const c = String(p.cod).toLowerCase(); return c === junto ? 0 : c.indexOf(junto) === 0 ? 1 : 2; };
+  return lista.filter(p => { const t = textoDe(p); return toks.every(k => t.indexOf(k) >= 0); }).map((p, i) => [rango(p), i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
 /* [envios:fin] */
 function tfVe(){ try{ return puede("envios"); }catch(e){ return false; } }
-function tfNro(n){ return "TR-" + String(+n || 0).padStart(8, "0"); }
 function tfUn(n){ return cantTxt(n) + (+n === 1 ? " unidad" : " unidades"); }
 function tfPill(e){
   return e.estado === "camino" ? '<span class="pill p-warn">en camino</span>'
@@ -25538,15 +25565,17 @@ async function tfPdf(x, boton){
   }
 }
 /** Una ventana y cómo se cierra. Mientras se guarda no se cierra: si no, no
-    se sabría si quedó. */
-function tfVentana(id, titulo, cuerpo){
+    se sabría si quedó. Con cuidar, si se escribió algo pregunta antes. */
+function tfVentana(id, titulo, cuerpo, cuidar){
   const viejo = document.getElementById(id); if(viejo) viejo.remove();
   const f = document.createElement("div");
   f.className = "envio tf-vent"; f.id = id;
   f.innerHTML = '<div class="envio-caja" style="width:min(760px,100%)" role="dialog" aria-label="' + atrib(titulo) + '">' +
     '<div class="envio-h"><h3>' + txt(titulo) + '</h3><button class="x" type="button" data-tf-no aria-label="cerrar">×</button></div>' + cuerpo + '</div>';
   document.body.appendChild(f);
-  const v = { f, guardando:false, $: s => f.querySelector(s), fin: () => { if(!v.guardando) f.remove(); } };
+  const v = { f, guardando:false, escribio:false, $: s => f.querySelector(s), fin: () => { if(!v.guardando && v.puedeIrse()) f.remove(); },
+    puedeIrse: () => !v.escribio || confirm("Lo que escribiste acá no se guardó. ¿Salir igual?") };
+  if(cuidar) f.addEventListener("input", () => { v.escribio = true; });
   f.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); v.fin(); } });
   f.addEventListener("click", e => { if(e.target === f || e.target.closest("[data-tf-no]")) v.fin(); });
   return v;
@@ -25557,7 +25586,8 @@ async function tfGuardar(v, boton, cuerpo){
   v.guardando = true; boton.disabled = true;
   const d = await pedirJson("POST", TF_URL, Object.assign({ yo: soyYo() }, cuerpo));
   v.guardando = false; boton.disabled = false;
-  if(!d || d.error || !d.envio){ toast((d && d.error) || "No se pudo guardar. Probá de nuevo: no se duplica."); return null; }
+  // Apagado, el botón perdió el cursor: se lo devuelve (si no, Escape no anda).
+  if(!d || d.error || !d.envio){ boton.focus(); toast((d && d.error) || "No se pudo guardar. Probá de nuevo: no se duplica."); return null; }
   ponerStockServidor(d.stock);
   tfTrasCambio();
   return d;
@@ -25625,8 +25655,10 @@ function tfArmar(){
   q.addEventListener("input", () => {
     const t = plano(q.value.trim());
     if(t.length < 2){ cerrarRes(); return; }
-    hits = PRODUCTOS.filter(x => x && !x.aMano && (plano(x.cod).indexOf(t) >= 0 || String(x.blob || "").indexOf(t) >= 0 || plano(x.codProv || "").indexOf(t) >= 0)).slice(0, 12);
-    res.innerHTML = hits.length ? hits.map((x, i) => '<button type="button" data-tf-hit="' + i + '">' + txt(x.cod + " · " + x.tit) + ' <small>hay ' + cantTxt(paraVenderDe(x, "BA")) + '</small></button>').join("")
+    const todos = tfBuscar(PRODUCTOS.filter(x => x && !x.aMano), t, x => textoBuscaArt(x) + " " + plano(x.cod) + " " + plano(x.codProv || ""));
+    hits = todos.slice(0, 12);
+    res.innerHTML = hits.length ? hits.map((x, i) => '<button type="button" data-tf-hit="' + i + '">' + txt(x.cod + " · " + x.tit) + ' <small>hay ' + cantTxt(paraVenderDe(x, "BA")) + '</small></button>').join("") +
+        (todos.length > 12 ? '<div class="vacio">Hay ' + (todos.length - 12) + ' más: escribí otra palabra para achicar.</div>' : '')
       : '<div class="vacio">No encontré ese artículo.</div>';
     res.hidden = false;
   });
@@ -25665,14 +25697,12 @@ function tfArmar(){
     if(!ed.lleva.trim()){ toast("Escribí quién lo lleva."); $("#tfLleva").focus(); return; }
     const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, lleva: ed.lleva, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
     if(!d) return;
-    try{ localStorage.removeItem(tfClaveBorrador()); }catch(x2){}
+    const q2 = tfTrasEnviar(d);
     v.fin();
-    if(d.distinto){
-      toast("Ese envío ya estaba guardado: " + tfNro(d.envio.numero) + ".");
-      tfVer(d.envio, "", "Este envío ya se había guardado antes, cuando se cortó la respuesta, y es distinto de lo último que cargaste. Vale lo que ves acá: si está mal, anulalo y armalo de nuevo.");
-      return;
-    }
-    toast((d.yaEstaba ? "Ya estaba guardado: " : "Listo: ") + tfNro(d.envio.numero) + " está en camino. Sale el remito para que viaje con la mercadería.");
+    toast(q2.toast);
+    // No salió: lo cargado queda con otra marca, para poder enviarlo de verdad.
+    if(!q2.salio){ ed.idLocal = acIdLocal(); guardar(); tfVer(d.envio, "", q2.aviso); return; }
+    try{ localStorage.removeItem(tfClaveBorrador()); }catch(x2){}
     tfPdf(d.envio, null);
   });
   q.focus();
@@ -25686,7 +25716,6 @@ async function tfAbrir(id){
   TF.puede = d.puede || {};
   tfVer(d.envio);
 }
-const TF_QUE = { llego:"llegó después", vuelve:"volvió a Buenos Aires", perdido:"se perdió o se rompió" };
 /** modo: "distinto" (se escribe cuánto llegó) o el número del renglón que se
     está resolviendo. aviso: algo para leer antes, arriba. */
 function tfVer(x, modo, aviso){
@@ -25722,7 +25751,7 @@ function tfVer(x, modo, aviso){
       ? '<button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfLOk">Guardar lo que llegó</button>'
       : '<button class="b3" type="button" data-tf-no>Cerrar</button>' + (anula ? '<button class="b3" type="button" data-tf-anular>Anular</button>' : '') +
         '<button class="b2" type="button" data-tf-remito>Remito</button>' +
-        (x.estado === "camino" && puedeEnviar ? '<button class="b2" type="button" data-tf-distinto>Llegó distinto</button><button class="b1" type="button" data-tf-todo>Llegó todo</button>' : '')) + '</div>');
+        (x.estado === "camino" && puedeEnviar ? '<button class="b2" type="button" data-tf-distinto>Llegó distinto</button><button class="b1" type="button" data-tf-todo>Llegó todo</button>' : '')) + '</div>', true);
   const idLocal = acIdLocal();
   const llego = async (boton, cuerpo) => {
     const d = await tfGuardar(v, boton, Object.assign({ accion:"recibir", id: x.id }, cuerpo)); if(!d) return;
@@ -25733,10 +25762,10 @@ function tfVer(x, modo, aviso){
   v.f.addEventListener("click", async e => {
     if(v.guardando) return;
     const t = e.target, r = t.closest("[data-tf-remito]"); if(r){ tfPdf(x, r); return; }
-    if(t.closest("[data-tf-volver]")){ tfVer(x); return; }
+    if(t.closest("[data-tf-volver]")){ if(v.puedeIrse()) tfVer(x); return; }
     if(t.closest("[data-tf-distinto]")){ tfVer(x, "distinto"); return; }
     if(t.closest("[data-tf-anular]")){ tfAnular(x); return; }
-    const rs = t.closest("[data-tf-res]"); if(rs){ tfVer(x, +rs.dataset.tfRes); return; }
+    const rs = t.closest("[data-tf-res]"); if(rs){ if(v.puedeIrse()) tfVer(x, +rs.dataset.tfRes); return; }
     const todo = t.closest("[data-tf-todo]"); if(todo){ await llego(todo, { todo:true }); return; }
     const lok = t.closest("#tfLOk");
     if(lok){
@@ -25753,7 +25782,7 @@ function tfVer(x, modo, aviso){
     if(!que){ toast("Elegí qué pasó con lo que faltó."); v.$("#tfRQ").focus(); return; }
     if(que === "perdido" && !motivo){ toast("Escribí qué pasó: cómo se perdió o se rompió."); v.$("#tfRM").focus(); return; }
     const d = await tfGuardar(v, rok, { accion:"resolver", id: x.id, idLocal, i: res, cant: n, que, motivo }); if(!d) return;
-    toast(que === "llego" ? "Guardado: ya está en el stock de Córdoba." : que === "vuelve" ? "Guardado: volvió al stock de Buenos Aires." : "Guardado: no vuelve a ningún stock.");
+    toast(tfTrasResolver(d, idLocal));
     tfVer(d.envio);
   });
   // El cursor nunca arranca en «Llegó todo»: un Enter de más no recibe.

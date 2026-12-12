@@ -20,7 +20,7 @@ const cantDe = (v: string) => {
 };
 const esEntera = (n: number) => Math.abs(n - Math.round(n)) < 0.0005;
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const P = new Function("cantTxt", "cantDe", "esEntera", trozo("envios") + "; return { tfFalta, tfFaltaTotal, tfTotal, tfUnidades, tfAvisoStock, tfLlegada, tfBorradorLeido };")(
+const P = new Function("cantTxt", "cantDe", "esEntera", trozo("envios") + "; return { tfFalta, tfFaltaTotal, tfTotal, tfUnidades, tfAvisoStock, tfLlegada, tfBorradorLeido, tfTrasEnviar, tfTrasResolver, tfBuscar };")(
   cantTxt, cantDe, esEntera,
 ) as Record<string, (...a: any[]) => any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -70,4 +70,49 @@ test("el borrador: solo lo que sirve, y nunca se abre el de otro formato", () =>
   const ok = { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "", cant: 1 }, { cod: "B", cant: "x" }], lleva: "Beto", patente: "AB", nota: "n" };
   assert.deepEqual(P.tfBorradorLeido(JSON.stringify(ok)), { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "B", cant: 0 }], lleva: "Beto", patente: "AB", nota: "n" });
   for (const malo of [null, "", "{", "[]", "3", JSON.stringify({ ren: [] }), JSON.stringify({ ...ok, idLocal: 4 })]) assert.equal(P.tfBorradorLeido(malo), null, String(malo));
+});
+
+// Revisión final (12/12/2026): se cortó la respuesta y la persona cerró la
+// ventana en vez de reintentar. El borrador quedó con una marca ya usada.
+test("después de confirmar: lo que cargó no se pierde y no se da por enviado lo que no salió", () => {
+  const e = (estado: string) => ({ numero: 7, estado });
+  const nuevo = P.tfTrasEnviar({ envio: e("camino"), yaEstaba: false, distinto: false });
+  assert.equal(nuevo.salio, true);
+  assert.match(nuevo.toast, /^Listo: TR-00000007 está en camino/);
+  const reintento = P.tfTrasEnviar({ envio: e("camino"), yaEstaba: true, distinto: false });
+  assert.equal(reintento.salio, true, "el mismo, todavía en camino: es el reintento de siempre");
+  assert.match(reintento.toast, /Ya estaba guardado/);
+  const otro = P.tfTrasEnviar({ envio: e("camino"), yaEstaba: true, distinto: true });
+  assert.equal(otro.salio, false, "lo último que cargó no salió: sigue en el borrador");
+  assert.match(otro.aviso, /no es igual a lo último que cargaste/);
+  assert.match(otro.aviso, /sigue en «Armar envío»/);
+  for (const [estado, dice] of [["anulado", /anulado/], ["recibido", /recibido/], ["faltante", /recibido con faltante/]] as const) {
+    const r = P.tfTrasEnviar({ envio: e(estado), yaEstaba: true, distinto: false });
+    assert.equal(r.salio, false, estado);
+    assert.match(r.aviso, dice);
+    assert.doesNotMatch(r.toast + r.aviso, /está en camino/, estado);
+    assert.equal(/primero anulá/.test(r.aviso), false, "solo se anula para corregir lo que sigue en camino: " + estado);
+  }
+});
+
+test("al resolver un faltante se cuenta lo que quedó guardado, no lo elegido en pantalla", () => {
+  const envio = { resoluciones: [{ ...res(0, 2), idLocal: "uno", cod: "A", que: "llego" }, { ...res(1, 1), idLocal: "dos", cod: "B", que: "vuelve" }] };
+  assert.match(P.tfTrasResolver({ envio, yaEstaba: false }, "dos"), /^Guardado: 1 × B volvió a Buenos Aires/);
+  const ya = P.tfTrasResolver({ envio, yaEstaba: true }, "uno");
+  assert.match(ya, /ya había quedado guardado/i);
+  assert.match(ya, /2 × A llegó después/);
+  assert.doesNotMatch(ya, /Buenos Aires/);
+});
+
+test("el buscador: las palabras salteadas, y primero el código justo", () => {
+  const l = [
+    { cod: "10203", tit: "CODO FUSION 20", t: "10203 codo fusion 20 f9" },
+    { cod: "20", tit: "TEE", t: "20 tee 203" },
+    { cod: "77", tit: "CODO 32", t: "77 codo 32" },
+  ];
+  const b = (q: string) => P.tfBuscar(l, q, (x: { t: string }) => x.t).map((x: { cod: string }) => x.cod);
+  assert.deepEqual(b("codo 20"), ["10203"]);
+  assert.deepEqual(b("20"), ["20", "10203"], "el código justo va primero");
+  assert.deepEqual(b("nada"), []);
+  assert.deepEqual(b("  "), []);
 });

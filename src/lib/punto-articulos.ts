@@ -847,11 +847,15 @@ export type StockArticulo = { cod: string; BA: number; TS: number };
  *  cambia. Un codigo que no esta (un renglon cargado a mano) no se toca. Un
  *  combo "3480+3641" mueve cada pieza; si alguna pieza no esta, se mueve el
  *  combo como articulo, si esta. Puede quedar negativo: se vendio mas de lo
- *  que GBP decia. Devuelve como quedo cada articulo que cambio. */
+ *  que GBP decia. Devuelve como quedo cada articulo que cambio.
+ *  talCual: cada codigo mueve su propio stock, sin abrir combos. Lo usan los
+ *  envios a Cordoba, que ya traen las piezas que tenia al salir: si en el
+ *  camino un articulo pasa a ser combo, entra lo mismo que salio. */
 export async function moverStockEnTx(
   tx: Prisma.TransactionClient,
   dep: "BA" | "TS",
   movs: MovimientoStock[],
+  talCual = false,
 ): Promise<StockArticulo[]> {
   const suma = new Map<string, number>();
   for (const m of movs) {
@@ -878,6 +882,10 @@ export async function moverStockEnTx(
   };
   for (const [cod, cant] of suma) {
     const i0 = porCodigo.get(cod);
+    if (talCual) {
+      if (i0 !== undefined) mover(i0, cant);
+      continue;
+    }
     const combo = i0 !== undefined ? articulos[i0].combo : undefined;
     if (combo && Array.isArray(combo.piezas) && combo.piezas.length) {
       for (const pz of combo.piezas) {
