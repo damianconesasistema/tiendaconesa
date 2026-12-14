@@ -42,6 +42,24 @@ const PIE_TXT = {
   devolucion: "Constancia de devolución del saldo a favor de cuenta corriente. Documento no válido como factura.",
 } as const;
 
+/** V.0.12.104: para que fue la plata de un pago a cuenta. Si despues no le
+ *  queda nada a favor, se fue en lo que ya debia: el recibo no puede decir que
+ *  queda para sus proximas compras. Si alcanzo para las dos cosas, lo dice. */
+export function conceptoACuenta(saldoDespues: number | null | undefined, monto: number): { linea: string; pie: string } {
+  const queda = saldoDespues != null && Number.isFinite(saldoDespues) ? Math.round(saldoDespues * 100) : null;
+  if (queda != null && queda >= 0)
+    return {
+      linea: "En pago de lo que debía en su cuenta corriente",
+      pie: "Recibo de pago a cuenta: se descuenta de lo que el cliente debía en su cuenta corriente. Documento no válido como factura.",
+    };
+  if (queda != null && queda + Math.round(monto * 100) > 0)
+    return {
+      linea: "En pago de lo que debía y a cuenta de sus próximas compras",
+      pie: "Recibo de pago a cuenta: se descuenta de lo que debía y el resto queda a favor del cliente para sus próximas compras. Documento no válido como factura.",
+    };
+  return { linea: "A cuenta de sus próximas compras", pie: PIE_TXT["a-cuenta"] };
+}
+
 // Sin imports de valores a proposito: el simulador lo carga con node solo.
 const NOMBRE_FORMA: Record<string, string> = {
   transferencia: "Transferencia",
@@ -157,7 +175,7 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
       .fillColor(NEGRO)
       .font("Helvetica-Bold")
       .fontSize(9)
-      .text(devuelve ? "Devolución de lo que tenía a favor en su cuenta corriente" : "A cuenta de sus próximas compras", M, y, { width: anchoUtil });
+      .text(devuelve ? "Devolución de lo que tenía a favor en su cuenta corriente" : conceptoACuenta(r.saldoDespues, r.monto).linea, M, y, { width: anchoUtil });
     y += 24;
   } else {
   doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(9).text("En pago de", M, y);
@@ -218,7 +236,8 @@ export async function generarReciboPdf(r: ReciboDatos, emisor: Emisor): Promise<
       .font("Helvetica")
       .fontSize(7)
       .text(
-        r.anulado ? `${devuelve ? "Esta constancia" : "Este recibo"} está ANULAD${devuelve ? "A" : "O"}: no vale como constancia.` : PIE_TXT[tipo],
+        r.anulado ? `${devuelve ? "Esta constancia" : "Este recibo"} está ANULAD${devuelve ? "A" : "O"}: no vale como constancia.`
+          : tipo === "a-cuenta" ? conceptoACuenta(r.saldoDespues, r.monto).pie : PIE_TXT[tipo],
         M,
         H - 50,
         { width: anchoUtil - 60 },

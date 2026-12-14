@@ -17,11 +17,13 @@ import {
   TIPOS_COBRANZA,
   armarCobranza,
   avisoAnularACuenta,
+  deudaSinVenta,
   detalleACuenta,
   detalleCobranza,
   detalleDevolucion,
   motivoPorAnular,
   revisarDevolucion,
+  revisarPagoSinCC,
   saldoCCDe,
 } from "@/lib/punto-cobranzas-reglas";
 
@@ -272,31 +274,39 @@ export async function cobrar(
 
 /** Anula la cobranza (vuelve a deberse) y su movimiento en la cuenta. Si ya
  *  estaba anulada, la devuelve igual. V.0.12.10: un pago a cuenta que ya se
- *  uso no se anula sin confirmar: devuelve {aviso} con cuanto vuelve a deberse. */
+ *  uso no se anula sin confirmar: devuelve {aviso} con cuanto pasa a deber.
+ *  V.0.12.104: con el cliente bloqueado, como vender y devolver; si no, otra
+ *  caja podia usar esa plata mientras se anulaba y nadie veia el aviso. */
 export async function anularCobranza(
   id: string,
   quien: string,
   motivo: string,
   confirmado = false,
 ): Promise<Cobranza | string | { aviso: string }> {
-  const c = await prisma.puntoCobranza.findUnique({ where: { id }, select: CAMPOS });
-  if (!c) return "Esa cobranza ya no está.";
-  if (c.anuladoEn) return cobranzaDe(c);
-  if (c.tipo === "a-cuenta" && !confirmado && c.clienteId) {
-    const s = saldoCCDe((await leerCuentaCC()).saldos, c.clienteId, c.sucursal);
-    const aviso = avisoAnularACuenta(c.monto, s);
-    if (aviso) return { aviso };
-  }
-  const ahora = new Date();
-  await prisma.$transaction([
-    prisma.puntoCobranza.updateMany({ where: { id, anuladoEn: null }, data: { anuladoEn: ahora, anuladoPor: quien, motivo } }),
-    prisma.puntoMovimiento.updateMany({
-      where: { grupo: c.idLocal, anuladoEn: null },
-      data: { anuladoEn: ahora, anuladoPor: quien, motivo: motivoPorAnular(cobranzaDe(c).tipo, motivo) },
-    }),
-  ]);
-  const ahoraC = await prisma.puntoCobranza.findUniqueOrThrow({ where: { id }, select: CAMPOS });
-  return cobranzaDe(ahoraC);
+  return prisma.$transaction(
+    async (tx) => {
+      const de = await tx.puntoCobranza.findUnique({ where: { id }, select: { clienteId: true } });
+      if (!de) return "Esa cobranza ya no está.";
+      if (de.clienteId) await bloquearCliente(tx, de.clienteId);
+      const c = await tx.puntoCobranza.findUniqueOrThrow({ where: { id }, select: CAMPOS });
+      if (c.anuladoEn) return cobranzaDe(c);
+      if (c.tipo === "a-cuenta" && !confirmado && c.clienteId) {
+        const s = saldoCCDe((await leerCuentaCC(tx)).saldos, c.clienteId, c.sucursal);
+        const aviso = avisoAnularACuenta(c.monto, s);
+        if (aviso) return { aviso };
+      }
+      const ahora = new Date();
+      // Primero el movimiento, como al anular desde Cuentas y gastos: si las
+      // dos se cruzan, una espera a la otra.
+      await tx.puntoMovimiento.updateMany({
+        where: { grupo: c.idLocal, anuladoEn: null },
+        data: { anuladoEn: ahora, anuladoPor: quien, motivo: motivoPorAnular(cobranzaDe(c).tipo, motivo) },
+      });
+      await tx.puntoCobranza.updateMany({ where: { id, anuladoEn: null }, data: { anuladoEn: ahora, anuladoPor: quien, motivo } });
+      return cobranzaDe(await tx.puntoCobranza.findUniqueOrThrow({ where: { id }, select: CAMPOS }));
+    },
+    { maxWait: 15_000, timeout: 60_000 },
+  );
 }
 
 // ------------------------------------------ V.0.12.10: SALDO A FAVOR
@@ -309,7 +319,9 @@ export async function anularCobranza(
 type ClienteRecibo = { id: string; nombre: string; doc: string };
 const cent = (n: number): number => Math.round((Number(n) || 0) * 100);
 
-/** El cliente deja plata a cuenta. Mismo pedido repetido = lo ya guardado. */
+/** El cliente deja plata a cuenta. Mismo pedido repetido = lo ya guardado.
+ *  `sinCC`: por que no tiene la cuenta corriente habilitada ahi (null = la
+ *  tiene); sin ella solo cancela lo que debe y no es de una venta. */
 export async function pagarACuenta(
   p: PedidoACuenta,
   cliente: ClienteRecibo,
@@ -317,6 +329,7 @@ export async function pagarACuenta(
   cuenta: Cuenta | null,
   quien: string,
   hoy: string,
+  sinCC: string | null = null,
 ): Promise<{ cobranza: Cobranza; yaEstaba: boolean } | string> {
   const otro = "Ese pago ya se había guardado con otros datos: cerrá la ventana y anotalo de nuevo.";
   const mismo = (c: Cobranza) => c.tipo === "a-cuenta" && c.clienteId === cliente.id && cent(c.monto) === cent(p.monto);
@@ -328,8 +341,15 @@ export async function pagarACuenta(
     const fila = await prisma.$transaction(
       async (tx) => {
         await bloquearCliente(tx, cliente.id);
+        // El mismo pago mandado de nuevo mientras el primero se guardaba: ya
+        // esta, y lo que debia tambien. Sin esto decia que no se podia.
+        const ya = await tx.puntoCobranza.findUnique({ where: { idLocal: p.idLocal }, select: CAMPOS });
+        if (ya) return { c: ya, ya: true };
         const numero = await siguienteRecibo(tx, sucursal);
-        const s = saldoCCDe((await leerCuentaCC(tx)).saldos, cliente.id, sucursal);
+        const cc = await leerCuentaCC(tx);
+        const no = sinCC ? revisarPagoSinCC(p.monto, deudaSinVenta(cc, cliente.id, sucursal), sinCC) : null;
+        if (no) throw new NoSePudo(no);
+        const s = saldoCCDe(cc.saldos, cliente.id, sucursal);
         const c = await tx.puntoCobranza.create({
           select: CAMPOS,
           data: {
@@ -366,12 +386,14 @@ export async function pagarACuenta(
               detalle: detalleACuenta(cliente.nombre, numero, p.forma, p.operacion),
             },
           });
-        return c;
+        return { c, ya: false };
       },
       { maxWait: 15_000, timeout: 60_000 },
     );
-    return { cobranza: cobranzaDe(fila), yaEstaba: false };
+    if (fila.ya && !mismo(cobranzaDe(fila.c))) return otro;
+    return { cobranza: cobranzaDe(fila.c), yaEstaba: fila.ya };
   } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const ya = await prisma.puntoCobranza.findUnique({ where: { idLocal: p.idLocal }, select: CAMPOS });
       if (ya) return mismo(cobranzaDe(ya)) ? { cobranza: cobranzaDe(ya), yaEstaba: true } : otro;
@@ -403,6 +425,9 @@ export async function devolverSaldo(
     const fila = await prisma.$transaction(
       async (tx) => {
         await bloquearCliente(tx, cliente.id);
+        // La misma devolucion mandada de nuevo mientras la primera se guardaba.
+        const ya = await tx.puntoCobranza.findUnique({ where: { idLocal: p.idLocal }, select: CAMPOS });
+        if (ya) return { c: ya, ya: true };
         const s = saldoCCDe((await leerCuentaCC(tx)).saldos, cliente.id, sucursal);
         const no = revisarDevolucion(p.monto, s);
         if (no) throw new NoSePudo(no);
@@ -442,11 +467,12 @@ export async function devolverSaldo(
             detalle: detalleDevolucion(cliente.nombre, numero),
           },
         });
-        return c;
+        return { c, ya: false };
       },
       { maxWait: 15_000, timeout: 60_000 },
     );
-    return { cobranza: cobranzaDe(fila), yaEstaba: false };
+    if (fila.ya && !mismo(cobranzaDe(fila.c))) return otro;
+    return { cobranza: cobranzaDe(fila.c), yaEstaba: fila.ya };
   } catch (e) {
     if (e instanceof NoSePudo) return e.message;
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

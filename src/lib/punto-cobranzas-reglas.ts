@@ -187,9 +187,15 @@ export type Deudor = {
   debe: number;
   /** Cuantas ventas tiene sin pagar del todo. */
   ventas: number;
-  /** La venta sin pagar mas vieja (ISO). */
+  /** La venta sin pagar mas vieja (ISO). "" si no debe ninguna venta. */
   desde: string;
+  /** V.0.12.104: lo que debe y no es de una venta (deudaSinVenta); ya esta
+   *  sumado en debe. */
+  sinVenta: number;
 };
+
+/** Lo que debe un cliente guardado y no es de ninguna venta. */
+export type DeudaSuelta = { clienteId: string; cliente: string; clienteDoc: string; debe: number };
 
 const nombreClave = (n: string) =>
   "n:" + String(n || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -352,13 +358,13 @@ export function deudaSinVenta(
 }
 
 /** Los que deben algo, el que mas debe primero. */
-export function deudores(pend: readonly Pendiente[]): Deudor[] {
+export function deudores(pend: readonly Pendiente[], sueltas: readonly DeudaSuelta[] = []): Deudor[] {
   const g = new Map<string, { d: Deudor; c: number }>();
   for (const p of pend) {
     if (!(p.debe > 0)) continue;
     let x = g.get(p.clave);
     if (!x) {
-      x = { d: { clave: p.clave, cliente: p.cliente, clienteId: p.clienteId, clienteDoc: p.clienteDoc, debe: 0, ventas: 0, desde: p.fecha }, c: 0 };
+      x = { d: { clave: p.clave, cliente: p.cliente, clienteId: p.clienteId, clienteDoc: p.clienteDoc, debe: 0, ventas: 0, desde: p.fecha, sinVenta: 0 }, c: 0 };
       g.set(p.clave, x);
     }
     x.c += cent(p.debe);
@@ -368,6 +374,20 @@ export function deudores(pend: readonly Pendiente[]): Deudor[] {
     x.d.cliente = p.cliente || x.d.cliente;
     if (p.clienteId) x.d.clienteId = p.clienteId;
     if (p.clienteDoc) x.d.clienteDoc = p.clienteDoc;
+  }
+  // La clave de un cliente guardado es su id: se abre igual que los demas.
+  for (const s of sueltas) {
+    if (!(cent(s.debe) > 0)) continue;
+    let x = g.get(s.clienteId);
+    if (!x) {
+      x = { d: { clave: s.clienteId, cliente: s.cliente, clienteId: s.clienteId, clienteDoc: s.clienteDoc, debe: 0, ventas: 0, desde: "", sinVenta: 0 }, c: 0 };
+      g.set(s.clienteId, x);
+    }
+    // Una venta con el cliente escrito a mano no trae el id, y sin el id no se
+    // le puede cobrar.
+    if (!x.d.clienteId) x.d.clienteId = s.clienteId;
+    x.c += cent(s.debe);
+    x.d.sinVenta = pesos(cent(x.d.sinVenta) + cent(s.debe));
   }
   return [...g.values()].map((x) => ({ ...x.d, debe: pesos(x.c) })).sort((a, b) => b.debe - a.debe || a.cliente.localeCompare(b.cliente, "es"));
 }
@@ -691,6 +711,17 @@ export function revisarDevolucion(monto: number, s: SaldoCC): string | null {
     : null;
 }
 
+/** V.0.12.104: el pago a cuenta de un cliente sin la cuenta corriente
+ *  habilitada (o no en esa sucursal, o dado de baja): solo para cancelar lo
+ *  que debe y no es de una venta, sin pasarse (no puede quedarle plata a
+ *  favor). Lo de las ventas se le cobra como siempre. `sinCC`: por que no la
+ *  tiene. String = por que no. */
+export function revisarPagoSinCC(monto: number, sinVenta: number, sinCC: string): string | null {
+  // Sin deuda se llega aca si otra caja la cobro recien.
+  if (!(cent(sinVenta) > 0)) return `${sinCC} Y fuera de sus ventas no debe nada: volvé a abrir su cuenta.`;
+  return cent(monto) > cent(sinVenta) ? `${sinCC} Se le puede cobrar lo que debe: hasta ${pesosTxt(sinVenta)}.` : null;
+}
+
 /** El detalle del movimiento de un pago a cuenta (Cuentas y gastos). */
 export function detalleACuenta(cliente: string, numero: number, forma: FormaCobro, operacion: string): string {
   const s = `${cliente} · pago a cuenta · recibo ${nroRecibo(numero)} · ${NOMBRE_FORMA[forma]}${operacion ? ` ${operacion}` : ""}`;
@@ -712,8 +743,8 @@ export function avisoAnularACuenta(monto: number, s: Pick<SaldoCC, "debe" | "aFa
   if (falta <= 0) return null;
   const en = nombreSucCC(s.sucursal);
   const queda = cent(s.aFavor) > 0
-    ? `al cliente le quedan ${pesosTxt(s.aFavor)} a favor en ${en}: lo demás ya se usó en compras o se le devolvió`
-    : `al cliente no le queda nada a favor en ${en}: ya se usó en compras o se le devolvió`;
+    ? `al cliente le quedan ${pesosTxt(s.aFavor)} a favor en ${en}: lo demás ya se usó o se le devolvió`
+    : `al cliente no le queda nada a favor en ${en}: ya se usó o se le devolvió`;
   const debe = cent(s.debe);
   const pasa = debe > 0
     ? `pasa a deber ${pesosTxt(pesos(debe + falta))} (hoy debe ${pesosTxt(s.debe)})`

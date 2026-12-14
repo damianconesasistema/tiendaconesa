@@ -1,6 +1,6 @@
 import { Prisma, type PuntoCuenta, type PuntoMovimiento } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { leerCuentaCC } from "@/lib/punto-cc";
+import { bloquearCliente, leerCuentaCC } from "@/lib/punto-cc";
 import { cambiaElArmado } from "@/lib/punto-cajas-reglas";
 import { cajasEfeDe, estadosDeCajas } from "@/lib/punto-cierres";
 import { type TipoCobranza, TIPOS_COBRANZA, avisoAnularACuenta, saldoCCDe } from "@/lib/punto-cobranzas-reglas";
@@ -287,29 +287,32 @@ export async function anotarMovimiento(
  *  (src/lib/punto-cobranzas.ts, mismo idLocal como grupo). Si se anula o se
  *  elimina desde aca, la cobranza tambien se anula: la venta vuelve a deberse
  *  y el saldo de la cuenta y lo que debe el cliente dicen lo mismo. */
-function cobranzaDelMovimiento(m: PuntoMovimiento, quien: string, motivo: string, ahora: Date) {
+async function anularCobranzaDe(tx: Prisma.TransactionClient, m: PuntoMovimiento, quien: string, motivo: string, ahora: Date): Promise<void> {
   // V.0.12.10: tambien la devolucion del saldo a favor (y el pago a cuenta,
   // que es un movimiento "cobranza").
-  if (m.tipo !== "cobranza" && m.tipo !== "devolucion") return [];
-  return [
-    prisma.puntoCobranza.updateMany({
-      where: { idLocal: m.grupo, anuladoEn: null },
-      data: { anuladoEn: ahora, anuladoPor: quien, motivo: ("Se anuló su movimiento en Cuentas y gastos: " + motivo).slice(0, 200) },
-    }),
-  ];
+  if (m.tipo !== "cobranza" && m.tipo !== "devolucion") return;
+  await tx.puntoCobranza.updateMany({
+    where: { idLocal: m.grupo, anuladoEn: null },
+    data: { anuladoEn: ahora, anuladoPor: quien, motivo: ("Se anuló su movimiento en Cuentas y gastos: " + motivo).slice(0, 200) },
+  });
 }
 
 /** V.0.12.10: un pago a cuenta que el cliente ya uso no se anula desde aca:
  *  la cuenta del cliente avisa cuanto pasa a deber y pide confirmarlo. null =
- *  se puede seguir. */
-async function pagoACuentaUsado(m: PuntoMovimiento): Promise<string | null> {
-  if (m.tipo !== "cobranza") return null;
-  const c = await prisma.puntoCobranza.findUnique({
+ *  se puede seguir. V.0.12.104: deja bloqueado al cliente hasta que termina la
+ *  transaccion, como vender y devolver: otra caja no usa esa plata mientras
+ *  se anula. */
+async function pagoACuentaUsado(tx: Prisma.TransactionClient, m: PuntoMovimiento): Promise<string | null> {
+  if (m.tipo !== "cobranza" && m.tipo !== "devolucion") return null;
+  const de = await tx.puntoCobranza.findUnique({ where: { idLocal: m.grupo }, select: { clienteId: true } });
+  if (!de?.clienteId) return null;
+  await bloquearCliente(tx, de.clienteId);
+  const c = await tx.puntoCobranza.findUnique({
     where: { idLocal: m.grupo },
     select: { tipo: true, anuladoEn: true, clienteId: true, sucursal: true, monto: true },
   });
   if (!c || c.tipo !== "a-cuenta" || c.anuladoEn || !c.clienteId) return null;
-  const aviso = avisoAnularACuenta(c.monto, saldoCCDe((await leerCuentaCC()).saldos, c.clienteId, c.sucursal));
+  const aviso = avisoAnularACuenta(c.monto, saldoCCDe((await leerCuentaCC(tx)).saldos, c.clienteId, c.sucursal));
   return aviso
     ? `${aviso} Desde acá no se anula: en Clientes, con ${nombreSucursalPunto(c.sucursal)} elegida arriba, abrí ese cliente, tocá «Cobrar» o «Ver cobranzas» y anulalo ahí, que pide confirmarlo.`
     : null;
@@ -332,20 +335,32 @@ export async function movimientoPorId(id: string): Promise<Movimiento | null> {
 /** Anula todo el grupo (las dos patas de un pase). Si ya estaba anulado, lo
  *  devuelve igual. */
 export async function anularMovimiento(id: string, quien: string, motivo: string): Promise<Movimiento[] | string> {
-  const m = await prisma.puntoMovimiento.findUnique({ where: { id } });
-  if (!m) return "Ese movimiento ya no está.";
-  const usado = m.anuladoEn ? null : await pagoACuentaUsado(m);
-  if (usado) return usado;
-  const ahora = new Date();
-  await prisma.$transaction([
-    prisma.puntoMovimiento.updateMany({
-      where: { grupo: m.grupo, anuladoEn: null },
-      data: { anuladoEn: ahora, anuladoPor: quien, motivo },
-    }),
-    ...cobranzaDelMovimiento(m, quien, motivo, ahora),
-  ]);
-  const filas = await prisma.puntoMovimiento.findMany({ where: { grupo: m.grupo } });
-  return filas.map(movimientoDe);
+  return anularGrupo(id, quien, motivo, false);
+}
+
+/** Todo junto o nada, con el cliente bloqueado si es de su cuenta corriente. */
+async function anularGrupo(id: string, quien: string, motivo: string, eliminar: boolean): Promise<Movimiento[] | string> {
+  return prisma.$transaction(
+    async (tx) => {
+      const m = await tx.puntoMovimiento.findUnique({ where: { id } });
+      if (!m) return "Ese movimiento ya no está.";
+      const usado = m.anuladoEn ? null : await pagoACuentaUsado(tx, m);
+      if (usado) return usado;
+      const ahora = new Date();
+      await tx.puntoMovimiento.updateMany({
+        where: { grupo: m.grupo, anuladoEn: null },
+        data: { anuladoEn: ahora, anuladoPor: quien, motivo },
+      });
+      if (eliminar)
+        await tx.puntoMovimiento.updateMany({
+          where: { grupo: m.grupo, eliminadoEn: null },
+          data: { eliminadoEn: ahora, eliminadoPor: quien },
+        });
+      await anularCobranzaDe(tx, m, quien, motivo, ahora);
+      return (await tx.puntoMovimiento.findMany({ where: { grupo: m.grupo } })).map(movimientoDe);
+    },
+    { maxWait: 15_000, timeout: 60_000 },
+  );
 }
 
 /** V.0.11.262. Damian: "ademas de anular dame la posibilidad de eliminar para
@@ -353,23 +368,7 @@ export async function anularMovimiento(id: string, quien: string, motivo: string
  *  Saca el movimiento (y su otra pata) de la lista. Si no estaba anulado, lo
  *  anula tambien: lo que no se ve no puede seguir contando en los saldos. */
 export async function eliminarMovimiento(id: string, quien: string, motivo: string): Promise<Movimiento[] | string> {
-  const m = await prisma.puntoMovimiento.findUnique({ where: { id } });
-  if (!m) return "Ese movimiento ya no está.";
-  const usado = m.anuladoEn ? null : await pagoACuentaUsado(m);
-  if (usado) return usado;
-  const ahora = new Date();
-  await prisma.$transaction([
-    prisma.puntoMovimiento.updateMany({
-      where: { grupo: m.grupo, anuladoEn: null },
-      data: { anuladoEn: ahora, anuladoPor: quien, motivo: motivo || "Eliminado" },
-    }),
-    prisma.puntoMovimiento.updateMany({
-      where: { grupo: m.grupo, eliminadoEn: null },
-      data: { eliminadoEn: ahora, eliminadoPor: quien },
-    }),
-    ...cobranzaDelMovimiento(m, quien, motivo || "Eliminado", ahora),
-  ]);
-  return (await prisma.puntoMovimiento.findMany({ where: { grupo: m.grupo } })).map(movimientoDe);
+  return anularGrupo(id, quien, motivo || "Eliminado", true);
 }
 
 /** Lo vuelve a mostrar en la lista (sigue anulado). */

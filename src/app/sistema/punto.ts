@@ -27555,10 +27555,9 @@ async function cbDeudores(){
   CB.lista = d.deudores || [];
   const total = CB.lista.reduce((a, x) => a + cbCent(x.debe), 0) / 100;
   cbG("cbCuerpo").innerHTML =
-    '<p class="cx-nota" style="margin-top:12px">Lo vendido con forma de pago «Cuenta corriente» que todavía no se cobró. Tocá un cliente para ver sus ventas y confirmar un pago.</p>' +
+    '<p class="cx-nota" style="margin-top:12px">' + cbIntroDeben(CB.lista) + '</p>' +
     (CB.lista.length
-      ? '<div class="cx-resumen"><div class="t">Te deben ' + fmt2(total) + '</div><div>' + CB.lista.length + (CB.lista.length === 1 ? ' cliente' : ' clientes') +
-          ' con ventas sin cobrar</div></div>' +
+      ? '<div class="cx-resumen"><div class="t">Te deben ' + fmt2(total) + '</div><div>' + cbCuantoDebenTxt(CB.lista) + '</div></div>' +
         '<div class="campos" style="margin:4px 0 8px"><div class="campo ancho"><label for="cbBusca">Buscar cliente</label>' +
           '<input id="cbBusca" type="text" autocomplete="off" placeholder="Nombre, CUIT o DNI…"></div></div>' +
         '<div class="tabla-wrap" style="max-height:52vh;overflow:auto"><table class="densa cb-tabla"><thead><tr><th>Cliente</th><th class="r">Ventas</th>' +
@@ -27582,10 +27581,11 @@ function cbPintarDeudores(){
   const toks = plano((cbG("cbBusca") || {}).value || "").split(/\\s+/).filter(Boolean);
   const vis = CB.lista.filter(x => { const t = plano((x.cliente || "") + " " + (x.clienteDoc || "")); return toks.every(k => t.indexOf(k) >= 0); });
   tb.innerHTML = vis.length ? vis.map(x => {
-    const i = CB.lista.indexOf(x);
+    const i = CB.lista.indexOf(x), f = cbFilaDeudor(x);
     return '<tr data-cb-cli="' + i + '" style="cursor:pointer"><td><b>' + txt(x.cliente || "(sin nombre)") + '</b>' +
       (x.clienteDoc ? '<small>' + txt(cbDocTxt(x.clienteDoc)) + '</small>' : '') + '</td>' +
-      '<td class="r">' + x.ventas + '</td><td style="white-space:nowrap">' + fechaAR(x.desde) + '</td><td class="r"><b>' + fmt2(x.debe) + '</b></td>' +
+      '<td class="r">' + f.ventas + '</td><td style="white-space:nowrap">' + (x.desde ? fechaAR(x.desde) : '—') + '</td><td class="r"><b>' + fmt2(x.debe) + '</b>' +
+      (f.nota ? '<small>' + f.nota + '</small>' : '') + '</td>' +
       '<td class="r"><button class="b1" type="button" data-cb-cli="' + i + '" style="padding:4px 12px">' + (puedeCobrarCC() ? 'Cobrar' : 'Ver') + '</button></td></tr>';
   }).join("") : '<tr><td colspan="5" class="vacio">Nadie que coincida.</td></tr>';
 }
@@ -27604,7 +27604,7 @@ async function cbCliente(cli, docId){
   if(!CB.fondo) return;
   if(d.error){ cbG("cbCuerpo").innerHTML = '<p class="cx-res mal">' + txt(d.error) + '</p>'; return; }
   CB.d = d; CB.idLocal = cbMarca(); CB.marc = {}; CB.dia = d.hoy; CB.op = ""; CB.nota = ""; CB.listo = 0; CB.adj = null; CB.adjError = "";
-  CB.modo = "cobrar"; CB.monto = "";
+  CB.modo = "cobrar"; CB.monto = ""; CB.aSuc = "";
   const deben = (d.pendientes || []).filter(p => p.debe > 0.004);
   // La venta desde la que se abrió, o la única que debe.
   const pre = docId ? deben.filter(p => p.docId === docId) : deben.length === 1 ? deben : [];
@@ -27619,11 +27619,17 @@ function cbPintarCliente(){
   const docTxt = cbDocTxt(cli.doc || (pend[0] || {}).clienteDoc || "");
   let h = '<button class="link-chico cb-volver" type="button" data-cb-todos>← Todos los que deben</button>' +
     '<div class="cx-resumen"><div class="t">' + txt(cli.n || "Cliente") + (docTxt ? ' <span style="font-weight:500;font-size:13px">· ' + txt(docTxt) + '</span>' : '') + '</div>' +
-    '<div>' + cbDebeTxt(total, deben.length, (d.saldos || []).reduce((a, x) => a + cbCent(x.sinVenta), 0) / 100) + '</div></div>';
+    '<div>' + cbDebeTxt(total, deben.length, cbSueltas(d, cli.id).reduce((a, x) => a + cbCent(x.sinVenta), 0) / 100) + '</div></div>';
   // V.0.12.10: lo que tiene a favor, y el pago a cuenta (plata sin ventas).
   h += cbSaldoAFavorHtml();
   const conId = /^[A-Za-z0-9_-]{8,40}$/.test(cli.id || "");
-  if(CB.modo === "a-cuenta")
+  const tope = cbTopeACuenta(d, cbSucACuenta(), cli.id);
+  if(CB.modo === "a-cuenta" && tope !== null)
+    h += '<button class="link-chico" type="button" data-cb-ventas>← Volver a su cuenta</button>' +
+      '<div class="cx-resumen"><div class="t">Cobrar lo que debe</div><div>Debe <b>' + fmt2(tope) + '</b> en ' + txt(sucDe(cbSucACuenta()).n) +
+      ' que no son de una venta. Ahí no tiene la cuenta corriente habilitada: se le cobra hasta ese monto.</div></div>' +
+      '<div id="cbForm"></div>';
+  else if(CB.modo === "a-cuenta")
     h += '<button class="link-chico" type="button" data-cb-ventas>← Volver a sus ventas</button>' +
       '<div class="cx-resumen"><div class="t">Pago a cuenta</div><div>La plata queda a favor de ' + txt(cli.n || "el cliente") +
       ' en ' + txt(sucDe(cbSucACuenta()).n) + ' y se descuenta sola de sus compras en cuenta corriente (si debe algo, primero paga eso).</div></div>' +
@@ -27635,7 +27641,10 @@ function cbPintarCliente(){
   else if(conId && (d.puedeCobrar || d.puedeTodo)){
     // V.0.12.103: el pago a cuenta, solo donde tiene la cuenta corriente.
     const deja = cbDejaACuenta(d, cbSucACuenta()), dev = d.puedeTodo && cbAFavorDe().length;
-    if(deja || dev) h += '<div class="cb-acc" style="margin:0 0 10px">' +
+    // V.0.12.104: lo que debe y no es de una venta se cobra aunque ya no esté habilitado.
+    const sueltas = d.puedeCobrar ? cbSueltas(d, cli.id) : [];
+    if(deja || dev || sueltas.length) h += '<div class="cb-acc" style="margin:0 0 10px">' +
+      sueltas.map(x => '<button class="b1" type="button" data-cb-suelta="' + atrib(x.sucursal) + '">Cobrar ' + fmt2(x.sinVenta) + ' en ' + txt(sucDe(x.sucursal).n) + '</button>').join("") +
       (deja ? '<button class="b2" type="button" data-cb-acuenta>Pago a cuenta (deja plata)</button>' : '') +
       (dev ? '<button class="b3" type="button" data-cb-devolver>Devolver saldo</button>' : '') + '</div>';
     if(d.puedeCobrar && !deja) h += '<p class="cx-nota" style="margin:0 0 10px">' + cbSinACuentaTxt() + '</p>';
@@ -27654,8 +27663,9 @@ function cbPintarCliente(){
           (c1 ? '<td class="r"><input type="text" inputmode="decimal" autocomplete="off" data-cb-m="' + atrib(p.docId) + '" value="' + atrib(m ? CB.marc[p.docId] : "") + '"' +
             (m ? '' : ' disabled') + ' style="width:130px;text-align:right" aria-label="Cuánto paga de ' + atrib(p.nro) + '"></td>' : '') + '</tr>';
       }).join("") + '</tbody></table></div>';
-    h += c1 ? '<div id="cbForm"></div>' : '<p class="cx-nota">Confirmar un pago lo hace el que tiene Caja o Cuentas y gastos.</p>';
+    if(c1) h += '<div id="cbForm"></div>';
   }
+  if(!d.puedeCobrar && (deben.length || cbSueltas(d, cli.id).length)) h += '<p class="cx-nota">Confirmar un pago lo hace el que tiene Caja o Cuentas y gastos.</p>';
   if(pagadas.length) h += '<details style="margin:12px 0 0"><summary class="cx-nota" style="cursor:pointer;margin:0">Ventas en cuenta corriente ya pagadas (' + pagadas.length + ')</summary>' +
     '<div class="tabla-wrap"><table class="densa cb-tabla"><thead><tr><th>Venta</th><th>Fecha</th><th class="r">Total</th></tr></thead><tbody>' +
     pagadas.slice().reverse().map(p => '<tr><td>' + txt(p.nro) + '<small>' + txt(sucDe(p.sucursal).n) + '</small></td><td>' + fechaAR(p.fecha) + '</td>' +
@@ -27686,7 +27696,7 @@ function cbPintarForm(){
   const nomCta = c => txt(c.nombre) + (c.banco && plano(c.nombre).indexOf(plano(c.banco)) < 0 ? ' (' + txt(c.banco) + ')' : '') + (suc ? '' : ' · ' + txt(sucDe(c.sucursal).n));
   const soloHoy = !d.puedeTodo;
   f.innerHTML = '<div class="campos" style="margin-top:12px">' +
-    (aC ? '<div class="campo"><label for="cbMonto">¿Cuánto deja a cuenta?</label><input id="cbMonto" type="text" inputmode="decimal" autocomplete="off" value="' +
+    (aC ? '<div class="campo"><label for="cbMonto">' + (cbTopeACuenta(d, suc, CB.cli.id) === null ? '¿Cuánto deja a cuenta?' : '¿Cuánto paga?') + '</label><input id="cbMonto" type="text" inputmode="decimal" autocomplete="off" value="' +
       atrib(CB.monto) + '" placeholder="0,00" style="text-align:right"></div>' : '') +
     '<div class="campo"><label for="cbForma">¿Cómo pagó?</label><select id="cbForma">' +
       Object.keys(CB_FORMAS).map(k => '<option value="' + k + '"' + (k === CB.forma ? ' selected' : '') + '>' + CB_FORMAS[k] + '</option>').join("") + '</select></div>' +
@@ -27732,11 +27742,10 @@ function cbPintarTotal(){
   }
   if(CB.modo === "a-cuenta"){
     const m = aNum(CB.monto) || 0, suc = cbSucACuenta();
-    const sv = ((CB.d && CB.d.saldos) || []).find(x => x.sucursal === suc) || { debe:0, aFavor:0 };
-    const despues = (cbCent(sv.debe) - cbCent(sv.aFavor) - cbCent(m)) / 100;
-    if(t) t.innerHTML = !(m > 0) ? 'Poné cuánto deja a cuenta.' :
-      'Deja <b>' + fmt2(m) + '</b> a cuenta · después ' + (despues < -0.004 ? 'le queda <b>a favor ' + fmt2(-despues) + '</b>' : despues > 0.004 ? 'sigue debiendo <b>' + fmt2(despues) + '</b>' : 'queda sin saldo');
-    CB.listo = m > 0 ? Math.round(m * 100) / 100 : 0;
+    const sv = ((CB.d && CB.d.saldos) || []).find(x => x.sucursal === suc && x.clienteId === CB.cli.id) || { debe:0, aFavor:0 };
+    const x = cbACuentaTxt(m, sv, cbTopeACuenta(CB.d, suc, CB.cli.id));
+    if(t) t.innerHTML = x.html;
+    CB.listo = x.listo;
     cbPintarPie();
     return;
   }
@@ -27856,8 +27865,14 @@ async function cbClic(e){
   if(t.closest("[data-cb-adj-quitar]")){ CB.adj = null; cbPintarForm(); return; }
   const ah = t.closest("[data-cb-adjuntar]");
   if(ah){ const inp = cbG("cbAdjHist"); if(inp){ inp.dataset.id = ah.dataset.cbAdjuntar; inp.click(); } return; }
-  if(t.closest("[data-cb-acuenta]")){ CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.monto = ""; CB.marc = {}; cbPintarCliente(); const m = cbG("cbMonto"); if(m) m.focus(); return; }
-  if(t.closest("[data-cb-ventas]")){ CB.modo = "cobrar"; CB.idLocal = cbMarca(); cbPintarCliente(); return; }
+  const sl = t.closest("[data-cb-suelta]");
+  if(sl){
+    const x = cbSueltas(CB.d, CB.cli.id).find(y => y.sucursal === sl.dataset.cbSuelta); if(!x) return;
+    CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.aSuc = x.sucursal; CB.monto = plata2(x.sinVenta); CB.marc = {}; CB.cuenta = null;
+    cbPintarCliente(); const m = cbG("cbMonto"); if(m) m.focus(); return;
+  }
+  if(t.closest("[data-cb-acuenta]")){ CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.aSuc = ""; CB.monto = ""; CB.marc = {}; cbPintarCliente(); const m = cbG("cbMonto"); if(m) m.focus(); return; }
+  if(t.closest("[data-cb-ventas]")){ CB.modo = "cobrar"; CB.idLocal = cbMarca(); CB.aSuc = ""; cbPintarCliente(); return; }
   if(t.closest("#cbOk")) await cbConfirmar();
 }
 async function cbConfirmar(){
@@ -27900,7 +27915,7 @@ function cbPintarHecho(){
   const dsp = c.saldoDespues;
   const queda = dsp == null ? '' : ' · queda ' + (dsp < -0.004 ? '<b>a favor ' + fmt2(-dsp) + '</b>' : dsp > 0.004 ? 'debiendo ' + fmt2(dsp) : 'sin saldo');
   const dev = c.tipo === "devolucion", doc = dev ? "la constancia" : "el recibo";
-  const lineas = c.tipo === "a-cuenta" ? '<li>A cuenta de sus próximas compras' + queda + '</li>'
+  const lineas = c.tipo === "a-cuenta" ? '<li>' + cbConceptoACuenta(dsp, c.monto) + queda + '</li>'
     : dev ? '<li>Devolución del saldo a favor' + queda + '</li>'
     : c.imputaciones.map(i => {
     const p = pend.find(x => x.docId === i.docId), queda = p ? (cbCent(p.debe) - cbCent(i.monto)) / 100 : 0;
@@ -27986,10 +28001,46 @@ function cbTrasAnular(c){
 /** Si a ese cliente se le puede anotar un pago a cuenta en esa razón social:
     lo dice el servidor (aCuentaEn). */
 function cbDejaACuenta(d, suc){ return !!(d && d.puedeCobrar && (d.aCuentaEn || []).indexOf(suc) >= 0); }
+/** V.0.12.104: donde ese cliente debe algo que no es de una venta. Con el
+    mismo documento puede venir el saldo de otro cliente: ese no. */
+function cbSueltas(d, id){ return ((d && d.saldos) || []).filter(x => x.sinVenta > 0.004 && (!id || x.clienteId === id)); }
+/** Hasta cuánto se le puede anotar a cuenta ahí: null = sin tope (tiene la
+    cuenta corriente habilitada); si no, lo que debe y no es de una venta. El
+    servidor lo vuelve a mirar (revisarPagoSinCC). */
+function cbTopeACuenta(d, suc, id){
+  if(cbDejaACuenta(d, suc)) return null;
+  const x = d && d.puedeCobrar ? cbSueltas(d, id).find(y => y.sucursal === suc) : null;
+  return x ? x.sinVenta : 0;
+}
+function cbACuentaTxt(m, sv, tope){
+  if(!(m > 0)) return { listo: 0, html: tope === null ? 'Poné cuánto deja a cuenta.' : 'Poné cuánto paga.' };
+  if(tope !== null && cbCent(m) > cbCent(tope))
+    return { listo: 0, html: '<b style="color:var(--bad)">No tiene la cuenta corriente habilitada: se le puede cobrar hasta ' + fmt2(tope) + '.</b>' };
+  const dsp = (cbCent(sv.debe) - cbCent(sv.aFavor) - cbCent(m)) / 100;
+  return { listo: Math.round(m * 100) / 100, html: (tope === null ? 'Deja <b>' + fmt2(m) + '</b> a cuenta' : 'Paga <b>' + fmt2(m) + '</b>') + ' · después ' +
+    (dsp < -0.004 ? 'le queda <b>a favor ' + fmt2(-dsp) + '</b>' : dsp > 0.004 ? 'sigue debiendo <b>' + fmt2(dsp) + '</b>' : 'queda sin saldo') };
+}
+/** Para qué fue la plata, como en el recibo (conceptoACuenta). */
+function cbConceptoACuenta(dsp, monto){
+  return dsp == null ? 'A cuenta de sus próximas compras' : dsp > -0.004 ? 'En pago de lo que debía en su cuenta corriente'
+    : cbCent(dsp) + cbCent(monto) > 0 ? 'En pago de lo que debía y a cuenta de sus próximas compras' : 'A cuenta de sus próximas compras';
+}
+/** La lista de los que deben. */
+function cbIntroDeben(l){
+  return 'Lo vendido con forma de pago «Cuenta corriente» que todavía no se cobró' + (l.some(x => x.sinVenta > 0.004) ? ', y lo que deben que no es de una venta' : '') +
+    '. Tocá un cliente para ver su cuenta y confirmar un pago.';
+}
+function cbCuantoDebenTxt(l){
+  return l.length + (l.length === 1 ? ' cliente' : ' clientes') + (l.some(x => x.sinVenta > 0.004) ? ' con algo sin cobrar' : ' con ventas sin cobrar');
+}
+function cbFilaDeudor(x){
+  return { ventas: x.ventas ? String(x.ventas) : '—', nota: !(x.sinVenta > 0.004) ? '' : (x.ventas ? fmt2(x.sinVenta) + ' ' : '') + 'no es de una venta' };
+}
 /** Lo que debe, arriba de la ventana: lo de las ventas y, aparte, lo que no es
-    de ninguna (se le devolvió saldo y después se anuló el pago a cuenta). */
+    de ninguna (se le devolvió saldo y después se anuló el pago a cuenta, o se
+    eliminó la nota de crédito que lo dejaba a favor). */
 function cbDebeTxt(total, ventas, suelta){
-  const otra = suelta > 0.004 ? 'ebe <b>' + fmt2(suelta) + '</b> que no son de una venta: se le devolvió saldo y después se anuló el pago a cuenta. Se cancela con un pago a cuenta.' : '';
+  const otra = suelta > 0.004 ? 'ebe <b>' + fmt2(suelta) + '</b> que no son de una venta: se le devolvió más de lo que tenía a favor.' : '';
   return ventas ? 'Debe <b>' + fmt2(total) + '</b> en ' + ventas + (ventas === 1 ? ' venta' : ' ventas') + ' en cuenta corriente.' + (otra ? ' Además d' + otra : '')
     : otra ? 'D' + otra : 'No debe nada en cuenta corriente.';
 }
@@ -28026,7 +28077,7 @@ function cbSaldoAFavorHtml(){
     '</div><div>Lo que dejó a cuenta y todavía no usó.</div></div>';
 }
 /** La razón social del pago a cuenta: la de la ventana; si mira todas, la de la caja en la que estás. */
-function cbSucACuenta(){ return CB.suc || sucDeCaja(); }
+function cbSucACuenta(){ return CB.aSuc || CB.suc || sucDeCaja(); }
 /** Lo que tiene a favor el cliente abierto, por razón social (con algo). */
 function cbAFavorDe(){ return ((CB.d && CB.d.saldos) || []).filter(x => x.aFavor > 0.004); }
 /** Pasa la ventana a "devolver saldo" (Gerencia). */
@@ -28073,7 +28124,7 @@ function cbEstadoHtml(){
       '<td class="r">' + (m.mas > 0 ? fmt2(m.mas / 100) : '') + '</td><td class="r">' + (m.mas < 0 ? fmt2(-m.mas / 100) : '') + '</td>' +
       '<td class="r">' + (x < -0 ? 'a favor ' + fmt2(-x / 100) : x > 0 ? 'debe ' + fmt2(x / 100) : '—') + '</td></tr>';
   });
-  return '<details style="margin:12px 0 0"><summary class="cx-nota" style="cursor:pointer;margin:0">Estado de cuenta (' + movs.length + ' movimientos)</summary>' +
+  return '<details style="margin:12px 0 0"><summary class="cx-nota" style="cursor:pointer;margin:0">Estado de cuenta (' + movs.length + (movs.length === 1 ? ' movimiento' : ' movimientos') + ')</summary>' +
     '<div class="tabla-wrap" style="max-height:40vh;overflow:auto"><table class="densa cb-tabla"><thead><tr><th>Fecha</th><th>Razón social</th><th>Qué</th>' +
     '<th class="r">Compró</th><th class="r">Pagó</th><th class="r">Saldo</th></tr></thead><tbody>' + filas.reverse().join("") + '</tbody></table></div></details>';
 }
@@ -28385,7 +28436,7 @@ async function pintarCCCls(c){
   if(d.error){ sub.textContent = d.error; return; }
   const deben = (d.pendientes || []).filter(p => p.debe > 0.004);
   const tot = deben.reduce((a, p) => a + cbCent(p.debe), 0) / 100;
-  const suelta = (d.saldos || []).reduce((a, x) => a + cbCent(x.sinVenta), 0) / 100;
+  const suelta = cbSueltas(d, c.id).reduce((a, x) => a + cbCent(x.sinVenta), 0) / 100;
   // V.0.12.10: habilitada, con su límite, y lo que tiene a favor.
   const aFav = (d.saldos || []).filter(x => x.aFavor > 0.004);
   sub.innerHTML = '<b>' + txt(sucDe(sucDeCaja()).n) + '</b> · ' +
@@ -28396,7 +28447,7 @@ async function pintarCCCls(c){
       : 'sin cuenta corriente habilitada · ') + (deben.length
     ? 'debe <b style="color:var(--bad)">' + fmt2(tot) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' · la más vieja del ' + fechaAR(deben[0].fecha) +
       (suelta > 0.004 ? ', y <b>' + fmt2(suelta) + '</b> que no son de una venta' : '')
-    : suelta > 0.004 ? 'debe <b>' + fmt2(suelta) + '</b> que no son de una venta (se le devolvió saldo y después se anuló el pago a cuenta)'
+    : suelta > 0.004 ? 'debe <b>' + fmt2(suelta) + '</b> que no son de una venta (se le devolvió más de lo que tenía a favor)'
     : (d.pendientes || []).length ? 'no debe nada: lo vendido en cuenta corriente está pagado' : 'no tiene ventas en cuenta corriente') +
     (aFav.length ? ' · <b style="color:var(--ok)">a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '</b>' : '');
   if(puede("habilitarcc")){
@@ -28413,14 +28464,15 @@ async function pintarCCCls(c){
     hb.onclick = () => abrirHabilitarCC({ id:c.id, n:c.nombre, cc:!!c.ccHabilitada, lim:+c.limite || 0, sucs:c.ccSucursales || [], cuit:c.cuit, doc }, alGuardar);
     if(c.ccHabilitada){
       ds.hidden = false;
-      ds.onclick = () => abrirDeshabilitarCC({ id:c.id, n:c.nombre }, { debe: tot, aFav, suc: sucDeCaja() }, alGuardar);
+      ds.onclick = () => abrirDeshabilitarCC({ id:c.id, n:c.nombre }, { debe: tot + suelta, aFav, suc: sucDeCaja() }, alGuardar);
     }
   }
   if(d.puedeCobrar && c.ccHabilitada && (c.ccSucursales || []).indexOf(sucDeCaja()) >= 0 && !c.inactivo){ ac.hidden = false; ac.onclick = () => abrirPagoACuenta({ id:c.id, n:c.nombre, cuit:c.cuit, doc }, 0); }
   if(d.puedeTodo && aFav.length){ dv.hidden = false; dv.onclick = () => abrirDevolucion({ id:c.id, n:c.nombre, doc }); }
   // V.0.11.294: aunque no deba, si tiene cobranzas se pueden ver (y anular).
-  b.hidden = !deben.length && !(d.cobranzas || []).length;
-  b.textContent = deben.length ? (d.puedeCobrar ? "Cobrar" : "Ver") : "Ver cobranzas";
+  const debeAlgo = deben.length || suelta > 0.004;
+  b.hidden = !debeAlgo && !(d.cobranzas || []).length;
+  b.textContent = debeAlgo ? (d.puedeCobrar ? "Cobrar" : "Ver") : "Ver cobranzas";
   b.onclick = () => abrirCobranza({ id:c.id, doc, n:c.nombre }, null, sucDeCaja());
   pintarRecibosCls(d.cobranzas || []);
 }

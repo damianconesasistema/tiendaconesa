@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { conceptoACuenta } from "../../src/lib/punto-recibo-pdf.ts";
 
 const FUENTE = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 function trozo(marca: string): string {
@@ -15,10 +16,11 @@ function trozo(marca: string): string {
 const fmt2 = (n: number) => "$ " + n.toFixed(2).replace(".", ",");
 const nroReciboCC = (n: number) => String(n).padStart(8, "0");
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const P = new Function("fmt2", "nroReciboCC", trozo("cc-textos") + "; return { cbPreguntaAnular, cbTrasAnular, cbDejaACuenta, cbDebeTxt };")(fmt2, nroReciboCC) as Record<
-  string,
-  (...a: any[]) => any
->;
+const cbCent = (n: number) => Math.round((+n || 0) * 100);
+const P = new Function(
+  "fmt2", "nroReciboCC", "cbCent",
+  trozo("cc-textos") + "; return { cbPreguntaAnular, cbTrasAnular, cbDejaACuenta, cbDebeTxt, cbSueltas, cbTopeACuenta, cbCuantoDebenTxt, cbFilaDeudor, cbACuentaTxt, cbConceptoACuenta, cbIntroDeben };",
+)(fmt2, nroReciboCC, cbCent) as Record<string, (...a: any[]) => any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 const base = { numero: 7, cliente: "CLIENTE DE PRUEBA", monto: 1000, cuentaNombre: "EFECTIVO" };
@@ -54,7 +56,73 @@ test("lo que debe: las ventas y lo que no es de una venta", () => {
   assert.equal(P.cbDebeTxt(300, 2, 0), "Debe <b>$ 300,00</b> en 2 ventas en cuenta corriente.");
   const suelta = P.cbDebeTxt(0, 0, 1000);
   assert.match(suelta, /^Debe <b>\$ 1000,00<\/b> que no son de una venta/);
+  assert.doesNotMatch(suelta, /anuló el pago a cuenta/, "no siempre es por eso: también una nota de crédito que se eliminó");
+  assert.match(suelta, /se le devolvió más de lo que tenía a favor\.$/);
   assert.match(P.cbDebeTxt(300, 1, 1000), /Debe <b>\$ 300,00<\/b> en 1 venta en cuenta corriente\. Además debe <b>\$ 1000,00<\/b> que no son de una venta/);
+});
+
+// «Todos los que deben»: el que debe algo que no es de una venta no tiene
+// venta ni fecha que mostrar.
+test("la lista de los que deben: las ventas y lo que no es de una venta", () => {
+  const ventas = { debe: 500, ventas: 2, desde: "2026-12-01", sinVenta: 0 };
+  const suelta = { debe: 700, ventas: 0, desde: "", sinVenta: 700 };
+  const las2 = { debe: 1200, ventas: 1, desde: "2026-12-02", sinVenta: 1000 };
+  assert.doesNotMatch(P.cbIntroDeben([ventas]), /no es de una venta/);
+  assert.match(P.cbIntroDeben([ventas, suelta]), /y lo que deben que no es de una venta/);
+  assert.equal(P.cbCuantoDebenTxt([ventas]), "1 cliente con ventas sin cobrar");
+  assert.equal(P.cbCuantoDebenTxt([ventas, suelta]), "2 clientes con algo sin cobrar");
+  assert.deepEqual(P.cbFilaDeudor(ventas), { ventas: "2", nota: "" });
+  assert.deepEqual(P.cbFilaDeudor(suelta), { ventas: "—", nota: "no es de una venta" });
+  assert.deepEqual(P.cbFilaDeudor(las2), { ventas: "1", nota: "$ 1000,00 no es de una venta" });
+});
+
+const ID = "clienteAAAA1";
+const DEBE = { puedeCobrar: true, aCuentaEn: [] as string[], saldos: [{ clienteId: ID, sucursal: "srl", debe: 1000, aFavor: 0, sinVenta: 1000 }] };
+
+test("sin la cuenta corriente habilitada se cobra hasta lo que debe y no es de una venta", () => {
+  assert.equal(P.cbTopeACuenta({ ...DEBE, aCuentaEn: ["srl"] }, "srl", ID), null, "habilitado: sin tope");
+  assert.equal(P.cbTopeACuenta(DEBE, "srl", ID), 1000);
+  assert.equal(P.cbTopeACuenta(DEBE, "tsl", ID), 0);
+  assert.equal(P.cbTopeACuenta({ ...DEBE, puedeCobrar: false }, "srl", ID), 0);
+  assert.equal(P.cbTopeACuenta(null, "srl", ID), 0);
+  assert.equal(P.cbSueltas(DEBE, ID).length, 1);
+  assert.equal(P.cbSueltas(DEBE, "").length, 1, "abierta sin cliente guardado: se muestra igual");
+  assert.equal(P.cbSueltas(DEBE, "clienteBBBB2").length, 0, "lo de otro cliente con el mismo documento no se cobra acá");
+});
+
+test("el total del pago a cuenta: qué le queda y cuándo se pasa", () => {
+  const s = { debe: 1000, aFavor: 0 };
+  assert.deepEqual(P.cbACuentaTxt(0, s, null), { listo: 0, html: "Poné cuánto deja a cuenta." });
+  assert.deepEqual(P.cbACuentaTxt(0, s, 1000), { listo: 0, html: "Poné cuánto paga." });
+  assert.deepEqual(P.cbACuentaTxt(1500, s, null), { listo: 1500, html: "Deja <b>$ 1500,00</b> a cuenta · después le queda <b>a favor $ 500,00</b>" });
+  assert.deepEqual(P.cbACuentaTxt(1000, s, 1000), { listo: 1000, html: "Paga <b>$ 1000,00</b> · después queda sin saldo" });
+  assert.deepEqual(P.cbACuentaTxt(400, s, 1000), { listo: 400, html: "Paga <b>$ 400,00</b> · después sigue debiendo <b>$ 600,00</b>" });
+  const mas = P.cbACuentaTxt(1000.01, s, 1000);
+  assert.equal(mas.listo, 0);
+  assert.match(mas.html, /no tiene la cuenta corriente habilitada.*hasta \$ 1000,00/i);
+});
+
+test("lo cobrado se nombra por lo que fue", () => {
+  // Lo mismo que dice el recibo, siempre.
+  for (const [s, m] of [[-700, 700], [null, 700], [0, 1000], [250, 1000], [-500, 1500], [-700, 100]])
+    assert.equal(P.cbConceptoACuenta(s, m), conceptoACuenta(s, m as number).linea);
+});
+
+// El recibo no puede decir "queda a favor para sus próximas compras" si la
+// plata se fue en lo que ya debía.
+test("el recibo del pago a cuenta dice para qué fue la plata", () => {
+  assert.equal(conceptoACuenta(-700, 700).linea, "A cuenta de sus próximas compras");
+  assert.match(conceptoACuenta(-700, 700).pie, /queda a favor del cliente/);
+  // Debía 1.000 y dejó 1.500: una parte fue para cada cosa.
+  assert.equal(conceptoACuenta(-500, 1500).linea, "En pago de lo que debía y a cuenta de sus próximas compras");
+  assert.match(conceptoACuenta(-500, 1500).pie, /se descuenta de lo que debía y el resto queda a favor.*no válido como factura/);
+  for (const s of [0, 250]) {
+    assert.equal(conceptoACuenta(s, 1000).linea, "En pago de lo que debía en su cuenta corriente");
+    assert.doesNotMatch(conceptoACuenta(s, 1000).pie, /a favor/);
+    assert.match(conceptoACuenta(s, 1000).pie, /Documento no válido como factura/);
+  }
+  // Los recibos viejos sin el saldo guardado siguen diciendo lo mismo.
+  assert.match(conceptoACuenta(null, 1000).linea, /^A cuenta de sus próximas compras/);
 });
 
 test("el pago a cuenta se ofrece solo donde el cliente tiene la cuenta corriente", () => {

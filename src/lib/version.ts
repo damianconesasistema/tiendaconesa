@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.103";
+export const APP_VERSION = "V.0.12.104";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.104",
+    date: "2026-12-14",
+    changes: [
+      "Cuenta corriente: «Todos los que deben» incluye al que debe algo que no es de una venta (por ejemplo, se le devolvió saldo y después se anuló su pago a cuenta). Antes no salía en la lista.",
+      "Cuenta corriente: esa deuda se cobra con un botón propio, también si el cliente ya no tiene la cuenta corriente habilitada. En ese caso se le cobra hasta lo que debe: no le puede quedar plata a favor.",
+      "Cuenta corriente: si el pago a cuenta se fue en lo que ya debía, el recibo lo dice. Antes decía siempre que quedaba para sus próximas compras.",
+      "Cuenta corriente: si una caja anula un pago a cuenta justo cuando otra vende o devuelve esa plata, la segunda espera y ve el saldo ya actualizado.",
+      "Cuenta corriente: si se corta internet y se manda dos veces la misma devolución, Punto muestra la constancia que ya se hizo. Antes podía contestar que el cliente no tenía saldo.",
+    ],
+  },
   {
     version: "V.0.12.103",
     date: "2026-12-14",

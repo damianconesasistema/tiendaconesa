@@ -15,10 +15,12 @@ import {
   SUCURSALES_CC,
   cuentaCorriente,
   deudaSinVenta,
+  deudores,
   limpiarPedidoACuenta,
   motivoPorAnular,
   notaAlAnular,
   revisarDevolucion,
+  revisarPagoSinCC,
   revisarVentaCC,
   saldoCCDe,
   sucursalesPagoACuenta,
@@ -190,11 +192,11 @@ test("limpiarPedidoACuenta", () => {
 test("avisoAnularACuenta: lo que le queda a favor y lo que pasa a deber", () => {
   assert.equal(
     avisoAnularACuenta(1000, saldo("srl", 0, 700)),
-    "Este pago a cuenta es de $ 1.000,00 y al cliente le quedan $ 700,00 a favor en CONESA SRL: lo demás ya se usó en compras o se le devolvió. Si lo anulás, ahí queda debiendo $ 300,00.",
+    "Este pago a cuenta es de $ 1.000,00 y al cliente le quedan $ 700,00 a favor en CONESA SRL: lo demás ya se usó o se le devolvió. Si lo anulás, ahí queda debiendo $ 300,00.",
   );
   assert.equal(
     avisoAnularACuenta(1000, saldo("tsl", 0, 0)),
-    "Este pago a cuenta es de $ 1.000,00 y al cliente no le queda nada a favor en TRASLASIERRA: ya se usó en compras o se le devolvió. Si lo anulás, ahí queda debiendo $ 1.000,00.",
+    "Este pago a cuenta es de $ 1.000,00 y al cliente no le queda nada a favor en TRASLASIERRA: ya se usó o se le devolvió. Si lo anulás, ahí queda debiendo $ 1.000,00.",
   );
   // Ya debía algo: se suma a eso.
   assert.match(avisoAnularACuenta(1000, saldo("srl", 250, 0))!, /Si lo anulás, ahí pasa a deber \$ 1\.250,00 \(hoy debe \$ 250,00\)\.$/);
@@ -236,6 +238,40 @@ test("deudaSinVenta: lo que debe y no es de una venta", () => {
   assert.equal(debeDe([venta("v1aaaaaa", "2026-12-01", 400)], []), 0, "lo de las ventas no cuenta acá");
   assert.equal(debeDe([], [aCuenta(1000)]), 0);
   assert.equal(debeDe([], [aCuenta(1000, "srl", true), devolucion(1000)], "tsl"), 0, "es de cada razón social");
+});
+
+// Esa deuda no salía en «Todos los que deben»: nadie la iba a cobrar.
+test("deudores: suma lo que deben y no es de una venta", () => {
+  const OTRO = "clienteBBBB2";
+  const pend = cuentaCorriente([venta("v1aaaaaa", "2026-12-01", 400), venta("v2aaaaaa", "2026-12-03", 100)], [], []).pendientes;
+  const d = deudores(pend, [
+    { clienteId: ID, cliente: "NO PISA EL NOMBRE", clienteDoc: "", debe: 1000 },
+    { clienteId: OTRO, cliente: "OTRO CLIENTE", clienteDoc: "20222222223", debe: 700 },
+    { clienteId: "clienteCCCC3", cliente: "NADA", clienteDoc: "", debe: 0 },
+  ]);
+  assert.deepEqual(
+    d.map((x) => [x.clienteId, x.cliente, x.debe, x.ventas, x.sinVenta, x.desde.slice(0, 10)]),
+    [
+      [ID, "CLIENTE DE PRUEBA", 1500, 2, 1000, "2026-12-01"],
+      [OTRO, "OTRO CLIENTE", 700, 0, 700, ""],
+    ],
+  );
+  assert.equal(d[1].clave, OTRO, "con la clave se abre su cuenta");
+  assert.deepEqual(deudores(pend).map((x) => [x.debe, x.sinVenta]), [[500, 0]]);
+  // Una venta vieja con el cliente escrito a mano: sin el id, su cuenta se
+  // abría sin el botón para cobrar.
+  const aMano = pend.map((p) => ({ ...p, clienteId: "" }));
+  assert.equal(deudores(aMano, [{ clienteId: ID, cliente: "X", clienteDoc: "", debe: 1 }])[0].clienteId, ID);
+});
+
+// Lo que ya debe se le cobra igual aunque no esté habilitado, pero nunca de
+// más: no puede quedarle plata a favor.
+test("revisarPagoSinCC: sin habilitar se cobra solo lo que debe", () => {
+  const NO = "CLIENTE no tiene la cuenta corriente habilitada.";
+  assert.equal(revisarPagoSinCC(100, 0, NO), NO + " Y fuera de sus ventas no debe nada: volvé a abrir su cuenta.");
+  assert.equal(revisarPagoSinCC(1000, 1000, NO), null);
+  assert.equal(revisarPagoSinCC(400, 1000, NO), null);
+  assert.equal(revisarPagoSinCC(1000.01, 1000, NO), NO + " Se le puede cobrar lo que debe: hasta $ 1.000,00.");
 });
 
 test("al anular, cada cosa con su nombre", () => {

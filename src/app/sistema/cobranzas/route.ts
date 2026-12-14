@@ -73,6 +73,7 @@ import { quienEntra } from "../clave";
 //     aCuentaEn (las sucursales donde puede dejar plata a cuenta) y deBaja.
 //   - POST "a-cuenta" {idLocal, clienteId, sucursal, forma, cuentaId, dia,
 //     operacion, nota, monto}: el cliente (habilitado) deja plata. Como cobrar.
+//     Sin habilitar, solo hasta lo que debe y no es de una venta (V.0.12.104).
 //   - POST "devolver" {idLocal, clienteId, sucursal, cuentaId, dia, nota,
 //     monto}: se le devuelve lo que tiene a favor. Solo Gerencia.
 //   - POST "anular" {.., confirmado}: un pago a cuenta ya usado contesta
@@ -256,7 +257,33 @@ export async function GET(req: Request): Promise<Response> {
     const clave = (u.searchParams.get("clave") ?? "").slice(0, 80);
     const id = (u.searchParams.get("id") ?? "").slice(0, 40);
     const doc = soloNum(u.searchParams.get("doc")).slice(0, 11);
-    if (!clave && !id && doc.length < 7) return json({ ...base, deudores: deudores(pend) });
+    if (!clave && !id && doc.length < 7) {
+      // V.0.12.104: tambien lo que deben y no es de una venta.
+      const sueltas = cc.saldos
+        .filter((x) => /^[A-Za-z0-9_-]{8,40}$/.test(x.clienteId) && deLaSuc(x.sucursal) && (!yo.sucursales || yo.sucursales.includes(x.sucursal)))
+        .map((x) => ({ clienteId: x.clienteId, debe: deudaSinVenta(cc, x.clienteId, x.sucursal) }))
+        .filter((x) => x.debe > 0);
+      const fichas = new Map(
+        sueltas.length
+          ? (
+              await prisma.puntoCliente.findMany({
+                where: { id: { in: [...new Set(sueltas.map((x) => x.clienteId))] } },
+                select: { id: true, nombre: true, cuit: true, dni: true },
+              })
+            ).map((c) => [c.id, c])
+          : [],
+      );
+      return json({
+        ...base,
+        deudores: deudores(
+          pend,
+          sueltas.map((x) => {
+            const f = fichas.get(x.clienteId);
+            return { ...x, cliente: f?.nombre ?? "", clienteDoc: f ? f.cuit || f.dni : "" };
+          }),
+        ),
+      });
+    }
     const delCliente = pend.filter((p) => esDelCliente(p, { clave, id, doc }));
     const ids = new Set(delCliente.map((p) => p.clienteId).filter(Boolean));
     const docs = new Set(delCliente.map((p) => p.clienteDoc).filter((d) => d.length >= 7));
@@ -370,13 +397,16 @@ export async function POST(req: Request): Promise<Response> {
       });
       if (!cli) return json({ error: "Ese cliente ya no está." });
       // Devolver lo que tiene a favor se puede aunque ya no esté habilitado.
-      if (!devolver && (!cli.ccHabilitada || cli.inactivo))
-        return json({ error: `${cli.nombre} no tiene la cuenta corriente habilitada. La habilita el que tiene el permiso "Habilitar cuenta corriente".` });
       // V.0.12.19: el pago a cuenta, solo en una sucursal donde la tiene.
-      if (!devolver && !ccEnSucursal({ ccHabilitada: cli.ccHabilitada, ccSucursales: cli.ccSucursales ?? [] }, sucursal))
-        return json({
-          error: `${cli.nombre} tiene la cuenta corriente habilitada en ${(cli.ccSucursales ?? []).map(nombreSucursalPunto).join(", ")}, no en ${nombreSucursalPunto(sucursal)}.`,
-        });
+      // V.0.12.104: si no la tiene pero debe algo que no es de una venta, el
+      // pago a cuenta es la unica forma de cobrarlo: pagarACuenta lo deja
+      // hasta ese monto (revisarPagoSinCC) y si no debe nada contesta esto.
+      const sinCC =
+        !cli.ccHabilitada || cli.inactivo
+          ? `${cli.nombre} no tiene la cuenta corriente habilitada. La habilita el que tiene el permiso "Habilitar cuenta corriente".`
+          : !ccEnSucursal({ ccHabilitada: cli.ccHabilitada, ccSucursales: cli.ccSucursales ?? [] }, sucursal)
+            ? `${cli.nombre} tiene la cuenta corriente habilitada en ${(cli.ccSucursales ?? []).map(nombreSucursalPunto).join(", ")}, no en ${nombreSucursalPunto(sucursal)}.`
+            : null;
       const cliente = { id: cli.id, nombre: cli.nombre, doc: cli.cuit || cli.dni };
       let cuenta: Cuenta | null = null;
       if (p.cuentaId) {
@@ -403,7 +433,7 @@ export async function POST(req: Request): Promise<Response> {
           const no = puedeMover(yo, mov, cuenta, null);
           if (no) return json({ error: no });
         } else if (!puedeTodo(yo)) return json({ error: "Un cheque sin depositar lo anota Gerencia. Desde la caja, elegí la caja de efectivo." });
-        const r = await pagarACuenta(p, cliente, sucursal, cuenta, quien, hoy);
+        const r = await pagarACuenta(p, cliente, sucursal, cuenta, quien, hoy, sinCC);
         if (typeof r === "string") return json({ error: r });
         if (!r.yaEstaba)
           await registrar(
