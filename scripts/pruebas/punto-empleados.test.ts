@@ -1,0 +1,291 @@
+// node --test scripts/pruebas/punto-empleados.test.ts
+// Fichero de empleados (docs/superpowers/specs/2026-12-14-empleados-design.md).
+// TODO INVENTADO: ningún nombre, fecha ni novedad de acá es de alguien de
+// verdad (el repositorio es público).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  type Empleado,
+  type Horario,
+  type Novedad,
+  type NovedadPedida,
+  type Quien,
+  avisoCumples,
+  avisoRepetida,
+  cumplesDe,
+  diasDeFalta,
+  empleadoPara,
+  leerAcceso,
+  limpiarBaja,
+  limpiarFicha,
+  limpiarNovedad,
+  menorAcceso,
+  minutosTarde,
+  novedadPara,
+  problemaAnotar,
+  problemaAnular,
+  totalesDe,
+  veFicha,
+} from "../../src/lib/punto-empleados-reglas.ts";
+
+const gerencia: Quien = { usuario: "jefa", acceso: "gerencia", sucursales: null };
+const encargado: Quien = { usuario: "encargada", acceso: "encargado", sucursales: ["cnc"] };
+const nadie: Quien = { usuario: "cajera", acceso: "", sucursales: null };
+
+// Lunes a viernes cortado, sábado a la mañana, domingo franco.
+const CORTADO: Horario = [
+  ...Array.from({ length: 5 }, () => [["09:00", "13:00"], ["16:00", "20:00"]] as [string, string][]),
+  [["09:00", "13:00"]],
+  [],
+];
+const SIN_HORARIO: Horario = [[], [], [], [], [], [], []];
+
+const empleado = (x: Partial<Empleado> = {}): Empleado => ({
+  id: "emp00001", version: 1, nombre: "Ana Prueba", sucursal: "cnc", puesto: "Ventas", usuario: "ana",
+  documento: "00.000.001", telefono: "000-0001", emergencia: "Contacto de prueba", ingreso: "2020-03-02",
+  cumpleDia: 20, cumpleMes: 12, nacAnio: 1990, notas: "nota interna", horario: CORTADO, bajaEn: null, bajaMotivo: "", ...x,
+});
+const novedad = (x: Partial<Novedad> = {}): Novedad => ({
+  id: "nov00001", empleadoId: "emp00001", tipo: "falta", desde: "2026-12-07", hasta: "2026-12-07", horaDesde: null, horaHasta: null,
+  minutos: null, dias: 1, justificada: false, sancion: null, nota: "", archivo: null,
+  creadoEn: "2026-12-07T12:00:00.000Z", usuario: "encargada", nombre: "Encargada Prueba", anuladaEn: null, anuladaPor: null, motivoAnula: null, ...x,
+});
+
+// ------------------------------------------------------------------ acceso
+
+test("el acceso: lo que no se conoce es ninguno, y entre dos gana el menor", () => {
+  assert.equal(leerAcceso("gerencia"), "gerencia");
+  assert.equal(leerAcceso("encargado"), "encargado");
+  for (const x of ["", null, undefined, "todo", "Gerencia", 1, {}]) assert.equal(leerAcceso(x), "");
+  assert.equal(menorAcceso("gerencia", "encargado"), "encargado");
+  assert.equal(menorAcceso("encargado", "gerencia"), "encargado");
+  assert.equal(menorAcceso("gerencia", ""), "");
+  assert.equal(menorAcceso("gerencia", "gerencia"), "gerencia");
+});
+
+test("qué fichas ve cada uno", () => {
+  assert.ok(veFicha(encargado, empleado()));
+  assert.ok(!veFicha(encargado, empleado({ sucursal: "tsl" })), "otra sucursal");
+  assert.ok(!veFicha(encargado, empleado({ bajaEn: "2026-11-01" })), "el que se fue");
+  assert.ok(veFicha({ ...encargado, sucursales: null }, empleado({ sucursal: "tsl" })), "sin sucursal fija, todas");
+  for (const e of [empleado(), empleado({ sucursal: "tsl" }), empleado({ bajaEn: "2026-11-01" })]) {
+    assert.ok(veFicha(gerencia, e));
+    assert.ok(!veFicha(nadie, e), "sin acceso no ve ninguna");
+    assert.equal(empleadoPara(nadie, e), null);
+  }
+});
+
+test("la ficha del encargado sale sin lo reservado (ni la clave del campo)", () => {
+  const v = empleadoPara(encargado, empleado())!;
+  assert.equal(v.nombre, "Ana Prueba");
+  assert.equal(v.puesto, "Ventas");
+  assert.equal(v.cumpleDia, 20);
+  assert.equal(v.cumpleMes, 12);
+  assert.deepEqual(v.horario, CORTADO);
+  for (const k of ["documento", "telefono", "emergencia", "ingreso", "notas", "nacAnio", "usuario", "bajaEn", "bajaMotivo", "version"])
+    assert.ok(!(k in v), "el encargado no recibe " + k);
+  assert.doesNotMatch(JSON.stringify(v), /1990|nota interna|000-0001|00\.000\.001/);
+  const g = empleadoPara(gerencia, empleado())!;
+  assert.equal(g.documento, "00.000.001");
+  assert.equal(g.nacAnio, 1990);
+  assert.equal(empleadoPara(encargado, empleado({ sucursal: "tsl" })), null);
+});
+
+test("las novedades del encargado: sin sanciones ni lo reservado de lo médico", () => {
+  assert.equal(novedadPara(encargado, novedad({ tipo: "sancion", sancion: "llamado", nota: "x" })), null);
+  assert.equal(novedadPara(nadie, novedad()), null);
+  const medica = novedad({ tipo: "medica", nota: "motivo reservado", archivo: { tipo: "image/jpeg", nombre: "certificado.jpg" }, anuladaEn: "2026-12-08T12:00:00.000Z", anuladaPor: "jefa", motivoAnula: "otro motivo reservado" });
+  const v = novedadPara(encargado, medica)!;
+  assert.equal(v.tipo, "medica");
+  for (const k of ["nota", "archivo", "motivoAnula"]) assert.ok(!(k in v), "no recibe " + k);
+  assert.doesNotMatch(JSON.stringify(v), /reservado|certificado/);
+  assert.equal(novedadPara(encargado, novedad({ nota: "avisó tarde" }))!.nota, "avisó tarde");
+  const g = novedadPara(gerencia, medica)!;
+  assert.equal(g.nota, "motivo reservado");
+  assert.deepEqual(g.archivo, { tipo: "image/jpeg", nombre: "certificado.jpg" });
+});
+
+test("quién puede anotar qué", () => {
+  assert.equal(problemaAnotar(encargado, empleado(), "falta"), null);
+  assert.equal(problemaAnotar(encargado, empleado(), "medica"), null);
+  assert.equal(problemaAnotar(gerencia, empleado(), "sancion"), null);
+  assert.match(problemaAnotar(encargado, empleado(), "sancion")!, /Gerencia/);
+  // La de otra sucursal contesta lo mismo que una que no existe.
+  assert.equal(problemaAnotar(encargado, empleado({ sucursal: "tsl" }), "falta"), problemaAnotar(encargado, null, "falta"));
+  assert.match(problemaAnotar(encargado, empleado({ usuario: "encargada" }), "falta")!, /tu propia ficha/i);
+  assert.equal(problemaAnotar({ ...gerencia, usuario: "ana" }, empleado(), "falta"), null, "Gerencia sí puede en la suya");
+  assert.match(problemaAnotar(gerencia, empleado({ bajaEn: "2026-11-01" }), "falta")!, /baja/);
+  assert.ok(problemaAnotar(nadie, empleado(), "falta"));
+});
+
+test("quién puede anular qué", () => {
+  const e = empleado();
+  assert.equal(problemaAnular(encargado, e, novedad()), null);
+  assert.match(problemaAnular(encargado, e, novedad({ usuario: "jefa" }))!, /la anotó otra persona|anotaste vos/i);
+  assert.equal(problemaAnular(gerencia, e, novedad({ usuario: "encargada" })), null);
+  assert.match(problemaAnular(gerencia, e, novedad({ anuladaEn: "2026-12-08T12:00:00.000Z" }))!, /ya estaba anulada/i);
+  assert.match(problemaAnular(encargado, empleado({ usuario: "encargada" }), novedad())!, /tu propia ficha/i);
+  // Una sanción y una que no existe contestan igual: no se entera de que está.
+  assert.equal(problemaAnular(encargado, e, novedad({ tipo: "sancion" })), problemaAnular(encargado, e, null));
+  assert.equal(problemaAnular(encargado, empleado({ sucursal: "tsl" }), novedad()), problemaAnular(encargado, e, null));
+});
+
+// ------------------------------------------------------------------ cuentas
+
+test("los minutos de la tardanza salen del horario de ese día", () => {
+  // 2026-12-07 es lunes; 12, sábado; 13, domingo.
+  assert.equal(minutosTarde(CORTADO, "2026-12-07", "09:20"), 20);
+  assert.equal(minutosTarde(CORTADO, "2026-12-07", "16:05"), 5, "el turno de la tarde");
+  assert.equal(minutosTarde(CORTADO, "2026-12-07", "14:00"), null, "entre los dos turnos no se sabe");
+  assert.equal(minutosTarde(CORTADO, "2026-12-07", "08:50"), null, "antes de entrar");
+  assert.equal(minutosTarde(CORTADO, "2026-12-07", "09:00"), null, "en hora");
+  assert.equal(minutosTarde(CORTADO, "2026-12-07", "21:00"), null, "después de salir");
+  assert.equal(minutosTarde(CORTADO, "2026-12-12", "09:10"), 10);
+  assert.equal(minutosTarde(CORTADO, "2026-12-13", "09:10"), null, "franco");
+  assert.equal(minutosTarde(SIN_HORARIO, "2026-12-07", "09:10"), null);
+});
+
+test("los días de falta no cuentan los francos", () => {
+  assert.equal(diasDeFalta(CORTADO, "2026-12-07", "2026-12-09"), 3);
+  assert.equal(diasDeFalta(CORTADO, "2026-12-11", "2026-12-14"), 3, "viernes, sábado y lunes");
+  assert.equal(diasDeFalta(SIN_HORARIO, "2026-12-11", "2026-12-14"), 4, "sin horario, corridos");
+  assert.equal(diasDeFalta(CORTADO, "2026-12-13", "2026-12-13"), 1, "nunca cero");
+});
+
+test("los totales del año: lo anulado no suma y el encargado no recibe sanciones", () => {
+  const l = [
+    novedad({ dias: 3 }), novedad({ dias: 1, justificada: true }), novedad({ dias: 5, anuladaEn: "2026-12-08T12:00:00.000Z" }),
+    novedad({ tipo: "tarde", minutos: 20 }), novedad({ tipo: "tarde", minutos: null }),
+    novedad({ tipo: "antes" }), novedad({ tipo: "medica" }), novedad({ tipo: "cumple" }), novedad({ tipo: "colegio" }), novedad({ tipo: "otra" }),
+    novedad({ tipo: "sancion", sancion: "llamado" }), novedad({ desde: "2025-12-07", hasta: "2025-12-07", dias: 9 }),
+  ];
+  const g = totalesDe(gerencia, l, 2026);
+  assert.deepEqual(g, { faltas: 4, sinJustificar: 3, tardanzas: 2, minutosTarde: 20, salidas: 5, sanciones: 1 });
+  const e = totalesDe(encargado, l, 2026);
+  assert.ok(!("sanciones" in e), "ni la clave");
+  assert.equal(e.faltas, 4);
+  assert.equal(e.salidas, 5);
+});
+
+test("avisa antes de anotar dos veces lo mismo, sin nombrar sanciones", () => {
+  const p = (x: Partial<NovedadPedida>): NovedadPedida => ({ ...(limpiarNovedad({ idLocal: "loc-1", empleadoId: "emp00001", tipo: "falta", desde: "2026-12-08" }, "2026-12-14", CORTADO) as NovedadPedida), ...x });
+  const larga = novedad({ desde: "2026-12-07", hasta: "2026-12-09" });
+  assert.match(avisoRepetida(encargado, p({}), [larga])!, /ya hay una falta/i);
+  assert.equal(avisoRepetida(encargado, p({}), [{ ...larga, anuladaEn: "x" }]), null);
+  assert.equal(avisoRepetida(encargado, p({}), [novedad({ tipo: "tarde" })]), null, "otra cosa, otro día");
+  assert.match(avisoRepetida(encargado, p({ tipo: "cumple", desde: "2026-12-21", hasta: "2026-12-21" }), [novedad({ tipo: "cumple", desde: "2026-02-03", hasta: "2026-02-03" })])!, /ya usó la salida por cumpleaños/i);
+  assert.equal(avisoRepetida(encargado, p({ tipo: "cumple", desde: "2026-12-21", hasta: "2026-12-21" }), [novedad({ tipo: "cumple", desde: "2025-12-21", hasta: "2025-12-21" })]), null, "la del año pasado no");
+  assert.equal(avisoRepetida(encargado, p({}), [novedad({ tipo: "sancion", desde: "2026-12-08", hasta: "2026-12-08" })]), null);
+});
+
+// ------------------------------------------------------------------ lo que manda la página
+
+test("una novedad bien cargada", () => {
+  const hoy = "2026-12-14";
+  const f = limpiarNovedad({ idLocal: "loc-1", empleadoId: "emp00001", tipo: "falta", desde: "2026-12-07", hasta: "2026-12-09", justificada: true, nota: " avisó <b> " }, hoy, CORTADO);
+  assert.deepEqual(f, { idLocal: "loc-1", empleadoId: "emp00001", tipo: "falta", desde: "2026-12-07", hasta: "2026-12-09", horaDesde: null, horaHasta: null, minutos: null, dias: 3, justificada: true, sancion: null, nota: "avisó b" });
+  const t = limpiarNovedad({ idLocal: "loc-2", empleadoId: "emp00001", tipo: "tarde", desde: "2026-12-14", horaDesde: "09:25" }, hoy, CORTADO) as NovedadPedida;
+  assert.equal(t.minutos, 25);
+  assert.equal(t.hasta, "2026-12-14");
+  const m = limpiarNovedad({ idLocal: "loc-3", empleadoId: "emp00001", tipo: "medica", desde: "2026-12-20", horaDesde: "10:00", horaHasta: "11:30" }, hoy, CORTADO) as NovedadPedida;
+  assert.deepEqual([m.horaDesde, m.horaHasta], ["10:00", "11:30"], "un turno que todavía no llegó se puede anotar");
+  const reposo = limpiarNovedad({ idLocal: "loc-4", empleadoId: "emp00001", tipo: "medica", desde: "2026-12-07", hasta: "2026-12-09" }, hoy, CORTADO) as NovedadPedida;
+  assert.equal(reposo.dias, 3, "un reposo de varios días");
+  const s = limpiarNovedad({ idLocal: "loc-5", empleadoId: "emp00001", tipo: "sancion", desde: "2026-12-14", sancion: "suspension", dias: 2, nota: "motivo" }, hoy, CORTADO) as NovedadPedida;
+  assert.deepEqual([s.sancion, s.dias], ["suspension", 2]);
+});
+
+test("una novedad mal cargada dice qué falta", () => {
+  const hoy = "2026-12-14";
+  const mal = (x: object, que: RegExp) => {
+    const r = limpiarNovedad({ idLocal: "loc-1", empleadoId: "emp00001", tipo: "falta", desde: "2026-12-07", ...x }, hoy, CORTADO);
+    assert.equal(typeof r, "string", JSON.stringify(x));
+    assert.match(r as string, que);
+  };
+  mal({ tipo: "fiesta" }, /qué/i);
+  mal({ idLocal: "" }, /recargá/i);
+  mal({ empleadoId: "../x" }, /recargá/i);
+  mal({ desde: "" }, /fecha/i);
+  mal({ desde: "2026-02-31" }, /fecha/i);
+  mal({ desde: "2026-12-09", hasta: "2026-12-07" }, /antes/i);
+  mal({ desde: "2024-01-01", hasta: "2026-12-07" }, /un año/i);
+  mal({ desde: "2029-01-01" }, /fecha/i);
+  mal({ tipo: "tarde" }, /hora/i);
+  mal({ tipo: "tarde", horaDesde: "9:75" }, /hora/i);
+  mal({ tipo: "tarde", desde: "2026-12-15", horaDesde: "09:20" }, /todavía no/i);
+  mal({ tipo: "antes", desde: "2026-12-15", horaDesde: "18:00" }, /todavía no/i);
+  mal({ tipo: "colegio", horaDesde: "11:00", horaHasta: "10:00" }, /hora/i);
+  mal({ tipo: "otra" }, /motivo/i);
+  mal({ tipo: "sancion", nota: "x" }, /sanción/i);
+  mal({ tipo: "sancion", sancion: "llamado" }, /motivo/i);
+  mal({ tipo: "sancion", sancion: "suspension", nota: "x" }, /días/i);
+  for (const x of [null, 3, "hola", []]) assert.equal(typeof limpiarNovedad(x, hoy, CORTADO), "string");
+});
+
+test("una ficha bien cargada, con el año de nacimiento opcional", () => {
+  const f = limpiarFicha({ idLocal: "loc-1", nombre: "  ana   prueba ", sucursal: "cnc", puesto: "Ventas", cumpleDia: "29", cumpleMes: 2, nacAnio: "", ingreso: "2020-03-02", horario: CORTADO, notas: "<i>hola" });
+  assert.ok(typeof f === "object", String(f));
+  if (typeof f !== "object") return;
+  assert.equal(f.nombre, "ana prueba");
+  assert.deepEqual([f.cumpleDia, f.cumpleMes, f.nacAnio], [29, 2, null]);
+  assert.deepEqual(f.horario, CORTADO);
+  assert.equal(f.notas, "i hola");
+  assert.equal(f.usuario, null);
+  const minima = limpiarFicha({ idLocal: "loc-2", nombre: "Beto Prueba", sucursal: "tsl" });
+  assert.ok(typeof minima === "object");
+  if (typeof minima === "object") assert.deepEqual([minima.cumpleDia, minima.ingreso, minima.horario], [null, null, SIN_HORARIO]);
+});
+
+test("una ficha mal cargada dice qué falta", () => {
+  const mal = (x: object, que: RegExp) => {
+    const r = limpiarFicha({ idLocal: "loc-1", nombre: "Ana Prueba", sucursal: "cnc", ...x });
+    assert.equal(typeof r, "string", JSON.stringify(x));
+    assert.match(r as string, que);
+  };
+  mal({ nombre: " " }, /nombre/i);
+  mal({ sucursal: "xyz" }, /sucursal/i);
+  mal({ cumpleDia: 30, cumpleMes: 2 }, /cumpleaños/i);
+  mal({ cumpleDia: 31, cumpleMes: 4 }, /cumpleaños/i);
+  mal({ cumpleDia: 10 }, /cumpleaños/i);
+  mal({ cumpleDia: 29, cumpleMes: 2, nacAnio: 1991 }, /cumpleaños/i);
+  mal({ cumpleDia: 10, cumpleMes: 2, nacAnio: 190 }, /año/i);
+  mal({ ingreso: "ayer" }, /ingreso/i);
+  mal({ horario: [[["13:00", "09:00"]], [], [], [], [], [], []] }, /lunes/i);
+  mal({ horario: [[], [["09:00", "13:00"], ["12:00", "18:00"]], [], [], [], [], []] }, /martes/i);
+  mal({ horario: [[]] }, /horario/i);
+  mal({ usuario: "con espacio" }, /usuario/i);
+});
+
+test("la baja lleva fecha", () => {
+  assert.deepEqual(limpiarBaja({ fecha: "2026-12-10", motivo: "renunció" }, "2026-12-14"), { fecha: "2026-12-10", motivo: "renunció" });
+  assert.match(limpiarBaja({ fecha: "" }, "2026-12-14") as string, /fecha/i);
+  assert.match(limpiarBaja({ fecha: "2027-03-01" }, "2026-12-14") as string, /todavía no/i);
+});
+
+// ------------------------------------------------------------------ cumpleaños
+
+const cu = (nombre: string, cumpleDia: number | null, cumpleMes: number | null, x: Partial<Empleado> = {}) =>
+  empleado({ id: "emp-" + nombre, nombre, cumpleDia, cumpleMes, nacAnio: null, ...x });
+
+test("los próximos cumpleaños, en orden y cruzando el año", () => {
+  const l = cumplesDe([cu("Dic", 30, 12), cu("Ene", 5, 1), cu("Hoy", 28, 12, { nacAnio: 1990 }), cu("Lejos", 1, 6), cu("Sin", null, null), cu("Baja", 29, 12, { bajaEn: "2026-12-01" })], "2026-12-28", 30);
+  assert.deepEqual(l.map((c) => [c.nombre, c.fecha, c.faltan, c.cumple]), [["Hoy", "2026-12-28", 0, 36], ["Dic", "2026-12-30", 2, null], ["Ene", "2027-01-05", 8, null]]);
+});
+
+test("el 29 de febrero se festeja el 28 si el año no es bisiesto", () => {
+  assert.equal(cumplesDe([cu("Bis", 29, 2)], "2027-02-20", 30)[0].fecha, "2027-02-28");
+  assert.equal(cumplesDe([cu("Bis", 29, 2)], "2028-02-20", 30)[0].fecha, "2028-02-29");
+  assert.equal(cumplesDe([cu("Bis", 29, 2)], "2028-02-28", 1)[0].faltan, 1);
+  // Ya pasó el 28: no vuelve a avisar el 1 de marzo.
+  assert.deepEqual(cumplesDe([cu("Bis", 29, 2)], "2027-03-01", 1), []);
+});
+
+test("el aviso nombra a los de hoy y los de mañana, sin la edad", () => {
+  const l = (hoy: string) => cumplesDe([cu("Ana", 14, 12, { nacAnio: 1990 }), cu("Beto", 15, 12), cu("Caro", 15, 12), cu("Dani", 16, 12)], hoy, 1);
+  const a = avisoCumples(l("2026-12-14"))!;
+  assert.match(a.titulo + " " + a.cuerpo, /Hoy cumple años Ana/);
+  assert.match(a.titulo + " " + a.cuerpo, /mañana cumplen años Beto y Caro/i);
+  assert.doesNotMatch(a.titulo + a.cuerpo, /36|1990|Dani/);
+  assert.match(avisoCumples(l("2026-12-13"))!.titulo, /Mañana cumple años Ana/);
+  assert.equal(avisoCumples(l("2026-12-01")), null);
+});

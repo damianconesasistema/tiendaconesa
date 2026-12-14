@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { registrar } from "@/lib/actividad";
 import { prisma } from "@/lib/db";
+import { type Acceso, leerAcceso } from "@/lib/punto-empleados-reglas";
 import {
   ACCIONES_PUNTO,
   AREAS_PUNTO,
@@ -30,7 +31,10 @@ import { quienEntra } from "../clave";
 // usuario o a que tiene acceso".
 //   GET                                   -> la lista, las areas y las acciones
 //   POST {accion:"crear", nombre, usuario, clave, punto, sucursal}
-//   POST {accion:"permisos", id, punto, sucursal, adminPunto}
+//   POST {accion:"permisos", id, punto, sucursal, adminPunto, empleados?}
+//                                       -> empleados (V.0.12.100): "",
+//                                          "encargado" o "gerencia"; si no
+//                                          viene, queda como estaba
 //   POST {accion:"clave", id, clave?, cambiar?} -> la que eligio (o una
 //                                          provisoria), que se ve una vez
 //   POST {accion:"activo", id, activo}
@@ -88,9 +92,12 @@ const CAMPOS = {
   punto: true,
   sucursal: true,
   adminPunto: true,
+  empleados: true,
 } satisfies Prisma.AdminUserSelect;
 
 type Fila = Prisma.AdminUserGetPayload<{ select: typeof CAMPOS }>;
+
+const veTodoElFichero = (u: Fila) => u.adminPunto || reseteaATodos(u.username);
 
 /** Un usuario como lo muestra la pantalla. El nombre va sin < ni >: la
  *  pagina lo pinta en la lista (los del panel se cargan alla, sin ese
@@ -108,6 +115,10 @@ function paraLaPantalla(u: Fila) {
     punto: leerPunto(u.punto),
     sucursal: u.sucursal,
     adminPunto: u.adminPunto,
+    // V.0.12.100: el fichero de empleados. Los que administran usuarios lo
+    // ven siempre como Gerencia (src/lib/punto-yo.ts): no se elige.
+    empleados: veTodoElFichero(u) ? "gerencia" : leerAcceso(u.empleados),
+    empleadosFijo: veTodoElFichero(u),
     soloPunto: u.permisos === SOLO_PUNTO,
     debeCambiarClave: u.debeCambiarClave,
     // V.0.11.243: frenado por contraseñas equivocadas (se libera con Liberar).
@@ -166,7 +177,7 @@ function leerSucursal(x: unknown): { sucursal: string | null } | { error: string
 }
 
 /** Lo que queda anotado en el Registro del panel (src/lib/actividad.ts). */
-function resumen(punto: string | null, sucursal: string | null, adminPunto: boolean): string {
+function resumen(punto: string | null, sucursal: string | null, adminPunto: boolean, empleados: Acceso = ""): string {
   const lista = leerPunto(punto);
   const que =
     lista === null
@@ -177,7 +188,8 @@ function resumen(punto: string | null, sucursal: string | null, adminPunto: bool
           .join(", ") || "nada";
   const sucs = leerSucursales(sucursal);
   const suc = sucs ? nombresSucursales(sucs) : "cualquiera";
-  return `Puede usar: ${que} · sucursal: ${suc}${adminPunto ? " · administra los usuarios de Punto" : ""}`;
+  const fichero = empleados ? ` · fichero de empleados: ${empleados === "gerencia" ? "Gerencia" : "encargado"}` : "";
+  return `Puede usar: ${que} · sucursal: ${suc}${fichero}${adminPunto ? " · administra los usuarios de Punto" : ""}`;
 }
 
 async function buscar(id: unknown): Promise<Fila | Response> {
@@ -295,6 +307,9 @@ async function cambiarPermisos(c: Cuerpo, yo: YoPunto): Promise<Response> {
   const s = leerSucursal(c.sucursal);
   if ("error" in s) return json({ error: s.error }, 400);
   if (typeof c.adminPunto !== "boolean") return json({ error: "No entendí si administra los usuarios." }, 400);
+  // V.0.12.100: si no vino (una página abierta de antes), no se toca.
+  const conFichero = c.empleados !== undefined;
+  if (conFichero && c.empleados !== leerAcceso(c.empleados)) return json({ error: "No entendí qué ve del fichero de empleados." }, 400);
 
   // La pantalla manda todo junto: lo de administrar solo se controla si de
   // verdad cambia.
@@ -307,14 +322,14 @@ async function cambiarPermisos(c: Cuerpo, yo: YoPunto): Promise<Response> {
     where: cambiaAdmin ? dondeLoPuedeTocar(u, yo) : { id: u.id },
     // adminPunto solo si cambia: si no, se pisaria lo que admin haya
     // cambiado mientras esta pantalla estaba abierta.
-    data: { punto: p.punto, sucursal: s.sucursal, ...(cambiaAdmin ? { adminPunto: c.adminPunto } : {}) },
+    data: { punto: p.punto, sucursal: s.sucursal, ...(cambiaAdmin ? { adminPunto: c.adminPunto } : {}), ...(conFichero ? { empleados: leerAcceso(c.empleados) } : {}) },
   });
   if (!r.count) return CAMBIO_MIENTRAS();
   const nuevo = await prisma.adminUser.findUnique({ where: { id: u.id }, select: CAMPOS });
   if (!nuevo) return CAMBIO_MIENTRAS();
   await registrar(
     `Punto: cambió los permisos de ${u.username}`,
-    resumen(nuevo.punto, nuevo.sucursal, nuevo.adminPunto),
+    resumen(nuevo.punto, nuevo.sucursal, nuevo.adminPunto, leerAcceso(nuevo.empleados)),
     yo.usuario,
   );
   return json({ ok: true, usuario: paraLaPantalla(nuevo) });

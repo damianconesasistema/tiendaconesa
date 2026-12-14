@@ -35,9 +35,19 @@ export type VerComo = {
   permisos: string[];
   /** null = las del usuario de verdad. */
   sucursales: string[] | null;
+  /** V.0.12.100: el fichero de empleados de ese usuario. Sin el dato (un
+   *  perfil, una galleta de antes) = no lo ve. */
+  empleados?: Acceso;
 };
 
-type Real = { usuario: string; permisos: readonly string[]; sucursales: readonly string[] | null };
+/** Como en src/lib/punto-empleados-reglas.ts, que acá no se importa. */
+type Acceso = "" | "encargado" | "gerencia";
+const ORDEN: readonly Acceso[] = ["", "encargado", "gerencia"];
+/** El menor de los dos; lo que no se conoce es ninguno. */
+const menorAcceso = (a: unknown, b: unknown): Acceso =>
+  ORDEN[Math.max(0, Math.min(ORDEN.indexOf(a as Acceso), ORDEN.indexOf(b as Acceso)))];
+
+type Real = { usuario: string; permisos: readonly string[]; sucursales: readonly string[] | null; empleados?: Acceso };
 
 const NOMBRE = /^[\p{L}\p{N} .'()-]{1,40}$/u;
 
@@ -71,12 +81,13 @@ export function limpiarVerComo(
     if (!quedan.length) return "Esa sucursal no es de las tuyas.";
     sucursales = quedan;
   }
-  return { usuario: real.usuario, sesion, nombre, permisos, sucursales };
+  const empleados = menorAcceso(p.empleados, real.empleados);
+  return { usuario: real.usuario, sesion, nombre, permisos, sucursales, ...(empleados ? { empleados } : {}) };
 }
 
 /** Para la galleta (base64url de un JSON corto). */
 export function textoVerComo(v: VerComo): string {
-  const corto = { u: v.usuario, d: v.sesion, n: v.nombre, p: v.permisos.join(","), s: v.sucursales ? v.sucursales.join(",") : null };
+  const corto = { u: v.usuario, d: v.sesion, n: v.nombre, p: v.permisos.join(","), s: v.sucursales ? v.sucursales.join(",") : null, ...(v.empleados ? { e: v.empleados } : {}) };
   return Buffer.from(JSON.stringify(corto), "utf8").toString("base64url");
 }
 
@@ -88,7 +99,8 @@ export function leerVerComo(texto: string | null | undefined): VerComo | null {
     if (typeof o.u !== "string" || typeof o.d !== "number" || typeof o.n !== "string" || typeof o.p !== "string") return null;
     if (o.s != null && typeof o.s !== "string") return null;
     const sucursales = typeof o.s === "string" && o.s ? o.s.split(",").filter(Boolean) : null;
-    return { usuario: o.u, sesion: o.d, nombre: o.n.slice(0, 40), permisos: o.p.split(",").filter(Boolean), sucursales };
+    const empleados = menorAcceso(o.e, "gerencia");
+    return { usuario: o.u, sesion: o.d, nombre: o.n.slice(0, 40), permisos: o.p.split(",").filter(Boolean), sucursales, ...(empleados ? { empleados } : {}) };
   } catch {
     return null;
   }
@@ -101,7 +113,7 @@ export type ComoQuien = { nombre: string; sucursales: string[] | null };
  *  todo se cruza con lo suyo, y mientras mira asi no administra usuarios
  *  (para volver esta la franja de arriba). */
 export function aplicarVerComo<
-  T extends { usuario: string; permisos: string[]; sucursal: string | null; sucursales: string[] | null; adminUsuarios: boolean },
+  T extends { usuario: string; permisos: string[]; sucursal: string | null; sucursales: string[] | null; adminUsuarios: boolean; empleados?: Acceso },
 >(yo: T, como: VerComo | null, sesion: number): T & { como: ComoQuien | null } {
   if (!como || como.usuario !== yo.usuario || como.sesion !== sesion) return { ...yo, como: null };
   const permisos = yo.permisos.filter((id) => como.permisos.includes(id));
@@ -117,6 +129,7 @@ export function aplicarVerComo<
     sucursales,
     sucursal: sucursales?.[0] ?? null,
     adminUsuarios: false,
+    empleados: menorAcceso(como.empleados, yo.empleados),
     como: { nombre: como.nombre, sucursales: sucursales ? [...sucursales] : null },
   };
 }

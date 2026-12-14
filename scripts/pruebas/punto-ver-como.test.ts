@@ -84,3 +84,26 @@ test("aplicar con una galleta tocada a mano: igual solo achica", () => {
   assert.equal(nada.como, null);
   assert.deepEqual(nada.permisos, ["venta", "comprobantes"]);
 });
+
+// V.0.12.100: el fichero de empleados (src/lib/punto-empleados-reglas.ts). Al
+// mirar como otro vale el acceso de ese, y nunca más que el propio.
+test("el fichero de empleados: el del perfil, nunca más que el suyo", () => {
+  const jefe = { ...damian, empleados: "gerencia" as const };
+  const ver = (pedido: object, real: typeof jefe | (Omit<typeof jefe, "empleados"> & { empleados: "" | "encargado" })) => {
+    const v = limpiarVerComo({ nombre: "Alguien", permisos: CAJERO, ...pedido }, real, 5, SUCS);
+    assert.ok(typeof v === "object", String(v));
+    return aplicarVerComo(real, leerVerComo(textoVerComo(v as VerComo)), 5).empleados;
+  };
+  assert.equal(ver({}, jefe), "", "un perfil no trae el fichero");
+  assert.equal(ver({ empleados: "encargado" }, jefe), "encargado");
+  assert.equal(ver({ empleados: "gerencia" }, jefe), "gerencia");
+  assert.equal(ver({ empleados: "todo" }, jefe), "", "lo que no se conoce es ninguno");
+  assert.equal(ver({ empleados: "gerencia" }, { ...damian, empleados: "encargado" }), "encargado", "no sube");
+  assert.equal(ver({ empleados: "gerencia" }, { ...damian, empleados: "" }), "", "no aparece de la nada");
+  // Una galleta de antes (sin el dato) o tocada a mano.
+  const vieja = { usuario: "damian", sesion: 5, nombre: "Cajero", permisos: CAJERO, sucursales: null } as VerComo;
+  assert.equal(aplicarVerComo(jefe, vieja, 5).empleados, "");
+  assert.equal(aplicarVerComo({ ...damian, empleados: "encargado" as const }, { ...vieja, empleados: "gerencia" }, 5).empleados, "encargado");
+  // Sin mirar como nadie, lo suyo.
+  assert.equal(aplicarVerComo(jefe, null, 5).empleados, "gerencia");
+});

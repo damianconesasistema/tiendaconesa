@@ -61,6 +61,23 @@ function avisosAlCelular(): void {
     } catch {
       /* la proxima vuelta lo vuelve a probar (si el dia no se llego a tomar) */
     }
+    // V.0.12.100: los cumpleaños de los empleados, aparte: si el de pagos
+    // falla, este sale igual (y al reves).
+    try {
+      const { avisosCumplesDelDia } = await import("@/lib/punto-push");
+      const r = await avisosCumplesDelDia();
+      if (r?.fallados) {
+        const { anotarError } = await import("@/lib/errores");
+        await anotarError({
+          donde: "aviso de cumpleaños al celular",
+          que: `De ${r.celulares} celulares, ${r.fallados} no recibieron el aviso de cumpleaños de hoy.`,
+          tipo: "en el servidor, en el aviso de la mañana",
+          usuario: "sistema",
+        });
+      }
+    } catch {
+      /* igual que arriba */
+    }
   };
   const primera = setTimeout(vuelta, 4 * 60_000);
   primera.unref?.();

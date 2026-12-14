@@ -376,6 +376,10 @@ model AdminUser {
   sucursal      String?
   // Administra los usuarios de Punto (src/app/sistema/usuarios).
   adminPunto    Boolean   @default(false)
+  // V.0.12.100 (migracion 79): el fichero de empleados. "" = no lo ve,
+  // "encargado" o "gerencia" (src/lib/punto-empleados-reglas.ts). Aparte de
+  // punto a proposito: ahi null = todo, y esto no se le da a nadie solo.
+  empleados     String    @default("")
 }
 
 // Que miran y que buscan los que entran a la tienda, dia por dia
@@ -1157,4 +1161,70 @@ model PuntoTransferencia {
 
   @@index([estado])
   @@index([creadoEn])
+}
+
+/// V.0.12.100 (migracion 79): el fichero de empleados. Lo pidio Daniel,
+/// 14/12/2026 ("Hacer fichero de empleados"). Quien ve que esta en
+/// src/lib/punto-empleados-reglas.ts; la base, en src/lib/punto-empleados.ts.
+/// No se borra: se da de baja (bajaEn). Las fechas van como AAAA-MM-DD.
+model PuntoEmpleado {
+  id            String   @id @default(cuid())
+  idLocal       String   @unique
+  version       Int      @default(1)
+  nombre        String
+  sucursal      String // "srl", "cnc" o "tsl"
+  puesto        String   @default("")
+  usuario       String?  @unique // AdminUser.username, si esta unido
+  documento     String   @default("")
+  telefono      String   @default("")
+  emergencia    String   @default("")
+  ingreso       String?
+  cumpleDia     Int?
+  cumpleMes     Int?
+  nacAnio       Int? // opcional: puede no saberse
+  notas         String   @default("")
+  horario       Json     @default("[]") // 7 dias, de lunes a domingo, cada uno con sus turnos
+  bajaEn        String?
+  bajaMotivo    String   @default("")
+  creadoEn      DateTime @default(now())
+  creadoPor     String
+  actualizadoEn DateTime @default(now()) @updatedAt
+}
+
+/// Las novedades de cada uno: faltas, tardanzas, salidas y sanciones. No se
+/// borran: se anulan.
+model PuntoEmpleadoNovedad {
+  id          String    @id @default(cuid())
+  idLocal     String    @unique
+  empleadoId  String
+  tipo        String // TIPOS_NOVEDAD en punto-empleados-reglas.ts
+  desde       String
+  hasta       String
+  horaDesde   String?
+  horaHasta   String?
+  minutos     Int?
+  dias        Int?
+  justificada Boolean?
+  sancion     String?
+  nota        String    @default("")
+  creadoEn    DateTime  @default(now())
+  usuario     String
+  nombre      String
+  anuladaEn   DateTime?
+  anuladaPor  String?
+  motivoAnula String?
+
+  @@index([empleadoId, desde])
+  @@index([desde])
+}
+
+/// El certificado o el papel de una novedad (foto o PDF). Aparte para que las
+/// listas no lean los archivos. Lo ve solo Gerencia.
+model PuntoEmpleadoArchivo {
+  novedadId String   @id
+  tipo      String
+  nombre    String
+  datos     Bytes
+  creadoEn  DateTime @default(now())
+  usuario   String
 }

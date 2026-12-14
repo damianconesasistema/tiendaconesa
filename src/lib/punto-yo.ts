@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { type AdminSession, getAdminSession, inicioDeSesion } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { leerPunto, leerSucursales, permisosEfectivos } from "@/lib/punto-permisos";
+import { type Acceso, leerAcceso } from "@/lib/punto-empleados-reglas";
 import { COOKIE_VER_COMO, type ComoQuien, aplicarVerComo, leerVerComo } from "@/lib/punto-ver-como";
 import { PRINCIPAL } from "@/lib/usuarios";
 
@@ -34,6 +35,10 @@ export type YoPunto = {
    *  Los controles de emitir, cobrar y mover caja miran esta. */
   sucursales: string[] | null;
   adminUsuarios: boolean;
+  /** V.0.12.100: el fichero de empleados (src/lib/punto-empleados-reglas.ts).
+   *  "" = no lo ve, aunque tenga todos los permisos. El que administra los
+   *  usuarios lo ve siempre como Gerencia (se lo podria dar a si mismo). */
+  empleados: Acceso;
   /** V.0.11.266: si esta mirando Punto como otro perfil o usuario
    *  (src/lib/punto-ver-como.ts). Entonces permisos y sucursales ya son los
    *  de ese perfil (cruzados con los suyos) y adminUsuarios es false. */
@@ -72,22 +77,24 @@ async function yoDeSesion(s: AdminSession): Promise<YoPunto | null> {
 export async function yoDeUsuario(username: string): Promise<YoPunto | null> {
   // "admin" no esta en la tabla (src/lib/usuarios.ts): puede todo.
   if (username === PRINCIPAL)
-    return { usuario: username, nombre: username, permisos: permisosEfectivos(null), sucursal: null, sucursales: null, adminUsuarios: true };
+    return { usuario: username, nombre: username, permisos: permisosEfectivos(null), sucursal: null, sucursales: null, adminUsuarios: true, empleados: "gerencia" };
   const fila = await prisma.adminUser
     .findUnique({
       where: { username },
-      select: { nombre: true, punto: true, sucursal: true, adminPunto: true },
+      select: { nombre: true, punto: true, sucursal: true, adminPunto: true, empleados: true },
     })
   // Si la base no contesta, el error sigue de largo: cada direccion contesta
   // "proba de nuevo". Inventar "sin permisos" dejaba Punto en blanco y decia
   // "no tenes permiso" cuando no era cierto (y la sucursal quedaba abierta).
   if (!fila) return null;
+  const adminUsuarios = fila.adminPunto || RESETEAN_A_TODOS.includes(username);
   return {
     usuario: username,
     nombre: fila.nombre || username,
     permisos: permisosEfectivos(leerPunto(fila.punto)),
     sucursal: leerSucursales(fila.sucursal)?.[0] ?? null,
     sucursales: leerSucursales(fila.sucursal),
-    adminUsuarios: fila.adminPunto || RESETEAN_A_TODOS.includes(username),
+    adminUsuarios,
+    empleados: adminUsuarios ? "gerencia" : leerAcceso(fila.empleados),
   };
 }
