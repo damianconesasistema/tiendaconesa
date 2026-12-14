@@ -1,7 +1,9 @@
 # Fichero de empleados en Punto
 
 Fecha: 14/12/2026. Sistema: Punto (`src/app/sistema/punto.ts` y `/sistema/...`).
-Estado: para aprobar.
+Estado: aprobado por Damián el 14/12/2026 ("Sí, armalo"). Mientras se armaba
+sumó las vacaciones y el sueldo: "OK AGREGALO TAMBIEN ESO COMO OPCIONAL EN LA
+FICHA".
 
 ## Para qué
 
@@ -35,8 +37,8 @@ Damián, 14/12/2026: "Sí, empleados". Y eligió:
 ## No objetivos
 
 - Que el empleado marque entrada y salida (se puede sumar después).
-- Sueldos, horas extra, descuentos o recibos.
-- Vacaciones: no las pidió. Mientras tanto entran como "Otra salida".
+- Liquidar sueldos, horas extra, descuentos o recibos. El sueldo es un dato
+  opcional de la ficha: Punto no calcula nada con él ni lo pasa a los gastos.
 - Cumpleaños y puntos de clientes.
 
 ## Enfoques que se consideraron
@@ -63,8 +65,9 @@ En Usuarios, cada uno tiene un selector nuevo, "Fichero de empleados":
 |---|---|---|---|
 | Ver la lista | no | los activos de sus sucursales | todos, también los que se fueron |
 | Nombre, puesto, horario, día y mes del cumpleaños | no | sí | sí |
-| Teléfono, DNI, año de nacimiento, ingreso, contacto de emergencia, notas | no | no | sí |
+| Teléfono, DNI, año de nacimiento, ingreso, contacto de emergencia, notas, sueldo | no | no | sí |
 | Faltas, tardanzas y salidas | no | ve y anota | ve y anota |
+| Vacaciones | no | ve las fechas | ve y anota |
 | Motivo y certificado de una salida médica | no | no los ve | sí |
 | Sanciones | no | no las ve, ni sabe que existen | ve y carga |
 | Crear, editar o dar de baja fichas | no | no | sí |
@@ -82,7 +85,8 @@ En Usuarios, cada uno tiene un selector nuevo, "Fichero de empleados":
 
 Nombre, sucursal, puesto, usuario de Punto (opcional), DNI o CUIL, teléfono,
 contacto de emergencia, fecha de ingreso, cumpleaños (el año es opcional),
-notas y el horario por día de la semana. El horario admite turno cortado (dos
+notas, días de vacaciones por año (opcional), sueldo (opcional) y el horario por
+día de la semana. El horario admite turno cortado (dos
 tramos) y días francos.
 
 No se borra: se da de baja con su fecha y queda en "Los que se fueron".
@@ -98,6 +102,7 @@ No se borra: se da de baja con su fecha y queda en "Los que se fueron".
 | Salida por cumpleaños | fecha; avisa si ese año ya la usó |
 | Acto de colegio | fecha, horas o día entero |
 | Otra salida | fecha, horas o día entero, motivo |
+| Vacaciones | desde / hasta; cuenta los días corridos del año en que empiezan y, si la ficha dice cuántos le tocan, los que quedan |
 | Sanción | fecha, llamado de atención / apercibimiento / suspensión (con días), motivo, archivo |
 
 Todas llevan una nota opcional, quién la anotó y cuándo. Se anulan con motivo y
@@ -110,7 +115,7 @@ En **Gerencia → Empleados**. El encargado que no tiene nada más de Gerencia e
 directo ahí.
 
 - La lista: nombre, sucursal, puesto y los totales del año (faltas, tardanzas,
-  salidas y, para Gerencia, sanciones), con filtro de sucursal y buscador.
+  salidas, vacaciones y, para Gerencia, sanciones), con filtro de sucursal y buscador.
 - Arriba, "Próximos cumpleaños" (los de los 30 días que vienen).
 - Cada ficha: los datos, el horario y el historial por año, con el botón
   **Anotar novedad**.

@@ -53,6 +53,8 @@ function empleadoDe(f: PuntoEmpleado): Empleado {
     cumpleMes: f.cumpleMes,
     nacAnio: f.nacAnio,
     notas: f.notas,
+    vacacionesDias: f.vacacionesDias,
+    sueldo: f.sueldo,
     horario: leerHorario(f.horario),
     bajaEn: f.bajaEn,
     bajaMotivo: f.bajaMotivo,

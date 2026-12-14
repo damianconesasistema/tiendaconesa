@@ -3,12 +3,14 @@
 // de cumpleaños con alertas", "Tener faltas / Salidas médicas / salidas de
 // cumpleaños / Salidas por acto de colegio", "Tener horarios de ingreso y
 // salida", "Tener sanciones". Damián eligió que los horarios los anote
-// Gerencia y que también entren los encargados.
+// Gerencia y que también entren los encargados, y sumó las vacaciones y el
+// sueldo, opcionales.
 //
 // Las reglas, sin base (la base está en src/lib/punto-empleados.ts):
 // - Quién ve qué. Gerencia, todo. El encargado, la gente de sus sucursales:
 //   anota faltas, tardanzas y salidas, y NO ve sanciones, ni el motivo ni el
-//   certificado de una salida médica, ni lo personal de la ficha. Lo que no
+//   certificado de una salida médica, ni lo personal de la ficha (tampoco el
+//   sueldo). Las vacaciones las ve, pero las carga Gerencia. Lo que no
 //   puede ver no sale del servidor: acá se arma un objeto nuevo con lo que sí,
 //   en vez de borrar lo que no (un campo nuevo queda afuera hasta que alguien
 //   decida mostrarlo).
@@ -30,7 +32,7 @@ export type Tramo = [string, string];
 /** Siete días, de lunes a domingo. Sin tramos = franco (o sin cargar). */
 export type Horario = Tramo[][];
 
-export const TIPOS_NOVEDAD = ["falta", "tarde", "antes", "medica", "cumple", "colegio", "otra", "sancion"] as const;
+export const TIPOS_NOVEDAD = ["falta", "tarde", "antes", "medica", "cumple", "colegio", "otra", "vacaciones", "sancion"] as const;
 export type TipoNovedad = (typeof TIPOS_NOVEDAD)[number];
 export const SANCIONES = ["llamado", "apercibimiento", "suspension"] as const;
 export type Sancion = (typeof SANCIONES)[number];
@@ -51,11 +53,27 @@ export type Empleado = {
   cumpleMes: number | null;
   nacAnio: number | null;
   notas: string;
+  /** Cuántos le tocan por año, si se cargó. */
+  vacacionesDias: number | null;
+  /** Un dato de la ficha, si se cargó: Punto no liquida nada con esto. */
+  sueldo: number | null;
   horario: Horario;
   bajaEn: string | null;
   bajaMotivo: string;
 };
-type Reservado = "version" | "usuario" | "documento" | "telefono" | "emergencia" | "ingreso" | "nacAnio" | "notas" | "bajaEn" | "bajaMotivo";
+type Reservado =
+  | "version"
+  | "usuario"
+  | "documento"
+  | "telefono"
+  | "emergencia"
+  | "ingreso"
+  | "nacAnio"
+  | "notas"
+  | "vacacionesDias"
+  | "sueldo"
+  | "bajaEn"
+  | "bajaMotivo";
 /** propia: es la ficha del que mira (el encargado no se anota a sí mismo). */
 export type EmpleadoVisto = Omit<Empleado, Reservado> & Partial<Pick<Empleado, Reservado>> & { propia: boolean };
 
@@ -71,7 +89,7 @@ export type Novedad = {
   /** Minutos de tardanza, con el horario que tenía ese día. */
   minutos: number | null;
   /** Faltas y salidas de día entero: los días que le tocaba trabajar.
-   *  Suspensión: los días. */
+   *  Vacaciones: los corridos. Suspensión: los días. */
   dias: number | null;
   justificada: boolean | null;
   sancion: Sancion | null;
@@ -93,7 +111,7 @@ export type NovedadPedida = Pick<
   "empleadoId" | "tipo" | "desde" | "hasta" | "horaDesde" | "horaHasta" | "minutos" | "dias" | "justificada" | "sancion" | "nota"
 > & { idLocal: string };
 
-export type Totales = { faltas: number; sinJustificar: number; tardanzas: number; minutosTarde: number; salidas: number; sanciones?: number };
+export type Totales = { faltas: number; sinJustificar: number; tardanzas: number; minutosTarde: number; salidas: number; /** Días. */ vacaciones: number; sanciones?: number };
 export type Cumple = { id: string; nombre: string; sucursal: string; fecha: string; faltan: number; /** Cuántos cumple, si se sabe. */ cumple: number | null };
 
 // ------------------------------------------------------------------ acceso
@@ -166,6 +184,7 @@ export function problemaAnotar(yo: Quien, e: Pick<Empleado, "sucursal" | "bajaEn
   if (!e || !veFicha(yo, e)) return NO_ESTA_FICHA;
   if (yo.acceso !== "gerencia") {
     if (tipo === "sancion") return "Eso lo carga Gerencia.";
+    if (tipo === "vacaciones") return "Las vacaciones las carga Gerencia.";
     if (esSuya(yo, e)) return PROPIA;
   }
   if (e.bajaEn) return `${e.nombre} figura de baja: para anotarle algo, primero hay que reincorporar su ficha.`;
@@ -234,7 +253,7 @@ export function totalesDe(
   novedades: readonly Pick<Novedad, "tipo" | "desde" | "dias" | "minutos" | "justificada" | "anuladaEn">[],
   anio: number,
 ): Totales {
-  const t: Totales = { faltas: 0, sinJustificar: 0, tardanzas: 0, minutosTarde: 0, salidas: 0 };
+  const t: Totales = { faltas: 0, sinJustificar: 0, tardanzas: 0, minutosTarde: 0, salidas: 0, vacaciones: 0 };
   let sanciones = 0;
   for (const n of novedades) {
     if (n.anuladaEn || !n.desde.startsWith(anio + "-")) continue;
@@ -244,7 +263,8 @@ export function totalesDe(
     } else if (n.tipo === "tarde") {
       t.tardanzas++;
       t.minutosTarde += n.minutos ?? 0;
-    } else if (SALIDAS.includes(n.tipo)) t.salidas++;
+    } else if (n.tipo === "vacaciones") t.vacaciones += n.dias ?? 1;
+    else if (SALIDAS.includes(n.tipo)) t.salidas++;
     else sanciones++;
   }
   if (yo.acceso === "gerencia") t.sanciones = sanciones;
@@ -259,6 +279,7 @@ const UNA: Record<TipoNovedad, string> = {
   cumple: "una salida por cumpleaños",
   colegio: "una salida por acto de colegio",
   otra: "otra salida",
+  vacaciones: "unas vacaciones",
   sancion: "una sanción",
 };
 export const corta = (f: string) => f.slice(8, 10) + "/" + f.slice(5, 7);
@@ -282,6 +303,7 @@ export function avisoRepetida(yo: Quien, p: NovedadPedida, otras: readonly Noved
 const SUCURSALES: readonly string[] = ["srl", "cnc", "tsl"];
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const MAX_DIAS = 366;
+const MAX_VACACIONES = 60;
 const texto = (x: unknown, max: number) =>
   typeof x === "string" ? x.replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 /** Como texto, pero con los renglones (las notas de la ficha). */
@@ -350,6 +372,17 @@ export function limpiarFicha(x: unknown): FichaPedida | string {
     if (typeof o.usuario !== "string" || !/^[^\s<>]{3,40}$/.test(o.usuario)) return "No entendí con qué usuario de Punto se une.";
     usuario = o.usuario;
   }
+  let vacacionesDias: number | null = null;
+  if (!vacio(o.vacacionesDias)) {
+    vacacionesDias = entero(o.vacacionesDias);
+    if (!(Number.isInteger(vacacionesDias) && vacacionesDias >= 0 && vacacionesDias <= MAX_VACACIONES))
+      return `Los días de vacaciones van de 0 a ${MAX_VACACIONES}, o dejalo vacío.`;
+  }
+  let sueldo: number | null = null;
+  if (!vacio(o.sueldo)) {
+    if (typeof o.sueldo !== "number" || !(o.sueldo > 0 && o.sueldo < 1e10)) return "El sueldo no está bien: poné el importe o dejalo vacío.";
+    sueldo = Math.round(o.sueldo * 100) / 100;
+  }
   const horario = limpiarHorario(o.horario);
   if (typeof horario === "string") return horario;
   return {
@@ -366,12 +399,14 @@ export function limpiarFicha(x: unknown): FichaPedida | string {
     cumpleMes,
     nacAnio,
     notas: parrafo(o.notas, 2000),
+    vacacionesDias,
+    sueldo,
     horario,
   };
 }
 
 /** Los que pueden durar varios días, y los que pueden llevar un rato. */
-const VARIOS_DIAS: readonly TipoNovedad[] = ["falta", "medica", "otra"];
+const VARIOS_DIAS: readonly TipoNovedad[] = ["falta", "medica", "otra", "vacaciones"];
 const CON_HORAS: readonly TipoNovedad[] = ["medica", "colegio", "otra"];
 
 export function limpiarNovedad(x: unknown, hoy: string, horario: Horario): NovedadPedida | string {
@@ -383,10 +418,12 @@ export function limpiarNovedad(x: unknown, hoy: string, horario: Horario): Noved
   const desde = o.desde;
   if (!fechaValida(desde) || desde < "2000-01-01" || desde > sumar(hoy, MAX_DIAS)) return "Revisá la fecha.";
   let hasta = desde;
+  if (tipo === "vacaciones" && vacio(o.hasta)) return "Poné hasta qué día son las vacaciones.";
   if (VARIOS_DIAS.includes(tipo) && !vacio(o.hasta)) {
     if (!fechaValida(o.hasta)) return "Revisá la fecha de «hasta».";
     if (o.hasta < desde) return "La fecha de «hasta» es antes que la de «desde».";
     if (entre(desde, o.hasta) > MAX_DIAS) return "Son más de un año: revisá las fechas.";
+    if (tipo === "vacaciones" && entre(desde, o.hasta) >= MAX_VACACIONES) return `Son más de ${MAX_VACACIONES} días: revisá las fechas.`;
     hasta = o.hasta;
   }
 
@@ -408,6 +445,8 @@ export function limpiarNovedad(x: unknown, hoy: string, horario: Horario): Noved
   const nota = texto(o.nota, 500);
   let sancion: Sancion | null = null;
   let dias: number | null = VARIOS_DIAS.includes(tipo) && !horaDesde ? diasDeFalta(horario, desde, hasta) : null;
+  // Las vacaciones se cuentan corridas, con los francos adentro.
+  if (tipo === "vacaciones") dias = entre(desde, hasta) + 1;
   if (tipo === "otra" && !nota) return "Poné el motivo.";
   if (tipo === "sancion") {
     sancion = SANCIONES.find((s) => s === o.sancion) ?? null;

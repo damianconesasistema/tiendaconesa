@@ -43,7 +43,7 @@ const SIN_HORARIO: Horario = [[], [], [], [], [], [], []];
 const empleado = (x: Partial<Empleado> = {}): Empleado => ({
   id: "emp00001", version: 1, nombre: "Ana Prueba", sucursal: "cnc", puesto: "Ventas", usuario: "ana",
   documento: "00.000.001", telefono: "000-0001", emergencia: "Contacto de prueba", ingreso: "2020-03-02",
-  cumpleDia: 20, cumpleMes: 12, nacAnio: 1990, notas: "nota interna", horario: CORTADO, bajaEn: null, bajaMotivo: "", ...x,
+  cumpleDia: 20, cumpleMes: 12, nacAnio: 1990, notas: "nota interna", vacacionesDias: 14, sueldo: 987654, horario: CORTADO, bajaEn: null, bajaMotivo: "", ...x,
 });
 const novedad = (x: Partial<Novedad> = {}): Novedad => ({
   id: "nov00001", empleadoId: "emp00001", tipo: "falta", desde: "2026-12-07", hasta: "2026-12-07", horaDesde: null, horaHasta: null,
@@ -82,9 +82,9 @@ test("la ficha del encargado sale sin lo reservado (ni la clave del campo)", () 
   assert.equal(v.cumpleDia, 20);
   assert.equal(v.cumpleMes, 12);
   assert.deepEqual(v.horario, CORTADO);
-  for (const k of ["documento", "telefono", "emergencia", "ingreso", "notas", "nacAnio", "usuario", "bajaEn", "bajaMotivo", "version"])
+  for (const k of ["documento", "telefono", "emergencia", "ingreso", "notas", "nacAnio", "usuario", "bajaEn", "bajaMotivo", "version", "vacacionesDias", "sueldo"])
     assert.ok(!(k in v), "el encargado no recibe " + k);
-  assert.doesNotMatch(JSON.stringify(v), /1990|nota interna|000-0001|00\.000\.001/);
+  assert.doesNotMatch(JSON.stringify(v), /1990|nota interna|000-0001|00\.000\.001|987654/);
   const g = empleadoPara(gerencia, empleado())!;
   assert.equal(g.documento, "00.000.001");
   assert.equal(g.nacAnio, 1990);
@@ -160,7 +160,7 @@ test("los totales del año: lo anulado no suma y el encargado no recibe sancione
     novedad({ tipo: "sancion", sancion: "llamado" }), novedad({ desde: "2025-12-07", hasta: "2025-12-07", dias: 9 }),
   ];
   const g = totalesDe(gerencia, l, 2026);
-  assert.deepEqual(g, { faltas: 4, sinJustificar: 3, tardanzas: 2, minutosTarde: 20, salidas: 5, sanciones: 1 });
+  assert.deepEqual(g, { faltas: 4, sinJustificar: 3, tardanzas: 2, minutosTarde: 20, salidas: 5, vacaciones: 0, sanciones: 1 });
   const e = totalesDe(encargado, l, 2026);
   assert.ok(!("sanciones" in e), "ni la clave");
   assert.equal(e.faltas, 4);
@@ -260,6 +260,38 @@ test("la baja lleva fecha", () => {
   assert.deepEqual(limpiarBaja({ fecha: "2026-12-10", motivo: "renunció" }, "2026-12-14"), { fecha: "2026-12-10", motivo: "renunció" });
   assert.match(limpiarBaja({ fecha: "" }, "2026-12-14") as string, /fecha/i);
   assert.match(limpiarBaja({ fecha: "2027-03-01" }, "2026-12-14") as string, /todavía no/i);
+});
+
+// ------------------------------------------------------------------ vacaciones y sueldo
+// Damián, 14/12/2026: "ok agregalo tambien eso como opcional en la ficha".
+
+test("las vacaciones: las carga Gerencia, cuentan días corridos y las ve el encargado", () => {
+  const hoy = "2026-12-14";
+  const pedido = { idLocal: "loc-v", empleadoId: "emp00001", tipo: "vacaciones", desde: "2026-12-21", hasta: "2027-01-03" };
+  const v = limpiarNovedad(pedido, hoy, CORTADO) as NovedadPedida;
+  assert.deepEqual([v.tipo, v.desde, v.hasta, v.dias], ["vacaciones", "2026-12-21", "2027-01-03", 14], "corridos, con los francos");
+  assert.match(limpiarNovedad({ ...pedido, hasta: "" }, hoy, CORTADO) as string, /hasta/i);
+  assert.match(limpiarNovedad({ ...pedido, hasta: "2027-06-30" }, hoy, CORTADO) as string, /días/i);
+  assert.match(problemaAnotar(encargado, empleado(), "vacaciones")!, /Gerencia/);
+  assert.equal(problemaAnotar(gerencia, empleado(), "vacaciones"), null);
+  const n = novedad({ tipo: "vacaciones", desde: "2026-07-06", hasta: "2026-07-12", dias: 7, usuario: "jefa" });
+  assert.equal(novedadPara(encargado, n)!.tipo, "vacaciones", "sabe que no está");
+  const t = totalesDe(encargado, [n, novedad({ tipo: "vacaciones", dias: 14, desde: "2026-12-21" }), novedad({ tipo: "vacaciones", dias: 3, anuladaEn: "x" })], 2026);
+  assert.deepEqual([t.vacaciones, t.salidas, t.faltas], [21, 0, 0]);
+  assert.match(avisoRepetida(gerencia, v, [novedad({ tipo: "vacaciones", desde: "2026-12-28", hasta: "2027-01-10" })])!, /ya hay unas vacaciones/i);
+});
+
+test("los días de vacaciones y el sueldo son opcionales", () => {
+  const f = (x: object) => limpiarFicha({ idLocal: "loc-1", nombre: "Ana Prueba", sucursal: "cnc", ...x });
+  const vacia = f({});
+  assert.ok(typeof vacia === "object");
+  if (typeof vacia === "object") assert.deepEqual([vacia.vacacionesDias, vacia.sueldo], [null, null]);
+  const llena = f({ vacacionesDias: "14", sueldo: 1234567.891 });
+  assert.ok(typeof llena === "object", String(llena));
+  if (typeof llena === "object") assert.deepEqual([llena.vacacionesDias, llena.sueldo], [14, 1234567.89]);
+  assert.match(f({ vacacionesDias: 90 }) as string, /vacaciones/i);
+  assert.match(f({ vacacionesDias: "dos" }) as string, /vacaciones/i);
+  for (const sueldo of [-1, "mucho", Number.NaN, 1e12]) assert.match(f({ sueldo }) as string, /sueldo/i, String(sueldo));
 });
 
 // ------------------------------------------------------------------ cumpleaños

@@ -3,7 +3,7 @@
 -- Daniel, 14/12/2026: "Hacer fichero de empleados", "que tenga fecha de
 -- cumpleaños con alertas", "Tener faltas / Salidas médicas / salidas de
 -- cumpleaños / Salidas por acto de colegio", "Tener horarios de ingreso y
--- salida", "Tener sanciones". Una columna nueva en los usuarios (arranca
+-- salida", "Tener sanciones"; Damián sumó vacaciones y sueldo, opcionales. Una columna nueva en los usuarios (arranca
 -- vacía: nadie lo ve hasta que se lo den) y tres tablas nuevas; no cambia
 -- nada de lo que ya está
 -- (docs/superpowers/specs/2026-12-14-empleados-design.md).
@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS "PuntoEmpleado" (
     "cumpleMes" INTEGER,
     "nacAnio" INTEGER,
     "notas" TEXT NOT NULL DEFAULT '',
+    "vacacionesDias" INTEGER,
+    "sueldo" DOUBLE PRECISION,
     "horario" JSONB NOT NULL DEFAULT '[]',
     "bajaEn" TEXT,
     "bajaMotivo" TEXT NOT NULL DEFAULT '',

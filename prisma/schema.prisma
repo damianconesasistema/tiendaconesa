@@ -1183,6 +1183,8 @@ model PuntoEmpleado {
   cumpleMes     Int?
   nacAnio       Int? // opcional: puede no saberse
   notas         String   @default("")
+  vacacionesDias Int? // cuantos le tocan por año (opcional)
+  sueldo        Float? // opcional y solo para Gerencia: Punto no liquida sueldos
   horario       Json     @default("[]") // 7 dias, de lunes a domingo, cada uno con sus turnos
   bajaEn        String?
   bajaMotivo    String   @default("")
