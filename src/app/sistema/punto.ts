@@ -5712,7 +5712,7 @@ function pintarCamposVenta(){
       (depAct() === su.dep ? "" : ' <i>se lo traen</i>'))+
     (libre !== null && formaEsCC(cond) && totalDeVenta() > libre + 0.004
       ? '<span class="av ojo">'+txt(c.n)+': en cuenta corriente puede comprar hasta '+fmt(libre)+' y la venta es de '+fmt(totalDeVenta())+'.'+
-        ((puede("caja") || puede("cuentas"))
+        (ccAca(c) && (puede("caja") || puede("cuentas"))
           ? ' <button class="link-chico" type="button" data-acuenta="'+atrib(c.id)+'" data-monto="'+(Math.round((totalDeVenta() - libre) * 100) / 100)+'">'+
             'Anotar pago a cuenta por '+fmt(totalDeVenta() - libre)+'</button>' : '')+'</span>'
       : "");
@@ -12815,10 +12815,8 @@ async function eliminarMov(id, luego){
   } else if(!confirm("Se saca de la lista. Lo ves tildando «ver los eliminados». ¿Lo elimino?")) return;
   const { d } = await pedirSrv(CTA_URL, { accion:"eliminar", id, motivo });
   if(!d || d.error){ toast("No se eliminó: " + ((d && d.error) || "probá de nuevo.")); return; }
-  // V.0.11.293: si era una cobranza de cuenta corriente, se anuló también: la venta vuelve a deberse.
-  if(m.tipo === "cobranza"){ try{ SALDOS_CC.en = 0; }catch(e){} }
-  toast(m.tipo === "cobranza" && !m.anulado ? "Eliminado. La cobranza también se anuló: la venta vuelve a deberse y la podés cobrar de nuevo."
-    : "Eliminado. Lo ves tildando «ver los eliminados».");
+  if(d.nota){ try{ SALDOS_CC.en = 0; }catch(e){} }
+  toast(d.nota ? "Eliminado. " + d.nota : "Eliminado. Lo ves tildando «ver los eliminados».");
   if(luego) luego();
 }
 async function mostrarMov(id, luego){
@@ -12915,11 +12913,10 @@ async function anularMov(id, luego){
   if(!motivo) return;
   const { d } = await pedirSrv(CTA_URL, { accion:"anular", id, motivo });
   if(!d || d.error){ toast("No se anuló: " + ((d && d.error) || "probá de nuevo.")); return; }
-  // V.0.11.293: si era una cobranza de cuenta corriente, se anuló también: la venta vuelve a deberse.
-  const mv = PLATA.d && PLATA.d.movimientos.find(x => x.id === id);
-  if(mv && mv.tipo === "cobranza"){ try{ SALDOS_CC.en = 0; }catch(e){} }
-  toast(mv && mv.tipo === "cobranza" ? "Anulado. La cobranza también se anuló: la venta vuelve a deberse y la podés cobrar de nuevo."
-    : "Anulado. Queda a la vista, tachado.");
+  // V.0.11.293: si era de la cuenta corriente de un cliente, se anuló también.
+  // V.0.12.103: el servidor dice qué era (cobranza, pago a cuenta o devolución).
+  if(d.nota){ try{ SALDOS_CC.en = 0; }catch(e){} }
+  toast(d.nota ? "Anulado. " + d.nota : "Anulado. Queda a la vista, tachado.");
   if(luego) luego();
 }
 /** El formulario de un movimiento. op: { sucursal, soloEfectivo, caja, luego } */
@@ -27622,8 +27619,7 @@ function cbPintarCliente(){
   const docTxt = cbDocTxt(cli.doc || (pend[0] || {}).clienteDoc || "");
   let h = '<button class="link-chico cb-volver" type="button" data-cb-todos>← Todos los que deben</button>' +
     '<div class="cx-resumen"><div class="t">' + txt(cli.n || "Cliente") + (docTxt ? ' <span style="font-weight:500;font-size:13px">· ' + txt(docTxt) + '</span>' : '') + '</div>' +
-    '<div>' + (deben.length ? 'Debe <b>' + fmt2(total) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' en cuenta corriente.'
-      : 'No debe nada en cuenta corriente.') + '</div></div>';
+    '<div>' + cbDebeTxt(total, deben.length, (d.saldos || []).reduce((a, x) => a + cbCent(x.sinVenta), 0) / 100) + '</div></div>';
   // V.0.12.10: lo que tiene a favor, y el pago a cuenta (plata sin ventas).
   h += cbSaldoAFavorHtml();
   const conId = /^[A-Za-z0-9_-]{8,40}$/.test(cli.id || "");
@@ -27636,10 +27632,14 @@ function cbPintarCliente(){
     h += '<button class="link-chico" type="button" data-cb-ventas>← Volver a sus ventas</button>' +
       '<div class="cx-resumen"><div class="t">Devolver saldo a favor</div><div>Le devolvés al cliente lo que dejó a cuenta y no usó. Sale una constancia para que la firme.</div></div>' +
       '<div id="cbForm"></div>';
-  else if(conId && (d.puedeCobrar || d.puedeTodo))
-    h += '<div class="cb-acc" style="margin:0 0 10px">' +
-      (d.puedeCobrar ? '<button class="b2" type="button" data-cb-acuenta>Pago a cuenta (deja plata)</button>' : '') +
-      (d.puedeTodo && cbAFavorDe().length ? '<button class="b3" type="button" data-cb-devolver>Devolver saldo</button>' : '') + '</div>';
+  else if(conId && (d.puedeCobrar || d.puedeTodo)){
+    // V.0.12.103: el pago a cuenta, solo donde tiene la cuenta corriente.
+    const deja = cbDejaACuenta(d, cbSucACuenta()), dev = d.puedeTodo && cbAFavorDe().length;
+    if(deja || dev) h += '<div class="cb-acc" style="margin:0 0 10px">' +
+      (deja ? '<button class="b2" type="button" data-cb-acuenta>Pago a cuenta (deja plata)</button>' : '') +
+      (dev ? '<button class="b3" type="button" data-cb-devolver>Devolver saldo</button>' : '') + '</div>';
+    if(d.puedeCobrar && !deja) h += '<p class="cx-nota" style="margin:0 0 10px">' + cbSinACuentaTxt() + '</p>';
+  }
   if(CB.modo === "cobrar" && deben.length){
     const c1 = d.puedeCobrar;
     h += '<div class="tabla-wrap"><table class="densa cb-tabla"><thead><tr>' + (c1 ? '<th></th>' : '') +
@@ -27936,7 +27936,7 @@ function cbHistoriaHtml(){
         '<td style="font-size:12.5px">' + (c.tipo === "a-cuenta" ? 'A cuenta' : c.tipo === "devolucion" ? 'Devolución del saldo' : c.imputaciones.map(i => txt(i.nro)).join("<br>")) + '</td>' +
         '<td style="font-size:12.5px">' + (CB_FORMAS[c.forma] || txt(c.forma)) + (c.cuentaNombre ? '<small>' + txt(c.cuentaNombre) + '</small>' : '') +
           (c.operacion ? '<small>' + txt(c.operacion) + '</small>' : '') + '</td>' +
-        '<td class="r"><b>' + fmt2(c.monto) + '</b>' + (c.anulado ? '<small><span class="pill p-bad" title="' + atrib(c.motivo || "") + '">anulada</span></small>' : '') + '</td>' +
+        '<td class="r"><b>' + fmt2(c.monto) + '</b>' + (c.anulado ? '<small><span class="pill p-bad" title="' + atrib(c.motivo || "") + '">' + (c.tipo === "a-cuenta" ? 'anulado' : 'anulada') + '</span></small>' : '') + '</td>' +
         '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-cb-pdf="' + atrib(c.id) + '" data-cb-num="' + c.numero + '" data-cb-tipo="' + atrib(c.tipo || "") + '" style="padding:3px 10px">' + (c.tipo === "devolucion" ? 'Constancia' : 'Recibo') + '</button>' +
           (c.adjuntoTipo ? ' <a class="b3" href="' + CB_URL + '?adjunto=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener" style="padding:3px 10px;text-decoration:none" title="' + atrib(c.adjuntoNombre || "") + '">Comprobante</a>'
             : !c.anulado && CB.d.puedeCobrar ? ' <button class="b3" type="button" data-cb-adjuntar="' + atrib(c.id) + '" style="padding:3px 10px">Adjuntar</button>' : '') +
@@ -27967,19 +27967,52 @@ async function cbPdf(id, imprimir, boton){
     if(boton) boton.disabled = false;
   }
 }
+/* [cc-textos:ini] */
+/** Qué pregunta al anular: una cobranza, un pago a cuenta y una devolución no
+    son lo mismo (V.0.12.103). Un cheque sin depositar no tiene movimiento. */
+function cbPreguntaAnular(c){
+  const dev = c.tipo === "devolucion", aC = c.tipo === "a-cuenta";
+  return (aC ? "¿Por qué se anula este pago a cuenta? Esa plata deja de contar para el cliente"
+    : dev ? "¿Por qué se anula esta devolución? Esa plata vuelve al cliente: paga lo que debe y lo que sobre le queda a favor"
+    : "¿Por qué se anula esta cobranza? La venta vuelve a deberse") +
+    (!c.cuentaNombre ? "." : dev ? ". También se anula su movimiento en la cuenta." : " y se anula su movimiento en la cuenta.") +
+    "\\n\\n" + (dev ? "Constancia " : "Recibo ") + nroReciboCC(c.numero) + " · " + c.cliente + " · " + fmt2(c.monto);
+}
+function cbTrasAnular(c){
+  return c.tipo === "a-cuenta" ? "Pago a cuenta anulado: esa plata ya no cuenta para el cliente."
+    : c.tipo === "devolucion" ? "Devolución anulada: esa plata paga lo que debe y lo que sobre le queda a favor."
+    : "Cobranza anulada: la venta vuelve a deberse.";
+}
+/** Si a ese cliente se le puede anotar un pago a cuenta en esa razón social:
+    lo dice el servidor (aCuentaEn). */
+function cbDejaACuenta(d, suc){ return !!(d && d.puedeCobrar && (d.aCuentaEn || []).indexOf(suc) >= 0); }
+/** Lo que debe, arriba de la ventana: lo de las ventas y, aparte, lo que no es
+    de ninguna (se le devolvió saldo y después se anuló el pago a cuenta). */
+function cbDebeTxt(total, ventas, suelta){
+  const otra = suelta > 0.004 ? 'ebe <b>' + fmt2(suelta) + '</b> que no son de una venta: se le devolvió saldo y después se anuló el pago a cuenta. Se cancela con un pago a cuenta.' : '';
+  return ventas ? 'Debe <b>' + fmt2(total) + '</b> en ' + ventas + (ventas === 1 ? ' venta' : ' ventas') + ' en cuenta corriente.' + (otra ? ' Además d' + otra : '')
+    : otra ? 'D' + otra : 'No debe nada en cuenta corriente.';
+}
+/* [cc-textos:fin] */
+/** Por qué no se le puede anotar un pago a cuenta. */
+function cbSinACuentaTxt(){
+  const en = (CB.d && CB.d.aCuentaEn) || [];
+  if(CB.d && CB.d.deBaja) return 'El cliente está dado de baja: no puede dejar plata a cuenta.';
+  return en.length ? 'El pago a cuenta es solo donde tiene la cuenta corriente habilitada: ' + txt(nombresCC(en)) + '.'
+    : 'Para dejar plata a cuenta tiene que tener la cuenta corriente habilitada.';
+}
 async function cbAnular(id){
   const c = ((CB.d && CB.d.cobranzas) || []).find(x => x.id === id); if(!c) return;
-  const motivo = (prompt("¿Por qué se anula esta cobranza? La venta vuelve a deberse y se anula su movimiento en la cuenta.\\n\\nRecibo " +
-    nroReciboCC(c.numero) + " · " + c.cliente + " · " + fmt2(c.monto)) || "").trim();
+  const motivo = (prompt(cbPreguntaAnular(c)) || "").trim();
   if(!motivo) return;
   let r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo });
-  // V.0.12.10: un pago a cuenta que ya se usó: cuánto vuelve a deberse.
+  // V.0.12.10: un pago a cuenta que ya no está entero a favor: cuánto pasa a deber.
   if(r.aviso){
     if(!confirm(r.aviso + "\\n\\n¿Lo anulo igual?")) return;
     r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo, confirmado: true });
   }
   if(r.error){ toast("No se anuló: " + r.error); return; }
-  toast(c.tipo === "a-cuenta" ? "Pago a cuenta anulado." : c.tipo === "devolucion" ? "Devolución anulada: vuelve a tener ese saldo a favor." : "Cobranza anulada: la venta vuelve a deberse.");
+  toast(cbTrasAnular(c));
   cbRefrescar();
   if(CB.fondo && CB.cli) await cbCliente(CB.cli);
 }
@@ -28049,6 +28082,9 @@ async function abrirPagoACuenta(c, monto){
   if(!(puede("caja") || puede("cuentas"))){ toast("Anotar un pago a cuenta lo hace el que tiene Caja o Cuentas y gastos."); return; }
   await abrirCobranza({ id:c.id, n:c.n, doc: soloNum(c.cuit || c.doc || "") }, null, sucDeCaja());
   if(!CB.fondo || !CB.d) return;
+  // Se la deshabilitaron mientras tanto: queda su cuenta, con el porqué, y sin
+  // nada tildado (lo que se pidió no era cobrarle una venta).
+  if(!cbDejaACuenta(CB.d, cbSucACuenta())){ CB.marc = {}; cbPintarCliente(); toast("A este cliente no se le puede anotar un pago a cuenta acá: en su cuenta dice por qué."); return; }
   CB.modo = "a-cuenta"; CB.idLocal = cbMarca(); CB.monto = monto > 0 ? plata2(monto) : ""; CB.marc = {};
   cbPintarCliente();
   const m = cbG("cbMonto"); if(m) m.focus();
@@ -28247,7 +28283,7 @@ function abrirHabilitarCC(cli, alTerminar){
     // imprimir un comprobante de lo que se deja". Recién habilitada: la misma
     // ventana pregunta si deja plata y abre el pago a cuenta, que termina en
     // el recibo (PDF) para imprimir y que firme.
-    const cobra = puede("caja") || puede("cuentas");
+    const enAca = (g.ccSucursales || []).indexOf(aca) >= 0, cobra = enAca && (puede("caja") || puede("cuentas"));
     if(!cli.cc && g.ccHabilitada){
       const lim = +g.limite || 0;
       fondo.querySelector(".hc-caja").innerHTML =
@@ -28259,7 +28295,8 @@ function abrirHabilitarCC(cli, alTerminar){
           ? '<p class="hc-pregunta"><b>¿Deja plata a cuenta ahora?</b><small>Se anota el pago a cuenta en la caja y sale el recibo en PDF para imprimir y que lo firme.</small></p>' +
             '<div class="envio-acc"><button class="b2" type="button" data-hc-no>Ahora no</button>' +
             '<button class="b1" type="button" id="hcACuenta">Deja plata a cuenta</button></div>'
-          : '<p class="hc-pregunta"><b>Si deja plata a cuenta,</b><small>la anota el cajero: Clientes → este cliente → Pago a cuenta. Ahí sale el recibo en PDF para que firme.</small></p>' +
+          : '<p class="hc-pregunta"><b>Si deja plata a cuenta,</b><small>' + (enAca ? 'la anota el cajero: ' : 'se anota con ' + txt((g.ccSucursales || []).map(x => sucDe(x).n).join(" o ")) + ' elegida arriba: ') +
+            'Clientes → este cliente → Pago a cuenta. Ahí sale el recibo en PDF para que firme.</small></p>' +
             '<div class="envio-acc"><button class="b1" type="button" data-hc-no>Listo</button></div>');
       const b = fondo.querySelector("#hcACuenta") || fondo.querySelector(".envio-acc .b1");
       if(b) b.focus();
@@ -28348,6 +28385,7 @@ async function pintarCCCls(c){
   if(d.error){ sub.textContent = d.error; return; }
   const deben = (d.pendientes || []).filter(p => p.debe > 0.004);
   const tot = deben.reduce((a, p) => a + cbCent(p.debe), 0) / 100;
+  const suelta = (d.saldos || []).reduce((a, x) => a + cbCent(x.sinVenta), 0) / 100;
   // V.0.12.10: habilitada, con su límite, y lo que tiene a favor.
   const aFav = (d.saldos || []).filter(x => x.aFavor > 0.004);
   sub.innerHTML = '<b>' + txt(sucDe(sucDeCaja()).n) + '</b> · ' +
@@ -28356,7 +28394,9 @@ async function pintarCCCls(c){
         ((c.ccSucursales || []).indexOf(sucDeCaja()) < 0 ? ' (no en esta sucursal)' : '') +
         ' · puede deber hasta <b>' + fmt2(+c.limite || 0) + '</b> · '
       : 'sin cuenta corriente habilitada · ') + (deben.length
-    ? 'debe <b style="color:var(--bad)">' + fmt2(tot) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' · la más vieja del ' + fechaAR(deben[0].fecha)
+    ? 'debe <b style="color:var(--bad)">' + fmt2(tot) + '</b> en ' + deben.length + (deben.length === 1 ? ' venta' : ' ventas') + ' · la más vieja del ' + fechaAR(deben[0].fecha) +
+      (suelta > 0.004 ? ', y <b>' + fmt2(suelta) + '</b> que no son de una venta' : '')
+    : suelta > 0.004 ? 'debe <b>' + fmt2(suelta) + '</b> que no son de una venta (se le devolvió saldo y después se anuló el pago a cuenta)'
     : (d.pendientes || []).length ? 'no debe nada: lo vendido en cuenta corriente está pagado' : 'no tiene ventas en cuenta corriente') +
     (aFav.length ? ' · <b style="color:var(--ok)">a favor ' + aFav.map(x => fmt2(x.aFavor) + ' en ' + txt(sucDe(x.sucursal).n)).join(", ") + '</b>' : '');
   if(puede("habilitarcc")){

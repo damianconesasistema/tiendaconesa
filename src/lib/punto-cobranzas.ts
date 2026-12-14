@@ -20,6 +20,7 @@ import {
   detalleACuenta,
   detalleCobranza,
   detalleDevolucion,
+  motivoPorAnular,
   revisarDevolucion,
   saldoCCDe,
 } from "@/lib/punto-cobranzas-reglas";
@@ -283,7 +284,7 @@ export async function anularCobranza(
   if (c.anuladoEn) return cobranzaDe(c);
   if (c.tipo === "a-cuenta" && !confirmado && c.clienteId) {
     const s = saldoCCDe((await leerCuentaCC()).saldos, c.clienteId, c.sucursal);
-    const aviso = avisoAnularACuenta(c.monto, s.aFavor);
+    const aviso = avisoAnularACuenta(c.monto, s);
     if (aviso) return { aviso };
   }
   const ahora = new Date();
@@ -291,7 +292,7 @@ export async function anularCobranza(
     prisma.puntoCobranza.updateMany({ where: { id, anuladoEn: null }, data: { anuladoEn: ahora, anuladoPor: quien, motivo } }),
     prisma.puntoMovimiento.updateMany({
       where: { grupo: c.idLocal, anuladoEn: null },
-      data: { anuladoEn: ahora, anuladoPor: quien, motivo: ("Se anuló la cobranza: " + motivo).slice(0, 200) },
+      data: { anuladoEn: ahora, anuladoPor: quien, motivo: motivoPorAnular(cobranzaDe(c).tipo, motivo) },
     }),
   ]);
   const ahoraC = await prisma.puntoCobranza.findUniqueOrThrow({ where: { id }, select: CAMPOS });

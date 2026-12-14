@@ -14,10 +14,14 @@ import {
   sucursalesCC,
   SUCURSALES_CC,
   cuentaCorriente,
+  deudaSinVenta,
   limpiarPedidoACuenta,
+  motivoPorAnular,
+  notaAlAnular,
   revisarDevolucion,
   revisarVentaCC,
   saldoCCDe,
+  sucursalesPagoACuenta,
 } from "../../src/lib/punto-cobranzas-reglas.ts";
 import { SUCURSALES_PUNTO } from "../../src/lib/punto-permisos.ts";
 
@@ -183,9 +187,82 @@ test("limpiarPedidoACuenta", () => {
   assert.ok(typeof p === "object" && p.monto === 1000 && p.clienteId === ID && p.dia === null);
 });
 
-test("avisoAnularACuenta", () => {
-  assert.equal(avisoAnularACuenta(1000, 700), "Ya se usaron $ 300,00 de este pago: al anularlo, $ 300,00 vuelven a deberse.");
-  assert.equal(avisoAnularACuenta(1000, 1000), null);
+test("avisoAnularACuenta: lo que le queda a favor y lo que pasa a deber", () => {
+  assert.equal(
+    avisoAnularACuenta(1000, saldo("srl", 0, 700)),
+    "Este pago a cuenta es de $ 1.000,00 y al cliente le quedan $ 700,00 a favor en CONESA SRL: lo demás ya se usó en compras o se le devolvió. Si lo anulás, ahí queda debiendo $ 300,00.",
+  );
+  assert.equal(
+    avisoAnularACuenta(1000, saldo("tsl", 0, 0)),
+    "Este pago a cuenta es de $ 1.000,00 y al cliente no le queda nada a favor en TRASLASIERRA: ya se usó en compras o se le devolvió. Si lo anulás, ahí queda debiendo $ 1.000,00.",
+  );
+  // Ya debía algo: se suma a eso.
+  assert.match(avisoAnularACuenta(1000, saldo("srl", 250, 0))!, /Si lo anulás, ahí pasa a deber \$ 1\.250,00 \(hoy debe \$ 250,00\)\.$/);
+  assert.equal(avisoAnularACuenta(1000, saldo("srl", 0, 1000)), null);
+  assert.equal(avisoAnularACuenta(1000, saldo("srl", 0, 1800)), null);
+});
+
+// Lo que dice el aviso es lo que de verdad pasa: se compara con la cuenta
+// hecha de nuevo sin ese pago (compras, devoluciones y otro pago a cuenta).
+test("el aviso al anular un pago a cuenta coincide con la cuenta sin ese pago", () => {
+  const casos: { ventas: DocCC[]; otras: CobranzaCC[] }[] = [
+    { ventas: [venta("v1aaaaaa", "2026-12-01", 300)], otras: [] },
+    { ventas: [], otras: [devolucion(400)] },
+    { ventas: [], otras: [devolucion(1000)] },
+    { ventas: [venta("v1aaaaaa", "2026-12-01", 800)], otras: [aCuenta(500)] },
+    { ventas: [venta("v1aaaaaa", "2026-12-01", 1250)], otras: [] },
+    { ventas: [venta("v1aaaaaa", "2026-12-01", 200)], otras: [aCuenta(5000), devolucion(100)] },
+  ];
+  for (const { ventas, otras } of casos) {
+    const antes = saldoCCDe(cuentaCorriente(ventas, [], [...otras, aCuenta(1000)]).saldos, ID, "srl");
+    const despues = saldoCCDe(cuentaCorriente(ventas, [], otras).saldos, ID, "srl");
+    const aviso = avisoAnularACuenta(1000, antes);
+    if (despues.debe === 0) {
+      assert.equal(aviso, null);
+      continue;
+    }
+    const dice = /(?:queda debiendo|pasa a deber) \$ ([0-9.]+,[0-9]{2})/.exec(aviso ?? "");
+    assert.ok(dice, "falta el monto en: " + aviso);
+    assert.equal(Number(dice[1].replace(/\./g, "").replace(",", ".")), despues.debe);
+  }
+});
+
+// Se le devolvió el saldo y después se anuló el pago: lo debe, pero no es de
+// ninguna venta, y la ventana decía "no debe nada".
+test("deudaSinVenta: lo que debe y no es de una venta", () => {
+  const debeDe = (ventas: DocCC[], cobs: CobranzaCC[], suc = "srl") => deudaSinVenta(cuentaCorriente(ventas, [], cobs), ID, suc);
+  assert.equal(debeDe([], [aCuenta(1000, "srl", true), devolucion(1000)]), 1000);
+  assert.equal(debeDe([venta("v1aaaaaa", "2026-12-01", 400)], [aCuenta(1000, "srl", true), devolucion(1000)]), 1000);
+  assert.equal(debeDe([venta("v1aaaaaa", "2026-12-01", 400)], []), 0, "lo de las ventas no cuenta acá");
+  assert.equal(debeDe([], [aCuenta(1000)]), 0);
+  assert.equal(debeDe([], [aCuenta(1000, "srl", true), devolucion(1000)], "tsl"), 0, "es de cada razón social");
+});
+
+test("al anular, cada cosa con su nombre", () => {
+  assert.equal(motivoPorAnular("cobranza", "estaba mal"), "Se anuló la cobranza: estaba mal");
+  assert.equal(motivoPorAnular("a-cuenta", "estaba mal"), "Se anuló el pago a cuenta: estaba mal");
+  assert.equal(motivoPorAnular("devolucion", "estaba mal"), "Se anuló la devolución: estaba mal");
+  assert.equal(motivoPorAnular("a-cuenta", "x".repeat(300)).length, 200);
+});
+
+// Desde Cuentas y gastos: un movimiento anotado a mano no es la cobranza de
+// una venta, y un pago a cuenta no hace que una venta vuelva a deberse.
+test("notaAlAnular: solo habla de la venta si era la cobranza de una venta", () => {
+  assert.match(notaAlAnular("cobranza")!, /la venta vuelve a deberse/);
+  assert.match(notaAlAnular("a-cuenta")!, /^El pago a cuenta también se anuló/);
+  assert.match(notaAlAnular("devolucion")!, /^La devolución también se anuló/);
+  for (const t of ["a-cuenta", "devolucion"] as const) assert.doesNotMatch(notaAlAnular(t)!, /venta|cobranza/);
+  // La plata de la devolución primero paga lo que deba: puede no quedar nada a favor.
+  assert.match(notaAlAnular("devolucion")!, /paga lo que debe y lo que sobre le queda a favor/);
+  assert.equal(notaAlAnular(null), null);
+});
+
+test("sucursalesPagoACuenta: solo donde tiene la cuenta corriente, y nunca dado de baja", () => {
+  const c = { ccHabilitada: true, inactivo: false, ccSucursales: ["srl", "tsl"] };
+  assert.deepEqual(sucursalesPagoACuenta(c), ["srl", "tsl"]);
+  assert.deepEqual(sucursalesPagoACuenta({ ...c, ccHabilitada: false }), []);
+  assert.deepEqual(sucursalesPagoACuenta({ ...c, inactivo: true }), []);
+  assert.deepEqual(sucursalesPagoACuenta(null), []);
 });
 
 test("camposCCDelImport", () => {

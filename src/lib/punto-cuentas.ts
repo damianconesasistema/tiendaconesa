@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { leerCuentaCC } from "@/lib/punto-cc";
 import { cambiaElArmado } from "@/lib/punto-cajas-reglas";
 import { cajasEfeDe, estadosDeCajas } from "@/lib/punto-cierres";
-import { avisoAnularACuenta, saldoCCDe } from "@/lib/punto-cobranzas-reglas";
+import { type TipoCobranza, TIPOS_COBRANZA, avisoAnularACuenta, saldoCCDe } from "@/lib/punto-cobranzas-reglas";
+import { nombreSucursalPunto } from "@/lib/punto-permisos";
 import {
   type Cuenta,
   type ClaseBanco,
@@ -299,8 +300,8 @@ function cobranzaDelMovimiento(m: PuntoMovimiento, quien: string, motivo: string
 }
 
 /** V.0.12.10: un pago a cuenta que el cliente ya uso no se anula desde aca:
- *  Cobranzas avisa cuanto vuelve a deberse y pide confirmarlo. null = se
- *  puede seguir. */
+ *  la cuenta del cliente avisa cuanto pasa a deber y pide confirmarlo. null =
+ *  se puede seguir. */
 async function pagoACuentaUsado(m: PuntoMovimiento): Promise<string | null> {
   if (m.tipo !== "cobranza") return null;
   const c = await prisma.puntoCobranza.findUnique({
@@ -308,8 +309,19 @@ async function pagoACuentaUsado(m: PuntoMovimiento): Promise<string | null> {
     select: { tipo: true, anuladoEn: true, clienteId: true, sucursal: true, monto: true },
   });
   if (!c || c.tipo !== "a-cuenta" || c.anuladoEn || !c.clienteId) return null;
-  const aviso = avisoAnularACuenta(c.monto, saldoCCDe((await leerCuentaCC()).saldos, c.clienteId, c.sucursal).aFavor);
-  return aviso ? `${aviso} Anulalo desde Cobranzas (en la cuenta del cliente), que pide confirmarlo.` : null;
+  const aviso = avisoAnularACuenta(c.monto, saldoCCDe((await leerCuentaCC()).saldos, c.clienteId, c.sucursal));
+  return aviso
+    ? `${aviso} Desde acá no se anula: en Clientes, con ${nombreSucursalPunto(c.sucursal)} elegida arriba, abrí ese cliente, tocá «Cobrar» o «Ver cobranzas» y anulalo ahí, que pide confirmarlo.`
+    : null;
+}
+
+/** V.0.12.103: que es ese movimiento en la cuenta corriente de un cliente
+ *  (todavia sin anular). null = nada: se anoto a mano en Cuentas y gastos. */
+export async function cobranzaSinAnularDe(m: Movimiento): Promise<TipoCobranza | null> {
+  if (m.tipo !== "cobranza" && m.tipo !== "devolucion") return null;
+  const c = await prisma.puntoCobranza.findUnique({ where: { idLocal: m.grupo }, select: { tipo: true, anuladoEn: true } });
+  if (!c || c.anuladoEn) return null;
+  return (TIPOS_COBRANZA as readonly string[]).includes(c.tipo) ? (c.tipo as TipoCobranza) : "cobranza";
 }
 
 export async function movimientoPorId(id: string): Promise<Movimiento | null> {

@@ -17,6 +17,7 @@ import {
   type Pendiente,
   type SaldoCC,
   armarCobranza,
+  deudaSinVenta,
   deudores,
   esDelCliente,
   limpiarAdjunto,
@@ -27,6 +28,7 @@ import {
   pesosTxt,
   revisarCuenta,
   ccEnSucursal,
+  sucursalesPagoACuenta,
 } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, hoyAR, listarCuentas } from "@/lib/punto-cuentas";
 import { type Cuenta, type PedidoMovimiento, cuentaParaElegir, diaAR, puedeMover } from "@/lib/punto-cuentas-reglas";
@@ -66,7 +68,9 @@ import { quienEntra } from "../clave";
 //   - GET ?saldos=1 suma a cada cliente aFavor y porSuc {suc: {debe, aFavor}};
 //     docs[docId] suma aCuenta (lo que pago el saldo a cuenta).
 //   - GET ?aFavor=1 -> {aFavor: [{clienteId, cliente, sucursal, aFavor}]}.
-//   - GET de un cliente suma saldos (sus SaldoCC).
+//   - GET de un cliente suma saldos (sus SaldoCC). V.0.12.103: cada uno con
+//     sinVenta (lo que debe y no es de una venta) y, con el id del cliente,
+//     aCuentaEn (las sucursales donde puede dejar plata a cuenta) y deBaja.
 //   - POST "a-cuenta" {idLocal, clienteId, sucursal, forma, cuentaId, dia,
 //     operacion, nota, monto}: el cliente (habilitado) deja plata. Como cobrar.
 //   - POST "devolver" {idLocal, clienteId, sucursal, cuentaId, dia, nota,
@@ -269,10 +273,16 @@ export async function GET(req: Request): Promise<Response> {
       .filter((c) => !vistas.has(c.id) && (vistas.add(c.id), true))
       .filter((c) => deLaSuc(c.sucursal) && (!yo.sucursales || yo.sucursales.includes(c.sucursal)))
       .sort((a, b) => (a.creadoEn < b.creadoEn ? 1 : -1));
-    const saldos = cc.saldos.filter(
-      (x) => ids.has(x.clienteId) && deLaSuc(x.sucursal) && (!yo.sucursales || yo.sucursales.includes(x.sucursal)),
-    );
-    return json({ ...base, pendientes: delCliente, cobranzas, saldos });
+    const saldos = cc.saldos
+      .filter((x) => ids.has(x.clienteId) && deLaSuc(x.sucursal) && (!yo.sucursales || yo.sucursales.includes(x.sucursal)))
+      .map((x) => ({ ...x, sinVenta: deudaSinVenta(cc, x.clienteId, x.sucursal) }));
+    // V.0.12.103: el boton «Pago a cuenta» salia tambien para el que no tiene
+    // la cuenta corriente habilitada, y el error aparecia recien al guardar.
+    const ficha = /^[A-Za-z0-9_-]{8,40}$/.test(id)
+      ? await prisma.puntoCliente.findUnique({ where: { id }, select: { ccHabilitada: true, inactivo: true, ccSucursales: true } })
+      : null;
+    const aCuentaEn = sucursalesPagoACuenta(ficha && { ...ficha, ccSucursales: ficha.ccSucursales ?? [] });
+    return json({ ...base, pendientes: delCliente, cobranzas, saldos, aCuentaEn, deBaja: !!ficha?.inactivo });
   } catch {
     return json({ error: "No pude leer la cuenta corriente: probá de nuevo en un momento." });
   }
@@ -433,7 +443,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!c.anulado)
         await registrar(
           c.tipo === "a-cuenta" ? "Punto: anuló un pago a cuenta" : c.tipo === "devolucion" ? "Punto: anuló una devolución de saldo" : "Punto: anuló una cobranza",
-          `Recibo ${nroRecibo(c.numero)} (${c.sucursal}) · ${c.cliente} · ${pesosTxt(c.monto)} · ${motivo}`,
+          `${c.tipo === "devolucion" ? "Constancia" : "Recibo"} ${nroRecibo(c.numero)} (${c.sucursal}) · ${c.cliente} · ${pesosTxt(c.monto)} · ${motivo}`,
           quien,
         );
       return json({ ok: true, cobranza: r });

@@ -338,6 +338,19 @@ export function saldoCCDe(saldos: readonly SaldoCC[], clienteId: string, sucursa
   );
 }
 
+/** V.0.12.103: lo que debe en esa razon social y no es de ninguna venta: se le
+ *  devolvio saldo y despues se anulo el pago a cuenta. No esta en las ventas
+ *  pendientes, asi que hay que decirlo aparte. */
+export function deudaSinVenta(
+  cc: { pendientes: readonly Pendiente[]; saldos: readonly SaldoCC[] },
+  clienteId: string,
+  sucursal: string,
+): number {
+  let c = cent(saldoCCDe(cc.saldos, clienteId, sucursal).debe);
+  for (const p of cc.pendientes) if (p.clave === clienteId && p.sucursal === sucursal) c -= cent(p.debe);
+  return pesos(Math.max(0, c));
+}
+
 /** Los que deben algo, el que mas debe primero. */
 export function deudores(pend: readonly Pendiente[]): Deudor[] {
   const g = new Map<string, { d: Deudor; c: number }>();
@@ -544,6 +557,15 @@ export function ccEnSucursal(c: { ccHabilitada: boolean; ccSucursales: readonly 
   return !!c.ccHabilitada && c.ccSucursales.includes(sucursal);
 }
 
+/** V.0.12.103: donde se le puede anotar un pago a cuenta: en las sucursales
+ *  donde tiene la cuenta corriente. Dado de baja o sin habilitar, en ninguna
+ *  (lo mismo que controla la ruta al guardarlo). */
+export function sucursalesPagoACuenta(
+  c: { ccHabilitada: boolean; inactivo: boolean; ccSucursales: readonly string[] } | null,
+): string[] {
+  return c && c.ccHabilitada && !c.inactivo ? [...c.ccSucursales] : [];
+}
+
 /**
  * V.0.12.19. Damián: "tiene que haber un botón que se pueda habilitar por
  * sucursal [...] eso debería setearse y no cambiarse, salvo Gerencia". Las
@@ -680,13 +702,44 @@ export function detalleDevolucion(cliente: string, numero: number): string {
   return `${cliente} · devolución del saldo a favor · constancia ${nroRecibo(numero)}`.replace(/[<>]/g, "").slice(0, 200);
 }
 
-/** Antes de anular un pago a cuenta que ya se uso: cuanto vuelve a deberse.
- *  null si no se uso (o se uso menos de lo que hay a favor). */
-export function avisoAnularACuenta(monto: number, aFavor: number): string | null {
-  const usado = cent(monto) - cent(aFavor);
-  if (usado <= 0) return null;
-  const t = pesosTxt(pesos(usado));
-  return `Ya se usaron ${t} de este pago: al anularlo, ${t} vuelven a deberse.`;
+/** Antes de anular un pago a cuenta que ya no esta entero a favor: cuanto pasa
+ *  a deber. null si lo que tiene a favor alcanza (anularlo no lo deja
+ *  debiendo). V.0.12.103: decia "ya se usaron $ X de este pago", y podia ser
+ *  plata que se le devolvio, o de otro pago a cuenta. Dice la razon social:
+ *  en otra puede tener plata a favor, que no cuenta aca. */
+export function avisoAnularACuenta(monto: number, s: Pick<SaldoCC, "debe" | "aFavor" | "sucursal">): string | null {
+  const falta = cent(monto) - cent(s.aFavor);
+  if (falta <= 0) return null;
+  const en = nombreSucCC(s.sucursal);
+  const queda = cent(s.aFavor) > 0
+    ? `al cliente le quedan ${pesosTxt(s.aFavor)} a favor en ${en}: lo demás ya se usó en compras o se le devolvió`
+    : `al cliente no le queda nada a favor en ${en}: ya se usó en compras o se le devolvió`;
+  const debe = cent(s.debe);
+  const pasa = debe > 0
+    ? `pasa a deber ${pesosTxt(pesos(debe + falta))} (hoy debe ${pesosTxt(s.debe)})`
+    : `queda debiendo ${pesosTxt(pesos(falta))}`;
+  return `Este pago a cuenta es de ${pesosTxt(monto)} y ${queda}. Si lo anulás, ahí ${pasa}.`;
+}
+
+const NOMBRE_ANULADO: Record<TipoCobranza, string> = {
+  cobranza: "la cobranza",
+  "a-cuenta": "el pago a cuenta",
+  devolucion: "la devolución",
+};
+
+/** El motivo que queda en el movimiento de la cuenta cuando se anula la
+ *  cobranza, el pago a cuenta o la devolucion. */
+export function motivoPorAnular(tipo: TipoCobranza, motivo: string): string {
+  return `Se anuló ${NOMBRE_ANULADO[tipo]}: ${motivo}`.slice(0, 200);
+}
+
+/** Al anular un movimiento desde Cuentas y gastos: que mas se anulo. null =
+ *  nada (un movimiento anotado a mano). */
+export function notaAlAnular(tipo: TipoCobranza | null): string | null {
+  if (!tipo) return null;
+  if (tipo === "a-cuenta") return "El pago a cuenta también se anuló: esa plata deja de contar para el cliente.";
+  if (tipo === "devolucion") return "La devolución también se anuló: esa plata vuelve al cliente, paga lo que debe y lo que sobre le queda a favor.";
+  return "La cobranza también se anuló: la venta vuelve a deberse y la podés cobrar de nuevo.";
 }
 
 /** El limite y la habilitacion de un cliente que llega del Excel de GBP: el

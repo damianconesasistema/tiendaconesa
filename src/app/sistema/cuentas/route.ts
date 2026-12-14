@@ -1,10 +1,11 @@
 import { registrar } from "@/lib/actividad";
 import { leerPagoConIA } from "@/lib/leer-comprobante";
-import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
+import { limpiarAdjunto, notaAlAnular } from "@/lib/punto-cobranzas-reglas";
 import {
   adjuntoDeMovimiento,
   anotarMovimiento,
   anularMovimiento,
+  cobranzaSinAnularDe,
   cuentaPorId,
   eliminarMovimiento,
   mostrarMovimiento,
@@ -312,10 +313,11 @@ export async function POST(req: Request): Promise<Response> {
         if (!c || !visibles(yo, [c]).length || m.usuario !== quien || diaAR(m.fecha) !== hoyAR())
           return json({ error: "Desde la caja solo se anula lo que anotaste vos hoy. Lo demás, desde Gerencia." });
       }
+      const nota = notaAlAnular(await cobranzaSinAnularDe(m));
       const r = await anularMovimiento(id, quien, motivo);
       if (typeof r === "string") return json({ error: r });
       await registrar("Punto: anuló un movimiento de plata", `${NOMBRE_TIPO[m.tipo] ?? m.tipo} · ${pesos(Math.abs(m.monto))} · ${motivo}`, quien);
-      return json({ ok: true, movimientos: r });
+      return json({ ok: true, movimientos: r, nota });
     }
 
     // V.0.11.262: eliminar (sacarlo de la lista; si no estaba anulado, se anula
@@ -339,6 +341,7 @@ export async function POST(req: Request): Promise<Response> {
         if (!c || !visibles(yo, [c]).length || m.usuario !== quien || diaAR(m.fecha) !== hoyAR())
           return json({ error: "Desde la caja solo se elimina lo que anotaste vos hoy. Lo demás, desde Gerencia." });
       }
+      const nota = notaAlAnular(await cobranzaSinAnularDe(m));
       const r = await eliminarMovimiento(id, quien, motivo);
       if (typeof r === "string") return json({ error: r });
       await registrar(
@@ -346,7 +349,7 @@ export async function POST(req: Request): Promise<Response> {
         `${NOMBRE_TIPO[m.tipo] ?? m.tipo} · ${pesos(Math.abs(m.monto))}${m.anulado ? " (ya estaba anulado)" : " · también quedó anulado"}${motivo ? ` · ${motivo}` : ""}`,
         quien,
       );
-      return json({ ok: true, movimientos: r });
+      return json({ ok: true, movimientos: r, nota });
     }
 
     if (cuerpo.accion === "cuenta") {

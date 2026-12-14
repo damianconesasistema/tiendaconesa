@@ -201,6 +201,7 @@ export const AYUDA: TemaAyuda[] = [
     ojo: [
       "Si paga en efectivo, cada parte va sola a su caja: lo que cancela facturas, a EFECTIVO; lo que cancela Recibos X o pedidos internos, a EFECTIVO 2. En el pago a cuenta, la caja la elegís vos.",
       "Habilitarla lo puede solo quien tiene el permiso Habilitar cuenta corriente.",
+      "El botón **Pago a cuenta** aparece solo si el cliente tiene la cuenta corriente habilitada en esa sucursal. Lo que ya debe se le cobra igual.",
     ],
     capturas: [],
   },

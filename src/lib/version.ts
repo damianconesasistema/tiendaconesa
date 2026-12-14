@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.102";
+export const APP_VERSION = "V.0.12.103";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.103",
+    date: "2026-12-14",
+    changes: [
+      "Cuenta corriente: al anular un pago a cuenta, Punto dice cuánto le queda a favor al cliente en esa razón social y cuánto pasa a deber. Antes decía «ya se usaron» aunque la plata se le hubiera devuelto.",
+      "Cuenta corriente: si se le devolvió saldo a un cliente y después se anuló su pago a cuenta, la ventana y la ficha muestran lo que debe. Antes decían «no debe nada».",
+      "Cuenta corriente: al anular, cada cosa va con su nombre (cobranza, pago a cuenta o devolución). También desde Cuentas y gastos, donde siempre decía que la venta volvía a deberse.",
+      "Cuenta corriente: el botón «Pago a cuenta» sale solo si el cliente tiene la cuenta corriente habilitada en esa sucursal; si no, dice por qué. Lo que ya debe se le cobra igual.",
+      "Cuenta corriente: un cliente con el mismo número en CUIT y en DNI ya no se toma como dos clientes.",
+    ],
+  },
   {
     version: "V.0.12.102",
     date: "2026-12-14",

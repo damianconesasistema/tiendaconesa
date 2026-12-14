@@ -68,13 +68,14 @@ export async function leerCuentaCC(db: Base = prisma, opc: { sinDoc?: string } =
     select: { imputaciones: true, tipo: true, monto: true, sucursal: true, clienteId: true },
   });
   // Un CUIT o DNI que esta en mas de un cliente guardado: sus ventas escritas
-  // a mano no se juntan con ninguno.
+  // a mano no se juntan con ninguno. V.0.12.103: se cuentan clientes, no
+  // veces: el que tiene el mismo numero en CUIT y en DNI es uno solo.
   const repetidos = await db.$queryRaw<{ d: string }[]>`
     SELECT "d" FROM (
-      SELECT "cuit" AS "d" FROM "PuntoCliente" WHERE length("cuit") >= 7
+      SELECT "id", "cuit" AS "d" FROM "PuntoCliente" WHERE length("cuit") >= 7
       UNION ALL
-      SELECT "dni" AS "d" FROM "PuntoCliente" WHERE length("dni") >= 7
-    ) AS "x" GROUP BY "d" HAVING count(*) > 1`;
+      SELECT "id", "dni" AS "d" FROM "PuntoCliente" WHERE length("dni") >= 7
+    ) AS "x" GROUP BY "d" HAVING count(DISTINCT "id") > 1`;
   return cuentaCorriente(
     docs.filter((d) => TIPOS_DEUDA.includes(d.tipo)),
     docs.filter((d) => TIPOS_NOTA.includes(d.tipo)),
