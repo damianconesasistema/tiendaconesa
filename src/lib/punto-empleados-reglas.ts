@@ -41,6 +41,7 @@ export type Empleado = {
   id: string;
   version: number;
   nombre: string;
+  /** Una o más, separadas por coma ("srl,cnc"), como en los usuarios. */
   sucursal: string;
   puesto: string;
   /** El usuario de Punto, si está unido. */
@@ -112,7 +113,7 @@ export type NovedadPedida = Pick<
 > & { idLocal: string };
 
 export type Totales = { faltas: number; sinJustificar: number; tardanzas: number; minutosTarde: number; salidas: number; /** Días. */ vacaciones: number; sanciones?: number };
-export type Cumple = { id: string; nombre: string; sucursal: string; fecha: string; faltan: number; /** Cuántos cumple, si se sabe. */ cumple: number | null };
+export type Cumple = { id: string; nombre: string; fecha: string; faltan: number; /** Cuántos cumple, si se sabe. */ cumple: number | null };
 
 // ------------------------------------------------------------------ acceso
 
@@ -131,7 +132,7 @@ const esSuya = (yo: Quien, e: Pick<Empleado, "usuario">) => !!e.usuario && e.usu
 export function veFicha(yo: Quien, e: Pick<Empleado, "sucursal" | "bajaEn">): boolean {
   if (yo.acceso === "gerencia") return true;
   if (yo.acceso !== "encargado") return false;
-  return !e.bajaEn && (!yo.sucursales || yo.sucursales.includes(e.sucursal));
+  return !e.bajaEn && (!yo.sucursales || e.sucursal.split(",").some((s) => yo.sucursales?.includes(s)));
 }
 
 export function empleadoPara(yo: Quien, e: Empleado): EmpleadoVisto | null {
@@ -342,26 +343,36 @@ export function leerHorario(x: unknown): Horario {
   return typeof h === "string" ? horarioVacio() : h;
 }
 
+/** Día y mes, o nada; el año de nacimiento, si se sabe. También la de los
+ *  clientes (src/lib/punto-clientes.ts). */
+export type FechaCumple = { cumpleDia: number | null; cumpleMes: number | null; nacAnio: number | null };
+
+export function leerCumple(dia: unknown, mes: unknown, anio: unknown): FechaCumple | string {
+  if (vacio(dia) && vacio(mes) && vacio(anio)) return { cumpleDia: null, cumpleMes: null, nacAnio: null };
+  const cumpleDia = entero(dia), cumpleMes = entero(mes);
+  let nacAnio: number | null = null;
+  if (!vacio(anio)) {
+    nacAnio = entero(anio);
+    if (!(nacAnio >= 1920 && nacAnio <= 2100)) return "El año de nacimiento no parece bien: ponelo con cuatro números o dejalo vacío.";
+  }
+  // Sin el año vale el 29 de febrero: se prueba con uno bisiesto.
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  if (!fechaValida(`${nacAnio ?? 2000}-${p2(cumpleMes)}-${p2(cumpleDia)}`)) return "El cumpleaños no es una fecha que exista: elegí el día y el mes.";
+  return { cumpleDia, cumpleMes, nacAnio };
+}
+
 export function limpiarFicha(x: unknown): FichaPedida | string {
   const o = objeto(x);
   if (!o) return "No entendí la ficha: recargá la página.";
   if (typeof o.idLocal !== "string" || !ID.test(o.idLocal)) return "No entendí la ficha: recargá la página.";
   const nombre = texto(o.nombre, 80);
   if (nombre.length < 2) return "Poné el nombre y apellido.";
-  if (typeof o.sucursal !== "string" || !SUCURSALES.includes(o.sucursal)) return "Elegí la sucursal.";
+  // Llega la lista; de una página abierta de antes, una sola como texto.
+  const sucs: unknown[] = Array.isArray(o.sucursal) ? o.sucursal : typeof o.sucursal === "string" && o.sucursal ? o.sucursal.split(",") : [];
+  if (!sucs.length || !sucs.every((s) => SUCURSALES.includes(s as string))) return "Elegí la sucursal: una o más.";
 
-  let cumpleDia: number | null = null, cumpleMes: number | null = null, nacAnio: number | null = null;
-  if (!vacio(o.cumpleDia) || !vacio(o.cumpleMes) || !vacio(o.nacAnio)) {
-    cumpleDia = entero(o.cumpleDia);
-    cumpleMes = entero(o.cumpleMes);
-    if (!vacio(o.nacAnio)) {
-      nacAnio = entero(o.nacAnio);
-      if (!(nacAnio >= 1920 && nacAnio <= 2100)) return "El año de nacimiento no parece bien: ponelo con cuatro números o dejalo vacío.";
-    }
-    // Sin el año vale el 29 de febrero: se prueba con uno bisiesto.
-    const p2 = (n: number) => String(n).padStart(2, "0");
-    if (!fechaValida(`${nacAnio ?? 2000}-${p2(cumpleMes)}-${p2(cumpleDia)}`)) return "El cumpleaños no es una fecha que exista: elegí el día y el mes.";
-  }
+  const cumple = leerCumple(o.cumpleDia, o.cumpleMes, o.nacAnio);
+  if (typeof cumple === "string") return cumple;
   let ingreso: string | null = null;
   if (!vacio(o.ingreso)) {
     if (!fechaValida(o.ingreso) || o.ingreso < "1950-01-01" || o.ingreso > "2100-12-31") return "La fecha de ingreso no está bien.";
@@ -388,16 +399,14 @@ export function limpiarFicha(x: unknown): FichaPedida | string {
   return {
     idLocal: o.idLocal,
     nombre,
-    sucursal: o.sucursal,
+    sucursal: SUCURSALES.filter((s) => sucs.includes(s)).join(","),
     puesto: texto(o.puesto, 60),
     usuario,
     documento: texto(o.documento, 20),
     telefono: texto(o.telefono, 40),
     emergencia: texto(o.emergencia, 120),
     ingreso,
-    cumpleDia,
-    cumpleMes,
-    nacAnio,
+    ...cumple,
     notas: parrafo(o.notas, 2000),
     vacacionesDias,
     sueldo,
@@ -407,7 +416,7 @@ export function limpiarFicha(x: unknown): FichaPedida | string {
 
 /** Los que pueden durar varios días, y los que pueden llevar un rato. */
 const VARIOS_DIAS: readonly TipoNovedad[] = ["falta", "medica", "otra", "vacaciones"];
-const CON_HORAS: readonly TipoNovedad[] = ["medica", "colegio", "otra"];
+const CON_HORAS: readonly TipoNovedad[] = ["medica", "cumple", "colegio", "otra"];
 
 export function limpiarNovedad(x: unknown, hoy: string, horario: Horario): NovedadPedida | string {
   const o = objeto(x);
@@ -484,7 +493,8 @@ export const limpiarMotivo = (x: unknown): string => texto(x, 200);
 
 // ------------------------------------------------------------------ cumpleaños
 
-type ConCumple = Pick<EmpleadoVisto, "id" | "nombre" | "sucursal" | "cumpleDia" | "cumpleMes" | "nacAnio" | "bajaEn">;
+/** Un empleado o un cliente (los de baja se le pasan ya sacados, o con bajaEn). */
+type ConCumple = Partial<FechaCumple> & { id: string; nombre: string; bajaEn?: string | null };
 
 /** Cuándo se festeja ese año: el 29 de febrero, el 28 si no es bisiesto. */
 function festejo(anio: number, mes: number, dia: number): string {
@@ -494,30 +504,37 @@ function festejo(anio: number, mes: number, dia: number): string {
 
 /** Los que cumplen desde hoy hasta dentro de `dias`, del más cercano al más
  *  lejano. Se le pasan las fichas ya recortadas para el que mira. */
-export function cumplesDe(empleados: readonly ConCumple[], hoy: string, dias: number): Cumple[] {
+export function cumplesDe(gente: readonly ConCumple[], hoy: string, dias: number): Cumple[] {
   const l: Cumple[] = [];
   const anio = Number(hoy.slice(0, 4));
-  for (const e of empleados) {
+  for (const e of gente) {
     if (e.bajaEn || !e.cumpleDia || !e.cumpleMes) continue;
     let fecha = festejo(anio, e.cumpleMes, e.cumpleDia);
     if (fecha < hoy) fecha = festejo(anio + 1, e.cumpleMes, e.cumpleDia);
     const faltan = entre(hoy, fecha);
     if (faltan > dias) continue;
-    l.push({ id: e.id, nombre: e.nombre, sucursal: e.sucursal, fecha, faltan, cumple: e.nacAnio ? Number(fecha.slice(0, 4)) - e.nacAnio : null });
+    l.push({ id: e.id, nombre: e.nombre, fecha, faltan, cumple: e.nacAnio ? Number(fecha.slice(0, 4)) - e.nacAnio : null });
   }
   return l.sort((a, b) => a.faltan - b.faltan || a.nombre.localeCompare(b.nombre, "es"));
 }
 
-const nombres = (l: readonly Cumple[]) =>
-  l.length < 2 ? (l[0]?.nombre ?? "") : `${l.slice(0, -1).map((c) => c.nombre).join(", ")} y ${l[l.length - 1].nombre}`;
+/** Cuántos se nombran en un aviso; el resto, "y N más". */
+const MAX_NOMBRES = 4;
+function nombres(l: readonly Cumple[]): string {
+  const n = l.slice(0, MAX_NOMBRES).map((c) => c.nombre);
+  if (l.length > MAX_NOMBRES) n.push(`${l.length - MAX_NOMBRES} más`);
+  return n.length < 2 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}`;
+}
 const cumplen = (l: readonly Cumple[]) => `${l.length === 1 ? "cumple" : "cumplen"} años ${nombres(l)}`;
 
 /** Lo que llega al celular: los de hoy y los de mañana. Sin la edad, que se
- *  ve con el teléfono bloqueado. */
-export function avisoCumples(cumples: readonly Cumple[]): { titulo: string; cuerpo: string } | null {
+ *  ve con el teléfono bloqueado. El de los clientes lo dice: llega aparte del
+ *  de los empleados. */
+export function avisoCumples(cumples: readonly Cumple[], deClientes = false): { titulo: string; cuerpo: string } | null {
   const hoy = cumples.filter((c) => c.faltan === 0), maniana = cumples.filter((c) => c.faltan === 1);
-  if (hoy.length) return { titulo: `🎂 Hoy ${cumplen(hoy)}`, cuerpo: maniana.length ? `Mañana ${cumplen(maniana)}.` : "" };
-  if (maniana.length) return { titulo: `🎂 Mañana ${cumplen(maniana)}`, cuerpo: "" };
+  const titulo = (cuando: string, l: readonly Cumple[]) => `🎂 ${deClientes ? `Clientes: ${cuando.toLowerCase()}` : cuando} ${cumplen(l)}`;
+  if (hoy.length) return { titulo: titulo("Hoy", hoy), cuerpo: maniana.length ? `Mañana ${cumplen(maniana)}.` : "" };
+  if (maniana.length) return { titulo: titulo("Mañana", maniana), cuerpo: "" };
   return null;
 }
 

@@ -4,13 +4,16 @@ import {
   cambiarCliente,
   clientesPorIds,
   crearCliente,
+  cumplesDeClientes,
   habilitarCC,
   limpiarCliente,
   listarClientes,
   SIN_PERMISO_LIMITE,
 } from "@/lib/punto-clientes";
 import { camposCCDelImport, pesosTxt } from "@/lib/punto-cobranzas-reglas";
+import { hoyAR } from "@/lib/punto-pagos-reglas";
 import { nombreSucursalPunto, puedePunto } from "@/lib/punto-permisos";
+import { HORA_AVISO, accionPush, clavesVapid } from "@/lib/punto-push";
 import { yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
 
@@ -26,6 +29,12 @@ import { quienEntra } from "../clave";
 //                           GBP, hasta 200 por tanda (permiso "importar")
 //   GET  ?todos=1        -> { clientes } todos, tambien los dados de baja
 //                           (area "clientes"), para la solapa Clientes
+//   GET  ?cumples=1      -> { hoy, cumples } V.0.12.101: los que cumplen años
+//                           en los proximos 30 dias (area "clientes"; al que
+//                           no la tiene, ninguno y sin error: lo piden todas
+//                           las paginas para la franja de arriba)
+//   GET  ?push=1, POST {accion: "push-prender" | "push-probar" |
+//                           "push-apagar"} -> el aviso al celular
 //   PUT  {id, cambios, yo?} -> { ok, cliente } cambia solo eso (area
 //                           "clientes"); CUIT repetido: { error, id } con el
 //                           id del que ya lo tiene
@@ -52,6 +61,10 @@ function json(cuerpo: unknown, status = 200): Response {
   });
 }
 
+const SIN_CLIENTES = "Tu usuario no tiene Clientes. Pedíselo a quien administra los usuarios.";
+/** Hasta cuándo se listan los próximos cumpleaños, como en Empleados. */
+const DIAS_CUMPLES = 30;
+
 /** La pagina se abrio con otro usuario que el de la sesion de ahora. */
 function deOtroUsuario(yo: unknown, quien: string): string | null {
   if (typeof yo !== "string" || !yo || yo === quien) return null;
@@ -67,10 +80,23 @@ export async function GET(req: Request): Promise<Response> {
       const yo = await yoPunto();
       if (!yo) return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
       if (!puedePunto(yo.permisos, "clientes"))
-        return json({ error: "Tu usuario no tiene Clientes. Pedíselo a quien administra los usuarios." }, 403);
+        return json({ error: SIN_CLIENTES }, 403);
       return json({ clientes: await listarClientes() });
     } catch {
       return json({ error: "No pude traer los clientes: probá de nuevo en un momento." });
+    }
+  }
+  if (u.searchParams.get("cumples") || u.searchParams.get("push")) {
+    try {
+      const yo = await yoPunto();
+      if (!yo) return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
+      const puede = puedePunto(yo.permisos, "clientes");
+      if (u.searchParams.get("push"))
+        return json(puede ? { clave: (await clavesVapid()).publica, hora: HORA_AVISO } : { error: SIN_CLIENTES });
+      const hoy = hoyAR();
+      return json({ hoy, cumples: puede ? await cumplesDeClientes(hoy, DIAS_CUMPLES) : [] });
+    } catch {
+      return json({ error: "No pude leer los cumpleaños: probá de nuevo en un momento." });
     }
   }
   try {
@@ -84,7 +110,7 @@ export async function GET(req: Request): Promise<Response> {
 
 export async function POST(req: Request): Promise<Response> {
   if ((await quienEntra()) !== "ok") return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
-  let cuerpo: { cliente?: unknown; yo?: unknown };
+  let cuerpo: { cliente?: unknown; accion?: unknown; sub?: unknown; endpoint?: unknown; yo?: unknown };
   try {
     cuerpo = (await req.json()) as typeof cuerpo;
   } catch {
@@ -102,6 +128,15 @@ export async function POST(req: Request): Promise<Response> {
   const quien = yo.usuario;
   const otro = deOtroUsuario(cuerpo.yo, quien);
   if (otro) return json({ error: otro });
+  if (typeof cuerpo.accion === "string" && cuerpo.accion.startsWith("push-")) {
+    if (!puedePunto(yo.permisos, "clientes")) return json({ error: SIN_CLIENTES });
+    try {
+      const r = await accionPush(cuerpo, quien, req.headers.get("user-agent"), true);
+      return json(r ?? { error: "No entendí lo que me mandaste." });
+    } catch {
+      return json({ error: "No pude cambiar los avisos: probá de nuevo en un momento." });
+    }
+  }
   if (!puedePunto(yo.permisos, "venta") && !puedePunto(yo.permisos, "pedidos") && !puedePunto(yo.permisos, "clientes"))
     return json(
       { error: "Tu usuario no tiene permiso para cargar clientes. Pedíselo a quien administra los usuarios." },
@@ -181,6 +216,9 @@ const NOMBRE_CAMPO: Record<string, string> = {
   email: "mail",
   lista: "lista",
   limite: "límite",
+  cumpleDia: "cumpleaños",
+  cumpleMes: "cumpleaños",
+  nacAnio: "cumpleaños",
   inactivo: "baja",
 };
 
@@ -205,7 +243,7 @@ export async function PUT(req: Request): Promise<Response> {
   const otro = deOtroUsuario(cuerpo.yo, quien);
   if (otro) return json({ error: otro });
   if (!puedePunto(yo.permisos, "clientes"))
-    return json({ error: "Tu usuario no tiene Clientes. Pedíselo a quien administra los usuarios." }, 403);
+    return json({ error: SIN_CLIENTES }, 403);
   const id = typeof cuerpo.id === "string" ? cuerpo.id.trim() : "";
   try {
     const r = await cambiarCliente(id, cuerpo.cambios, puedePunto(yo.permisos, "habilitarcc"));
@@ -215,7 +253,7 @@ export async function PUT(req: Request): Promise<Response> {
       .filter((k) => antes[k] !== cliente[k])
       .map((k) => NOMBRE_CAMPO[k]);
     if (cambiados.length)
-      await registrar(`Punto: cambió el cliente ${cliente.nombre}`, cambiados.join(", "), quien);
+      await registrar(`Punto: cambió el cliente ${cliente.nombre}`, [...new Set(cambiados)].join(", "), quien);
     return json({ ok: true, cliente });
   } catch {
     return json({ error: "No pude guardar el cliente: probá de nuevo en un momento." });

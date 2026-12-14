@@ -38,45 +38,34 @@ export async function register(): Promise<void> {
   g.__tiendaSyncReloj.unref?.();
 }
 
-/** V.0.12.72: el aviso de la agenda de pagos al celular, a las 7 de la
- *  mañana (src/lib/punto-push.ts). Mira cada 10 minutos si ya es la hora y si
- *  hoy todavía no salió; el día se toma en la base, así sale uno solo. Damián,
- *  10/12/2026: eligió "Notificación de Punto" en vez de WhatsApp. */
+/** V.0.12.72: los avisos al celular, a las 7 de la mañana
+ *  (src/lib/punto-push.ts). Mira cada 10 minutos si ya es la hora y si hoy
+ *  todavía no salieron; el día se toma en la base, así sale uno solo. Damián,
+ *  10/12/2026: eligió "Notificación de Punto" en vez de WhatsApp. Va cada uno
+ *  por su lado: si uno falla, los otros salen igual. */
 function avisosAlCelular(): void {
   const g = globalThis as unknown as { __puntoAvisosReloj?: ReturnType<typeof setInterval> };
   if (g.__puntoAvisosReloj) return;
   const vuelta = async () => {
-    try {
-      const { avisosDelDia } = await import("@/lib/punto-push");
-      const r = await avisosDelDia();
-      if (r?.fallados) {
-        const { anotarError } = await import("@/lib/errores");
-        await anotarError({
-          donde: "aviso de pagos al celular",
-          que: `De ${r.celulares} celulares, ${r.fallados} no recibieron el aviso de pagos de hoy.`,
-          tipo: "en el servidor, en el aviso de la mañana",
-          usuario: "sistema",
-        });
+    for (const [cual, de] of [
+      ["avisosDelDia", "pagos"],
+      ["avisosCumplesDelDia", "cumpleaños"],
+      ["avisosClientesDelDia", "cumpleaños de clientes"],
+    ] as const) {
+      try {
+        const r = await (await import("@/lib/punto-push"))[cual]();
+        if (r?.fallados) {
+          const { anotarError } = await import("@/lib/errores");
+          await anotarError({
+            donde: `aviso de ${de} al celular`,
+            que: `De ${r.celulares} celulares, ${r.fallados} no recibieron el aviso de ${de} de hoy.`,
+            tipo: "en el servidor, en el aviso de la mañana",
+            usuario: "sistema",
+          });
+        }
+      } catch {
+        /* la proxima vuelta lo vuelve a probar (si el dia no se llego a tomar) */
       }
-    } catch {
-      /* la proxima vuelta lo vuelve a probar (si el dia no se llego a tomar) */
-    }
-    // V.0.12.100: los cumpleaños de los empleados, aparte: si el de pagos
-    // falla, este sale igual (y al reves).
-    try {
-      const { avisosCumplesDelDia } = await import("@/lib/punto-push");
-      const r = await avisosCumplesDelDia();
-      if (r?.fallados) {
-        const { anotarError } = await import("@/lib/errores");
-        await anotarError({
-          donde: "aviso de cumpleaños al celular",
-          que: `De ${r.celulares} celulares, ${r.fallados} no recibieron el aviso de cumpleaños de hoy.`,
-          tipo: "en el servidor, en el aviso de la mañana",
-          usuario: "sistema",
-        });
-      }
-    } catch {
-      /* igual que arriba */
     }
   };
   const primera = setTimeout(vuelta, 4 * 60_000);

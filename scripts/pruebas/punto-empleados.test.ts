@@ -17,6 +17,7 @@ import {
   diasDeFalta,
   empleadoPara,
   leerAcceso,
+  leerCumple,
   limpiarBaja,
   limpiarFicha,
   limpiarNovedad,
@@ -194,6 +195,11 @@ test("una novedad bien cargada", () => {
   assert.deepEqual([m.horaDesde, m.horaHasta], ["10:00", "11:30"], "un turno que todavía no llegó se puede anotar");
   const reposo = limpiarNovedad({ idLocal: "loc-4", empleadoId: "emp00001", tipo: "medica", desde: "2026-12-07", hasta: "2026-12-09" }, hoy, CORTADO) as NovedadPedida;
   assert.equal(reposo.dias, 3, "un reposo de varios días");
+  // "Pedido para salir antes" (Damián): el del cumpleaños también lleva hora.
+  for (const tipo of ["medica", "cumple", "colegio", "otra"]) {
+    const x = limpiarNovedad({ idLocal: "loc-6", empleadoId: "emp00001", tipo, desde: "2026-12-18", horaDesde: "16:00", nota: "x" }, hoy, CORTADO) as NovedadPedida;
+    assert.deepEqual([x.horaDesde, x.horaHasta, x.dias], ["16:00", null, null], tipo);
+  }
   const s = limpiarNovedad({ idLocal: "loc-5", empleadoId: "emp00001", tipo: "sancion", desde: "2026-12-14", sancion: "suspension", dias: 2, nota: "motivo" }, hoy, CORTADO) as NovedadPedida;
   assert.deepEqual([s.sancion, s.dias], ["suspension", 2]);
 });
@@ -325,6 +331,34 @@ test("el aviso nombra a los de hoy y los de mañana, sin la edad", () => {
   assert.equal(avisoCumples(l("2026-12-01")), null);
 });
 
+// Si un día cumplen muchos clientes, el aviso no los nombra a todos.
+test("con muchos en un día nombra cuatro y dice cuántos más", () => {
+  const l = cumplesDe(["Ana", "Beto", "Caro", "Dani", "Eva", "Fede"].map((x) => cu(x, 14, 12)), "2026-12-14", 1);
+  assert.equal(avisoCumples(l)!.titulo, "🎂 Hoy cumplen años Ana, Beto, Caro, Dani y 2 más");
+  assert.equal(avisoCumples(l.slice(0, 4))!.titulo, "🎂 Hoy cumplen años Ana, Beto, Caro y Dani");
+  assert.equal(avisoCumples(l.slice(0, 5))!.titulo, "🎂 Hoy cumplen años Ana, Beto, Caro, Dani y 1 más");
+});
+
+test("el aviso de los clientes dice que son clientes", () => {
+  const cli = (nombre: string, cumpleDia: number, cumpleMes: number) => ({ id: "c-" + nombre, nombre, cumpleDia, cumpleMes, nacAnio: 1990 });
+  const l = (hoy: string) => cumplesDe([cli("Ana", 14, 12), cli("Beto", 15, 12)], hoy, 1);
+  assert.deepEqual(avisoCumples(l("2026-12-14"), true), { titulo: "🎂 Clientes: hoy cumple años Ana", cuerpo: "Mañana cumple años Beto." });
+  assert.deepEqual(avisoCumples(l("2026-12-13"), true), { titulo: "🎂 Clientes: mañana cumple años Ana", cuerpo: "" });
+  assert.equal(avisoCumples([], true), null);
+});
+
+test("la fecha de cumpleaños: día y mes, y el año si se sabe", () => {
+  const nada = { cumpleDia: null, cumpleMes: null, nacAnio: null };
+  assert.deepEqual(leerCumple(undefined, undefined, undefined), nada);
+  assert.deepEqual(leerCumple("", null, ""), nada);
+  assert.deepEqual(leerCumple("20", "12", ""), { cumpleDia: 20, cumpleMes: 12, nacAnio: null });
+  assert.deepEqual(leerCumple(29, 2, null), { cumpleDia: 29, cumpleMes: 2, nacAnio: null }, "sin el año vale");
+  assert.deepEqual(leerCumple(1, 3, "1985"), { cumpleDia: 1, cumpleMes: 3, nacAnio: 1985 });
+  for (const [d, m, a] of [[31, 4, ""], [10, "", ""], ["", 5, ""], ["", "", 1990], [29, 2, 1991], [0, 1, ""], [1, 13, ""], ["x", 1, ""]])
+    assert.match(leerCumple(d, m, a) as string, /cumpleaños/i, [d, m, a].join("/"));
+  for (const a of [85, 1800, "85", 2500]) assert.match(leerCumple(1, 3, a) as string, /año/i, String(a));
+});
+
 // El Registro de actividad lo puede leer un encargado que entra al panel. Como
 // ve todos los demás tipos, "anotó una novedad" sin nada nuevo en la ficha
 // solo podría ser una sanción: se anota como un cambio cualquiera de la ficha.
@@ -335,6 +369,24 @@ test("el Registro no delata una sanción", () => {
   assert.equal(textoRegistro("anular", "medica"), "Punto: anuló una novedad de un empleado");
   const ruta = readFileSync(new URL("../../src/app/sistema/empleados/route.ts", import.meta.url), "utf8");
   assert.doesNotMatch(ruta, /registrar\("Punto: (anotó|anuló|adjuntó) /, "la ruta usa textoRegistro");
+});
+
+// Damián, 14/12/2026: "dame la posibilidad de elejir mas de una".
+test("una ficha puede ser de más de una sucursal", () => {
+  const f = (sucursal: unknown) => {
+    const r = limpiarFicha({ idLocal: "loc-1", nombre: "Ana Prueba", sucursal });
+    return typeof r === "string" ? r : r.sucursal;
+  };
+  assert.equal(f(["tsl", "srl", "srl"]), "srl,tsl", "siempre en el mismo orden y sin repetir");
+  assert.equal(f(["cnc"]), "cnc");
+  assert.equal(f("cnc"), "cnc", "una página abierta de antes manda una sola, como texto");
+  for (const mal of [[], "", null, ["cnc", "xyz"], [1], "cnc,xyz"]) assert.match(f(mal), /^Elegí la sucursal/, JSON.stringify(mal));
+  // La ve el encargado de cualquiera de las dos, y el de la otra no.
+  const dos = empleado({ sucursal: "srl,cnc" });
+  assert.ok(veFicha(encargado, dos));
+  assert.ok(veFicha({ ...encargado, sucursales: ["srl"] }, dos));
+  assert.ok(!veFicha({ ...encargado, sucursales: ["tsl"] }, dos));
+  assert.equal(empleadoPara(encargado, dos)!.sucursal, "srl,cnc");
 });
 
 // Se guardó, se cortó la respuesta y se toca Guardar otra vez.

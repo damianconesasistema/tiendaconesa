@@ -15,7 +15,7 @@ function trozo(marca: string): string {
 }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const P = new Function(trozo("empleados") +
-  "; return { EM_TIPOS, emTarde, emHorarioFilas, emCuando, emTitulo, emTotales, emVacTxt, emCumpleTxt, emTiposPara, usFicheroFijo, usEmpPedido };")() as Record<string, any>;
+  "; return { EM_TIPOS, emTarde, emHorarioFilas, emCuando, emTitulo, emTotales, emVacTxt, emCumpleTxt, emTiposPara, emCumplen, emFechaCorta, emGrupos, emSucs, juntarY, usFicheroFijo, usEmpPedido };")() as Record<string, any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 const CORTADO: Horario = [
@@ -90,6 +90,59 @@ test("cuándo cumple", () => {
   assert.equal(P.emCumpleTxt({ faltan: 6, fecha: "2026-12-20" }), "el domingo 20/12");
 });
 
+test("la franja de los cumpleaños: los de hoy y los de mañana", () => {
+  const c = (nombre: string, faltan: number) => ({ id: nombre, nombre, faltan });
+  const b = (x: string) => "<" + x + ">";
+  assert.equal(P.emCumplen([c("Ana", 0)], b), "Hoy cumple años <Ana>.");
+  assert.equal(P.emCumplen([c("Ana", 0), c("Beto", 1), c("Caro", 1), c("Lejos", 9)], b), "Hoy cumple años <Ana>. Mañana cumplen años <Beto> y <Caro>.");
+  assert.equal(P.emCumplen(["Ana", "Beto", "Caro", "Dani", "Eva", "Fede"].map((x) => c(x, 1)), b), "Mañana cumplen años <Ana>, <Beto>, <Caro>, <Dani> y 2 más.");
+  assert.equal(P.emCumplen([c("Lejos", 2)], b), "");
+});
+
+test("el cumpleaños del cliente en el Excel", () => {
+  assert.equal(P.emFechaCorta({ cumpleDia: 5, cumpleMes: 3, nacAnio: 1985 }), "05/03/1985");
+  assert.equal(P.emFechaCorta({ cumpleDia: 29, cumpleMes: 12, nacAnio: null }), "29/12");
+  assert.equal(P.emFechaCorta({ cumpleDia: null, cumpleMes: null, nacAnio: null }), "");
+  assert.equal(P.emFechaCorta({}), "", "un cliente de antes de que existiera el campo");
+});
+
+test("varias cosas en una frase", () => {
+  assert.equal(P.juntarY([]), "");
+  assert.equal(P.juntarY(["el de pagos"]), "el de pagos");
+  assert.equal(P.juntarY(["el de pagos", "el de clientes"]), "el de pagos y el de clientes");
+  assert.equal(P.juntarY(["a", "b", "c"]), "a, b y c");
+});
+
+test("las sucursales de una ficha", () => {
+  assert.deepEqual(P.emSucs({ sucursal: "srl,cnc" }), ["srl", "cnc"]);
+  assert.deepEqual(P.emSucs({ sucursal: "tsl" }), ["tsl"]);
+  assert.deepEqual(P.emSucs({}), [], "una ficha nueva");
+});
+
+// Damián, 14/12/2026: "fijate tambien de poner lo de las sanciones": estaban,
+// pero recién se veían después de tocar «Anotar».
+test("en la ficha, lo que se puede anotar está a la vista", () => {
+  const ficha = FUENTE.slice(FUENTE.indexOf("function pintarFichaEm(){"), FUENTE.indexOf("function emTrasGuardar("));
+  assert.match(ficha, /emBotones\(ger, "rapido"\)/, "un botón por tipo, los de cada uno");
+  assert.match(FUENTE, /emBotones\(ger, "tipo"\)/, "los mismos en la ventana de Anotar");
+  assert.match(FUENTE, /else if\(k\.emRapido\) abrirNovedadEm\(e, k\.emRapido\)/);
+  assert.match(FUENTE, /function abrirNovedadEm\(e, tipo\)/);
+  // Dónde se anotan, dicho donde se las busca. Las dos son solo de Gerencia.
+  assert.match(FUENTE, /Todavía no hay fichas\.[^"]*faltas, salidas, vacaciones y sanciones/);
+  const nueva = FUENTE.slice(FUENTE.indexOf("function abrirFormEm(e){"), FUENTE.indexOf("function emConMotivo("));
+  assert.match(nueva, /nuevo \?[^;]*faltas, salidas, vacaciones y sanciones/);
+});
+
+// Los motivos que pasó Daniel son pedidos para salir antes: van juntos.
+test("los permisos para salir van juntos y aparte de las faltas", () => {
+  const g = P.emGrupos(true) as [string, string[]][];
+  assert.deepEqual(g.find((x) => x[0] === "Pidió salir")![1], ["medica", "cumple", "colegio", "otra"]);
+  assert.deepEqual(g.flatMap((x) => x[1]), [...TIPOS_NOVEDAD], "están todos, una sola vez");
+  const enc = P.emGrupos(false) as [string, string[]][];
+  assert.deepEqual(enc.flatMap((x) => x[1]), P.emTiposPara(false));
+  assert.equal(enc.length, 2, "el grupo de Gerencia ni se nombra");
+});
+
 test("al encargado no se le ofrecen sanciones ni vacaciones", () => {
   assert.deepEqual(P.emTiposPara(true), [...TIPOS_NOVEDAD]);
   assert.deepEqual(P.emTiposPara(false), TIPOS_NOVEDAD.filter((t) => t !== "sancion" && t !== "vacaciones"));
@@ -109,7 +162,7 @@ test("la pantalla está adentro de Gerencia y solo con el acceso puesto", () => 
 test("se puede abrir Punto directo en Empleados", () => {
   const arranque = FUENTE.indexOf("aplicarPermisos(); aplicarCobrar();");
   assert.ok(arranque > 0);
-  for (const x of ["const EM = {", "const EM_PUSH = {", "const emChips =", "const PG = {", "const pgPushPuede =", "const pgDia ="]) {
+  for (const x of ["const EM = {", "const EM_PUSH = {", "const CLS_PUSH = {", "const CLSX = {", "const PUSH_AVISOS = [", "const emChips =", "const PG = {", "const pgPushPuede =", "const pgDia ="]) {
     const en = FUENTE.indexOf(x);
     assert.ok(en > 0 && en < arranque, x + " se define después del arranque");
   }

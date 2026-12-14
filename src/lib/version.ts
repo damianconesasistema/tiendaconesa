@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.100";
+export const APP_VERSION = "V.0.12.101";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.101",
+    date: "2026-12-14",
+    changes: [
+      "Clientes: cumpleaños en la ficha (el año es opcional), los próximos arriba de la lista, un aviso en Punto el día antes y el mismo día, y al celular a las 7 para quien lo prenda.",
+      "Empleados: en la ficha de cada uno hay un botón por cada cosa para anotar, sin pasar por «Anotar»: faltas y horario, lo que pidió para salir (médica, cumpleaños, acto de colegio, otra) y lo que carga Gerencia.",
+      "Empleados: la salida por cumpleaños puede ser de unas horas, no solo el día entero.",
+      "Empleados: una ficha puede tener más de una sucursal, y la ve el encargado de cada una.",
+    ],
+  },
   {
     version: "V.0.12.100",
     date: "2026-12-14",

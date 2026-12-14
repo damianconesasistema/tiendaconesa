@@ -28,9 +28,8 @@ import {
   textoRegistro,
 } from "@/lib/punto-empleados-reglas";
 import { hoyAR } from "@/lib/punto-pagos-reglas";
-import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarCumples } from "@/lib/punto-push";
+import { HORA_AVISO, accionPush, clavesVapid } from "@/lib/punto-push";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
-import { limpiarSuscripcion } from "@/lib/web-push";
 import { quienEntra } from "../clave";
 
 // El fichero de empleados (docs/superpowers/specs/2026-12-14-empleados-design.md;
@@ -180,24 +179,8 @@ export async function POST(req: Request): Promise<Response> {
 
     // Los avisos en el celular (src/lib/punto-push.ts): el mismo celular
     // recibe el de pagos, si le toca, y el de cumpleaños.
-    if (c.accion === "push-prender") {
-      const s = limpiarSuscripcion(c.sub);
-      if (typeof s === "string") return json({ error: s });
-      const aparato = String(req.headers.get("user-agent") || "").slice(0, 160);
-      const nuevo = await guardarSuscripcion(yo.usuario, s, aparato);
-      if (nuevo) await registrar("Punto: prendió los avisos en un celular", aparato.slice(0, 120), yo.usuario);
-      return json({ ok: true, hora: HORA_AVISO });
-    }
-    if (c.accion === "push-probar" || c.accion === "push-apagar") {
-      const endpoint = typeof c.endpoint === "string" ? c.endpoint.slice(0, 1000) : "";
-      if (!endpoint) return json({ error: "No sé de qué celular se trata: recargá la página." });
-      if (c.accion === "push-apagar") {
-        if (await borrarSuscripcion(endpoint)) await registrar("Punto: apagó los avisos en un celular", "", yo.usuario);
-        return json({ ok: true });
-      }
-      const r = await probarCumples(endpoint, yo.usuario);
-      return json(typeof r === "string" ? { error: r } : { ok: true, ...r });
-    }
+    const push = await accionPush(c, yo.usuario, req.headers.get("user-agent"), false);
+    if (push) return json(push);
 
     if (q.acceso !== "gerencia") return json({ error: SOLO_GERENCIA });
 

@@ -96,7 +96,7 @@ const elEmpleado = async (id: unknown): Promise<Empleado | null> => {
 async function visibles(yo: Quien): Promise<EmpleadoVisto[]> {
   if (!yo.acceso) return [];
   const filas = await prisma.puntoEmpleado.findMany({
-    where: yo.acceso === "gerencia" ? {} : { bajaEn: null, ...(yo.sucursales ? { sucursal: { in: [...yo.sucursales] } } : {}) },
+    where: yo.acceso === "gerencia" ? {} : { bajaEn: null, ...(yo.sucursales ? { OR: yo.sucursales.map((s) => ({ sucursal: { contains: s } })) } : {}) },
     orderBy: { nombre: "asc" },
   });
   return filas.map((f) => empleadoPara(yo, empleadoDe(f))).filter((e): e is EmpleadoVisto => !!e);

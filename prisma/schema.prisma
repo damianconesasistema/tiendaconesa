@@ -677,6 +677,10 @@ model PuntoCliente {
   /// "tsl"). La primera vez las elige el que la habilita; ya puestas, solo
   /// Gerencia las cambia (sucursalesCC en src/lib/punto-cobranzas-reglas.ts).
   ccSucursales  String[] @default([])
+  /// V.0.12.101: el cumpleaños, para el aviso. El año es opcional.
+  cumpleDia     Int?
+  cumpleMes     Int?
+  nacAnio       Int?
   /// No se borra: se marca.
   inactivo      Boolean  @default(false)
   creadoPor     String
@@ -1172,7 +1176,7 @@ model PuntoEmpleado {
   idLocal       String   @unique
   version       Int      @default(1)
   nombre        String
-  sucursal      String // "srl", "cnc" o "tsl"
+  sucursal      String // "srl", "cnc", "tsl", o varias: "srl,cnc" (V.0.12.101)
   puesto        String   @default("")
   usuario       String?  @unique // AdminUser.username, si esta unido
   documento     String   @default("")

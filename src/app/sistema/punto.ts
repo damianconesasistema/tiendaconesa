@@ -993,6 +993,8 @@ table.as-t .pill{white-space:nowrap}
 .pg-aviso.vc-aviso{background:#1f2a37; color:#fff; border-bottom:0}
 .pg-aviso.vc-aviso b{color:#ffd28a}
 .pg-aviso.vc-aviso .pg-ir{background:#fff; color:#1f2a37; border-color:#fff}
+/* Un texto largo se parte en renglones en vez de mandar la X abajo. */
+#pgAviso > span, #emAviso > span, #clAviso > span{flex:1 1 300px; min-width:0}
 .pg-aviso .pg-ir{margin-left:auto; padding:5px 14px}
 .pg-aviso .pg-x{border:0; background:none; color:inherit; font-size:22px; line-height:1; cursor:pointer; padding:0 4px}
 .pg-nav{display:inline-block; min-width:18px; padding:0 5px; margin-left:5px; border-radius:999px; background:var(--bad);
@@ -1293,7 +1295,21 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .em-dato span:first-child{color:var(--ink-2); flex:0 0 auto}
 .em-dato span:last-child{text-align:right; min-width:0; overflow-wrap:anywhere; white-space:pre-line}
 .em-vent .envio-caja:focus{outline:none}
-.em-tipos{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:10px 16px 0}
+.em-tipos{display:grid; gap:12px; padding:10px 16px 0}
+.em-grupo h4{margin:0 0 6px; font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-2)}
+.em-tipos .em-grupo > div{display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:8px}
+.em-rapido{display:flex; flex-wrap:wrap; gap:12px 26px; padding:12px 14px; border-bottom:1px solid var(--line)}
+.em-rapido .em-grupo > div{display:flex; flex-wrap:wrap; gap:6px}
+.em-rapido button{border:1px solid var(--line-2); border-radius:999px; background:var(--surface); color:var(--ink); padding:7px 13px; font-size:13px; font-weight:600}
+.em-rapido button:hover{border-color:var(--accent); color:var(--accent)}
+.em-sucs{display:flex; flex-wrap:wrap; gap:8px}
+.em-vent .em-sucs label{display:flex; align-items:center; gap:8px; border:1px solid var(--line-2); border-radius:10px; background:var(--surface-2);
+  padding:9px 13px; font-size:13.5px; font-weight:600; letter-spacing:0; text-transform:none; white-space:nowrap; color:var(--ink); cursor:pointer}
+.em-vent .em-sucs label:has(input:checked){border-color:var(--accent); background:var(--accent-soft)}
+.em-vent .campo .em-sucs input{flex:0 0 17px; width:17px; height:17px; min-width:0; padding:0; margin:0; border:0; box-shadow:none; accent-color:var(--accent)}
+.cs-cumple{display:flex; gap:8px; max-width:420px}
+#clsForm .cs-cumple > *{flex:1 1 0; width:auto; min-width:0; text-align:left}
+#clsForm .cs-cumple #csCumM{flex-grow:1.7}
 .em-tipos button{border:1px solid var(--line-2); border-radius:10px; background:var(--surface-2); color:var(--ink);
   padding:11px 8px; font-size:13.5px; font-weight:600; line-height:1.2}
 .em-tipos button:hover{border-color:var(--accent)}
@@ -1322,7 +1338,6 @@ table.densa th{padding:8px 10px; font-size:11.5px}
   .em-fila{grid-template-columns:minmax(0,1fr) auto}
   .em-fila .em-tot{grid-column:1/-1; order:3}
   .em-cab .em-acc{margin-left:0}
-  .em-tipos{grid-template-columns:repeat(2,minmax(0,1fr))}
   .em-hd > span:first-child{flex-basis:100%}
 }
 
@@ -2326,6 +2341,8 @@ footer{
 <div class="pg-aviso" id="tfAviso" hidden></div>
 <!-- Los cumpleaños de hoy y de mañana, para el que ve el fichero. -->
 <div class="pg-aviso" id="emAviso" hidden></div>
+<!-- V.0.12.101: lo mismo con los clientes, para el que tiene Clientes. -->
+<div class="pg-aviso" id="clAviso" hidden></div>
 
 <main>
 
@@ -3543,6 +3560,8 @@ footer{
     <h2>Clientes</h2>
     <p>Todos los clientes, guardados en el servidor: los que vinieron de GBP y los que se dan de alta en la venta. Tocá uno para ver su ficha y cambiar lo que haga falta. No se borran: se dan de baja.</p>
   </div>
+  <div class="card em-cumples" id="clsCumples" hidden></div>
+  <div class="pg-push" id="clsPush" style="padding-left:2px" hidden></div>
   <div class="filtros" style="margin:0 0 14px">
     <input id="clsBusca" type="search" placeholder="Buscar: nombre, CUIT, DNI, domicilio, localidad, teléfono o mail" autocomplete="off" style="min-width:320px">
     <select id="clsIva" aria-label="condición de IVA"><option value="">Toda condición de IVA</option><option>Consumidor Final</option><option>Responsable Inscripto</option><option>Monotributo</option><option>IVA Exento</option></select>
@@ -3592,6 +3611,10 @@ footer{
           <input id="csTel" type="tel" maxlength="60" autocomplete="off"></div>
         <div class="campo"><label for="csMail">Mail</label>
           <input id="csMail" type="email" maxlength="120" autocomplete="off"></div>
+        <div class="campo ancho"><label for="csCumD">Cumpleaños</label>
+          <div class="cs-cumple"><select id="csCumD" aria-label="Cumpleaños: día"></select><select id="csCumM" aria-label="Cumpleaños: mes"></select>
+            <input id="csCumA" type="text" inputmode="numeric" maxlength="4" placeholder="año (opcional)" aria-label="Año en que nació, opcional" autocomplete="off"></div>
+          <span class="por">Punto avisa el día antes y el mismo día, para saludarlo.</span></div>
         <div class="campo"><label for="csLim">Límite de cuenta corriente</label>
           <input id="csLim" type="text" inputmode="decimal" placeholder="0" autocomplete="off" disabled>
           <span class="por">se cambia con "Cuenta corriente", abajo (V.0.12.10)</span></div>
@@ -17734,6 +17757,8 @@ const listaCorta = l => String(l || "").replace(/^\\d+\\./, "");
 
 async function pintarClientesV(){
   clsG("clsNuevo").hidden = !puede("clientes");
+  traerCumplesCls().catch(() => {});
+  pushPintar(CLS_PUSH).catch(() => {});
   // Se vuelve a pedir si pasó más de un minuto: otro puesto pudo cambiar algo.
   if(!CLSX.trayendo && (!CLSX.cargado || Date.now() - CLSX.en > 60000)){
     CLSX.trayendo = true;
@@ -17820,7 +17845,7 @@ function pintarPagCls(total){
 
 /* ---- la ficha: una sola para el nuevo y para cambiar */
 const CS_CAMPOS = ["cuit", "dni", "nombre", "condicionIva", "domicilio", "localidad", "provincia", "telefono",
-  "email", "lista", "limite", "inactivo"];
+  "email", "lista", "limite", "cumpleDia", "cumpleMes", "nacAnio", "inactivo"];
 const CSFORM = { id:null, orig:null };
 let CS_PIDIENDO = 0;
 /** Los datos como se comparan: así "Guardar" manda solo lo que cambió. */
@@ -17829,13 +17854,15 @@ function valoresCls(c){
   return { cuit:soloNum(c.cuit), dni:soloNum(c.dni), nombre:t(c.nombre), condicionIva:t(c.condicionIva) || "Consumidor Final",
     domicilio:t(c.domicilio), localidad:t(c.localidad), provincia:t(c.provincia), telefono:t(c.telefono),
     email:t(c.email).toLowerCase(), lista:t(c.lista), limite:+c.limite > 0 ? Math.round(+c.limite * 100) / 100 : 0,
+    // Como texto: un año mal escrito llega al servidor y lo dice, no se pierde.
+    cumpleDia:t(c.cumpleDia), cumpleMes:t(c.cumpleMes), nacAnio:t(c.nacAnio),
     inactivo:!!c.inactivo };
 }
 function leerFormCls(){
   const v = id => clsG(id).value;
   return valoresCls({ cuit:v("csCuit"), dni:v("csDni"), nombre:v("csNom"), condicionIva:v("csIva"), domicilio:v("csDom"),
     localidad:v("csLoc"), provincia:v("csProv"), telefono:v("csTel"), email:v("csMail"), lista:v("csLista"),
-    limite:aNum(v("csLim")) || 0, inactivo:clsG("csBaja").checked });
+    limite:aNum(v("csLim")) || 0, cumpleDia:v("csCumD"), cumpleMes:v("csCumM"), nacAnio:v("csCumA"), inactivo:clsG("csBaja").checked });
 }
 function abrirFormCls(c){
   if(!puede("clientes")){ toast("Tu usuario no tiene Clientes."); return; }
@@ -17859,6 +17886,10 @@ function abrirFormCls(c){
   clsG("csProv").value = v.provincia;
   clsG("csTel").value = v.telefono;
   clsG("csMail").value = v.email;
+  const num = (vacio, n, t) => '<option value="">' + vacio + '</option>' + Array.from({ length:n }, (_, i) => '<option value="' + (i + 1) + '">' + t(i) + '</option>').join("");
+  clsG("csCumD").innerHTML = num("día", 31, i => i + 1);
+  clsG("csCumM").innerHTML = num("mes", 12, i => EM_MESES[i]);
+  clsG("csCumD").value = v.cumpleDia; clsG("csCumM").value = v.cumpleMes; clsG("csCumA").value = v.nacAnio;
   // V.0.12.11: en pesos, con el signo (Damián: "poné ahí símbolo y números en pesos siempre").
   clsG("csLim").value = fmt2(+v.limite || 0);
   clsG("csBaja").checked = v.inactivo;
@@ -17996,17 +18027,19 @@ async function guardarFormCls(){
   cerrarFormCls();
   pintarFiltrosCls();
   pintarListaCls(true);
+  traerCumplesCls().catch(() => {});
   toast(editando ? "Cambios guardados." : "Cliente cargado: " + c.nombre + ".");
 }
 
 /* ---- Excel y PDF de lo filtrado */
 const COLS_CLS = [{ t:"Nombre", w:40 }, { t:"CUIT", w:15 }, { t:"DNI", w:11 }, { t:"Condición IVA", w:20 },
   { t:"Domicilio", w:34 }, { t:"Localidad", w:22 }, { t:"Provincia", w:24 }, { t:"Teléfono", w:16 }, { t:"Mail", w:28 },
-  { t:"Lista", w:12 }, { t:"Límite cta. cte.", w:15, plata:true }, { t:"ID de GBP", w:9, num:true }, { t:"De baja", w:8 }];
+  { t:"Lista", w:12 }, { t:"Límite cta. cte.", w:15, plata:true }, { t:"ID de GBP", w:9, num:true }, { t:"De baja", w:8 },
+  { t:"Cumpleaños", w:12 }];
 function filasClsExport(){
   return (CLSX.vista || []).map(c => [c.nombre || "", c.cuit ? cuitTxt(c.cuit) : "", c.dni || "",
     c.condicionIva || "Consumidor Final", c.domicilio || "", c.localidad || "", c.provincia || "", c.telefono || "",
-    c.email || "", listaCorta(c.lista), +c.limite > 0 ? +c.limite : "", c.gbpId == null ? "" : +c.gbpId, c.inactivo ? "sí" : ""]);
+    c.email || "", listaCorta(c.lista), +c.limite > 0 ? +c.limite : "", c.gbpId == null ? "" : +c.gbpId, c.inactivo ? "sí" : "", emFechaCorta(c)]);
 }
 clsG("clsXlsx").addEventListener("click", () => {
   const f = filasClsExport(); if(!f.length){ toast("No hay clientes para exportar."); return; }
@@ -24707,10 +24740,13 @@ async function pgPushSuscripcion(){
 }
 /* La línea para prender el aviso, la misma para los pagos y los cumpleaños:
    el celular se anota una sola vez y el servidor manda lo que le toca a cada
-   uno. c: {caja, url, aviso, cuando, puede(), otro()}; otro: el otro aviso que
-   llega a este celular, que se prende y se apaga junto con este. */
-const PG_PUSH = { caja:"pgPush", url: PG_URL, aviso:"el aviso de pagos", cuando:"si hay pagos vencidos o por vencer",
-  puede: () => pgPushPuede(), otro: () => emAcceso() ? "el de cumpleaños" : "" };
+   uno. c: {caja, url, aviso, cuando, puede()}. Todos se prenden y se apagan
+   juntos: pushTodos los nombra, empezando por el de esa pantalla. */
+const PUSH_AVISOS = [["el aviso de pagos", "el de pagos", () => pgPushPuede()],
+  ["el aviso de cumpleaños de empleados", "el de cumpleaños de empleados", () => !!emAcceso()],
+  ["el aviso de cumpleaños de clientes", "el de cumpleaños de clientes", () => puede("clientes")]];
+const pushTodos = c => juntarY([c.aviso].concat(PUSH_AVISOS.filter(a => a[0] !== c.aviso && a[2]()).map(a => a[1])));
+const PG_PUSH = { caja:"pgPush", url: PG_URL, aviso: PUSH_AVISOS[0][0], cuando:"si hay pagos vencidos o por vencer", puede: PUSH_AVISOS[0][2] };
 async function pushPintar(c){
   const b = document.getElementById(c.caja); if(!b) return;
   if(!c.puede()){ b.hidden = true; return; }
@@ -24765,7 +24801,7 @@ async function pushPrender(c){
     PG.pushSync = true;
     const p = await pedirJson("POST", c.url, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
     toast(p.error ? "Avisos prendidos, pero la prueba no salió: " + p.error
-      : "Listo: este celular recibe " + c.aviso + (c.otro() ? " y " + c.otro() : "") + " cada mañana a las " + (r.hora || 7) + ". Te mandé uno de prueba: tiene que aparecer en unos segundos.");
+      : "Listo: este celular recibe " + pushTodos(c) + " cada mañana a las " + (r.hora || 7) + ". Te mandé uno de prueba: tiene que aparecer en unos segundos.");
   }catch(e){
     toast("Este navegador no pudo prender los avisos (" + ((e && e.message) || e) + "). Probá desde Chrome en el celular, o con Punto instalado.");
   }finally{ pushPintar(c); }
@@ -24784,13 +24820,12 @@ async function pushTocar(e, c){
       return;
     }
     if(q === "apagar"){
-      const otro = c.otro();
-      if(!confirm("¿Apago " + c.aviso + " en este celular?" + (otro ? " Se apaga también " + otro + "." : "") + " Se puede volver a prender cuando quieras.")) return;
+      if(!confirm("¿Apago los avisos en este celular? Deja de recibir " + pushTodos(c) + ". Se puede volver a prender cuando quieras.")) return;
       const r = await pedirJson("POST", c.url, { accion:"push-apagar", yo: soyYo(), endpoint: sub.endpoint });
       if(r.error){ toast("No se apagaron: " + r.error); return; }
       try{ await sub.unsubscribe(); }catch(e2){}
       PG.pushSync = false;
-      toast("Listo: este celular ya no recibe " + c.aviso + (otro ? " ni " + otro : "") + ".");
+      toast("Listo: este celular ya no recibe avisos de Punto.");
       pushPintar(c);
     }
   }finally{ bt.disabled = false; }
@@ -24800,6 +24835,7 @@ document.getElementById("pgPush").addEventListener("click", e => pushTocar(e, PG
 if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
   if(e.data && e.data.ir === "pagos" && pgPuede()) irAgendaPg();
   if(e.data && e.data.ir === "empleados" && emAcceso()) abrirVista("empleados");
+  if(e.data && e.data.ir === "clientes" && puede("clientes")) abrirVista("clientes");
 });
 if("serviceWorker" in navigator && navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
 document.getElementById("pgNuevo").addEventListener("click", () => abrirFormPg(null));
@@ -25975,6 +26011,21 @@ const EM_TIPOS = { falta:"Falta", tarde:"Llegó tarde", antes:"Se fue antes", me
   colegio:"Acto de colegio", otra:"Otra salida", vacaciones:"Vacaciones", sancion:"Sanción" };
 const EM_SANCION = { llamado:"Llamado de atención", apercibimiento:"Apercibimiento", suspension:"Suspensión" };
 function emTiposPara(ger){ return Object.keys(EM_TIPOS).filter(t => ger || (t !== "sancion" && t !== "vacaciones")); }
+/* Juntos como se piden (Damián, por la lista de Daniel: "son tipo de pedido
+   para salir antes"). El encargado no ve el grupo de Gerencia. */
+const EM_GRUPOS = [["Faltas y horario", ["falta","tarde","antes"]], ["Pidió salir", ["medica","cumple","colegio","otra"]], ["Lo carga Gerencia", ["vacaciones","sancion"]]];
+function emGrupos(ger){
+  const ve = emTiposPara(ger);
+  return EM_GRUPOS.map(g => [g[0], g[1].filter(t => ve.indexOf(t) >= 0)]).filter(g => g[1].length);
+}
+/** Un botón por cosa para anotar: "rapido" en la ficha, "tipo" en la ventana. */
+function emBotones(ger, que){
+  return emGrupos(ger).map(g => '<div class="em-grupo"><h4>' + g[0] + '</h4><div>' + g[1].map(t =>
+    '<button type="button" data-em-' + que + '="' + t + '"' + (que === "tipo" ? ' aria-pressed="false"' : "") + '>' + EM_TIPOS[t] + '</button>').join("") + '</div></div>').join("");
+}
+function juntarY(l){ return l.length < 2 ? l[0] || "" : l.slice(0, -1).join(", ") + " y " + l[l.length - 1]; }
+/** Las sucursales de una ficha: puede ser más de una. */
+function emSucs(e){ return String(e.sucursal || "").split(",").filter(Boolean); }
 function emCuantos(n, uno, varios){ return n + " " + (n === 1 ? uno : varios); }
 function emDia(f){ return (new Date(f + "T00:00:00Z").getUTCDay() + 6) % 7; }
 function emFecha(f){ return EM_DIAS[emDia(f)] + " " + f.slice(8, 10) + "/" + f.slice(5, 7); }
@@ -26028,6 +26079,20 @@ function emVacTxt(n, tocan){
   return emCuantos(n, "día anotado", "días anotados") + (q < 0 ? ", " + -q + " más de los " + tocan + " que le tocan"
     : " de los " + tocan + " que le tocan: " + (q === 1 ? "le queda 1" : "le quedan " + q));
 }
+/** La frase de la franja, sin la edad (se ve en el mostrador). f le da forma
+    a cada nombre. Si son muchos, cuatro y "N más". */
+function emCumplen(cumples, f){
+  return [["Hoy", 0], ["Mañana", 1]].map(x => {
+    const l = cumples.filter(c => c.faltan === x[1]), n = l.slice(0, 4).map(c => f(c.nombre));
+    if(l.length > 4) n.push((l.length - 4) + " más");
+    return l.length ? x[0] + (l.length === 1 ? " cumple" : " cumplen") + " años " + juntarY(n) + "." : "";
+  }).filter(Boolean).join(" ");
+}
+/** "05/03" o, si se sabe el año, "05/03/1985". */
+function emFechaCorta(c){
+  const p = n => String(n).padStart(2, "0");
+  return c.cumpleDia && c.cumpleMes ? p(c.cumpleDia) + "/" + p(c.cumpleMes) + (c.nacAnio ? "/" + c.nacAnio : "") : "";
+}
 function emCumpleTxt(c){ return c.faltan === 0 ? "hoy" : c.faltan === 1 ? "mañana" : "el " + emFecha(c.fecha); }
 /** En Usuarios, el acceso al fichero no se le elige al que administra
     usuarios (como está en pantalla) ni a los dueños: lo ven entero. */
@@ -26045,6 +26110,10 @@ function usEmpPedido(u, adm, sel){
 /* [empleados:fin] */
 const EM_MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 const emHoy = () => (EM.d && EM.d.hoy) || hoyLocal();
+const emSucTxt = e => juntarY(emSucs(e).map(s => sucDe(s).n));
+/** Un próximo cumpleaños, para tocar. atributo: con qué se abre su ficha. */
+const emCumpleBoton = (c, atributo) => '<button type="button" class="em-cumple' + (c.faltan < 2 ? " ya" : "") + '" ' + atributo + '="' + atrib(c.id) + '">🎂 ' +
+  txt(c.nombre + " · " + emCumpleTxt(c) + (c.cumple ? " (cumple " + c.cumple + ")" : "")) + '</button>';
 const emChips = t => emTotales(t).map(x => '<span class="pill ' + x[1] + '">' + txt(x[0]) + '</span>').join("");
 /** El día, en la hora de acá, de una marca del servidor. */
 const emDiaDe = iso => pgDia(new Date(Date.parse(iso) - 3 * 3600e3).toISOString().slice(0, 10));
@@ -26081,9 +26150,8 @@ function pintarListaEm(){
   const $ = id => document.getElementById(id), ger = d.acceso === "gerencia";
   const cu = d.cumples || [];
   $("emCumples").hidden = !cu.length;
-  $("emCumples").innerHTML = "<b>Próximos cumpleaños</b>" + cu.map(c => '<button type="button" class="em-cumple' + (c.faltan < 2 ? " ya" : "") + '" data-em-ficha="' + atrib(c.id) + '">🎂 ' +
-    txt(c.nombre + " · " + emCumpleTxt(c) + (c.cumple ? " (cumple " + c.cumple + ")" : "")) + '</button>').join("");
-  const sucs = SUCURSALES.filter(s => d.empleados.some(e => e.sucursal === s.id));
+  $("emCumples").innerHTML = "<b>Próximos cumpleaños</b>" + cu.map(c => emCumpleBoton(c, "data-em-ficha")).join("");
+  const sucs = SUCURSALES.filter(s => d.empleados.some(e => emSucs(e).indexOf(s.id) >= 0));
   if(EM.suc && !sucs.some(s => s.id === EM.suc)) EM.suc = "";
   $("emSuc").hidden = sucs.length < 2;
   $("emSuc").innerHTML = '<option value="">Todas las sucursales</option>' + sucs.map(s => '<option value="' + s.id + '"' + (s.id === EM.suc ? " selected" : "") + '>' + txt(s.n) + '</option>').join("");
@@ -26096,14 +26164,14 @@ function pintarListaEm(){
   $("emBajas").checked = bajas;
   $("emNueva").hidden = !ger;
   const pal = plano(EM.busca).split(" ").filter(Boolean), hay = d.empleados.filter(e => bajas || !e.bajaEn);
-  const l = hay.filter(e => { const t = plano(e.nombre + " " + e.puesto); return (!EM.suc || e.sucursal === EM.suc) && pal.every(p => t.indexOf(p) >= 0); });
+  const l = hay.filter(e => { const t = plano(e.nombre + " " + e.puesto); return (!EM.suc || emSucs(e).indexOf(EM.suc) >= 0) && pal.every(p => t.indexOf(p) >= 0); });
   $("emFilas").innerHTML = l.length ? l.map(e => {
-    const datos = [e.puesto, sucDe(e.sucursal).n, e.propia ? "tu ficha" : "", e.bajaEn ? "se fue el " + pgDia(e.bajaEn) : ""].filter(Boolean).join(" · ");
+    const datos = [e.puesto, emSucTxt(e), e.propia ? "tu ficha" : "", e.bajaEn ? "se fue el " + pgDia(e.bajaEn) : ""].filter(Boolean).join(" · ");
     return '<div class="em-fila' + (e.bajaEn ? " ido" : "") + '"><button type="button" class="em-quien" data-em-ficha="' + atrib(e.id) + '" title="Abrir la ficha"><b>' + txt(e.nombre) + '</b><small>' + txt(datos) + '</small></button>' +
       (!e.bajaEn && (ger || !e.propia) ? '<button class="b2" type="button" data-em-anotar="' + atrib(e.id) + '" aria-label="Anotar algo de ' + atrib(e.nombre) + '">Anotar</button>' : '<span class="em-nada"></span>') +
       '<div class="em-tot">' + (emChips(e.totales) || "Nada anotado en " + d.anio) + '</div></div>';
   }).join("") : '<div class="vacio">' + (hay.length ? "Nadie coincide con lo que buscás."
-    : ger ? "Todavía no hay fichas. Con «Nueva ficha» cargás la primera: alcanza con el nombre y la sucursal, lo demás se completa después."
+    : ger ? "Todavía no hay fichas. Con «Nueva ficha» cargás la primera: alcanza con el nombre y la sucursal, lo demás se completa después. Ahí mismo, en la ficha de cada uno, se anotan sus faltas, salidas, vacaciones y sanciones."
     : "Todavía no hay fichas de tu sucursal: las carga Gerencia.") + '</div>';
 }
 
@@ -26144,15 +26212,15 @@ function pintarFichaEm(){
   }).join("");
   document.getElementById("emFicha").innerHTML =
     '<button type="button" class="link-chico" data-em-volver>← Volver a la lista</button>' +
-    '<div class="em-cab"><div><h2>' + txt(e.nombre) + '</h2><p>' + txt([e.puesto, sucDe(e.sucursal).n].filter(Boolean).join(" · ")) +
+    '<div class="em-cab"><div><h2>' + txt(e.nombre) + '</h2><p>' + txt([e.puesto, emSucTxt(e)].filter(Boolean).join(" · ")) +
       (e.bajaEn ? ' · <b style="color:var(--bad)">se fue el ' + pgDia(e.bajaEn) + '</b>' + (e.bajaMotivo ? txt(" (" + e.bajaMotivo + ")") : "") : "") + '</p></div>' +
       '<div class="em-acc">' +
         (ger ? (e.bajaEn ? '<button class="b2" type="button" data-em-reinc>Reincorporar</button>' : '<button class="b3" type="button" data-em-baja>Dar de baja</button>') +
-          '<button class="b2" type="button" data-em-editar>Editar ficha</button>' : "") +
-        (!e.bajaEn && (ger || !e.propia) ? '<button class="b1" type="button" data-em-anotar="' + atrib(e.id) + '">Anotar</button>' : "") + '</div></div>' +
+          '<button class="b2" type="button" data-em-editar>Editar ficha</button>' : "") + '</div></div>' +
     (e.propia && !ger ? '<p class="nota" style="padding:0 0 12px">Es tu ficha: lo tuyo lo anota Gerencia.</p>' : "") +
-    '<div class="em-cols"><div class="card"><div class="card-h"><h3>Novedades</h3><select data-em-anio aria-label="Año" style="margin-left:auto">' +
+    '<div class="em-cols"><div class="card"><div class="card-h"><h3>Anotar y ver novedades</h3><select data-em-anio aria-label="Año" style="margin-left:auto">' +
         f.anios.map(a => '<option' + (a === f.anio ? " selected" : "") + '>' + a + '</option>').join("") + '</select></div>' +
+      (!e.bajaEn && (ger || !e.propia) ? '<div class="em-rapido" role="group" aria-label="Anotar">' + emBotones(ger, "rapido") + '</div>' : "") +
       '<div class="em-tot" style="padding:12px 14px">' + (emChips(t) || "Nada anotado en " + f.anio + ".") + '</div>' +
       (vac ? '<p class="nota" style="margin:0">Vacaciones ' + f.anio + ": " + txt(vac) + '.</p>' : "") + novs + '</div>' +
     '<div class="em-lado"><div class="card"><div class="card-h"><h3>Horario</h3></div>' + (horario || '<p class="nota" style="padding-top:12px;margin:0">Sin cargar.' + (ger ? " Con el horario, Punto calcula solo los minutos de una llegada tarde." : "") + '</p>') + '</div>' +
@@ -26209,7 +26277,7 @@ const emCampo = (rotulo, control, ancho) => '<div class="campo' + (ancho ? " anc
 /** Cada rótulo, unido a su casillero (para tocarlo y para el lector de pantalla). */
 function emRotulos(caja){
   caja.querySelectorAll(".campo").forEach(c => {
-    const l = c.querySelector("label"), i = c.querySelector("input, select, textarea"); if(!l || !i) return;
+    const l = c.querySelector("label"), i = c.querySelector("input, select, textarea"); if(!l || !i || c.getAttribute("role") === "group") return;
     if(!i.id) i.id = "em" + Math.random().toString(36).slice(2, 9);
     l.htmlFor = i.id;
   });
@@ -26226,13 +26294,14 @@ async function emArchivo(input){
 
 /* Anotar una novedad. Una falta de hoy son tres toques: Anotar, Falta, Guardar. */
 /** Cuánto puede durar cada tipo: lo primero es lo que se propone. */
-const EM_DURA = { falta:["dia","dias"], medica:["rato","dia","dias"], colegio:["rato","dia"], otra:["rato","dia","dias"], vacaciones:["dias"] };
-const EM_DURA_TXT = { rato:"Un rato", dia:"El día entero", dias:"Varios días" };
-function abrirNovedadEm(e){
+const EM_DURA = { falta:["dia","dias"], medica:["rato","dia","dias"], cumple:["rato","dia"], colegio:["rato","dia"], otra:["rato","dia","dias"], vacaciones:["dias"] };
+const EM_DURA_TXT = { rato:"Unas horas", dia:"El día entero", dias:"Varios días" };
+/** tipo: el que se tocó en la ficha, ya elegido. */
+function abrirNovedadEm(e, tipo){
   const ger = emAcceso() === "gerencia", hoy = emHoy(), idLocal = pgMarca();
   const val = { tipo:"", dura:"", desde:hoy, hasta:"", horaDesde:"", horaHasta:"", justificada:false, sancion:"", dias:"", nota:"" };
   const v = emVentana({ titulo: e.nombre, html:
-    '<p class="envio-n">¿Qué pasó?</p><div class="em-tipos">' + emTiposPara(ger).map(t => '<button type="button" data-em-tipo="' + t + '" aria-pressed="false">' + EM_TIPOS[t] + '</button>').join("") + '</div><div data-em-campos></div>',
+    '<p class="envio-n">¿Qué pasó?</p><div class="em-tipos">' + emBotones(ger, "tipo") + '</div><div data-em-campos></div>',
     async alGuardar(){
       leer();
       const dura = EM_DURA[val.tipo] ? val.dura : "", rato = dura === "rato", varios = dura === "dias";
@@ -26296,14 +26365,18 @@ function abrirNovedadEm(e){
     if(nuevo && elegido && elegido.files.length) nuevo.replaceWith(elegido);
     emRotulos(caja); ayuda();
   }
+  const elegir = t => {
+    val.tipo = t; v.ok.disabled = false;
+    v.fondo.querySelectorAll("[data-em-tipo]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.emTipo === t)));
+  };
   v.fondo.addEventListener("click", ev => {
     const t = ev.target.closest("[data-em-tipo]"), d = ev.target.closest("[data-em-dura]"); if(!t && !d) return;
     leer();
-    if(t){ val.tipo = t.dataset.emTipo; v.ok.disabled = false; v.fondo.querySelectorAll("[data-em-tipo]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); }
-    else val.dura = d.dataset.emDura;
+    if(t) elegir(t.dataset.emTipo); else val.dura = d.dataset.emDura;
     v.error(""); pintar();
     if(d) caja.querySelector('[data-em-dura="' + val.dura + '"]').focus();
   });
+  if(tipo){ elegir(tipo); pintar(); }
   v.fondo.addEventListener("input", ev => {
     leer();
     if(ev.target.dataset.n === "sancion"){ pintar(); caja.querySelector('[data-n="sancion"]').focus(); } else ayuda();
@@ -26312,7 +26385,7 @@ function abrirNovedadEm(e){
 
 /* La ficha: alcanza con el nombre y la sucursal. */
 function abrirFormEm(e){
-  const nuevo = !e, idLocal = pgMarca(), x = e || {}, sucIni = nuevo ? EM.suc : x.sucursal;
+  const nuevo = !e, idLocal = pgMarca(), x = e || {}, sucIni = emSucs(nuevo ? { sucursal: EM.suc } : x);
   const inp = (n, extra) => '<input data-n="' + n + '" value="' + atrib(x[n]) + '" autocomplete="off" ' + (extra || "") + '>';
   const op = (val, t, sel) => '<option value="' + atrib(val) + '"' + (sel ? " selected" : "") + '>' + txt(t) + '</option>';
   const us = ((EM.d && EM.d.usuarios) || []).slice();
@@ -26321,12 +26394,15 @@ function abrirFormEm(e){
     '<input type="time" aria-label="' + EM_DIAS[d] + ", " + q + (segundo ? " (segundo turno)" : "") + '" value="' + (t ? t[k] : "") + '">').join(" a ") + '</span>';
   const UNO = "Agregar otro turno", DOS = "Un solo turno";
   const v = emVentana({ titulo: nuevo ? "Nueva ficha" : "Editar ficha", ancho:760, cuida:true, html:
-    '<p class="envio-n">Alcanza con el nombre y la sucursal: lo demás es opcional y se puede completar después.</p>' +
+    '<p class="envio-n">Alcanza con el nombre y la sucursal: lo demás es opcional y se puede completar después.' +
+      (nuevo ? " Cuando la guardes se abre la ficha, y ahí se anotan sus faltas, salidas, vacaciones y sanciones." : "") + '</p>' +
     '<div class="campos">' +
       emCampo("Nombre y apellido", inp("nombre", 'maxlength="80"')) +
-      emCampo("Sucursal", '<select data-n="sucursal">' + (sucIni ? "" : op("", "Elegí…", true)) + SUCURSALES.map(s => op(s.id, s.n, s.id === sucIni)).join("") + '</select>') +
       emCampo("Puesto", inp("puesto", 'maxlength="60" placeholder="Vendedor, depósito…"')) +
       emCampo("Ingreso", inp("ingreso", 'type="date"')) +
+      '<div class="campo ancho" role="group" aria-label="Sucursal, una o más"><label>Sucursal (una o más)</label><div class="em-sucs">' + SUCURSALES.map(s =>
+        '<label><input type="checkbox" data-em-suc="' + s.id + '"' + (sucIni.indexOf(s.id) >= 0 ? " checked" : "") + '>' + txt(s.n) + '</label>').join("") +
+        '</div><span class="por">Con más de una, lo ve el encargado de cada una de ellas.</span></div>' +
       emCampo("Cumpleaños: día", '<select data-n="cumpleDia">' + op("", "—") + Array.from({ length:31 }, (_, i) => op(i + 1, i + 1, x.cumpleDia === i + 1)).join("") + '</select>') +
       emCampo("Cumpleaños: mes", '<select data-n="cumpleMes">' + op("", "—") + EM_MESES.map((m, i) => op(i + 1, m, x.cumpleMes === i + 1)).join("") + '</select>') +
       emCampo("Año en que nació", inp("nacAnio", 'inputmode="numeric" maxlength="4" placeholder="opcional"')) +
@@ -26346,6 +26422,7 @@ function abrirFormEm(e){
       const c = { accion:"ficha", yo: soyYo(), idLocal };
       if(!nuevo){ c.id = x.id; c.version = x.version; }
       v.fondo.querySelectorAll("[data-n]").forEach(i => { c[i.dataset.n] = i.value.trim(); });
+      c.sucursal = [...v.fondo.querySelectorAll("[data-em-suc]:checked")].map(i => i.dataset.emSuc);
       if(c.sueldo) c.sueldo = aNum(c.sueldo) || -1;
       c.horario = filas.map(f => turnos(f).filter(t => t[0] || t[1]));
       const r = await pedirJson("POST", EM_URL, c);
@@ -26413,7 +26490,8 @@ document.getElementById("v-empleados").addEventListener("click", async ev => {
   else if("emVolver" in k) pintarEmpleados();
   else if("emEditar" in k) abrirFormEm(e);
   else if(k.emFicha) abrirFichaEm(k.emFicha);
-  else if(k.emAnotar){ const q = EM.id ? e : EM.d.empleados.find(z => z.id === k.emAnotar); if(q) abrirNovedadEm(q); }
+  else if(k.emRapido) abrirNovedadEm(e, k.emRapido);
+  else if(k.emAnotar){ const q = EM.d.empleados.find(z => z.id === k.emAnotar); if(q) abrirNovedadEm(q); }
   else if(k.emAdj) adjuntarEm(k.emAdj);
   else if(k.emAnular){
     const n = EM.f.novedades.find(z => z.id === k.emAnular);
@@ -26441,40 +26519,69 @@ document.getElementById("v-empleados").addEventListener("change", ev => {
 });
 document.getElementById("emBusca").addEventListener("input", ev => { EM.busca = ev.target.value; pintarListaEm(); });
 
-/* ---- los cumpleaños: la franja de arriba (el día antes y el mismo día) y el
-   aviso al celular (pushPintar: una suscripción sola, la misma que la de pagos). */
-const EM_AVISO_KEY = "punto.empleados.avisoCerrado";
+/* ---- los cumpleaños, de empleados y de clientes: la franja de arriba (el día
+   antes y el mismo día) y el aviso al celular (pushPintar: una suscripción
+   sola, la misma que la de pagos). No se mezclan: el que tiene Clientes puede
+   no tener el fichero. */
+const EM_FRANJA = { caja:"emAviso", key:"punto.empleados.avisoCerrado", vista:"empleados", boton:"Ver el fichero", antes:"" };
+const CLS_FRANJA = { caja:"clAviso", key:"punto.clientes.avisoCerrado", vista:"clientes", boton:"Ver clientes", antes:"Clientes: " };
+function pintarFranjaCumples(o, hoy, cumples){
+  const b = document.getElementById(o.caja), clave = hoy + "|" + cumples.map(c => c.id).join(",");
+  let cerrado = ""; try{ cerrado = localStorage.getItem(o.key) || ""; }catch(e){}
+  if(!cumples.length || cerrado === clave){ b.hidden = true; return; }
+  const t = emCumplen(cumples, n => "<b>" + txt(n) + "</b>");
+  b.dataset.emVisto = clave;
+  b.innerHTML = "<span>🎂 " + (o.antes ? o.antes + t.charAt(0).toLowerCase() + t.slice(1) : t) + "</span>" +
+    '<button class="b1 pg-ir" type="button" data-em-ir>' + o.boton + '</button><button class="pg-x" type="button" data-em-x aria-label="Ocultar el aviso" title="Ocultar por hoy">×</button>';
+  b.hidden = false;
+}
+for(const o of [EM_FRANJA, CLS_FRANJA]) document.getElementById(o.caja).addEventListener("click", ev => {
+  if(ev.target.closest("[data-em-ir]")){ abrirVista(o.vista); return; }
+  if(!ev.target.closest("[data-em-x]")) return;
+  const b = document.getElementById(o.caja);
+  try{ localStorage.setItem(o.key, b.dataset.emVisto || ""); }catch(e){}
+  b.hidden = true;
+});
 async function traerCumplesEm(){
   if(!emAcceso()) return;
   const d = await pedirJson("GET", EM_URL + "?aviso=1");
   if(d.error || !Array.isArray(d.cumples)) return;
-  const b = document.getElementById("emAviso"), clave = d.hoy + "|" + d.cumples.map(c => c.id).join(",");
-  let cerrado = ""; try{ cerrado = localStorage.getItem(EM_AVISO_KEY) || ""; }catch(e){}
-  if(!d.cumples.length || cerrado === clave){ b.hidden = true; return; }
-  // Sin la edad: la franja se ve en el mostrador.
-  const frase = faltan => {
-    const l = d.cumples.filter(c => c.faltan === faltan).map(c => "<b>" + txt(c.nombre) + "</b>"); if(!l.length) return "";
-    return (faltan ? "Mañana " : "Hoy ") + (l.length === 1 ? "cumple años " + l[0] : "cumplen años " + l.slice(0, -1).join(", ") + " y " + l[l.length - 1]) + ".";
-  };
-  b.dataset.emVisto = clave;
-  b.innerHTML = "<span>🎂 " + [frase(0), frase(1)].filter(Boolean).join(" ") + "</span>" +
-    '<button class="b1 pg-ir" type="button" data-em-ir>Ver el fichero</button><button class="pg-x" type="button" data-em-x aria-label="Ocultar el aviso" title="Ocultar por hoy">×</button>';
-  b.hidden = false;
+  pintarFranjaCumples(EM_FRANJA, d.hoy, d.cumples);
 }
-document.getElementById("emAviso").addEventListener("click", ev => {
-  const b = document.getElementById("emAviso");
-  if(ev.target.closest("[data-em-ir]")){ abrirVista("empleados"); return; }
-  if(!ev.target.closest("[data-em-x]")) return;
-  try{ localStorage.setItem(EM_AVISO_KEY, b.dataset.emVisto || ""); }catch(e){}
-  b.hidden = true;
-});
 setTimeout(() => { traerCumplesEm().catch(() => {}); }, 3500);
 setInterval(() => { traerCumplesEm().catch(() => {}); }, 30 * 60e3);
-/** El otro aviso es el de pagos, si le toca: van con la misma suscripción. */
-const EM_PUSH = { caja:"emPush", url: EM_URL, aviso:"el aviso de cumpleaños", cuando:"si alguien cumple años ese día o al día siguiente",
-  puede: () => !!emAcceso(), otro: () => pgPushPuede() ? "el de pagos" : "" };
+const EM_PUSH = { caja:"emPush", url: EM_URL, aviso: PUSH_AVISOS[1][0], cuando:"si alguien cumple años ese día o al día siguiente", puede: PUSH_AVISOS[1][2] };
 function emPushPintar(){ pushPintar(EM_PUSH).catch(() => {}); }
 document.getElementById("emPush").addEventListener("click", ev => pushTocar(ev, EM_PUSH));
+
+/* Los de los clientes (V.0.12.101). Daniel: "En fichero de clientes tener
+   alerta de cumpleaños". Con lo mismo se pinta la franja y, en Clientes, los
+   próximos: los primeros doce y el resto con un toque. */
+const CLS_PUSH = { caja:"clsPush", url: CLI_URL, aviso: PUSH_AVISOS[2][0], cuando:"si algún cliente cumple años ese día o al día siguiente", puede: PUSH_AVISOS[2][2] };
+const CLS_CUMPLES = { lista:[], todos:false };
+async function traerCumplesCls(){
+  if(!puede("clientes")) return;
+  const d = await pedirJson("GET", CLI_URL + "?cumples=1");
+  if(d.error || !Array.isArray(d.cumples)) return;
+  CLS_CUMPLES.lista = d.cumples;
+  pintarCumplesCls();
+  pintarFranjaCumples(CLS_FRANJA, d.hoy, d.cumples.filter(c => c.faltan < 2));
+}
+function pintarCumplesCls(){
+  const t = CLS_CUMPLES.lista, l = CLS_CUMPLES.todos ? t : t.slice(0, 12), b = clsG("clsCumples");
+  b.hidden = !t.length;
+  b.innerHTML = "<b>Próximos cumpleaños</b>" + l.map(c => emCumpleBoton(c, "data-cls-cumple")).join("") +
+    (t.length > l.length ? '<button type="button" class="link-chico" data-cls-mas>y ' + (t.length - l.length) + ' más</button>' : "");
+}
+clsG("clsCumples").addEventListener("click", ev => {
+  if(ev.target.closest("[data-cls-mas]")){ CLS_CUMPLES.todos = true; pintarCumplesCls(); return; }
+  const b = ev.target.closest("[data-cls-cumple]"); if(!b) return;
+  const c = CLSX.lista.find(x => x.id === b.dataset.clsCumple);
+  if(c) abrirFormCls(c); else toast("Todavía estoy trayendo los clientes: probá de nuevo en unos segundos.");
+});
+clsG("clsPush").addEventListener("click", ev => pushTocar(ev, CLS_PUSH));
+setTimeout(() => { traerCumplesCls().catch(() => {}); }, 4000);
+setInterval(() => { traerCumplesCls().catch(() => {}); }, 30 * 60e3);
 
 restaurarLocalAntes();
 cargarSeis(); pintarCadena();

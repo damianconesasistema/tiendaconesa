@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db";
+import { registrar } from "@/lib/actividad";
 import { PUNTO_URL } from "@/lib/dominio";
+import { cumplesDeClientes } from "@/lib/punto-clientes";
 import { cumplesPara } from "@/lib/punto-empleados";
 import { avisoCumples } from "@/lib/punto-empleados-reglas";
 import { ocultoPara, pendientesParaAviso } from "@/lib/punto-pagos";
@@ -7,7 +9,7 @@ import { avisoPush } from "@/lib/punto-pagos-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import { yoDeUsuario } from "@/lib/punto-yo";
 import { sigueActivo } from "@/lib/usuarios";
-import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, mandarPush } from "@/lib/web-push";
+import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, limpiarSuscripcion, mandarPush } from "@/lib/web-push";
 
 // V.0.12.72: el aviso de la agenda de pagos al celular. Damián, 10/12/2026,
 // entre WhatsApp y una notificación de Punto: "Notificación de Punto".
@@ -25,17 +27,21 @@ import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, mandarPush } fro
 // - V.0.12.100: los cumpleaños de los empleados van en otro aviso, con su
 //   propio día tomado (avisosCumplesDelDia): si uno falla, el otro sale igual.
 //   Los recibe el que ve el fichero de empleados; el encargado, los de sus
-//   sucursales. El celular se prende una sola vez para los dos.
+//   sucursales.
+// - V.0.12.101: y los de los clientes en otro (avisosClientesDelDia), para el
+//   que tiene Clientes. El celular se prende una sola vez para todos.
 
 export const HORA_AVISO = 7;
 const CLAVE_VAPID = "punto.push.vapid";
 const CLAVE_DIA = "punto.push.dia";
 const CLAVE_DIA_CUMPLES = "punto.push.dia.cumples";
+const CLAVE_DIA_CLIENTES = "punto.push.dia.clientes";
 /** A dónde va el aviso: la agenda, en Proveedores (como la franja de arriba). */
 const URL_AGENDA = "/sistema#proveedores";
 /** Lo que lleva cada aviso: adónde abre y con cuál se reemplaza. */
 const DE_PAGOS = { url: URL_AGENDA, tag: "agenda-pagos", ir: "pagos" };
 const DE_CUMPLES = { url: "/sistema#empleados", tag: "cumples", ir: "empleados" };
+const DE_CLIENTES = { url: "/sistema#clientes", tag: "cumples-clientes", ir: "clientes" };
 
 /** El que recibe el aviso: el mismo que ve la franja de arriba. */
 export const recibeAvisos = (permisos: readonly string[] | null): boolean =>
@@ -119,33 +125,39 @@ async function mandarA(f: Fila, texto: string, claves: ClavesVapid): Promise<{ o
 
 const fechaAR = (ahora: number) => new Date(ahora - 3 * 60 * 60 * 1000);
 
-/** El de la mañana. Toma el día en la base: si otro proceso ya lo tomó (o ya
- *  salió hoy), no hace nada. Devuelve null si no le tocaba. */
-export async function avisosDelDia(ahora = Date.now()): Promise<Reparto | null> {
-  const ar = fechaAR(ahora);
-  if (ar.getUTCHours() < HORA_AVISO) return null;
-  const hoy = ar.toISOString().slice(0, 10);
-  if (!(await tomarDia(CLAVE_DIA, hoy))) return null;
-  return repartir((usuario) => avisoDe(usuario, hoy), DE_PAGOS);
-}
-
-/** V.0.12.100: el de los cumpleaños, también a las 7 y una vez por día. */
-export async function avisosCumplesDelDia(ahora = Date.now()): Promise<Reparto | null> {
-  const ar = fechaAR(ahora);
-  if (ar.getUTCHours() < HORA_AVISO) return null;
-  const hoy = ar.toISOString().slice(0, 10);
-  if (!(await tomarDia(CLAVE_DIA_CUMPLES, hoy))) return null;
-  return repartir((usuario) => cumplesDeHoy(usuario, hoy), DE_CUMPLES);
-}
-
 type Aviso = { titulo: string; cuerpo: string };
 type Reparto = { celulares: number; enviados: number; fallados: number };
+/** Lo que le toca hoy a ese usuario, con sus permisos de ahora. */
+type Armar = (usuario: string, hoy: string) => Promise<Aviso | null | "sin permiso">;
+
+/** El de la mañana. Toma el día en la base: si otro proceso ya lo tomó (o ya
+ *  salió hoy), no hace nada. Devuelve null si no le tocaba. */
+const delDia =
+  (clave: string, armar: Armar, va: typeof DE_PAGOS) =>
+  async (ahora = Date.now()): Promise<Reparto | null> => {
+    const ar = fechaAR(ahora);
+    if (ar.getUTCHours() < HORA_AVISO) return null;
+    const hoy = ar.toISOString().slice(0, 10);
+    if (!(await tomarDia(clave, hoy))) return null;
+    return repartir((usuario) => armar(usuario, hoy), va);
+  };
+export const avisosDelDia = delDia(CLAVE_DIA, avisoDe, DE_PAGOS);
+/** V.0.12.100: el de los cumpleaños de los empleados. */
+export const avisosCumplesDelDia = delDia(CLAVE_DIA_CUMPLES, cumplesDeHoy, DE_CUMPLES);
+/** V.0.12.101: el de los cumpleaños de los clientes. */
+export const avisosClientesDelDia = delDia(CLAVE_DIA_CLIENTES, cumplesDeClientesHoy, DE_CLIENTES);
 
 /** Los de hoy y mañana que ve ese usuario, con su acceso de ahora. */
 async function cumplesDeHoy(usuario: string, hoy: string): Promise<Aviso | null | "sin permiso"> {
   const yo = await yoDeUsuario(usuario);
   if (!yo || !yo.empleados) return "sin permiso";
   return avisoCumples(await cumplesPara({ usuario, acceso: yo.empleados, sucursales: yo.sucursales }, hoy, 1));
+}
+
+async function cumplesDeClientesHoy(usuario: string, hoy: string): Promise<Aviso | null | "sin permiso"> {
+  const yo = await yoDeUsuario(usuario);
+  if (!yo || !puedePunto(yo.permisos, "clientes")) return "sin permiso";
+  return avisoCumples(await cumplesDeClientes(hoy, 1), true);
 }
 
 /** true = le toca a este proceso (nadie tomó ese día todavía). */
@@ -193,17 +205,46 @@ export async function probarAviso(endpoint: string, usuario: string): Promise<{ 
   return mandarPrueba(f, aviso, DE_PAGOS, !!a);
 }
 
-/** "Probar" desde Empleados: los cumpleaños de hoy y mañana, o uno de muestra. */
-export async function probarCumples(endpoint: string, usuario: string): Promise<{ habia: boolean } | string> {
+/** "Probar" desde Empleados o desde Clientes: los cumpleaños de hoy y mañana,
+ *  o uno de muestra. */
+async function probarCumples(endpoint: string, usuario: string, deClientes: boolean): Promise<{ habia: boolean } | string> {
   const f = await prisma.puntoPushSuscripcion.findUnique({ where: { endpoint }, select: { id: true, endpoint: true, p256dh: true, auth: true } });
   if (!f) return "Este celular no tiene los avisos prendidos: tocá «Avisarme en este celular».";
-  const a = await cumplesDeHoy(usuario, fechaAR(Date.now()).toISOString().slice(0, 10));
-  if (a === "sin permiso") return "Los avisos de cumpleaños son para quien ve el fichero de empleados.";
+  const a = await (deClientes ? cumplesDeClientesHoy : cumplesDeHoy)(usuario, fechaAR(Date.now()).toISOString().slice(0, 10));
+  if (a === "sin permiso")
+    return deClientes ? "Los avisos de cumpleaños de clientes son para quien tiene Clientes." : "Los avisos de cumpleaños son para quien ve el fichero de empleados.";
   const aviso = a ?? {
     titulo: "Punto: avisos prendidos ✅",
-    cuerpo: `Hoy y mañana no cumple años nadie. Cuando haya un cumpleaños, te llega un aviso así a las ${HORA_AVISO} de la mañana.`,
+    cuerpo: `Hoy y mañana no cumple años ${deClientes ? "ningún cliente" : "nadie"}. Cuando haya un cumpleaños, te llega un aviso así a las ${HORA_AVISO} de la mañana.`,
   };
-  return mandarPrueba(f, aviso, DE_CUMPLES, !!a);
+  return mandarPrueba(f, aviso, deClientes ? DE_CLIENTES : DE_CUMPLES, !!a);
+}
+
+/** Prender, probar y apagar los avisos desde Empleados o desde Clientes: lo
+ *  que se le contesta a la página, o null si la acción es otra. Los permisos
+ *  los mira antes la ruta. */
+export async function accionPush(
+  c: { accion?: unknown; sub?: unknown; endpoint?: unknown },
+  usuario: string,
+  navegador: string | null,
+  deClientes: boolean,
+): Promise<Record<string, unknown> | null> {
+  if (c.accion === "push-prender") {
+    const s = limpiarSuscripcion(c.sub);
+    if (typeof s === "string") return { error: s };
+    const aparato = (navegador ?? "").slice(0, 160);
+    if (await guardarSuscripcion(usuario, s, aparato)) await registrar("Punto: prendió los avisos en un celular", aparato.slice(0, 120), usuario);
+    return { ok: true, hora: HORA_AVISO };
+  }
+  if (c.accion !== "push-probar" && c.accion !== "push-apagar") return null;
+  const endpoint = typeof c.endpoint === "string" ? c.endpoint.slice(0, 1000) : "";
+  if (!endpoint) return { error: "No sé de qué celular se trata: recargá la página." };
+  if (c.accion === "push-apagar") {
+    if (await borrarSuscripcion(endpoint)) await registrar("Punto: apagó los avisos en un celular", "", usuario);
+    return { ok: true };
+  }
+  const r = await probarCumples(endpoint, usuario, deClientes);
+  return typeof r === "string" ? { error: r } : { ok: true, ...r };
 }
 
 async function mandarPrueba(f: Fila, aviso: Aviso, va: typeof DE_PAGOS, habia: boolean): Promise<{ habia: boolean } | string> {

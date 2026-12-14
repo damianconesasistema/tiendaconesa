@@ -1,6 +1,7 @@
 import { Prisma, type PuntoCliente } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { SUCURSALES_CC, sucursalesCC } from "@/lib/punto-cobranzas-reglas";
+import { type Cumple, cumplesDe, leerCumple } from "@/lib/punto-empleados-reglas";
 
 // Los clientes de Punto, en el servidor (migracion 55, V.0.99.82).
 //
@@ -46,6 +47,10 @@ export type ClienteGuardado = {
   ccHabilitada: boolean;
   /** V.0.12.19: en qué sucursales tiene cuenta corriente. */
   ccSucursales: string[];
+  /** V.0.12.101: el cumpleaños, si se sabe; el año es opcional. */
+  cumpleDia: number | null;
+  cumpleMes: number | null;
+  nacAnio: number | null;
   inactivo: boolean;
   creadoPor: string;
   creadoEn: string;
@@ -97,6 +102,9 @@ export function aGuardado(c: PuntoCliente): ClienteGuardado {
     limite: c.limite,
     ccHabilitada: c.ccHabilitada,
     ccSucursales: Array.isArray(c.ccSucursales) ? c.ccSucursales : [],
+    cumpleDia: c.cumpleDia,
+    cumpleMes: c.cumpleMes,
+    nacAnio: c.nacAnio,
     inactivo: c.inactivo,
     creadoPor: c.creadoPor,
     creadoEn: c.creadoEn.toISOString(),
@@ -116,6 +124,8 @@ export function limpiarCliente(x: unknown): { cliente: ClienteNuevo } | { error:
   if (cuit && cuit.length !== 11) return { error: "El CUIT tiene que tener 11 números." };
   const dni = texto(o.dni, 40).replace(/\D/g, "");
   if (dni.length > 11) return { error: "El DNI tiene demasiados números." };
+  const cumple = leerCumple(o.cumpleDia, o.cumpleMes, o.nacAnio);
+  if (typeof cumple === "string") return { error: cumple };
   const gbp = Number(o.gbpId);
   const limite = Number(o.limite);
   return {
@@ -133,6 +143,7 @@ export function limpiarCliente(x: unknown): { cliente: ClienteNuevo } | { error:
       // V.0.12.11. Damian: "siempre lista 2 que ponga por default".
       lista: texto(o.lista, 40) || "02.Lista 2",
       limite: Number.isFinite(limite) && limite > 0 && limite < 1e11 ? Math.round(limite * 100) / 100 : 0,
+      ...cumple,
       inactivo: o.inactivo === true,
     },
   };
@@ -210,6 +221,16 @@ export async function listarClientes(): Promise<ClienteGuardado[]> {
   return filas.map(aGuardado);
 }
 
+/** V.0.12.101: los que cumplen años desde hoy hasta dentro de `dias`, del más
+ *  cercano al más lejano. Los dados de baja no. */
+export async function cumplesDeClientes(hoy: string, dias: number): Promise<Cumple[]> {
+  const filas = await prisma.puntoCliente.findMany({
+    where: { inactivo: false, cumpleDia: { not: null } },
+    select: { id: true, nombre: true, cumpleDia: true, cumpleMes: true, nacAnio: true },
+  });
+  return cumplesDe(filas, hoy, dias);
+}
+
 /** Lo que se puede cambiar desde la ficha. El ID de GBP no. */
 const CAMBIABLES = [
   "cuit",
@@ -223,6 +244,9 @@ const CAMBIABLES = [
   "email",
   "lista",
   "limite",
+  "cumpleDia",
+  "cumpleMes",
+  "nacAnio",
   "inactivo",
 ] as const;
 
@@ -269,6 +293,9 @@ export async function cambiarCliente(
           email: n.email,
           lista: n.lista,
           limite: n.limite,
+          cumpleDia: n.cumpleDia,
+          cumpleMes: n.cumpleMes,
+          nacAnio: n.nacAnio,
           inactivo: n.inactivo,
         },
       });

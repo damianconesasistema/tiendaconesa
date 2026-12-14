@@ -2,7 +2,7 @@
 // (src/lib/punto-push.ts manda el aviso cada mañana a las 7). Damián,
 // 10/12/2026, eligió "Notificación de Punto" en vez de WhatsApp.
 //
-// V.0.12.100: también el de los cumpleaños de los empleados. Cada aviso dice
+// También los de los cumpleaños, de empleados y de clientes. Cada aviso dice
 // en "ir" qué pantalla abre (si no dice, la agenda).
 //
 // No guarda nada ni toca las páginas de Punto (no intercepta pedidos): solo
