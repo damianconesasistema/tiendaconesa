@@ -1255,6 +1255,77 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 @keyframes recien{from{background:var(--accent-soft)} to{background:transparent}}
 .lin-t tr.nuevo td, table.densa tr.nuevo td{animation:recien 1.4s ease-out}
 
+/* El fichero de empleados (Gerencia → Empleados). */
+.em-fila{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) 86px; gap:8px 18px; align-items:center;
+  padding:12px 14px; border-top:1px solid var(--line)}
+.em-fila:first-child{border-top:0}
+.em-fila.ido{background:var(--surface-2)}
+.em-fila > .b2, .em-fila > .em-nada{order:2}
+.em-fila > .b2{padding:7px 16px}
+.em-quien{border:0; background:none; padding:0; text-align:left; color:var(--ink); min-width:0}
+.em-quien b{display:block; font-size:15px; font-weight:700; line-height:1.25; overflow-wrap:anywhere}
+.em-quien small{display:block; margin-top:2px; font-size:12.5px; color:var(--ink-2)}
+.em-quien:hover b{color:var(--accent); text-decoration:underline}
+.em-tot{display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:12.5px; color:var(--ink-3)}
+.em-tot .pill{white-space:nowrap}
+.em-cumples{display:flex; flex-wrap:wrap; align-items:center; gap:7px 10px; padding:11px 14px; margin-bottom:12px; font-size:13.5px}
+.em-cumples[hidden]{display:none}
+.em-cumples > b{font-family:var(--font-d); font-size:12px; text-transform:uppercase; letter-spacing:.07em}
+.em-cumple{border:1px solid var(--line-2); border-radius:999px; background:var(--surface-2); padding:5px 12px; font-size:13px; color:var(--ink); text-align:left}
+.em-cumple:hover{border-color:var(--accent)}
+.em-cumple.ya{border-color:var(--accent); background:var(--accent-soft); font-weight:600}
+.em-cab{display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; margin:8px 0 16px}
+.em-cab h2{font-size:26px; font-weight:700; overflow-wrap:anywhere}
+.em-cab p{margin:5px 0 0; color:var(--ink-2); font-size:14px}
+.em-cab .em-acc{margin-left:auto; display:flex; flex-wrap:wrap; gap:8px}
+.em-cols{display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start}
+.em-cols .card{margin:0}
+.em-lado{display:grid; gap:16px; min-width:0}
+.em-nov{display:flex; gap:8px 14px; align-items:flex-start; flex-wrap:wrap; padding:12px 14px; border-top:1px solid var(--line)}
+.em-nov > div:first-child{flex:1 1 240px; min-width:0}
+.em-nov b{font-size:14.5px}
+.em-nov .cu{color:var(--ink-2); font-size:13.5px}
+.em-nov .no{margin:4px 0 0; font-size:13.5px; overflow-wrap:anywhere}
+.em-nov small{display:block; margin-top:4px; font-size:12px; color:var(--ink-3); overflow-wrap:anywhere}
+.em-nov .ac{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px}
+.em-nov.anulada b, .em-nov.anulada .cu, .em-nov.anulada .no{text-decoration:line-through; color:var(--ink-3)}
+.em-dato{display:flex; gap:12px; justify-content:space-between; padding:8px 14px; border-top:1px solid var(--line); font-size:13.5px}
+.em-dato span:first-child{color:var(--ink-2); flex:0 0 auto}
+.em-dato span:last-child{text-align:right; min-width:0; overflow-wrap:anywhere; white-space:pre-line}
+.em-vent .envio-caja:focus{outline:none}
+.em-tipos{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:10px 16px 0}
+.em-tipos button{border:1px solid var(--line-2); border-radius:10px; background:var(--surface-2); color:var(--ink);
+  padding:11px 8px; font-size:13.5px; font-weight:600; line-height:1.2}
+.em-tipos button:hover{border-color:var(--accent)}
+.em-tipos button[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-soft); color:var(--accent-hover); box-shadow:0 0 0 1px var(--accent) inset}
+.em-vent .campos{padding:14px 16px 0}
+.em-vent .campo input{text-align:left; width:100%}
+.em-vent .campo > label{font-size:11.5px; letter-spacing:.05em; color:var(--ink-2)}
+.em-vent .modo{align-self:flex-start}
+.em-vent .campo textarea{width:100%; margin:0}
+.em-tilde{display:flex; align-items:center; gap:9px; padding:13px 16px 0; font-size:14px; cursor:pointer}
+.em-tilde input{width:18px; height:18px; margin:0; accent-color:var(--accent)}
+.em-pie{margin:0; padding:12px 16px 0; font-size:12.5px; line-height:1.45; color:var(--ink-2)}
+.em-pie b{color:var(--ink)}
+.em-err{margin:12px 16px 0; padding:9px 12px; border-radius:10px; background:var(--bad-soft); color:var(--bad); font-size:13.5px}
+.em-err[hidden], .em-pie[hidden]{display:none}
+.em-sub{margin:18px 16px 0; padding-top:14px; border-top:1px solid var(--line); font-size:12.5px; font-weight:700; text-transform:uppercase; letter-spacing:.07em}
+.em-hd{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; padding:6px 16px; font-size:13.5px}
+.em-hd > span:first-child{flex:0 0 78px; font-weight:600; text-transform:capitalize}
+.em-tr{display:inline-flex; align-items:center; gap:6px; color:var(--ink-2)}
+.em-tr[hidden]{display:none}
+.em-tr input{border:1px solid var(--line-2); border-radius:8px; background:var(--surface); padding:6px 7px; font-family:var(--font-b); font-size:13.5px; color:var(--ink); width:108px}
+.em-tr input:focus{border-color:var(--accent); outline:none}
+.em-hd .link-chico{font-size:12.5px}
+@media (max-width:900px){.em-cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:700px){
+  .em-fila{grid-template-columns:minmax(0,1fr) auto}
+  .em-fila .em-tot{grid-column:1/-1; order:3}
+  .em-cab .em-acc{margin-left:0}
+  .em-tipos{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .em-hd > span:first-child{flex-basis:100%}
+}
+
 /* El cartel para mandar el presupuesto o la factura. */
 .envio{position:fixed; inset:0; z-index:95; background:rgba(10,10,10,.42);
   display:flex; align-items:center; justify-content:center; padding:20px}
@@ -2253,6 +2324,8 @@ footer{
 <div class="pg-aviso" id="scAviso" hidden></div>
 <!-- Lo que viene en camino de Buenos Aires a Córdoba, y lo que faltó. -->
 <div class="pg-aviso" id="tfAviso" hidden></div>
+<!-- Los cumpleaños de hoy y de mañana, para el que ve el fichero. -->
+<div class="pg-aviso" id="emAviso" hidden></div>
 
 <main>
 
@@ -2263,6 +2336,7 @@ footer{
   <button type="button" data-g="renta">Rentabilidad</button>
   <button type="button" data-g="contable">Contable</button>
   <button type="button" data-g="cuentas">Cuentas y gastos</button>
+  <button type="button" data-g="empleados">Empleados</button>
 </div>
 <!-- Las listas de los proveedores viven adentro de Proveedores (23/11/2026:
      "el Listas debería ir adentro de Proveedores"). -->
@@ -3683,6 +3757,29 @@ footer{
   </div>
 </section>
 
+<!-- ============================================ EMPLEADOS -->
+<!-- Daniel, 14/12/2026: "hacer fichero de empleados". Solo con el acceso
+     puesto en Usuarios (PUNTO_YO.empleados). -->
+<section id="v-empleados" hidden>
+  <div id="emLista">
+    <div class="head">
+      <h2>Empleados</h2>
+      <p id="emIntro"></p>
+    </div>
+    <div class="card em-cumples" id="emCumples" hidden></div>
+    <div class="pg-push" id="emPush" style="padding-left:2px" hidden></div>
+    <div class="filtros" style="margin:0 0 10px">
+      <input type="search" id="emBusca" placeholder="Buscar por nombre o puesto" autocomplete="off" aria-label="Buscar empleado" style="min-width:240px">
+      <select id="emSuc" aria-label="Sucursal" hidden></select>
+      <select id="emAnio" aria-label="Año de los totales"></select>
+      <label id="emBajasL" style="display:none"><input type="checkbox" id="emBajas"> Ver los que se fueron</label>
+      <button class="b1" type="button" id="emNueva" style="margin-left:auto;padding:7px 14px" hidden>Nueva ficha</button>
+    </div>
+    <div class="card" id="emFilas"></div>
+  </div>
+  <div id="emFicha" hidden></div>
+</section>
+
 <!-- ============================================ CUENTAS Y GASTOS -->
 <!-- V.0.11.226: Gerencia, parte 1. Vive adentro de Gerencia, al lado de Contable. -->
 <section id="v-cuentas" hidden>
@@ -4016,6 +4113,8 @@ const AREA_DE_VISTA = { mostrador:"venta", comprobantes:"comprobantes", pedidos:
 function vistaPermitida(v){
   if(v === "inicio") return true;
   if(v === "usuarios") return esAdminUsuarios();
+  // No sale de los permisos: el que tiene todo tampoco lo ve si no se lo dan.
+  if(v === "empleados") return !!emAcceso();
   return AREA_DE_VISTA[v] ? puede(AREA_DE_VISTA[v]) : true;
 }
 
@@ -4758,7 +4857,7 @@ function ventaMargen(v){
 // Pedidos salió de la barra el 23/11/2026 ("pedido hay que sacarlo porque es
 // redundante"): los pedidos internos se hacen en Venta y se ven en
 // Comprobantes. Su pantalla queda en la página, escondida.
-const vistas = ["mostrador","comprobantes","inicio","web","productos","listas","proveedores","clientes","simulador","usuarios","caja","renta","contable","cuentas","gerencia","asistente"];
+const vistas = ["mostrador","comprobantes","inicio","web","productos","listas","proveedores","clientes","simulador","usuarios","caja","renta","contable","cuentas","gerencia","empleados","asistente"];
 // Un <a> se activa con Enter pero no con la barra espaciadora; un <button>
 // con las dos. Al pasar a links se perdio el espacio: se lo devolvemos, que
 // hay gente que se mueve por el sistema sin tocar el mouse.
@@ -4784,8 +4883,8 @@ document.querySelector("header .bar").addEventListener("click",e=>{
   e.preventDefault();
   abrirVista(b.dataset.v);
 });
-/** Las tres pantallas que se abren desde la solapa Gerencia. */
-const GERENCIA_ADENTRO = ["gerencia","renta","contable","cuentas"];
+/** Las pantallas que se abren desde la solapa Gerencia. */
+const GERENCIA_ADENTRO = ["gerencia","renta","contable","cuentas","empleados"];
 /** Y las dos de Proveedores. */
 const PROVEEDORES_ADENTRO = ["proveedores","listas"];
 const GRUPOS_SOLAPA = { gerencia: GERENCIA_ADENTRO, proveedores: PROVEEDORES_ADENTRO };
@@ -4856,6 +4955,7 @@ function avisarVista(v){
   if(v==="gerencia") pintarGerencia();
   if(v==="renta") pintarRenta();
   if(v==="contable") pintarContable();
+  if(v==="empleados") pintarEmpleados();
   if(v==="cuentas"){ pintarCuentas(); pgPonerEn("pgSlotCta"); pintarPagos(); }
   if(v==="web"){
     pintarWeb();
@@ -4930,7 +5030,7 @@ async function mirarVersion(){
     !document.getElementById("altaCuerpo").hidden || (typeof OC === "object" && OC.ed && OC.ed.sucio) ||
     // V.0.11.278: Adjuntar con un archivo leído, y las ventanas de precios.
     (!document.getElementById("adjCuerpo").hidden && typeof ADJ === "object" && ADJ.filas && ADJ.filas.length) ||
-    !!document.getElementById("cxModal") || !!document.getElementById("msModal") || !document.getElementById("envio").hidden ||
+    !!document.getElementById("cxModal") || !!document.querySelector(".em-vent") || !!document.getElementById("msModal") || !document.getElementById("envio").hidden ||
     // V.0.12.94: aplicando un Excel, o con el cartel de que no se pudo.
     !!APLI || !!document.querySelector(".apli.mal");
   let yaProbe = "";
@@ -4971,17 +5071,20 @@ const ACCESOS = [
   { v:"web", t:"Web", f:"El panel de la tienda online." },
   { v:"simulador", t:"Simulador", f:"Cuánto cuesta y a cuánto vender." },
   { v:"gerencia", t:"Gerencia", f:"Resumen, rentabilidad, contable, cuentas y gastos." },
+  { v:"empleados", t:"Empleados", f:"Cumpleaños, horarios, faltas y salidas.", ico:"idCard" },
   { v:"usuarios", t:"Usuarios", f:"Quién entra y qué puede hacer." },
   { v:"asistente", t:"Asistente", f:"Cómo se hace cada cosa." }
 ];
 function pintarAccesos(){
   const caja = document.getElementById("accesos"); if(!caja) return;
+  // Empleados no tiene solapa propia: vive adentro de Gerencia.
+  const solapa = v => document.querySelector('#nav [data-v="'+(padreDe(v) || v)+'"], .bar a.ir[data-v="'+v+'"]');
   caja.innerHTML = ACCESOS.filter(a => {
-    const b = document.querySelector('#nav [data-v="'+a.v+'"], .bar a.ir[data-v="'+a.v+'"]');
+    const b = solapa(a.v);
     return b && !b.hidden && vistaPermitida(a.v);
   }).map(a => {
-    const b = document.querySelector('#nav [data-v="'+a.v+'"], .bar a.ir[data-v="'+a.v+'"]');
-    const svg = b && b.querySelector("svg") ? b.querySelector("svg").outerHTML : "";
+    const b = solapa(a.v);
+    const svg = a.ico ? icoSvg(a.ico) : b && b.querySelector("svg") ? b.querySelector("svg").outerHTML : "";
     return '<button type="button" class="acceso'+(a.grande ? " grande" : "")+'" data-acceso="'+a.v+'">'+
       '<span class="ic">'+svg+'</span><b>'+a.t+'</b><span class="fr">'+a.f+'</span></button>';
   }).join("");
@@ -5036,6 +5139,7 @@ const ICO = {
   barChart:'<path d="M12 20V10M18 20V4M6 20v-4"/>',
   trendingUp:'<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
   book:'<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+  idCard:'<path d="M16 10h2M16 14h2M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>',
   truck:'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 9.38a1 1 0 0 0-.78-.38H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
   layers:'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
   clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -5085,6 +5189,8 @@ const ICO_EN = [
   ["trendingUp", '#subGer [data-g="renta"]'],
   ["book", '#subGer [data-g="contable"]'],
   ["banknote", '#subGer [data-g="cuentas"]'],
+  ["idCard", '#subGer [data-g="empleados"]'],
+  ["userPlus", '#emNueva'],
   ["truck", '#subPrv [data-g="proveedores"]']
 ];
 (function(){
@@ -13880,7 +13986,7 @@ const AY = { tema:"" };
 const AY_VACIAS = ["como","hago","hacer","hace","para","que","una","uno","unos","unas","los","las","del","con","por","donde","esta","esto","eso","quiero","puedo","sistema","punto"];
 function ayVisibles(){
   const l = Array.isArray(PUNTO_AYUDA) ? PUNTO_AYUDA : [];
-  return l.filter(t => !t.permisos || !t.permisos.length || t.permisos.some(p => puede(p)));
+  return l.filter(t => t.empleados ? !!emAcceso() : !t.permisos || !t.permisos.length || t.permisos.some(p => puede(p)));
 }
 /** Los temas que tienen que ver con lo escrito, el más parecido primero: el
     título pesa más que las palabras del tema, y esas más que los pasos. */
@@ -14147,6 +14253,7 @@ const ESCRITORIO = [
   ["Administración", [
     ["Facturación ARCA","El CAE sale solo al cerrar la venta.",null],
     ["Libro IVA","Compras y ventas del mes, listo para el contador.",null],
+    ["Empleados","La ficha de cada uno: cumpleaños, horarios, faltas, salidas y vacaciones.","empleados"],
     ["Asientos contables","Lo que ya pasó, asentado sin volver a cargarlo.",null],
     ["Usuarios y permisos","Quién entra, a qué sucursal y qué puede tocar. Arriba, al lado de Salir.","usuarios"]
   ]]
@@ -16460,6 +16567,14 @@ function pintarListaUs(){
             PERFILES_US.map(pf => '<option value="'+pf.k+'"'+(pf.k === pk ? ' selected' : '')+'>'+pf.t+'</option>').join('')+
             (pk ? '' : '<option value="" selected disabled>Personalizado</option>')+'</select></label>';
         })()+
+        // Aparte de los perfiles y de los tildes: el que tiene "todo" tampoco
+        // ve el fichero si no se elige acá. El que administra usuarios, siempre.
+        (function(){
+          const fijo = usFicheroFijo(u, adm), em = fijo ? "gerencia" : (t ? t.empleados : u.empleados) || "";
+          return '<label class="us-perfil" title="'+(fijo ? 'Administra usuarios: ve todo el fichero' : 'Encargado: ve a la gente de sus sucursales y anota faltas y salidas, sin sanciones, certificados ni sueldos. Gerencia: todo')+'">Fichero de empleados '+
+            '<select data-emp="'+txt(u.id)+'" aria-label="fichero de empleados de '+atrib(u.nombre)+'"'+(fijo ? ' disabled' : '')+'>'+
+            [["","No"],["encargado","Encargado"],["gerencia","Gerencia"]].map(o => '<option value="'+o[0]+'"'+(o[0] === em ? ' selected' : '')+'>'+o[1]+'</option>').join('')+'</select></label>';
+        })()+
         '<label style="font-size:13px" title="Puede crear usuarios y cambiar lo que ve cada uno"><input type="checkbox" data-adm="'+txt(u.id)+'"'+
           (adm ? " checked" : "")+(esYo || !(yo === "admin" || (u.soloPunto && !u.adminPunto)) ? " disabled" : "")+'> administra usuarios</label>'+
         '<span class="us-acc">'+
@@ -16515,6 +16630,9 @@ const listaSucs = v => Array.isArray(v) ? v : (v ? String(v).split(",").map(x =>
 /** Lo que se tocó de cada usuario y todavía no se guardó. Nada va al
     servidor hasta que se toca Guardar (antes se guardaba solo al tildar). */
 const US_SUCIO = {};
+/** El fichero de empleados no se elige: el que administra usuarios (como está
+    en pantalla) y los dueños lo ven entero. */
+const usFicheroFijo = (u, adm) => !!(adm || (u && u.empleadosFijo && !u.adminPunto));
 function leerUsTocado(id){
   const u = US.lista.find(x => x.id === id);
   const ids = [...document.querySelectorAll('#usLista input[data-us="'+id+'"]')].filter(i => i.checked).map(i => i.dataset.p);
@@ -16522,7 +16640,11 @@ function leerUsTocado(id){
     if(u && (!Array.isArray(u.punto) || u.punto.indexOf(o) >= 0) && ids.indexOf(o) < 0) ids.push(o);
   const sucs = [...document.querySelectorAll('#usLista input[data-suc="'+id+'"]')].filter(i => i.checked).map(i => i.dataset.sv);
   const adm = document.querySelector('#usLista input[data-adm="'+id+'"]');
-  return { punto: ids, sucursal: sucs.length ? sucs : null, adminPunto: !!(adm && adm.checked) };
+  const adminPunto = !!(adm && adm.checked), emp = document.querySelector('#usLista select[data-emp="'+id+'"]');
+  // Al que administra usuarios no se le elige (no va). Si se lo acaban de
+  // sacar, queda en "No": se guarda lo que se ve.
+  return { punto: ids, sucursal: sucs.length ? sucs : null, adminPunto,
+    empleados: !emp || usFicheroFijo(u, adminPunto) ? undefined : emp.disabled ? "" : emp.value };
 }
 let US_GUARDANDO = false;
 async function guardarUsYa(id){
@@ -16530,7 +16652,7 @@ async function guardarUsYa(id){
   if(!u || !t || US_GUARDANDO) return;
   US_GUARDANDO = true;
   let d;
-  try{ d = await usPedir({ accion:"permisos", id, punto: t.punto, sucursal: t.sucursal, adminPunto: t.adminPunto }); }
+  try{ d = await usPedir({ accion:"permisos", id, punto: t.punto, sucursal: t.sucursal, adminPunto: t.adminPunto, empleados: t.empleados }); }
   finally{ US_GUARDANDO = false; }
   if(d.error){ toast("No se guardó: " + d.error + " Lo tocado sigue en pantalla."); return; }
   delete US_SUCIO[id];
@@ -16547,14 +16669,14 @@ document.getElementById("usLista").addEventListener("change", e => {
     // Los escondidos (Pedidos) quedan como estaban; "Gerencia" es todo.
     const punto = (pf.p ? pf.p.filter(x => vis.indexOf(x) >= 0) : vis.slice())
       .concat(pf.p ? ahora.punto.filter(x => vis.indexOf(x) < 0) : US_OCULTAS.slice());
-    US_SUCIO[id] = { punto, sucursal: ahora.sucursal, adminPunto: ahora.adminPunto };
+    US_SUCIO[id] = Object.assign(ahora, { punto });
     pintarListaUs();
     toast(u.nombre + ": perfil " + pf.t + ". Tocá Guardar para que quede.");
     return;
   }
   if(t.dataset.suc && ![...document.querySelectorAll('#usLista input[data-suc="'+t.dataset.suc+'"]')].some(i => i.checked))
     toast("Sin ninguna tildada queda con las tres sucursales.");
-  const id = t.dataset.us || t.dataset.suc || t.dataset.adm;
+  const id = t.dataset.us || t.dataset.suc || t.dataset.adm || t.dataset.emp;
   if(!id) return;
   US_SUCIO[id] = leerUsTocado(id);
   pintarListaUs();
@@ -16745,7 +16867,7 @@ document.getElementById("vcVer").addEventListener("click", async () => {
     if(pf) cuerpo = { accion:"ver", nombre: pf.t, permisos: pf.p ? pf.p.slice() : null, sucursales: suc ? [suc] : null };
   } else {
     const u = US.lista.find(x => "us:" + x.id === q), l = u ? listaSucs(u.sucursal) : [];
-    if(u) cuerpo = { accion:"ver", nombre: u.nombre, permisos: Array.isArray(u.punto) ? u.punto.slice() : null, sucursales: l.length ? l : null };
+    if(u) cuerpo = { accion:"ver", nombre: u.nombre, permisos: Array.isArray(u.punto) ? u.punto.slice() : null, sucursales: l.length ? l : null, empleados: u.empleados || "" };
   }
   if(!cuerpo){ toast("Elegí un perfil o un usuario."); return; }
   const b = document.getElementById("vcVer"); b.disabled = true;
@@ -24542,7 +24664,7 @@ function pintarAvisoPagos(res, hoy, quienes){
   if(h.n) partes.push("<b>" + h.n + (h.n === 1 ? " vence hoy" : " vencen hoy") + "</b> (" + fmt2(h.total) + ")" + pgQuienesTxt(quienes, "hoy"));
   if(pr.n) partes.push(pr.n + (pr.n === 1 ? " vence en los próximos días" : " vencen en los próximos días") + " (" + fmt2(pr.total) + ")" + pgQuienesTxt(quienes, "pronto"));
   b.className = "pg-aviso" + (v.n ? " mal" : "");
-  b.dataset.clave = clave;
+  b.dataset.pgVisto = clave;   // no data-clave: ese lleva el dibujo de la llave
   b.innerHTML = '<span><b>Pagos y vencimientos:</b> ' + partes.join(" · ") + '</span>' +
     '<button class="b1 pg-ir" type="button" data-pg-ir>Ver la agenda</button>' +
     '<button class="pg-x" type="button" data-pg-cerrar aria-label="Ocultar el aviso" title="Ocultar hasta que cambie algo">×</button>';
@@ -24557,7 +24679,7 @@ async function traerAvisoPagos(){
 document.getElementById("pgAviso").addEventListener("click", e => {
   const b = document.getElementById("pgAviso");
   if(e.target.closest("[data-pg-cerrar]")){
-    try{ sessionStorage.setItem(PG_AVISO_KEY, b.dataset.clave || ""); }catch(e2){}
+    try{ sessionStorage.setItem(PG_AVISO_KEY, b.dataset.pgVisto || ""); }catch(e2){}
     b.hidden = true; return;
   }
   if(!e.target.closest("[data-pg-ir]")) return;
@@ -24588,13 +24710,19 @@ async function pgPushSuscripcion(){
   try{ const reg = await navigator.serviceWorker.getRegistration("/sistema"); return reg ? await reg.pushManager.getSubscription() : null; }
   catch(e){ return null; }
 }
-async function pgPushPintar(){
-  const b = document.getElementById("pgPush"); if(!b) return;
-  if(!pgPushPuede()){ b.hidden = true; return; }
+/* La línea para prender el aviso, la misma para los pagos y los cumpleaños:
+   el celular se anota una sola vez y el servidor manda lo que le toca a cada
+   uno. c: {caja, url, aviso, cuando, puede(), otro()}; otro: el otro aviso que
+   llega a este celular, que se prende y se apaga junto con este. */
+const PG_PUSH = { caja:"pgPush", url: PG_URL, aviso:"el aviso de pagos", cuando:"si hay pagos vencidos o por vencer",
+  puede: () => pgPushPuede(), otro: () => emAcceso() ? "el de cumpleaños" : "" };
+async function pushPintar(c){
+  const b = document.getElementById(c.caja); if(!b) return;
+  if(!c.puede()){ b.hidden = true; return; }
   const ico = '<span aria-hidden="true">🔔</span> ';
   if(!pgPushHay()){
     if(esIphone() && !instalada()){
-      b.innerHTML = '<span>' + ico + 'Para que te llegue el aviso de pagos al iPhone, primero agregá Punto a la pantalla de inicio (Compartir → Agregar a inicio) y abrilo desde ahí.</span>';
+      b.innerHTML = '<span>' + ico + 'Para que te llegue ' + c.aviso + ' al iPhone, primero agregá Punto a la pantalla de inicio (Compartir → Agregar a inicio) y abrilo desde ahí.</span>';
       b.hidden = false;
     } else b.hidden = true;
     return;
@@ -24606,24 +24734,25 @@ async function pgPushPintar(){
   const sub = Notification.permission === "granted" ? await pgPushSuscripcion() : null;
   if(sub){
     // Que el servidor lo tenga con el usuario de ahora (una vez por visita).
-    if(!PG.pushSync){ PG.pushSync = true; pedirJson("POST", PG_URL, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() }); }
-    b.innerHTML = '<span>' + ico + 'Este celular recibe el aviso de pagos cada mañana a las 7, si hay vencidos o por vencer.</span>' +
-      '<button class="b3" type="button" data-pg-push="probar">Probar</button>' +
-      '<button class="link-chico" type="button" data-pg-push="apagar">Apagar en este celular</button>';
+    if(!PG.pushSync){ PG.pushSync = true; pedirJson("POST", c.url, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() }); }
+    b.innerHTML = '<span>' + ico + 'Este celular recibe ' + c.aviso + ' cada mañana a las 7, ' + c.cuando + '.</span>' +
+      '<button class="b3" type="button" data-push="probar">Probar</button>' +
+      '<button class="link-chico" type="button" data-push="apagar">Apagar en este celular</button>';
   } else {
-    b.innerHTML = '<span>' + ico + '¿Querés que te avise al celular? Cada mañana a las 7, si hay pagos vencidos o por vencer.</span>' +
-      '<button class="b2" type="button" data-pg-push="prender">Avisarme en este celular</button>';
+    b.innerHTML = '<span>' + ico + '¿Querés que te avise al celular? Cada mañana a las 7, ' + c.cuando + '.</span>' +
+      '<button class="b2" type="button" data-push="prender">Avisarme en este celular</button>';
   }
   b.hidden = false;
 }
-async function pgPushPrender(){
+function pgPushPintar(){ return pushPintar(PG_PUSH); }
+async function pushPrender(c){
   try{
     const perm = await Notification.requestPermission();
     if(perm !== "granted"){
       toast(perm === "denied" ? "Bloqueaste los avisos: para prenderlos, habilitalos en los permisos del sitio." : "No diste el permiso: los avisos siguen apagados.");
       return;
     }
-    const d = await pedirJson("GET", PG_URL + "?push=1");
+    const d = await pedirJson("GET", c.url + "?push=1");
     if(d.error){ toast(d.error); return; }
     const reg = await navigator.serviceWorker.register("/punto-sw.js", { scope: "/sistema" });
     // Que termine de instalarse (sin esperar a serviceWorker.ready: esa
@@ -24636,43 +24765,46 @@ async function pgPushPrender(){
     let sub = await reg.pushManager.getSubscription();
     if(sub && !pgMismaClave(sub, d.clave)){ await sub.unsubscribe(); sub = null; }
     if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pgB64(d.clave) });
-    const r = await pedirJson("POST", PG_URL, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() });
+    const r = await pedirJson("POST", c.url, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() });
     if(r.error){ toast("No se prendieron los avisos: " + r.error); return; }
     PG.pushSync = true;
-    const p = await pedirJson("POST", PG_URL, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
+    const p = await pedirJson("POST", c.url, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
     toast(p.error ? "Avisos prendidos, pero la prueba no salió: " + p.error
-      : "Listo: este celular recibe el aviso de pagos cada mañana a las " + (r.hora || 9) + ". Te mandé uno de prueba: tiene que aparecer en unos segundos.");
+      : "Listo: este celular recibe " + c.aviso + (c.otro() ? " y " + c.otro() : "") + " cada mañana a las " + (r.hora || 7) + ". Te mandé uno de prueba: tiene que aparecer en unos segundos.");
   }catch(e){
     toast("Este navegador no pudo prender los avisos (" + ((e && e.message) || e) + "). Probá desde Chrome en el celular, o con Punto instalado.");
-  }finally{ pgPushPintar(); }
+  }finally{ pushPintar(c); }
 }
-document.getElementById("pgPush").addEventListener("click", async e => {
-  const bt = e.target.closest("[data-pg-push]"); if(!bt || bt.disabled) return;
-  const q = bt.getAttribute("data-pg-push");
+async function pushTocar(e, c){
+  const bt = e.target.closest("[data-push]"); if(!bt || bt.disabled) return;
+  const q = bt.getAttribute("data-push");
   bt.disabled = true;
   try{
-    if(q === "prender"){ await pgPushPrender(); return; }
+    if(q === "prender"){ await pushPrender(c); return; }
     const sub = await pgPushSuscripcion();
-    if(!sub){ pgPushPintar(); return; }
+    if(!sub){ pushPintar(c); return; }
     if(q === "probar"){
-      const r = await pedirJson("POST", PG_URL, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
+      const r = await pedirJson("POST", c.url, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
       toast(r.error ? r.error : "Te mandé el aviso" + (r.habia ? " de hoy" : " de prueba") + ": tiene que aparecer en unos segundos.");
       return;
     }
     if(q === "apagar"){
-      if(!confirm("¿Apago el aviso de pagos en este celular? Se puede volver a prender cuando quieras.")) return;
-      const r = await pedirJson("POST", PG_URL, { accion:"push-apagar", yo: soyYo(), endpoint: sub.endpoint });
+      const otro = c.otro();
+      if(!confirm("¿Apago " + c.aviso + " en este celular?" + (otro ? " Se apaga también " + otro + "." : "") + " Se puede volver a prender cuando quieras.")) return;
+      const r = await pedirJson("POST", c.url, { accion:"push-apagar", yo: soyYo(), endpoint: sub.endpoint });
       if(r.error){ toast("No se apagaron: " + r.error); return; }
       try{ await sub.unsubscribe(); }catch(e2){}
       PG.pushSync = false;
-      toast("Listo: este celular ya no recibe el aviso de pagos.");
-      pgPushPintar();
+      toast("Listo: este celular ya no recibe " + c.aviso + (otro ? " ni " + otro : "") + ".");
+      pushPintar(c);
     }
   }finally{ bt.disabled = false; }
-});
+}
+document.getElementById("pgPush").addEventListener("click", e => pushTocar(e, PG_PUSH));
 // Tocar el aviso con Punto abierto: /punto-sw.js le pide que vaya a la agenda.
 if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
   if(e.data && e.data.ir === "pagos" && pgPuede()) irAgendaPg();
+  if(e.data && e.data.ir === "empleados" && emAcceso()) abrirVista("empleados");
 });
 if("serviceWorker" in navigator && navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
 document.getElementById("pgNuevo").addEventListener("click", () => abrirFormPg(null));
@@ -25831,6 +25963,510 @@ for(const id of ["fecha","dir","obsPed","intPed"]){
   if(x) x.addEventListener("input", guardarLocalPronto);
 }
 document.getElementById("formaEntrega").addEventListener("click", guardarLocalPronto);
+
+/* ============================================ EL FICHERO DE EMPLEADOS (V.0.12.100)
+   Daniel, 14/12/2026: "Hacer fichero de empleados", con cumpleaños y alertas,
+   faltas, salidas, horarios y sanciones. Damián sumó vacaciones y sueldo,
+   opcionales. Las reglas están en src/lib/punto-empleados-reglas.ts y el
+   servidor manda todo ya recortado: al encargado no le llegan sanciones,
+   certificados ni lo personal. Acá solo no se le ofrecen. */
+const EM_URL = "/sistema/empleados";
+const EM = { d:null, f:null, id:"", anio:0, busca:"", suc:"", bajas:false, pedido:0 };
+/** "" no entra, "encargado" o "gerencia" (lo pone el servidor). */
+function emAcceso(){ return (typeof PUNTO_YO === "object" && PUNTO_YO && PUNTO_YO.empleados) || ""; }
+/* [empleados:ini] Sin pantalla: lo prueba scripts/pruebas/punto-empleados-pantalla.test.ts. */
+const EM_DIAS = ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"];
+const EM_TIPOS = { falta:"Falta", tarde:"Llegó tarde", antes:"Se fue antes", medica:"Salida médica", cumple:"Cumpleaños",
+  colegio:"Acto de colegio", otra:"Otra salida", vacaciones:"Vacaciones", sancion:"Sanción" };
+const EM_SANCION = { llamado:"Llamado de atención", apercibimiento:"Apercibimiento", suspension:"Suspensión" };
+function emTiposPara(ger){ return Object.keys(EM_TIPOS).filter(t => ger || (t !== "sancion" && t !== "vacaciones")); }
+function emCuantos(n, uno, varios){ return n + " " + (n === 1 ? uno : varios); }
+function emDia(f){ return (new Date(f + "T00:00:00Z").getUTCDay() + 6) % 7; }
+function emFecha(f){ return EM_DIAS[emDia(f)] + " " + f.slice(8, 10) + "/" + f.slice(5, 7); }
+/** Cuánto tarde es esa hora, según el turno que estaba corriendo (la misma
+    cuenta que guarda el servidor). null: no se puede decir. */
+function emTarde(h, fecha, hora){
+  const min = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  for(const t of (h && h[emDia(fecha)]) || []) if(hora > t[0] && hora < t[1]) return { min: min(hora) - min(t[0]), entra: t[0] };
+  return null;
+}
+/** El horario con los días seguidos iguales juntos: [["Lunes a viernes", "09:00 a 18:00"], ...]. */
+function emHorarioFilas(h){
+  if(!h || !h.some(d => d.length)) return [];
+  const r = [];
+  for(let i = 0; i < 7; ){
+    let j = i; while(j < 6 && JSON.stringify(h[j + 1]) === JSON.stringify(h[i])) j++;
+    const t = EM_DIAS[i] + (j === i ? "" : (j === i + 1 ? " y " : " a ") + EM_DIAS[j]);
+    r.push([t.charAt(0).toUpperCase() + t.slice(1), h[i].length ? h[i].map(x => x[0] + " a " + x[1]).join(" y ") : "franco"]);
+    i = j + 1;
+  }
+  return r;
+}
+function emTitulo(n){
+  const dias = n.dias > 1 ? ", " + n.dias + " días" : "";
+  if(n.tipo === "falta") return "Falta " + (n.justificada ? "justificada" : "sin justificar") + dias;
+  if(n.tipo === "tarde") return n.minutos ? "Llegó " + emCuantos(n.minutos, "minuto", "minutos") + " tarde" : "Llegó tarde";
+  if(n.tipo === "vacaciones") return "Vacaciones, " + emCuantos(n.dias, "día", "días");
+  if(n.tipo === "sancion") return (EM_SANCION[n.sancion] || "Sanción") + (n.sancion === "suspension" ? ", " + emCuantos(n.dias, "día", "días") : "");
+  return (n.tipo === "cumple" ? "Salida por cumpleaños" : n.tipo === "colegio" ? "Salida por acto de colegio" : EM_TIPOS[n.tipo]) + dias;
+}
+function emCuando(n){
+  if(n.hasta !== n.desde) return "del " + emFecha(n.desde) + " al " + emFecha(n.hasta);
+  return "el " + emFecha(n.desde) + (!n.horaDesde ? "" : n.horaHasta ? ", de " + n.horaDesde + " a " + n.horaHasta
+    : (n.tipo === "tarde" || n.tipo === "antes" ? ", a las " : ", desde las ") + n.horaDesde);
+}
+/** Los números del año, de a uno: [texto, color]. */
+function emTotales(t){
+  const r = [], s = t.sinJustificar;
+  if(t.faltas) r.push([emCuantos(t.faltas, "falta", "faltas") + (!s ? "" : s === t.faltas ? " sin justificar" : ", " + s + " sin justificar"), s ? "p-bad" : "p-n"]);
+  if(t.tardanzas) r.push([emCuantos(t.tardanzas, "tardanza", "tardanzas") + (t.minutosTarde ? " (" + t.minutosTarde + " min)" : ""), "p-warn"]);
+  if(t.salidas) r.push([emCuantos(t.salidas, "salida", "salidas"), "p-n"]);
+  if(t.vacaciones) r.push([emCuantos(t.vacaciones, "día", "días") + " de vacaciones", "p-ok"]);
+  if(t.sanciones) r.push([emCuantos(t.sanciones, "sanción", "sanciones"), "p-bad"]);
+  return r;
+}
+/** Las vacaciones del año. Anotadas y no usadas: se cargan antes de que empiecen. */
+function emVacTxt(n, tocan){
+  const q = tocan - n;
+  if(!n) return tocan === 1 ? "le queda 1 día" : "le quedan los " + tocan + " días";
+  if(!q) return tocan === 1 ? "el día ya está anotado" : "los " + tocan + " días ya están anotados";
+  return emCuantos(n, "día anotado", "días anotados") + (q < 0 ? ", " + -q + " más de los " + tocan + " que le tocan"
+    : " de los " + tocan + " que le tocan: " + (q === 1 ? "le queda 1" : "le quedan " + q));
+}
+function emCumpleTxt(c){ return c.faltan === 0 ? "hoy" : c.faltan === 1 ? "mañana" : "el " + emFecha(c.fecha); }
+/* [empleados:fin] */
+const EM_MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const emHoy = () => (EM.d && EM.d.hoy) || hoyLocal();
+const emChips = t => emTotales(t).map(x => '<span class="pill ' + x[1] + '">' + txt(x[0]) + '</span>').join("");
+/** El día, en la hora de acá, de una marca del servidor. */
+const emDiaDe = iso => pgDia(new Date(Date.parse(iso) - 3 * 3600e3).toISOString().slice(0, 10));
+
+/* ---- la lista */
+/** Al entrar a la solapa: la lista, con lo último del servidor. */
+function pintarEmpleados(){
+  EM.id = ""; EM.f = null;
+  document.getElementById("emFicha").hidden = true;
+  document.getElementById("emLista").hidden = false;
+  document.getElementById("emIntro").textContent = emAcceso() === "gerencia"
+    ? "La ficha de cada uno con su horario, y sus faltas, salidas, vacaciones y sanciones. Los encargados ven a la gente de su sucursal, sin sanciones, certificados ni sueldos."
+    : "La gente de tu sucursal: cumpleaños, horarios, faltas y salidas. Lo que anotás lo ve Gerencia.";
+  emPushPintar();
+  if(EM.d) pintarListaEm();
+  traerEmpleados();
+}
+async function traerEmpleados(){
+  const este = ++EM.pedido, filas = document.getElementById("emFilas");
+  if(!EM.d) filas.innerHTML = '<div class="vacio">Cargando…</div>';
+  const d = await pedirJson("GET", EM_URL + (EM.anio ? "?anio=" + EM.anio : ""));
+  if(este !== EM.pedido) return;
+  if(d.error){
+    // Con la lista a la vista, queda la que había; si no, se dice ahí mismo.
+    if(EM.d){ toast(d.error); EM.anio = EM.d.anio; pintarListaEm(); }
+    else filas.innerHTML = '<div class="vacio">' + txt(d.error) + '<br><button class="b2" type="button" data-em-otra style="margin-top:10px">Probar de nuevo</button></div>';
+    return;
+  }
+  EM.d = d; EM.anio = d.anio;
+  if(!EM.id) pintarListaEm();
+}
+function pintarListaEm(){
+  const d = EM.d; if(!d) return;
+  const $ = id => document.getElementById(id), ger = d.acceso === "gerencia";
+  const cu = d.cumples || [];
+  $("emCumples").hidden = !cu.length;
+  $("emCumples").innerHTML = "<b>Próximos cumpleaños</b>" + cu.map(c => '<button type="button" class="em-cumple' + (c.faltan < 2 ? " ya" : "") + '" data-em-ficha="' + atrib(c.id) + '">🎂 ' +
+    txt(c.nombre + " · " + emCumpleTxt(c) + (c.cumple ? " (cumple " + c.cumple + ")" : "")) + '</button>').join("");
+  const sucs = SUCURSALES.filter(s => d.empleados.some(e => e.sucursal === s.id));
+  if(EM.suc && !sucs.some(s => s.id === EM.suc)) EM.suc = "";
+  $("emSuc").hidden = sucs.length < 2;
+  $("emSuc").innerHTML = '<option value="">Todas las sucursales</option>' + sucs.map(s => '<option value="' + s.id + '"' + (s.id === EM.suc ? " selected" : "") + '>' + txt(s.n) + '</option>').join("");
+  // El año que viene también: las vacaciones se anotan antes.
+  const y = +d.hoy.slice(0, 4), anios = [y + 1, y, y - 1, y - 2];
+  if(anios.indexOf(d.anio) < 0) anios.push(d.anio);
+  $("emAnio").innerHTML = anios.map(a => '<option' + (a === d.anio ? " selected" : "") + '>' + a + '</option>').join("");
+  const hayBajas = d.empleados.some(e => e.bajaEn), bajas = EM.bajas && hayBajas;
+  $("emBajasL").style.display = hayBajas ? "" : "none";
+  $("emBajas").checked = bajas;
+  $("emNueva").hidden = !ger;
+  const pal = plano(EM.busca).split(" ").filter(Boolean), hay = d.empleados.filter(e => bajas || !e.bajaEn);
+  const l = hay.filter(e => { const t = plano(e.nombre + " " + e.puesto); return (!EM.suc || e.sucursal === EM.suc) && pal.every(p => t.indexOf(p) >= 0); });
+  $("emFilas").innerHTML = l.length ? l.map(e => {
+    const datos = [e.puesto, sucDe(e.sucursal).n, e.propia ? "tu ficha" : "", e.bajaEn ? "se fue el " + pgDia(e.bajaEn) : ""].filter(Boolean).join(" · ");
+    return '<div class="em-fila' + (e.bajaEn ? " ido" : "") + '"><button type="button" class="em-quien" data-em-ficha="' + atrib(e.id) + '" title="Abrir la ficha"><b>' + txt(e.nombre) + '</b><small>' + txt(datos) + '</small></button>' +
+      (!e.bajaEn && (ger || !e.propia) ? '<button class="b2" type="button" data-em-anotar="' + atrib(e.id) + '" aria-label="Anotar algo de ' + atrib(e.nombre) + '">Anotar</button>' : '<span class="em-nada"></span>') +
+      '<div class="em-tot">' + (emChips(e.totales) || "Nada anotado en " + d.anio) + '</div></div>';
+  }).join("") : '<div class="vacio">' + (hay.length ? "Nadie coincide con lo que buscás."
+    : ger ? "Todavía no hay fichas. Con «Nueva ficha» cargás la primera: alcanza con el nombre y la sucursal, lo demás se completa después."
+    : "Todavía no hay fichas de tu sucursal: las carga Gerencia.") + '</div>';
+}
+
+/* ---- la ficha */
+async function abrirFichaEm(id, anio){
+  const este = ++EM.pedido;
+  const d = await pedirJson("GET", EM_URL + "?ficha=" + encodeURIComponent(id) + "&anio=" + (anio || EM.anio || emHoy().slice(0, 4)));
+  if(este !== EM.pedido) return;
+  if(d.error){ toast(d.error); if(EM.id) pintarFichaEm(); return; }
+  const otra = EM.id !== id;
+  EM.id = id; EM.f = d;
+  document.getElementById("emLista").hidden = true;
+  document.getElementById("emFicha").hidden = false;
+  pintarFichaEm();
+  if(otra) window.scrollTo({ top:0, behavior:"instant" });
+}
+function pintarFichaEm(){
+  const f = EM.f, e = f.empleado, ger = f.acceso === "gerencia", t = f.totales;
+  const dato = (n, v) => v ? '<div class="em-dato"><span>' + n + '</span><span>' + txt(v) + '</span></div>' : "";
+  const union = e.usuario ? ((EM.d && EM.d.usuarios) || []).find(u => u.usuario === e.usuario) : null;
+  // Lo que no vino (al encargado le llega menos) no se dibuja.
+  const datos = dato("Cumpleaños", e.cumpleDia ? e.cumpleDia + " de " + EM_MESES[e.cumpleMes - 1] + (e.nacAnio ? " de " + e.nacAnio : "") : "") +
+    dato("Ingreso", pgDia(e.ingreso)) + dato("Teléfono", e.telefono) + dato("DNI", e.documento) + dato("Emergencia", e.emergencia) +
+    dato("Usuario de Punto", union ? union.nombre : e.usuario) + dato("Vacaciones por año", e.vacacionesDias ? emCuantos(e.vacacionesDias, "día", "días") : "") +
+    dato("Sueldo", e.sueldo ? fmt2(e.sueldo) : "") + dato("Notas", e.notas);
+  const horario = emHorarioFilas(e.horario).map(x => dato(x[0], x[1])).join("");
+  const vac = e.vacacionesDias ? emVacTxt(t.vacaciones, e.vacacionesDias) : "";
+  const novs = f.novedades.map(n => {
+    const ac = (n.archivo ? '<a class="link-chico" href="' + EM_URL + '?archivo=' + encodeURIComponent(n.id) + '" target="_blank" rel="noopener">Ver el archivo</a>' : "") +
+      (ger && !n.archivo && !n.anuladaEn ? '<button type="button" class="link-chico" data-em-adj="' + atrib(n.id) + '">Adjuntar</button>' : "") +
+      (n.puedeAnular ? '<button type="button" class="link-chico" data-em-anular="' + atrib(n.id) + '">Anular</button>' : "");
+    return '<div class="em-nov' + (n.anuladaEn ? " anulada" : "") + '"><div><b>' + txt(emTitulo(n)) + '</b> <span class="cu">' + txt(emCuando(n)) + '</span>' +
+      (!n.anuladaEn && n.desde > f.hoy ? ' <span class="pill p-n">todavía no empezó</span>' : "") + (n.tipo === "sancion" ? ' <span class="pill p-n">solo Gerencia</span>' : "") +
+      (n.nota ? '<p class="no">' + txt(n.nota) + '</p>' : "") +
+      '<small>' + txt("Lo anotó " + (n.nombre || n.usuario) + " el " + emDiaDe(n.creadoEn) +
+        (n.anuladaEn ? ". Lo anuló " + n.anuladaPor + " el " + emDiaDe(n.anuladaEn) + (n.motivoAnula ? ": " + n.motivoAnula : "") : "")) + '</small></div>' +
+      (ac ? '<div class="ac">' + ac + '</div>' : "") + '</div>';
+  }).join("");
+  document.getElementById("emFicha").innerHTML =
+    '<button type="button" class="link-chico" data-em-volver>← Volver a la lista</button>' +
+    '<div class="em-cab"><div><h2>' + txt(e.nombre) + '</h2><p>' + txt([e.puesto, sucDe(e.sucursal).n].filter(Boolean).join(" · ")) +
+      (e.bajaEn ? ' · <b style="color:var(--bad)">se fue el ' + pgDia(e.bajaEn) + '</b>' + (e.bajaMotivo ? txt(" (" + e.bajaMotivo + ")") : "") : "") + '</p></div>' +
+      '<div class="em-acc">' +
+        (ger ? (e.bajaEn ? '<button class="b2" type="button" data-em-reinc>Reincorporar</button>' : '<button class="b3" type="button" data-em-baja>Dar de baja</button>') +
+          '<button class="b2" type="button" data-em-editar>Editar ficha</button>' : "") +
+        (!e.bajaEn && (ger || !e.propia) ? '<button class="b1" type="button" data-em-anotar="' + atrib(e.id) + '">Anotar</button>' : "") + '</div></div>' +
+    (e.propia && !ger ? '<p class="nota" style="padding:0 0 12px">Es tu ficha: lo tuyo lo anota Gerencia.</p>' : "") +
+    '<div class="em-cols"><div class="card"><div class="card-h"><h3>Novedades</h3><select data-em-anio aria-label="Año" style="margin-left:auto">' +
+        f.anios.map(a => '<option' + (a === f.anio ? " selected" : "") + '>' + a + '</option>').join("") + '</select></div>' +
+      '<div class="em-tot" style="padding:12px 14px">' + (emChips(t) || "Nada anotado en " + f.anio + ".") + '</div>' +
+      (vac ? '<p class="nota" style="margin:0">Vacaciones ' + f.anio + ": " + txt(vac) + '.</p>' : "") + novs + '</div>' +
+    '<div class="em-lado"><div class="card"><div class="card-h"><h3>Horario</h3></div>' + (horario || '<p class="nota" style="padding-top:12px;margin:0">Sin cargar.' + (ger ? " Con el horario, Punto calcula solo los minutos de una llegada tarde." : "") + '</p>') + '</div>' +
+      '<div class="card"><div class="card-h"><h3>Datos</h3></div>' + (datos || '<p class="nota" style="padding-top:12px;margin:0">Sin cargar.</p>') + '</div></div></div>';
+}
+/** Después de guardar algo: lo que se está mirando, con lo del servidor. */
+function emTrasGuardar(anio){
+  if(EM.id) abrirFichaEm(EM.id, anio || EM.f.anio); else traerEmpleados();
+  traerCumplesEm().catch(() => {});
+}
+
+/* ---- las ventanas */
+/** Una ventana: se cierra con la X, Cancelar o Escape, nunca tocando afuera.
+    cuida: si se escribió algo, pregunta antes de cerrar. alGuardar devuelve
+    el error para mostrar (o nada, si ya la cerró). */
+function emVentana(o){
+  const vieja = document.querySelector(".em-vent"); if(vieja) vieja.remove();
+  const fondo = document.createElement("div"), vuelve = document.activeElement;
+  fondo.className = "envio em-vent";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(' + (o.ancho || 520) + 'px,100%)" role="dialog" aria-modal="true" aria-label="' + atrib(o.titulo) + '" tabindex="-1">' +
+    '<div class="envio-h"><h3>' + txt(o.titulo) + '</h3><button class="x" type="button" data-em-cerrar aria-label="cerrar">×</button></div>' + o.html +
+    '<p class="em-err" role="alert" hidden></p><div class="envio-acc"><button class="b2" type="button" data-em-cerrar>Cancelar</button><button class="b1" type="button" data-em-ok>' + txt(o.ok || "Guardar") + '</button></div></div>';
+  document.body.appendChild(fondo);
+  let tocado = false, guardando = false;
+  const v = { fondo, $: s => fondo.querySelector(s), ok: fondo.querySelector("[data-em-ok]"),
+    error(t){ const e = fondo.querySelector(".em-err"); e.textContent = t || ""; e.hidden = !t; if(t) e.scrollIntoView({ block:"nearest" }); },
+    cerrar(){ fondo.remove(); try{ if(vuelve && vuelve.isConnected) vuelve.focus(); }catch(e){} } };
+  const salir = () => {
+    if(guardando) return;
+    if(o.cuida && tocado && !confirm("¿Cerrar sin guardar? Se pierde lo que cargaste.")) return;
+    v.cerrar();
+  };
+  const guardar = async () => {
+    if(guardando || v.ok.disabled) return;
+    guardando = true; v.ok.disabled = true; v.error("");
+    let mal = "";
+    try{ mal = await o.alGuardar(v); }catch(e){ mal = "No se pudo: " + ((e && e.message) || e); }
+    guardando = false;
+    if(fondo.isConnected){ v.ok.disabled = false; v.error(mal); }
+  };
+  fondo.addEventListener("input", () => { tocado = true; });
+  fondo.addEventListener("keydown", e => {
+    if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); salir(); }
+    // En la ficha no: se guardaría a medio cargar.
+    else if(e.key === "Enter" && !o.cuida && e.target.tagName === "INPUT" && e.target.type !== "checkbox" && e.target.type !== "file"){ e.preventDefault(); guardar(); }
+  });
+  fondo.addEventListener("click", e => {
+    if(e.target.closest("[data-em-cerrar]")) salir(); else if(e.target.closest("[data-em-ok]")) guardar();
+  });
+  fondo.firstChild.focus();
+  return v;
+}
+const emCampo = (rotulo, control, ancho) => '<div class="campo' + (ancho ? " ancho" : "") + '"><label>' + rotulo + '</label>' + control + '</div>';
+/** Cada rótulo, unido a su casillero (para tocarlo y para el lector de pantalla). */
+function emRotulos(caja){
+  caja.querySelectorAll(".campo").forEach(c => {
+    const l = c.querySelector("label"), i = c.querySelector("input, select, textarea"); if(!l || !i) return;
+    if(!i.id) i.id = "em" + Math.random().toString(36).slice(2, 9);
+    l.htmlFor = i.id;
+  });
+}
+const EM_ARCHIVO = '<input type="file" accept="image/*,application/pdf" data-n="archivo">';
+/** El archivo elegido, listo para mandar: {tipo, nombre, datos}; null si no hay, o el error. */
+async function emArchivo(input){
+  const a = input && input.files && input.files[0]; if(!a) return null;
+  let x; try{ x = await encogerParaLaIA(a); }catch(e){ return "No pude leer ese archivo: elegilo de nuevo."; }
+  if(["image/jpeg","image/png","image/webp","application/pdf"].indexOf(x.mime) < 0) return "El archivo tiene que ser una foto (JPG o PNG) o un PDF.";
+  if(x.base64.length > 8e6) return "Ese archivo pesa más de 6 MB: sacale una foto o mandá un PDF más liviano.";
+  return { tipo: x.mime, nombre: a.name, datos: x.base64 };
+}
+
+/* Anotar una novedad. Una falta de hoy son tres toques: Anotar, Falta, Guardar. */
+/** Cuánto puede durar cada tipo: lo primero es lo que se propone. */
+const EM_DURA = { falta:["dia","dias"], medica:["rato","dia","dias"], colegio:["rato","dia"], otra:["rato","dia","dias"], vacaciones:["dias"] };
+const EM_DURA_TXT = { rato:"Un rato", dia:"El día entero", dias:"Varios días" };
+function abrirNovedadEm(e){
+  const ger = emAcceso() === "gerencia", hoy = emHoy(), idLocal = pgMarca();
+  const val = { tipo:"", dura:"", desde:hoy, hasta:"", horaDesde:"", horaHasta:"", justificada:false, sancion:"", dias:"", nota:"" };
+  const v = emVentana({ titulo: e.nombre, html:
+    '<p class="envio-n">¿Qué pasó?</p><div class="em-tipos">' + emTiposPara(ger).map(t => '<button type="button" data-em-tipo="' + t + '" aria-pressed="false">' + EM_TIPOS[t] + '</button>').join("") + '</div><div data-em-campos></div>',
+    async alGuardar(){
+      leer();
+      const dura = EM_DURA[val.tipo] ? val.dura : "", rato = dura === "rato", varios = dura === "dias";
+      if(varios && !val.hasta) return "Poné hasta qué día.";
+      if(rato && !val.horaDesde) return "Poné desde qué hora, o elegí «El día entero».";
+      const archivo = await emArchivo(v.$('[data-n="archivo"]'));
+      if(typeof archivo === "string") return archivo;
+      // Solo lo que se ve para ese tipo: si cambió de tipo, lo otro no va.
+      const c = { accion:"novedad", yo: soyYo(), idLocal, empleadoId: e.id, tipo: val.tipo, desde: val.desde, hasta: varios ? val.hasta : "",
+        horaDesde: rato || val.tipo === "tarde" || val.tipo === "antes" ? val.horaDesde : "", horaHasta: rato ? val.horaHasta : "",
+        justificada: val.justificada, sancion: val.sancion, dias: val.dias, nota: val.nota, archivo };
+      let r = await pedirJson("POST", EM_URL, c);
+      if(r.aviso){
+        if(!confirm(r.aviso + " ¿La anoto igual?")) return "No se anotó. " + r.aviso;
+        r = await pedirJson("POST", EM_URL, Object.assign(c, { confirmar:true }));
+      }
+      if(r.error) return r.error;
+      v.cerrar();
+      // Si era un reintento vale lo que entró la primera vez: se dice cuál.
+      toast((r.yaEstaba ? "Ya había quedado anotado: " : "Anotado: ") + emTitulo(r.novedad) + " " + emCuando(r.novedad) + ".");
+      emTrasGuardar(+r.novedad.desde.slice(0, 4));
+    } });
+  const caja = v.$("[data-em-campos]");
+  v.ok.disabled = true;
+  function leer(){
+    caja.querySelectorAll("[data-n]").forEach(i => { if(i.dataset.n !== "archivo") val[i.dataset.n] = i.type === "checkbox" ? i.checked : i.value.trim(); });
+  }
+  function ayuda(){
+    const p = caja.querySelector("[data-em-ayuda]"); let t = "";
+    if(val.tipo === "tarde" && val.desde && val.horaDesde){
+      const x = emTarde(e.horario, val.desde, val.horaDesde);
+      t = x ? "Entraba a las " + x.entra + ": llegó " + emCuantos(x.min, "minuto", "minutos") + " tarde."
+        : emHorarioFilas(e.horario).length ? "Según su horario, a esa hora no estaba llegando tarde: se anota sin los minutos." : "No tiene el horario cargado en la ficha: se anota sin los minutos.";
+    }
+    if(val.tipo === "vacaciones" && val.desde && val.hasta >= val.desde)
+      t = emCuantos(Math.round((Date.parse(val.hasta) - Date.parse(val.desde)) / 864e5) + 1, "día corrido", "días corridos") + ", con los francos adentro." +
+        (e.vacacionesDias ? " Por año le tocan " + e.vacacionesDias + "." : "");
+    p.textContent = t; p.hidden = !t;
+  }
+  function pintar(){
+    const t = val.tipo, dura = EM_DURA[t] || [];
+    if(dura.length && dura.indexOf(val.dura) < 0) val.dura = dura[0];
+    const varios = dura.length && val.dura === "dias", rato = dura.length && val.dura === "rato";
+    const hora = (n, r) => emCampo(r, '<input type="time" data-n="' + n + '" value="' + atrib(val[n]) + '">');
+    const elegido = caja.querySelector('[data-n="archivo"]');
+    caja.innerHTML = '<div class="campos">' +
+      (dura.length > 1 ? '<div class="campo ancho"><div class="modo" role="group" aria-label="Cuánto duró">' + dura.map(x => '<button type="button" data-em-dura="' + x + '" aria-pressed="' + (x === val.dura) + '">' + EM_DURA_TXT[x] + '</button>').join("") + '</div></div>' : "") +
+      (t === "sancion" ? emCampo("Qué sanción", '<select data-n="sancion"><option value="">Elegí…</option>' + Object.keys(EM_SANCION).map(s => '<option value="' + s + '"' + (s === val.sancion ? " selected" : "") + '>' + EM_SANCION[s] + '</option>').join("") + '</select>') : "") +
+      emCampo(varios ? "Desde" : "Día", '<input type="date" data-n="desde" value="' + atrib(val.desde) + '">') +
+      (varios ? emCampo("Hasta (ese día incluido)", '<input type="date" data-n="hasta" value="' + atrib(val.hasta) + '">') : "") +
+      (t === "tarde" ? hora("horaDesde", "A qué hora llegó") : t === "antes" ? hora("horaDesde", "A qué hora se fue") : rato ? hora("horaDesde", "Desde qué hora") + hora("horaHasta", "Hasta (si volvió)") : "") +
+      (t === "sancion" && val.sancion === "suspension" ? emCampo("Cuántos días", '<input type="number" min="1" max="90" inputmode="numeric" data-n="dias" value="' + atrib(val.dias) + '">') : "") +
+      emCampo(t === "otra" || t === "sancion" ? "Motivo" : "Nota (opcional)", '<textarea data-n="nota" maxlength="500" rows="2">' + txt(val.nota) + '</textarea>', true) +
+      (ger && ["tarde","antes","cumple"].indexOf(t) < 0 ? emCampo(t === "medica" || t === "falta" ? "Certificado (foto o PDF, opcional)" : "Archivo (foto o PDF, opcional)", EM_ARCHIVO, true) : "") + '</div>' +
+      (t === "falta" ? '<label class="em-tilde"><input type="checkbox" data-n="justificada"' + (val.justificada ? " checked" : "") + '> Está justificada</label>' : "") +
+      '<p class="em-pie" data-em-ayuda hidden></p><p class="em-pie">' + (t === "sancion" ? "La ve <b>solo Gerencia</b>."
+        : t === "medica" ? (ger ? "El encargado ve que hubo una salida médica, pero la nota y el certificado los ve <b>solo Gerencia</b>." : "La nota la ve <b>solo Gerencia</b>: después de guardar no te aparece.")
+        : ger ? "La ve también el encargado de la sucursal" + (["tarde","antes","cumple"].indexOf(t) < 0 ? ", sin el archivo." : ".") : "La ve también Gerencia.") + '</p>';
+    // Cambiar de tipo no le saca el archivo que ya eligió.
+    const nuevo = caja.querySelector('[data-n="archivo"]');
+    if(nuevo && elegido && elegido.files.length) nuevo.replaceWith(elegido);
+    emRotulos(caja); ayuda();
+  }
+  v.fondo.addEventListener("click", ev => {
+    const t = ev.target.closest("[data-em-tipo]"), d = ev.target.closest("[data-em-dura]"); if(!t && !d) return;
+    leer();
+    if(t){ val.tipo = t.dataset.emTipo; v.ok.disabled = false; v.fondo.querySelectorAll("[data-em-tipo]").forEach(b => b.setAttribute("aria-pressed", String(b === t))); }
+    else val.dura = d.dataset.emDura;
+    v.error(""); pintar();
+    if(d) caja.querySelector('[data-em-dura="' + val.dura + '"]').focus();
+  });
+  v.fondo.addEventListener("input", ev => {
+    leer();
+    if(ev.target.dataset.n === "sancion"){ pintar(); caja.querySelector('[data-n="sancion"]').focus(); } else ayuda();
+  });
+}
+
+/* La ficha: alcanza con el nombre y la sucursal. */
+function abrirFormEm(e){
+  const nuevo = !e, idLocal = pgMarca(), x = e || {}, sucIni = nuevo ? EM.suc : x.sucursal;
+  const inp = (n, extra) => '<input data-n="' + n + '" value="' + atrib(x[n]) + '" autocomplete="off" ' + (extra || "") + '>';
+  const op = (val, t, sel) => '<option value="' + atrib(val) + '"' + (sel ? " selected" : "") + '>' + txt(t) + '</option>';
+  const us = ((EM.d && EM.d.usuarios) || []).slice();
+  if(x.usuario && !us.some(u => u.usuario === x.usuario)) us.push({ usuario: x.usuario, nombre: x.usuario + " (desactivado)" });
+  const tramo = (d, t, segundo) => '<span class="em-tr"' + (segundo ? " data-t2" + (t ? "" : " hidden") : "") + '>' + (segundo ? "y " : "") + ["entra","sale"].map((q, k) =>
+    '<input type="time" aria-label="' + EM_DIAS[d] + ", " + q + (segundo ? " (segundo turno)" : "") + '" value="' + (t ? t[k] : "") + '">').join(" a ") + '</span>';
+  const UNO = "Agregar otro turno", DOS = "Un solo turno";
+  const v = emVentana({ titulo: nuevo ? "Nueva ficha" : "Editar ficha", ancho:760, cuida:true, html:
+    '<p class="envio-n">Alcanza con el nombre y la sucursal: lo demás es opcional y se puede completar después.</p>' +
+    '<div class="campos">' +
+      emCampo("Nombre y apellido", inp("nombre", 'maxlength="80"')) +
+      emCampo("Sucursal", '<select data-n="sucursal">' + (sucIni ? "" : op("", "Elegí…", true)) + SUCURSALES.map(s => op(s.id, s.n, s.id === sucIni)).join("") + '</select>') +
+      emCampo("Puesto", inp("puesto", 'maxlength="60" placeholder="Vendedor, depósito…"')) +
+      emCampo("Ingreso", inp("ingreso", 'type="date"')) +
+      emCampo("Cumpleaños: día", '<select data-n="cumpleDia">' + op("", "—") + Array.from({ length:31 }, (_, i) => op(i + 1, i + 1, x.cumpleDia === i + 1)).join("") + '</select>') +
+      emCampo("Cumpleaños: mes", '<select data-n="cumpleMes">' + op("", "—") + EM_MESES.map((m, i) => op(i + 1, m, x.cumpleMes === i + 1)).join("") + '</select>') +
+      emCampo("Año en que nació", inp("nacAnio", 'inputmode="numeric" maxlength="4" placeholder="opcional"')) +
+      emCampo("Teléfono", inp("telefono", 'type="tel" maxlength="40"')) +
+      emCampo("DNI", inp("documento", 'inputmode="numeric" maxlength="20"')) +
+      emCampo("En una emergencia, avisar a", inp("emergencia", 'maxlength="120" placeholder="nombre y teléfono"')) +
+      emCampo("Días de vacaciones por año", inp("vacacionesDias", 'inputmode="numeric" maxlength="2" placeholder="opcional"')) +
+      emCampo("Sueldo", '<input data-n="sueldo" value="' + (x.sueldo ? plata2(x.sueldo) : "") + '" autocomplete="off" inputmode="decimal" placeholder="opcional">') +
+      emCampo("Su usuario de Punto", '<select data-n="usuario">' + op("", "Sin unir") + us.map(u => op(u.usuario, u.nombre, u.usuario === x.usuario)).join("") + '</select>') +
+      emCampo("Notas", '<textarea data-n="notas" maxlength="2000" rows="2">' + txt(x.notas) + '</textarea>', true) +
+    '</div>' +
+    '<p class="em-pie">El encargado ve el nombre, el puesto, el cumpleaños (sin el año) y el horario; lo demás, <b>solo Gerencia</b>. El sueldo es un dato: Punto no calcula nada con él. Al que es encargado conviene unirle su usuario: así no puede anotar en su propia ficha.</p>' +
+    '<h4 class="em-sub">Horario</h4><p class="em-pie" style="padding-top:6px">El día que no trabaja va en blanco. <button type="button" class="link-chico" data-em-copiar>Copiar el lunes de martes a viernes</button></p>' +
+    '<div style="padding-top:8px">' + EM_DIAS.map((d, i) => { const h = (x.horario && x.horario[i]) || []; return '<div class="em-hd"><span>' + d + '</span>' + tramo(i, h[0]) + tramo(i, h[1], true) +
+      '<button type="button" class="link-chico" data-em-turno>' + (h[1] ? DOS : UNO) + '</button></div>'; }).join("") + '</div>',
+    async alGuardar(){
+      const c = { accion:"ficha", yo: soyYo(), idLocal };
+      if(!nuevo){ c.id = x.id; c.version = x.version; }
+      v.fondo.querySelectorAll("[data-n]").forEach(i => { c[i.dataset.n] = i.value.trim(); });
+      if(c.sueldo) c.sueldo = aNum(c.sueldo) || -1;
+      c.horario = filas.map(f => turnos(f).filter(t => t[0] || t[1]));
+      const r = await pedirJson("POST", EM_URL, c);
+      if(r.error) return r.error;
+      v.cerrar();
+      toast(r.yaEstaba ? "Esa ficha ya había quedado guardada antes: revisá que esté como la querés." : nuevo ? "Ficha creada." : "Ficha guardada.");
+      abrirFichaEm(r.id, EM.f && EM.f.anio);
+      traerCumplesEm().catch(() => {});
+    } });
+  const filas = [...v.fondo.querySelectorAll(".em-hd")];
+  const turnos = f => [...f.querySelectorAll(".em-tr")].map(t => [...t.querySelectorAll("input")].map(y => y.value));
+  const segundo = (f, si) => {
+    const t = f.querySelector("[data-t2]"); t.hidden = !si;
+    if(!si) t.querySelectorAll("input").forEach(y => { y.value = ""; });
+    f.querySelector("[data-em-turno]").textContent = si ? DOS : UNO;
+  };
+  v.fondo.addEventListener("click", ev => {
+    const b = ev.target.closest("[data-em-turno]");
+    if(b){ const f = b.closest(".em-hd"); segundo(f, f.querySelector("[data-t2]").hidden); return; }
+    if(!ev.target.closest("[data-em-copiar]")) return;
+    const lunes = turnos(filas[0]);
+    if(!lunes[0][0] || !lunes[0][1]){ v.error("Primero poné el horario del lunes."); return; }
+    v.error("");
+    for(const f of filas.slice(1, 5)){
+      segundo(f, !!(lunes[1][0] || lunes[1][1]));
+      f.querySelectorAll(".em-tr").forEach((t, k) => t.querySelectorAll("input").forEach((y, j) => { y.value = lunes[k][j]; }));
+    }
+    v.fondo.dispatchEvent(new Event("input"));
+  });
+  emRotulos(v.fondo);
+  if(nuevo) v.$('[data-n="nombre"]').focus();
+}
+/** Una ventana corta con un motivo (anular, dar de baja). */
+function emConMotivo(o){
+  const v = emVentana({ titulo: o.titulo, ok: o.titulo, ancho:460, html: '<p class="envio-n">' + o.texto + '</p><div class="campos">' +
+      (o.fecha ? emCampo("Último día", '<input type="date" data-n="fecha" value="' + emHoy() + '" max="' + emHoy() + '">', true) : "") +
+      emCampo(o.rotulo, '<input data-n="motivo" maxlength="200" autocomplete="off">', true) + '</div>',
+    async alGuardar(){
+      const c = Object.assign({ yo: soyYo(), motivo: v.$('[data-n="motivo"]').value.trim() }, o.pedido);
+      if(o.fecha) c.fecha = v.$('[data-n="fecha"]').value;
+      const r = await pedirJson("POST", EM_URL, c);
+      if(r.error) return r.error;
+      v.cerrar(); toast(o.listo); emTrasGuardar();
+    } });
+  emRotulos(v.fondo);
+  v.$('[data-n="motivo"]').focus();
+}
+function adjuntarEm(id){
+  const v = emVentana({ titulo:"Adjuntar un archivo", ok:"Adjuntar", ancho:460, html: '<p class="envio-n">Una foto o un PDF, por ejemplo el certificado. Lo ve <b>solo Gerencia</b>.</p><div class="campos">' + emCampo("Archivo", EM_ARCHIVO, true) + '</div>',
+    async alGuardar(){
+      const archivo = await emArchivo(v.$('[data-n="archivo"]'));
+      if(!archivo) return "Elegí el archivo.";
+      if(typeof archivo === "string") return archivo;
+      const r = await pedirJson("POST", EM_URL, { accion:"adjuntar", yo: soyYo(), id, archivo });
+      if(r.error) return r.error;
+      v.cerrar(); toast("Archivo adjuntado."); emTrasGuardar();
+    } });
+  emRotulos(v.fondo);
+}
+document.getElementById("v-empleados").addEventListener("click", async ev => {
+  const b = ev.target.closest("button"); if(!b) return;
+  const k = b.dataset, e = EM.f && EM.f.empleado;
+  if(b.id === "emNueva") abrirFormEm(null);
+  else if("emOtra" in k) traerEmpleados();
+  else if("emVolver" in k) pintarEmpleados();
+  else if("emEditar" in k) abrirFormEm(e);
+  else if(k.emFicha) abrirFichaEm(k.emFicha);
+  else if(k.emAnotar){ const q = EM.id ? e : EM.d.empleados.find(z => z.id === k.emAnotar); if(q) abrirNovedadEm(q); }
+  else if(k.emAdj) adjuntarEm(k.emAdj);
+  else if(k.emAnular){
+    const n = EM.f.novedades.find(z => z.id === k.emAnular);
+    if(n) emConMotivo({ titulo:"Anular", rotulo:"Por qué se anula", listo:"Anulado.", pedido:{ accion:"anular", id:n.id },
+      texto: "<b>" + txt(emTitulo(n)) + "</b> " + txt(emCuando(n)) + ". Deja de contar, pero queda tachado en la ficha: no se borra." });
+  }
+  else if("emBaja" in k) emConMotivo({ titulo:"Dar de baja", rotulo:"Motivo (opcional)", fecha:true, listo:"La ficha quedó de baja.", pedido:{ accion:"baja", id:e.id, version:e.version },
+    texto: "<b>" + txt(e.nombre) + "</b> sale de la lista y de los cumpleaños. La ficha queda guardada con toda su historia, y se puede reincorporar." +
+      (e.usuario ? " Su usuario de Punto sigue entrando: si corresponde, desactivalo en Usuarios." : "") });
+  else if("emReinc" in k){
+    if(!confirm("¿Reincorporar a " + e.nombre + "? Vuelve a la lista con toda su historia.")) return;
+    b.disabled = true;
+    const r = await pedirJson("POST", EM_URL, { accion:"volver", yo: soyYo(), id:e.id, version:e.version });
+    b.disabled = false;
+    if(r.error){ toast(r.error); return; }
+    toast("La ficha volvió a la lista."); emTrasGuardar();
+  }
+});
+document.getElementById("v-empleados").addEventListener("change", ev => {
+  const t = ev.target;
+  if(t.id === "emSuc"){ EM.suc = t.value; pintarListaEm(); }
+  else if(t.id === "emBajas"){ EM.bajas = t.checked; pintarListaEm(); }
+  else if(t.id === "emAnio"){ EM.anio = +t.value; traerEmpleados(); }
+  else if("emAnio" in t.dataset) abrirFichaEm(EM.id, +t.value);
+});
+document.getElementById("emBusca").addEventListener("input", ev => { EM.busca = ev.target.value; pintarListaEm(); });
+
+/* ---- los cumpleaños: la franja de arriba (el día antes y el mismo día) y el
+   aviso al celular (pushPintar: una suscripción sola, la misma que la de pagos). */
+const EM_AVISO_KEY = "punto.empleados.avisoCerrado";
+async function traerCumplesEm(){
+  if(!emAcceso()) return;
+  const d = await pedirJson("GET", EM_URL + "?aviso=1");
+  if(d.error || !Array.isArray(d.cumples)) return;
+  const b = document.getElementById("emAviso"), clave = d.hoy + "|" + d.cumples.map(c => c.id).join(",");
+  let cerrado = ""; try{ cerrado = localStorage.getItem(EM_AVISO_KEY) || ""; }catch(e){}
+  if(!d.cumples.length || cerrado === clave){ b.hidden = true; return; }
+  // Sin la edad: la franja se ve en el mostrador.
+  const frase = faltan => {
+    const l = d.cumples.filter(c => c.faltan === faltan).map(c => "<b>" + txt(c.nombre) + "</b>"); if(!l.length) return "";
+    return (faltan ? "Mañana " : "Hoy ") + (l.length === 1 ? "cumple años " + l[0] : "cumplen años " + l.slice(0, -1).join(", ") + " y " + l[l.length - 1]) + ".";
+  };
+  b.dataset.emVisto = clave;
+  b.innerHTML = "<span>🎂 " + [frase(0), frase(1)].filter(Boolean).join(" ") + "</span>" +
+    '<button class="b1 pg-ir" type="button" data-em-ir>Ver el fichero</button><button class="pg-x" type="button" data-em-x aria-label="Ocultar el aviso" title="Ocultar por hoy">×</button>';
+  b.hidden = false;
+}
+document.getElementById("emAviso").addEventListener("click", ev => {
+  const b = document.getElementById("emAviso");
+  if(ev.target.closest("[data-em-ir]")){ abrirVista("empleados"); return; }
+  if(!ev.target.closest("[data-em-x]")) return;
+  try{ localStorage.setItem(EM_AVISO_KEY, b.dataset.emVisto || ""); }catch(e){}
+  b.hidden = true;
+});
+setTimeout(() => { traerCumplesEm().catch(() => {}); }, 3500);
+setInterval(() => { traerCumplesEm().catch(() => {}); }, 30 * 60e3);
+/** El otro aviso es el de pagos, si le toca: van con la misma suscripción. */
+const EM_PUSH = { caja:"emPush", url: EM_URL, aviso:"el aviso de cumpleaños", cuando:"si alguien cumple años ese día o al día siguiente",
+  puede: () => !!emAcceso(), otro: () => pgPushPuede() ? "el de pagos" : "" };
+function emPushPintar(){ pushPintar(EM_PUSH).catch(() => {}); }
+document.getElementById("emPush").addEventListener("click", ev => pushTocar(ev, EM_PUSH));
 
 restaurarLocalAntes();
 cargarSeis(); pintarCadena();

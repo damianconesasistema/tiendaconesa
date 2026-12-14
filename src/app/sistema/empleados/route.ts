@@ -213,7 +213,7 @@ export async function POST(req: Request): Promise<Response> {
       const r = await crearFicha(p, yo.usuario);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba) await registrar("Punto: creó la ficha de un empleado", r.empleado.nombre, yo.usuario);
-      return json({ ok: true, id: r.empleado.id });
+      return json({ ok: true, id: r.empleado.id, yaEstaba: r.yaEstaba });
     }
     if (c.accion === "baja") {
       const b = limpiarBaja(c, hoy);

@@ -476,7 +476,7 @@ export function limpiarNovedad(x: unknown, hoy: string, horario: Horario): Noved
 export function limpiarBaja(x: unknown, hoy: string): { fecha: string; motivo: string } | string {
   const o = objeto(x);
   if (!o || !fechaValida(o.fecha) || o.fecha < "1950-01-01") return "Poné la fecha de la baja.";
-  if (o.fecha > hoy) return "Esa fecha todavía no llegó: dalo de baja ese día.";
+  if (o.fecha > hoy) return "Esa fecha todavía no llegó: la baja se carga ese día.";
   return { fecha: o.fecha, motivo: texto(o.motivo, 200) };
 }
 

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.99";
+export const APP_VERSION = "V.0.12.100";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.100",
+    date: "2026-12-14",
+    changes: [
+      "Fichero de empleados, en Gerencia → Empleados: la ficha de cada uno con su horario y su cumpleaños, y todo lo que se anota en el año: faltas, llegadas tarde, salidas médicas, de cumpleaños y por acto de colegio, vacaciones y sanciones. Los días de vacaciones y el sueldo son opcionales.",
+      "Aviso de cumpleaños arriba en Punto, el día antes y el mismo día, y al celular a las 7 para quien lo prenda.",
+      "Quién entra se elige en Usuarios, en «Fichero de empleados»: No, Encargado o Gerencia. El encargado ve a la gente de sus sucursales y anota faltas y salidas, pero no ve sanciones, certificados ni sueldos. Quien administra los usuarios lo ve entero; al resto no le aparece.",
+      "Nada se borra: lo mal cargado se anula y queda tachado, y la ficha del que se va queda de baja.",
+      "Avisos al celular: a un usuario desactivado ya no le llega ninguno, tampoco el de pagos.",
+    ],
+  },
   {
     version: "V.0.12.99",
     date: "2026-12-12",

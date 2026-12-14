@@ -4,7 +4,7 @@
 // ventas y esas cosas que no diga", "solo ayuda con el sistema en el uso".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AYUDA, GRUPOS_AYUDA } from "../../src/lib/punto-ayuda.ts";
 import { AREAS_PUNTO, esPermisoPunto, leerPunto } from "../../src/lib/punto-permisos.ts";
@@ -94,4 +94,20 @@ test("la ayuda explica los envíos a Córdoba", () => {
     assert.ok(s.includes(que), "envios: falta " + que);
   for (const p of ["transferencia de depositos", "cordoba", "pasar mercaderia"]) assert.ok(t.palabras.includes(p), "el buscador no encuentra: " + p);
   assert.match(textos(AYUDA.find((x) => x.id === "comprobantes")!).join(" "), /Envíos a Córdoba/, "comprobantes: falta el tipo Envíos a Córdoba");
+});
+
+// El fichero de empleados. No es un permiso de Punto (el que tiene "todo"
+// tampoco lo ve si no se lo dan), así que el tema tampoco va por permisos.
+test("la ayuda explica el fichero de empleados, solo al que lo ve", () => {
+  const t = AYUDA.find((x) => x.id === "empleados");
+  assert.ok(t, "falta el tema empleados");
+  assert.equal(t.empleados, true);
+  assert.deepEqual(AYUDA.filter((x) => x.empleados).map((x) => x.id), ["empleados"]);
+  const s = textos(t).join(" ");
+  for (const que of ["Gerencia", "**Empleados**", "**Nueva ficha**", "**Anotar**", "**Anular**", "Fichero de empleados", "cumpleaños", "vacaciones", "sueldo", "sanciones", "encargado", "certificado"])
+    assert.ok(s.includes(que), "empleados: falta " + que);
+  for (const p of ["falta", "cumpleaños", "llegada tarde", "vacaciones", "sancion"]) assert.ok(t.palabras.includes(p), "el buscador no encuentra: " + p);
+  const punto = readFileSync(fileURLToPath(new URL("../../src/app/sistema/punto.ts", import.meta.url)), "utf8");
+  assert.match(punto, /filter\(t => t\.empleados \? !!emAcceso\(\) :/, "la página lo muestra solo con el acceso");
+  assert.match(textos(AYUDA.find((x) => x.id === "usuarios")!).join(" "), /Fichero de empleados/, "usuarios: falta cómo se da el acceso");
 });
