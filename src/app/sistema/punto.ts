@@ -26573,10 +26573,13 @@ function pintarCumplesCls(){
   b.innerHTML = "<b>Próximos cumpleaños</b>" + l.map(c => emCumpleBoton(c, "data-cls-cumple")).join("") +
     (t.length > l.length ? '<button type="button" class="link-chico" data-cls-mas>y ' + (t.length - l.length) + ' más</button>' : "");
 }
-clsG("clsCumples").addEventListener("click", ev => {
+clsG("clsCumples").addEventListener("click", async ev => {
   if(ev.target.closest("[data-cls-mas]")){ CLS_CUMPLES.todos = true; pintarCumplesCls(); return; }
   const b = ev.target.closest("[data-cls-cumple]"); if(!b) return;
-  const c = CLSX.lista.find(x => x.id === b.dataset.clsCumple);
+  const id = b.dataset.clsCumple, buscar = () => CLSX.lista.find(x => x.id === id);
+  // Lo pudo cargar otro puesto después de que se trajo la lista: se pide de nuevo.
+  if(!buscar()){ CLSX.en = 0; await pintarClientesV(); }
+  const c = buscar();
   if(c) abrirFormCls(c); else toast("Todavía estoy trayendo los clientes: probá de nuevo en unos segundos.");
 });
 clsG("clsPush").addEventListener("click", ev => pushTocar(ev, CLS_PUSH));

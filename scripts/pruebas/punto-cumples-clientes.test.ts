@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { sinCumple } from "../../src/lib/punto-empleados-reglas.ts";
 
 const leer = (r: string) => readFileSync(new URL("../../" + r, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const CAMPOS = ["cumpleDia", "cumpleMes", "nacAnio"];
@@ -50,6 +51,22 @@ test("los cumpleaños de clientes son de quien tiene Clientes", () => {
   const push = leer("src/lib/punto-push.ts");
   const arma = entre(push, "async function cumplesDeClientesHoy(", "\n}");
   assert.match(arma, /!puedePunto\(yo\.permisos, "clientes"\)\) return "sin permiso"/);
+});
+
+// Revisión del 14/12/2026: la búsqueda de la venta, que no pide Clientes,
+// traía también la fecha de nacimiento.
+test("el cumpleaños no viaja a quien no tiene Clientes", () => {
+  const c = { id: "c1", nombre: "Ana Prueba", telefono: "351", cumpleDia: 5, cumpleMes: 3, nacAnio: 1985 };
+  assert.deepEqual(sinCumple(c), { id: "c1", nombre: "Ana Prueba", telefono: "351" });
+  assert.equal(c.cumpleDia, 5, "no toca el original");
+  const ruta = leer("src/app/sistema/clientes/route.ts");
+  for (const f of ["clientesPorIds(", "buscarClientes("]) {
+    const linea = ruta.split("\n").find((l) => l.includes("await " + f));
+    assert.match(linea ?? "", /\.map\(sinCumple\)/, f);
+  }
+  // Los que contestan la ficha sin pedir Clientes: el alta y la cuenta corriente.
+  for (const [m, hasta] of [["export async function POST(", "const NOMBRE_CAMPO"], ["export async function PATCH(", "No pude guardar: probá"]])
+    assert.match(entre(ruta, m, hasta), /cliente: puedePunto\(yo\.permisos, "clientes"\) \? cliente : sinCumple\(cliente\)/, m);
 });
 
 test("cada aviso del celular toma su propio día y abre su pantalla", () => {

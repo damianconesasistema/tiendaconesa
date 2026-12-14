@@ -11,6 +11,7 @@ import {
   SIN_PERMISO_LIMITE,
 } from "@/lib/punto-clientes";
 import { camposCCDelImport, pesosTxt } from "@/lib/punto-cobranzas-reglas";
+import { sinCumple } from "@/lib/punto-empleados-reglas";
 import { hoyAR } from "@/lib/punto-pagos-reglas";
 import { nombreSucursalPunto, puedePunto } from "@/lib/punto-permisos";
 import { HORA_AVISO, accionPush, clavesVapid } from "@/lib/punto-push";
@@ -101,8 +102,8 @@ export async function GET(req: Request): Promise<Response> {
   }
   try {
     const ids = u.searchParams.get("ids");
-    if (ids != null) return json({ clientes: await clientesPorIds(ids.split(",").map((s) => s.trim())) });
-    return json({ clientes: await buscarClientes(u.searchParams.get("q") ?? "") });
+    if (ids != null) return json({ clientes: (await clientesPorIds(ids.split(",").map((s) => s.trim()))).map(sinCumple) });
+    return json({ clientes: (await buscarClientes(u.searchParams.get("q") ?? "")).map(sinCumple) });
   } catch {
     return json({ error: "No pude buscar los clientes: probá de nuevo en un momento." });
   }
@@ -197,7 +198,7 @@ export async function POST(req: Request): Promise<Response> {
         cliente.cuit ? `CUIT ${cliente.cuit}` : cliente.dni ? `DNI ${cliente.dni}` : null,
         quien,
       );
-    return json({ ok: true, cliente, yaEstaba });
+    return json({ ok: true, cliente: puedePunto(yo.permisos, "clientes") ? cliente : sinCumple(cliente), yaEstaba });
   } catch {
     return json({ error: "No pude guardar el cliente: probá de nuevo en un momento." });
   }
@@ -310,7 +311,7 @@ export async function PATCH(req: Request): Promise<Response> {
         `Límite ${pesosTxt(cliente.limite)}${antes.ccHabilitada ? ` (antes ${pesosTxt(antes.limite)})` : ""}`,
         quien,
       );
-    return json({ ok: true, cliente });
+    return json({ ok: true, cliente: puedePunto(yo.permisos, "clientes") ? cliente : sinCumple(cliente) });
   } catch {
     return json({ error: "No pude guardar: probá de nuevo en un momento." });
   }

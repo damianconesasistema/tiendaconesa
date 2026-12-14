@@ -354,6 +354,10 @@ test("la fecha de cumpleaños: día y mes, y el año si se sabe", () => {
   assert.deepEqual(leerCumple("20", "12", ""), { cumpleDia: 20, cumpleMes: 12, nacAnio: null });
   assert.deepEqual(leerCumple(29, 2, null), { cumpleDia: 29, cumpleMes: 2, nacAnio: null }, "sin el año vale");
   assert.deepEqual(leerCumple(1, 3, "1985"), { cumpleDia: 1, cumpleMes: 3, nacAnio: 1985 });
+  // Con un año que todavía no llegó decía "hoy (cumple -4)".
+  const este = new Date().getUTCFullYear();
+  assert.match(String(leerCumple(1, 3, este + 1)), /año/i);
+  assert.deepEqual(leerCumple(1, 1, este), { cumpleDia: 1, cumpleMes: 1, nacAnio: este });
   for (const [d, m, a] of [[31, 4, ""], [10, "", ""], ["", 5, ""], ["", "", 1990], [29, 2, 1991], [0, 1, ""], [1, 13, ""], ["x", 1, ""]])
     assert.match(leerCumple(d, m, a) as string, /cumpleaños/i, [d, m, a].join("/"));
   for (const a of [85, 1800, "85", 2500]) assert.match(leerCumple(1, 3, a) as string, /año/i, String(a));
@@ -398,4 +402,13 @@ test("reintentar un cambio de la ficha que ya entró no da error", () => {
   assert.equal(yaGuardado({ ...fila, nombre: "Otro" }, 3, data), false, "la cambió otro");
   assert.equal(yaGuardado({ ...fila, horario: [[], [], [], [], [], [], []] }, 3, data), false);
   assert.equal(yaGuardado(fila, 4, data), false);
+});
+
+// Una página abierta de la V.0.12.100 muestra una sola sucursal de las que
+// haya: si cambiaba el teléfono, borraba la otra sin avisar.
+test("una página de antes no puede cambiar una ficha: pide recargar", () => {
+  const f = (x: object) => limpiarFicha({ idLocal: "loc-1", nombre: "Ana Prueba", ...x });
+  assert.match(String(f({ id: "emp-1", sucursal: "srl" })), /recargá la página/i);
+  assert.equal(typeof f({ id: "emp-1", sucursal: ["srl"] }), "object");
+  assert.equal(typeof f({ sucursal: "srl" }), "object", "una ficha nueva no pisa nada");
 });

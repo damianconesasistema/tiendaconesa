@@ -353,12 +353,19 @@ export function leerCumple(dia: unknown, mes: unknown, anio: unknown): FechaCump
   let nacAnio: number | null = null;
   if (!vacio(anio)) {
     nacAnio = entero(anio);
-    if (!(nacAnio >= 1920 && nacAnio <= 2100)) return "El año de nacimiento no parece bien: ponelo con cuatro números o dejalo vacío.";
+    if (!(nacAnio >= 1920 && nacAnio <= new Date().getUTCFullYear())) return "El año de nacimiento no parece bien: ponelo con cuatro números o dejalo vacío.";
   }
   // Sin el año vale el 29 de febrero: se prueba con uno bisiesto.
   const p2 = (n: number) => String(n).padStart(2, "0");
   if (!fechaValida(`${nacAnio ?? 2000}-${p2(cumpleMes)}-${p2(cumpleDia)}`)) return "El cumpleaños no es una fecha que exista: elegí el día y el mes.";
   return { cumpleDia, cumpleMes, nacAnio };
+}
+
+/** La ficha de un cliente para quien no tiene Clientes: en la venta no hace falta. */
+export function sinCumple<T extends FechaCumple>(c: T): Omit<T, keyof FechaCumple> {
+  const { cumpleDia, cumpleMes, nacAnio, ...resto } = c;
+  void [cumpleDia, cumpleMes, nacAnio];
+  return resto;
 }
 
 export function limpiarFicha(x: unknown): FichaPedida | string {
@@ -367,7 +374,9 @@ export function limpiarFicha(x: unknown): FichaPedida | string {
   if (typeof o.idLocal !== "string" || !ID.test(o.idLocal)) return "No entendí la ficha: recargá la página.";
   const nombre = texto(o.nombre, 80);
   if (nombre.length < 2) return "Poné el nombre y apellido.";
-  // Llega la lista; de una página abierta de antes, una sola como texto.
+  // Llega la lista; de una página abierta de antes, una sola como texto. Esa
+  // página no muestra las demás: al guardar un cambio las borraba sin avisar.
+  if (typeof o.sucursal === "string" && o.sucursal && o.id) return "Hay una versión nueva de Punto: recargá la página y volvé a hacer el cambio.";
   const sucs: unknown[] = Array.isArray(o.sucursal) ? o.sucursal : typeof o.sucursal === "string" && o.sucursal ? o.sucursal.split(",") : [];
   if (!sucs.length || !sucs.every((s) => SUCURSALES.includes(s as string))) return "Elegí la sucursal: una o más.";
 

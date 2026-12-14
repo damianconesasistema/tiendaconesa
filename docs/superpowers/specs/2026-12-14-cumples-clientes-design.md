@@ -54,6 +54,10 @@ así.
 - Si son muchos en un día, se nombran cuatro y "y N más".
 - Empleados y clientes no se mezclan en un mismo aviso: quien tiene Clientes
   puede no tener el fichero de empleados.
+- La búsqueda de la venta no pide el permiso de Clientes: contesta la ficha sin
+  el cumpleaños (`sinCumple`).
+- Una página abierta de la V.0.12.100 ve una sola sucursal: si quiere cambiar una
+  ficha, se le pide que recargue, para que no borre las otras.
 - Tres columnas nuevas y vacías (`cumpleDia`, `cumpleMes`, `nacAnio`). La
   página manda solo lo que cambió, así que una pantalla abierta de antes no
   borra un cumpleaños. Lo que se importa de GBP llega sin fecha.
