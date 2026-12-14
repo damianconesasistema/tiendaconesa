@@ -24,6 +24,7 @@ import {
   problemaAnular,
   totalesDe,
   veFicha,
+  yaGuardado,
 } from "@/lib/punto-empleados-reglas";
 
 // El fichero de empleados en la base (migración 79). Quién ve qué y qué es
@@ -222,7 +223,7 @@ async function cambiarFichaSi(id: unknown, version: unknown, data: Prisma.PuntoE
     const r = await prisma.puntoEmpleado.updateMany({ where: { id, version }, data: { ...data, version: { increment: 1 } } });
     const e = await elEmpleado(id);
     if (!e) return NO_ESTA_FICHA;
-    return r.count ? e : CAMBIO;
+    return r.count || yaGuardado(e, version, data) ? e : CAMBIO;
   } catch (e) {
     if (repetido(e, "usuario")) return USUARIO_TOMADO;
     throw e;
@@ -300,7 +301,7 @@ const laNovedad = async (id: unknown) => {
 };
 
 /** El certificado que llega después (solo Gerencia). No pisa uno que ya está. */
-export async function adjuntarANovedad(id: unknown, a: Adjunto, quien: string): Promise<{ empleado: string } | string> {
+export async function adjuntarANovedad(id: unknown, a: Adjunto, quien: string): Promise<{ empleado: string; tipo: TipoNovedad } | string> {
   const { n, e } = await laNovedad(id);
   if (!n || !e) return NO_ESTA_NOVEDAD;
   if (n.anuladaEn) return "Esa novedad está anulada.";
@@ -311,10 +312,10 @@ export async function adjuntarANovedad(id: unknown, a: Adjunto, quien: string): 
       return "Esa novedad ya tiene un archivo: para cambiarlo, anulala y anotala de nuevo.";
     throw err;
   }
-  return { empleado: e.nombre };
+  return { empleado: e.nombre, tipo: n.tipo };
 }
 
-export async function anularNovedad(yo: Quien, id: unknown, motivo: string): Promise<{ empleado: string } | string> {
+export async function anularNovedad(yo: Quien, id: unknown, motivo: string): Promise<{ empleado: string; tipo: TipoNovedad } | string> {
   const { n, e } = await laNovedad(id);
   const no = problemaAnular(yo, e, n);
   if (no || !n || !e) return no ?? NO_ESTA_NOVEDAD;
@@ -323,5 +324,5 @@ export async function anularNovedad(yo: Quien, id: unknown, motivo: string): Pro
     where: { id: n.id, anuladaEn: null },
     data: { anuladaEn: new Date(), anuladaPor: yo.usuario, motivoAnula: motivo },
   });
-  return r.count ? { empleado: e.nombre } : "Esa novedad ya estaba anulada.";
+  return r.count ? { empleado: e.nombre, tipo: n.tipo } : "Esa novedad ya estaba anulada.";
 }

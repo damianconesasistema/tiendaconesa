@@ -520,3 +520,23 @@ export function avisoCumples(cumples: readonly Cumple[]): { titulo: string; cuer
   if (maniana.length) return { titulo: `🎂 Mañana ${cumplen(maniana)}`, cuerpo: "" };
   return null;
 }
+
+// ------------------------------------------------------------------ al guardar
+
+/** Lo que queda en el Registro de actividad, que lo lee más gente que el
+ *  fichero. Va sin el tipo, y una sanción se anota como un cambio de la ficha:
+ *  el encargado ve todo lo demás, así que una novedad que no le aparece solo
+ *  podría ser eso. */
+export function textoRegistro(que: "anotar" | "anular" | "adjuntar", tipo: TipoNovedad): string {
+  if (tipo === "sancion") return "Punto: cambió la ficha de un empleado";
+  if (que === "anotar") return "Punto: anotó una novedad de un empleado";
+  return que === "anular" ? "Punto: anuló una novedad de un empleado" : "Punto: adjuntó un archivo a un empleado";
+}
+
+/** ¿Este mismo cambio ya había entrado? Se guardó, se cortó la respuesta y se
+ *  tocó Guardar otra vez: la ficha quedó una versión más adelante y con estos
+ *  mismos datos. */
+export function yaGuardado(fila: object & { version: number }, version: number, data: object): boolean {
+  const f = fila as Record<string, unknown>;
+  return fila.version === version + 1 && Object.entries(data).every(([k, v]) => JSON.stringify(f[k]) === JSON.stringify(v));
+}

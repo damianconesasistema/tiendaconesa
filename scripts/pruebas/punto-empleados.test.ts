@@ -4,6 +4,7 @@
 // verdad (el repositorio es público).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   type Empleado,
   type Horario,
@@ -24,8 +25,10 @@ import {
   novedadPara,
   problemaAnotar,
   problemaAnular,
+  textoRegistro,
   totalesDe,
   veFicha,
+  yaGuardado,
 } from "../../src/lib/punto-empleados-reglas.ts";
 
 const gerencia: Quien = { usuario: "jefa", acceso: "gerencia", sucursales: null };
@@ -320,4 +323,27 @@ test("el aviso nombra a los de hoy y los de mañana, sin la edad", () => {
   assert.doesNotMatch(a.titulo + a.cuerpo, /36|1990|Dani/);
   assert.match(avisoCumples(l("2026-12-13"))!.titulo, /Mañana cumple años Ana/);
   assert.equal(avisoCumples(l("2026-12-01")), null);
+});
+
+// El Registro de actividad lo puede leer un encargado que entra al panel. Como
+// ve todos los demás tipos, "anotó una novedad" sin nada nuevo en la ficha
+// solo podría ser una sanción: se anota como un cambio cualquiera de la ficha.
+test("el Registro no delata una sanción", () => {
+  for (const que of ["anotar", "anular", "adjuntar"] as const)
+    assert.equal(textoRegistro(que, "sancion"), "Punto: cambió la ficha de un empleado");
+  assert.equal(textoRegistro("anotar", "falta"), "Punto: anotó una novedad de un empleado");
+  assert.equal(textoRegistro("anular", "medica"), "Punto: anuló una novedad de un empleado");
+  const ruta = readFileSync(new URL("../../src/app/sistema/empleados/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(ruta, /registrar\("Punto: (anotó|anuló|adjuntó) /, "la ruta usa textoRegistro");
+});
+
+// Se guardó, se cortó la respuesta y se toca Guardar otra vez.
+test("reintentar un cambio de la ficha que ya entró no da error", () => {
+  const data = { nombre: "Ana Inventada", horario: [[["09:00", "13:00"]], [], [], [], [], [], []], sueldo: null };
+  const fila = { id: "e1", version: 4, puesto: "x", ...data };
+  assert.equal(yaGuardado(fila, 3, data), true);
+  assert.equal(yaGuardado(fila, 2, data), false, "hubo otro cambio en el medio");
+  assert.equal(yaGuardado({ ...fila, nombre: "Otro" }, 3, data), false, "la cambió otro");
+  assert.equal(yaGuardado({ ...fila, horario: [[], [], [], [], [], [], []] }, 3, data), false);
+  assert.equal(yaGuardado(fila, 4, data), false);
 });

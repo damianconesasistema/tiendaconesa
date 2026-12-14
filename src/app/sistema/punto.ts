@@ -13986,7 +13986,7 @@ const AY = { tema:"" };
 const AY_VACIAS = ["como","hago","hacer","hace","para","que","una","uno","unos","unas","los","las","del","con","por","donde","esta","esto","eso","quiero","puedo","sistema","punto"];
 function ayVisibles(){
   const l = Array.isArray(PUNTO_AYUDA) ? PUNTO_AYUDA : [];
-  return l.filter(t => t.empleados ? !!emAcceso() : !t.permisos || !t.permisos.length || t.permisos.some(p => puede(p)));
+  return l.filter(t => t.empleados === "gerencia" ? emAcceso() === "gerencia" : t.empleados ? !!emAcceso() : !t.permisos || !t.permisos.length || t.permisos.some(p => puede(p)));
 }
 /** Los temas que tienen que ver con lo escrito, el más parecido primero: el
     título pesa más que las palabras del tema, y esas más que los pasos. */
@@ -14262,7 +14262,7 @@ const ESCRITORIO = [
 function pintarEscritorio(){
   document.getElementById("escritorio").innerHTML = ESCRITORIO.map(function(g){
     return '<div class="esc-g"><h3>'+g[0]+'</h3>'+
-      g[1].map(function(it){
+      g[1].filter(it => it[2] !== "empleados" || !!emAcceso()).map(function(it){
         const t = it[0], d = it[1], v = it[2];
         return '<button class="esc-i"'+(v?' data-ir="'+v+'"':' disabled')+'>'+
           '<span><span class="t"'+(v?'':' style="color:var(--ink-3)"')+'>'+t+'</span>'+
@@ -16570,8 +16570,8 @@ function pintarListaUs(){
         // Aparte de los perfiles y de los tildes: el que tiene "todo" tampoco
         // ve el fichero si no se elige acá. El que administra usuarios, siempre.
         (function(){
-          const fijo = usFicheroFijo(u, adm), em = fijo ? "gerencia" : (t ? t.empleados : u.empleados) || "";
-          return '<label class="us-perfil" title="'+(fijo ? 'Administra usuarios: ve todo el fichero' : 'Encargado: ve a la gente de sus sucursales y anota faltas y salidas, sin sanciones, certificados ni sueldos. Gerencia: todo')+'">Fichero de empleados '+
+          const fijo = usFicheroFijo(u, adm), em = fijo ? "gerencia" : (t && t.empleados !== undefined ? t.empleados : u.empleados) || "";
+          return '<label class="us-perfil" title="'+(fijo ? 'Administra usuarios: ve todo el fichero' : 'Encargado: ve a la gente de sus sucursales (sin ninguna elegida, las tres) y anota faltas y salidas, sin sanciones, certificados ni sueldos. Gerencia: todo')+'">Fichero de empleados '+
             '<select data-emp="'+txt(u.id)+'" aria-label="fichero de empleados de '+atrib(u.nombre)+'"'+(fijo ? ' disabled' : '')+'>'+
             [["","No"],["encargado","Encargado"],["gerencia","Gerencia"]].map(o => '<option value="'+o[0]+'"'+(o[0] === em ? ' selected' : '')+'>'+o[1]+'</option>').join('')+'</select></label>';
         })()+
@@ -16630,9 +16630,6 @@ const listaSucs = v => Array.isArray(v) ? v : (v ? String(v).split(",").map(x =>
 /** Lo que se tocó de cada usuario y todavía no se guardó. Nada va al
     servidor hasta que se toca Guardar (antes se guardaba solo al tildar). */
 const US_SUCIO = {};
-/** El fichero de empleados no se elige: el que administra usuarios (como está
-    en pantalla) y los dueños lo ven entero. */
-const usFicheroFijo = (u, adm) => !!(adm || (u && u.empleadosFijo && !u.adminPunto));
 function leerUsTocado(id){
   const u = US.lista.find(x => x.id === id);
   const ids = [...document.querySelectorAll('#usLista input[data-us="'+id+'"]')].filter(i => i.checked).map(i => i.dataset.p);
@@ -16640,11 +16637,9 @@ function leerUsTocado(id){
     if(u && (!Array.isArray(u.punto) || u.punto.indexOf(o) >= 0) && ids.indexOf(o) < 0) ids.push(o);
   const sucs = [...document.querySelectorAll('#usLista input[data-suc="'+id+'"]')].filter(i => i.checked).map(i => i.dataset.sv);
   const adm = document.querySelector('#usLista input[data-adm="'+id+'"]');
-  const adminPunto = !!(adm && adm.checked), emp = document.querySelector('#usLista select[data-emp="'+id+'"]');
-  // Al que administra usuarios no se le elige (no va). Si se lo acaban de
-  // sacar, queda en "No": se guarda lo que se ve.
+  const adminPunto = !!(adm && adm.checked);
   return { punto: ids, sucursal: sucs.length ? sucs : null, adminPunto,
-    empleados: !emp || usFicheroFijo(u, adminPunto) ? undefined : emp.disabled ? "" : emp.value };
+    empleados: usEmpPedido(u, adminPunto, document.querySelector('#usLista select[data-emp="'+id+'"]')) };
 }
 let US_GUARDANDO = false;
 async function guardarUsYa(id){
@@ -26034,6 +26029,19 @@ function emVacTxt(n, tocan){
     : " de los " + tocan + " que le tocan: " + (q === 1 ? "le queda 1" : "le quedan " + q));
 }
 function emCumpleTxt(c){ return c.faltan === 0 ? "hoy" : c.faltan === 1 ? "mañana" : "el " + emFecha(c.fecha); }
+/** En Usuarios, el acceso al fichero no se le elige al que administra
+    usuarios (como está en pantalla) ni a los dueños: lo ven entero. */
+const usFicheroFijo = (u, adm) => !!(adm || (u && u.empleadosFijo && !u.adminPunto));
+/** El acceso que se manda al guardar, o undefined si no se tocó: si viajara
+    siempre, una pantalla abierta de antes devolvería uno que ya sacaron.
+    sel: el selector de su tarjeta. */
+function usEmpPedido(u, adm, sel){
+  if(!u || !sel || usFicheroFijo(u, adm)) return undefined;
+  // Trabado todavía: se lo acaban de destildar. Si lo veía por administrar
+  // usuarios, queda en "No", que es lo que se muestra; si no, como lo tenía.
+  if(sel.disabled) return u.empleadosFijo ? "" : undefined;
+  return u.empleadosFijo || sel.value !== (u.empleados || "") ? sel.value : undefined;
+}
 /* [empleados:fin] */
 const EM_MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 const emHoy = () => (EM.d && EM.d.hoy) || hoyLocal();

@@ -149,7 +149,8 @@ los cumpleaños. La dirección es `/sistema/empleados`.
 - **Ningún dato real de empleados en el repo** (es público), ni en las pruebas ni
   en las capturas: todo inventado.
 - El Registro de actividad dice "anotó una novedad de …" sin el tipo, porque lo lee
-  más gente que el fichero.
+  más gente que el fichero. Una sanción queda como "cambió la ficha": el encargado
+  ve todo lo demás, y una novedad que no le aparece la delataría.
 - Los archivos se sirven solo a Gerencia, sin guardarse en la memoria del navegador.
 - No se toca nada de comprobantes, ARCA, caja ni cobros.
 

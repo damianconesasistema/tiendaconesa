@@ -15,7 +15,7 @@ function trozo(marca: string): string {
 }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const P = new Function(trozo("empleados") +
-  "; return { EM_TIPOS, emTarde, emHorarioFilas, emCuando, emTitulo, emTotales, emVacTxt, emCumpleTxt, emTiposPara };")() as Record<string, any>;
+  "; return { EM_TIPOS, emTarde, emHorarioFilas, emCuando, emTitulo, emTotales, emVacTxt, emCumpleTxt, emTiposPara, usFicheroFijo, usEmpPedido };")() as Record<string, any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 const CORTADO: Horario = [
@@ -113,4 +113,26 @@ test("se puede abrir Punto directo en Empleados", () => {
     const en = FUENTE.indexOf(x);
     assert.ok(en > 0 && en < arranque, x + " se define después del arranque");
   }
+});
+
+// Usuarios: el acceso al fichero viaja solo si se tocó. Si no, una pantalla
+// abierta de antes le devuelve a alguien lo que otro le acaba de sacar.
+test("en Usuarios, el acceso al fichero se manda solo si cambió", () => {
+  const u = (x: object = {}) => ({ adminPunto: false, empleadosFijo: false, empleados: "", ...x });
+  const s = (value: string, disabled = false) => ({ value, disabled });
+  assert.equal(P.usEmpPedido(u({ empleados: "gerencia" }), false, s("gerencia")), undefined, "sin tocar, no va");
+  assert.equal(P.usEmpPedido(u(), false, s("encargado")), "encargado");
+  assert.equal(P.usEmpPedido(u({ empleados: "encargado" }), false, s("")), "", "sacarlo sí va");
+  // El que administra usuarios lo ve entero, y no se elige.
+  const adm = u({ adminPunto: true, empleadosFijo: true, empleados: "gerencia" });
+  assert.equal(P.usEmpPedido(adm, true, s("gerencia", true)), undefined);
+  assert.equal(P.usEmpPedido(adm, false, s("gerencia", true)), "", "recién sacado: queda en No, como se ve");
+  assert.equal(P.usEmpPedido(adm, false, s("gerencia")), "gerencia", "y si se lo eligen a mano, va");
+  // Tildar y destildar «administra usuarios» no le saca lo que tenía.
+  assert.equal(P.usEmpPedido(u({ empleados: "encargado" }), false, s("gerencia", true)), undefined);
+  assert.equal(P.usEmpPedido(u(), false, null), undefined);
+});
+
+test("el árbol del sistema no ofrece Empleados al que no lo ve", () => {
+  assert.match(FUENTE, /it\[2\] !== "empleados" \|\| !!emAcceso\(\)/);
 });

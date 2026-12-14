@@ -25,9 +25,9 @@ export const VERSION_HISTORY: VersionEntry[] = [
     version: "V.0.12.100",
     date: "2026-12-14",
     changes: [
-      "Fichero de empleados, en Gerencia → Empleados: la ficha de cada uno con su horario y su cumpleaños, y todo lo que se anota en el año: faltas, llegadas tarde, salidas médicas, de cumpleaños y por acto de colegio, vacaciones y sanciones. Los días de vacaciones y el sueldo son opcionales.",
+      "Fichero de empleados, en Gerencia → Empleados: la ficha de cada uno con su horario y su cumpleaños, y todo lo que se anota en el año: faltas, llegadas tarde, salidas médicas, de cumpleaños y por acto de colegio, y vacaciones.",
       "Aviso de cumpleaños arriba en Punto, el día antes y el mismo día, y al celular a las 7 para quien lo prenda.",
-      "Quién entra se elige en Usuarios, en «Fichero de empleados»: No, Encargado o Gerencia. El encargado ve a la gente de sus sucursales y anota faltas y salidas, pero no ve sanciones, certificados ni sueldos. Quien administra los usuarios lo ve entero; al resto no le aparece.",
+      "Quién entra se elige en Usuarios, en «Fichero de empleados»: No, Encargado o Gerencia. El encargado ve a la gente de sus sucursales y anota faltas y salidas; el resto es de Gerencia. Quien administra los usuarios lo ve entero; al resto no le aparece.",
       "Nada se borra: lo mal cargado se anula y queda tachado, y la ficha del que se va queda de baja.",
       "Avisos al celular: a un usuario desactivado ya no le llega ninguno, tampoco el de pagos.",
     ],

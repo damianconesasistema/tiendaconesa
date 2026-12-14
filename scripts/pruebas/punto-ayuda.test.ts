@@ -97,17 +97,21 @@ test("la ayuda explica los envíos a Córdoba", () => {
 });
 
 // El fichero de empleados. No es un permiso de Punto (el que tiene "todo"
-// tampoco lo ve si no se lo dan), así que el tema tampoco va por permisos.
-test("la ayuda explica el fichero de empleados, solo al que lo ve", () => {
-  const t = AYUDA.find((x) => x.id === "empleados");
-  assert.ok(t, "falta el tema empleados");
-  assert.equal(t.empleados, true);
-  assert.deepEqual(AYUDA.filter((x) => x.empleados).map((x) => x.id), ["empleados"]);
-  const s = textos(t).join(" ");
-  for (const que of ["Gerencia", "**Empleados**", "**Nueva ficha**", "**Anotar**", "**Anular**", "Fichero de empleados", "cumpleaños", "vacaciones", "sueldo", "sanciones", "encargado", "certificado"])
-    assert.ok(s.includes(que), "empleados: falta " + que);
-  for (const p of ["falta", "cumpleaños", "llegada tarde", "vacaciones", "sancion"]) assert.ok(t.palabras.includes(p), "el buscador no encuentra: " + p);
+// tampoco lo ve si no se lo dan), así que el tema tampoco va por permisos. Son
+// dos: al encargado no se le nombran las sanciones ni los sueldos.
+test("la ayuda explica el fichero de empleados, a cada uno lo suyo", () => {
+  const t = AYUDA.find((x) => x.id === "empleados"), g = AYUDA.find((x) => x.id === "empleados-gerencia");
+  assert.ok(t && g, "falta un tema de empleados");
+  assert.equal(t.empleados, "todos");
+  assert.equal(g.empleados, "gerencia");
+  assert.deepEqual(AYUDA.filter((x) => x.empleados).map((x) => x.id), ["empleados", "empleados-gerencia"]);
+  const s = textos(t).join(" "), sg = textos(g).join(" ");
+  for (const que of ["Gerencia", "**Empleados**", "**Anotar**", "**Anular**", "cumpleaños", "vacaciones"]) assert.ok(s.includes(que), "empleados: falta " + que);
+  assert.doesNotMatch(s + " " + t.palabras.join(" "), /sanci|suspensi|apercib|sueldo|certificado/i, "el encargado no tiene que leer esto");
+  for (const que of ["**Nueva ficha**", "sueldo", "sanciones", "certificado", "encargado", "**Dar de baja**", "Fichero de empleados"]) assert.ok(sg.includes(que), "empleados-gerencia: falta " + que);
+  for (const p of ["falta", "cumpleaños", "llegada tarde", "vacaciones"]) assert.ok(t.palabras.includes(p), "el buscador no encuentra: " + p);
+  for (const p of ["sancion", "sueldo", "certificado"]) assert.ok(g.palabras.includes(p), "el buscador no encuentra: " + p);
   const punto = readFileSync(fileURLToPath(new URL("../../src/app/sistema/punto.ts", import.meta.url)), "utf8");
-  assert.match(punto, /filter\(t => t\.empleados \? !!emAcceso\(\) :/, "la página lo muestra solo con el acceso");
+  assert.ok(punto.includes('t.empleados === "gerencia" ? emAcceso() === "gerencia" : t.empleados ? !!emAcceso() :'), "la página lo muestra solo con el acceso");
   assert.match(textos(AYUDA.find((x) => x.id === "usuarios")!).join(" "), /Fichero de empleados/, "usuarios: falta cómo se da el acceso");
 });

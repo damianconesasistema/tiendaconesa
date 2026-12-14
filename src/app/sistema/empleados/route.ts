@@ -25,6 +25,7 @@ import {
   limpiarFicha,
   limpiarMotivo,
   limpiarNovedad,
+  textoRegistro,
 } from "@/lib/punto-empleados-reglas";
 import { hoyAR } from "@/lib/punto-pagos-reglas";
 import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarCumples } from "@/lib/punto-push";
@@ -166,14 +167,14 @@ export async function POST(req: Request): Promise<Response> {
       const r = await anotarNovedad(q, e, p, yo.nombre, archivo, c.confirmar === true);
       if (typeof r === "string") return json({ error: r });
       if ("aviso" in r) return json({ aviso: r.aviso });
-      if (!r.yaEstaba) await registrar("Punto: anotó una novedad de un empleado", e.nombre, yo.usuario);
+      if (!r.yaEstaba) await registrar(textoRegistro("anotar", p.tipo), e.nombre, yo.usuario);
       return json({ ok: true, ...r });
     }
 
     if (c.accion === "anular") {
       const r = await anularNovedad(q, c.id, limpiarMotivo(c.motivo));
       if (typeof r === "string") return json({ error: r });
-      await registrar("Punto: anuló una novedad de un empleado", r.empleado, yo.usuario);
+      await registrar(textoRegistro("anular", r.tipo), r.empleado, yo.usuario);
       return json({ ok: true });
     }
 
@@ -235,7 +236,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof a === "string") return json({ error: a });
       const r = await adjuntarANovedad(c.id, a, yo.usuario);
       if (typeof r === "string") return json({ error: r });
-      await registrar("Punto: adjuntó un archivo a un empleado", r.empleado, yo.usuario);
+      await registrar(textoRegistro("adjuntar", r.tipo), r.empleado, yo.usuario);
       return json({ ok: true });
     }
     return json({ error: "No sé qué querés hacer." });

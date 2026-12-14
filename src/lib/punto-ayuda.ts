@@ -29,8 +29,9 @@ export type TemaAyuda = {
   /** Otras formas de decirlo, para el buscador. */
   palabras: string[];
   permisos: string[];
-  /** Solo para el que ve el fichero de empleados, que no es un permiso. */
-  empleados?: boolean;
+  /** Solo para el que ve el fichero de empleados, que no es un permiso:
+   *  "todos" (también el encargado) o solo "gerencia". */
+  empleados?: "todos" | "gerencia";
   pasos: string[];
   ojo?: string[];
   capturas: CapturaAyuda[];
@@ -615,7 +616,7 @@ export const AYUDA: TemaAyuda[] = [
       "En **Nuevo usuario**: nombre, usuario, una contraseña provisoria, las sucursales y el perfil. **Crear usuario**.",
       "La persona entra con esa contraseña y elige la suya.",
       "Para cambiar lo que ve alguien: en su tarjeta, cambiá el perfil o los tildes y **Guardar**.",
-      "El **Fichero de empleados** se da aparte, en la misma tarjeta: No, Encargado o Gerencia.",
+      "El **Fichero de empleados** se da aparte, en la misma tarjeta: No, Encargado (la gente de sus sucursales; sin ninguna elegida, las tres) o Gerencia.",
     ],
     ojo: [
       "Lo ve solo quien administra usuarios.",
@@ -640,27 +641,46 @@ export const AYUDA: TemaAyuda[] = [
   },
 
   // ----------------------------------------------------------- Empleados
+  // Dos temas: lo que el encargado no ve, tampoco se le nombra.
   {
     id: "empleados",
     grupo: "Empleados",
     titulo: "El fichero de empleados",
-    resumen: "La ficha de cada uno, y sus faltas, salidas, vacaciones y cumpleaños.",
-    palabras: ["empleados", "personal", "falta", "faltas", "llegada tarde", "salida medica", "acto de colegio", "cumpleaños", "vacaciones", "sueldo", "horario", "sancion", "suspension", "certificado", "ficha"],
+    resumen: "Anotar faltas, llegadas tarde y salidas, y ver los cumpleaños.",
+    palabras: ["empleados", "personal", "falta", "faltas", "anotar falta", "llegada tarde", "salida medica", "acto de colegio", "cumpleaños", "vacaciones", "horario", "ficha"],
     permisos: [],
-    empleados: true,
+    empleados: "todos",
     pasos: [
       "Está en **Gerencia**, en la solapa **Empleados**.",
-      "Para cargar a alguien, **Nueva ficha**: alcanza con el nombre y la sucursal. El horario, el cumpleaños, los días de vacaciones y el sueldo son opcionales.",
       "Para anotar algo, **Anotar** al lado del nombre: elegí qué pasó (falta, llegó tarde, salida médica, acto de colegio…), el día y **Guardar**.",
-      "Tocando el nombre se abre su ficha, con todo lo anotado en el año.",
+      "Tocando el nombre se abre su ficha, con el horario y lo anotado en el año.",
       "Si algo se cargó mal, **Anular** y por qué: deja de contar, pero queda tachado.",
-      "Cuando alguien se va, en su ficha, **Dar de baja**. No se borra nada y se puede reincorporar.",
     ],
     ojo: [
       "Con el horario cargado, Punto calcula solo los minutos de una llegada tarde.",
       "El día antes y el mismo día de un cumpleaños aparece un aviso arriba. También puede llegar al celular a la mañana, desde **Avisarme en este celular**.",
-      "El encargado ve a la gente de sus sucursales y anota faltas, tardanzas y salidas. No ve las sanciones, el motivo ni el certificado de una salida médica, ni el sueldo y los datos personales.",
-      "Las fichas, las vacaciones y las sanciones las carga Gerencia. Nadie con acceso de encargado anota en su propia ficha, si está unida a su usuario.",
+      "Las fichas y las vacaciones las carga Gerencia. El encargado anota a la gente de sus sucursales, no en su propia ficha, y anula lo que anotó él.",
+    ],
+    capturas: [],
+  },
+  {
+    id: "empleados-gerencia",
+    grupo: "Empleados",
+    titulo: "Empleados: lo que carga Gerencia",
+    resumen: "Las fichas, las vacaciones, las sanciones y quién ve cada cosa.",
+    palabras: ["empleado nuevo", "ficha", "alta", "baja", "sueldo", "vacaciones", "sancion", "apercibimiento", "suspension", "certificado", "horario", "encargado"],
+    permisos: [],
+    empleados: "gerencia",
+    pasos: [
+      "En **Gerencia**, **Empleados**, tocá **Nueva ficha**: alcanza con el nombre y la sucursal. El horario, el cumpleaños, los días de vacaciones y el sueldo son opcionales.",
+      "Las vacaciones y las sanciones se cargan con **Anotar**, como una falta.",
+      "El certificado de una salida médica se suma al anotarla, o después con **Adjuntar**.",
+      "Cuando alguien se va, en su ficha, **Dar de baja**. No se borra nada y se puede reincorporar.",
+    ],
+    ojo: [
+      "El encargado ve a la gente de sus sucursales y anota faltas, tardanzas y salidas. Las sanciones no le aparecen, y tampoco el motivo ni el certificado de una salida médica, el sueldo ni los datos personales.",
+      "Al que es encargado conviene unirle su usuario en la ficha: así no puede anotar en la propia.",
+      "El sueldo es un dato: Punto no calcula nada con él.",
       "Quién entra se elige en Usuarios, en **Fichero de empleados**.",
     ],
     capturas: [],
