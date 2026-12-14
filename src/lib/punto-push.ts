@@ -30,6 +30,9 @@ import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, limpiarSuscripci
 //   sucursales.
 // - V.0.12.101: y los de los clientes en otro (avisosClientesDelDia), para el
 //   que tiene Clientes. El celular se prende una sola vez para todos.
+// - V.0.12.102: primero se arma y recién después se toma el día. Si la base
+//   se corta justo a las 7, el día no queda tomado y la vuelta que viene (10
+//   minutos) lo prueba de nuevo; antes ese aviso se perdía sin dejar rastro.
 
 export const HORA_AVISO = 7;
 const CLAVE_VAPID = "punto.push.vapid";
@@ -38,7 +41,8 @@ const CLAVE_DIA_CUMPLES = "punto.push.dia.cumples";
 const CLAVE_DIA_CLIENTES = "punto.push.dia.clientes";
 /** A dónde va el aviso: la agenda, en Proveedores (como la franja de arriba). */
 const URL_AGENDA = "/sistema#proveedores";
-/** Lo que lleva cada aviso: adónde abre y con cuál se reemplaza. */
+/** Lo que lleva cada aviso: adónde abre y con cuál se reemplaza (tag: ya en
+ *  el celular, y también mientras espera que lo prendan). */
 const DE_PAGOS = { url: URL_AGENDA, tag: "agenda-pagos", ir: "pagos" };
 const DE_CUMPLES = { url: "/sistema#empleados", tag: "cumples", ir: "empleados" };
 const DE_CLIENTES = { url: "/sistema#clientes", tag: "cumples-clientes", ir: "clientes" };
@@ -103,10 +107,10 @@ type Fila = { id: string; endpoint: string; p256dh: string; auth: string };
 
 /** Le manda el texto a ese celular y anota cómo le fue. Si el celular ya no
  *  recibe (apagó o desinstaló), lo borra. */
-async function mandarA(f: Fila, texto: string, claves: ClavesVapid): Promise<{ ok: boolean; status: number; vencida: boolean; error: string }> {
+async function mandarA(f: Fila, texto: string, claves: ClavesVapid, tema: string): Promise<{ ok: boolean; status: number; vencida: boolean; error: string }> {
   let r: { ok: boolean; status: number; vencida: boolean; detalle: string };
   try {
-    r = await mandarPush(f, texto, claves, PUNTO_URL);
+    r = await mandarPush(f, texto, claves, PUNTO_URL, tema);
   } catch (e) {
     const error = String((e as Error)?.message || e).slice(0, 200);
     await prisma.puntoPushSuscripcion.update({ where: { id: f.id }, data: { ultimoError: error } }).catch(() => {});
@@ -126,20 +130,25 @@ async function mandarA(f: Fila, texto: string, claves: ClavesVapid): Promise<{ o
 const fechaAR = (ahora: number) => new Date(ahora - 3 * 60 * 60 * 1000);
 
 type Aviso = { titulo: string; cuerpo: string };
-type Reparto = { celulares: number; enviados: number; fallados: number };
+/** motivo: de quién fue y qué pasó, si a alguien no se le pudo armar. */
+type Reparto = { celulares: number; enviados: number; fallados: number; motivo?: string };
 /** Lo que le toca hoy a ese usuario, con sus permisos de ahora. */
 type Armar = (usuario: string, hoy: string) => Promise<Aviso | null | "sin permiso">;
 
-/** El de la mañana. Toma el día en la base: si otro proceso ya lo tomó (o ya
- *  salió hoy), no hace nada. Devuelve null si no le tocaba. */
+/** El de la mañana: arma todo, toma el día en la base y manda. Si otro
+ *  proceso ya lo tomó (o ya salió hoy), no hace nada. Devuelve null si no le
+ *  tocaba; si falla antes de mandar, el día queda sin tomar. */
 const delDia =
   (clave: string, armar: Armar, va: typeof DE_PAGOS) =>
   async (ahora = Date.now()): Promise<Reparto | null> => {
     const ar = fechaAR(ahora);
     if (ar.getUTCHours() < HORA_AVISO) return null;
     const hoy = ar.toISOString().slice(0, 10);
+    const ya = await prisma.setting.findUnique({ where: { key: clave } });
+    if (ya && ya.value >= hoy) return null;
+    const p = await preparar((usuario) => armar(usuario, hoy), va);
     if (!(await tomarDia(clave, hoy))) return null;
-    return repartir((usuario) => armar(usuario, hoy), va);
+    return mandar(p);
   };
 export const avisosDelDia = delDia(CLAVE_DIA, avisoDe, DE_PAGOS);
 /** V.0.12.100: el de los cumpleaños de los empleados. */
@@ -168,25 +177,44 @@ async function tomarDia(clave: string, hoy: string): Promise<boolean> {
   );
 }
 
-/** A cada celular prendido, lo que le toca a su usuario. Al que desactivaron
- *  no le llega nada. */
-async function repartir(armar: (usuario: string) => Promise<Aviso | null | "sin permiso">, va: typeof DE_PAGOS): Promise<Reparto> {
+type Preparado = Reparto & { claves: ClavesVapid | null; tema: string; envios: { f: Fila; texto: string }[] };
+
+/** Lo que le toca a cada celular prendido, sin mandar nada todavía. Al que
+ *  desactivaron no le llega nada. Si falla el de un usuario, sus celulares
+ *  quedan contados en fallados y los demás salen igual; si por eso no queda
+ *  ninguno para mandar, falla entero (se prueba en la vuelta que viene). */
+async function preparar(armar: (usuario: string) => Promise<Aviso | null | "sin permiso">, va: typeof DE_PAGOS): Promise<Preparado> {
   const filas = await prisma.puntoPushSuscripcion.findMany({ select: { id: true, endpoint: true, p256dh: true, auth: true, usuario: true } });
-  const r = { celulares: filas.length, enviados: 0, fallados: 0 };
+  const r: Preparado = { celulares: filas.length, enviados: 0, fallados: 0, claves: null, tema: va.tag, envios: [] };
   if (!filas.length) return r;
-  const claves = await clavesVapid();
+  r.claves = await clavesVapid();
   const porUsuario = new Map<string, typeof filas>();
   for (const f of filas) porUsuario.set(f.usuario, [...(porUsuario.get(f.usuario) ?? []), f]);
+  let fallo: unknown = null;
   for (const [usuario, suyas] of porUsuario) {
-    if (!(await sigueActivo(usuario))) continue;
-    const a = await armar(usuario).catch(() => null);
-    if (!a || a === "sin permiso") continue;
-    const texto = JSON.stringify({ ...a, ...va });
-    for (const f of suyas) {
-      const x = await mandarA(f, texto, claves);
-      if (x.ok) r.enviados++;
-      else if (!x.vencida) r.fallados++;
+    try {
+      if (!(await sigueActivo(usuario))) continue;
+      const a = await armar(usuario);
+      if (!a || a === "sin permiso") continue;
+      const texto = JSON.stringify({ ...a, ...va });
+      for (const f of suyas) r.envios.push({ f, texto });
+    } catch (e) {
+      fallo = e ?? new Error("No pude armar el aviso.");
+      r.fallados += suyas.length;
+      r.motivo ??= `${usuario}: ${String((e as Error)?.message || e).slice(0, 200)}`;
     }
+  }
+  if (fallo && !r.envios.length) throw fallo;
+  return r;
+}
+
+async function mandar(p: Preparado): Promise<Reparto> {
+  const r: Reparto = { celulares: p.celulares, enviados: 0, fallados: p.fallados, ...(p.motivo ? { motivo: p.motivo } : {}) };
+  if (!p.claves) return r;
+  for (const { f, texto } of p.envios) {
+    const x = await mandarA(f, texto, p.claves, p.tema);
+    if (x.ok) r.enviados++;
+    else if (!x.vencida) r.fallados++;
   }
   return r;
 }
@@ -248,7 +276,7 @@ export async function accionPush(
 }
 
 async function mandarPrueba(f: Fila, aviso: Aviso, va: typeof DE_PAGOS, habia: boolean): Promise<{ habia: boolean } | string> {
-  const x = await mandarA(f, JSON.stringify({ ...aviso, ...va }), await clavesVapid());
+  const x = await mandarA(f, JSON.stringify({ ...aviso, ...va }), await clavesVapid(), va.tag);
   if (x.vencida) return "Este celular ya no recibe avisos (se apagaron en el navegador): prendelos de nuevo.";
   if (!x.ok) return `No salió el aviso: ${x.error}. Probá de nuevo en un rato.`;
   return { habia };

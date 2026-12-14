@@ -17580,25 +17580,39 @@ function pintarFactsPrvLista(error){
       cel("Desc. por pago en término %", '<input id="fpDto" type="text" inputmode="decimal" placeholder="0" autocomplete="off">', "d2") +
       cel("Vence", '<input id="fpVence" type="date">') +
       '<button class="b1" type="button" id="fpCargar">Cargar la factura</button></div>' +
-    (FP.sinFactura.length ? '<p class="fp-nota"><b>Pagos sin factura:</b> ' + FP.sinFactura.map(x => txt(pagoCorto(x))).join(" · ") + '</p>' : '') +
+    (FP.sinFactura.length ? '<p class="fp-nota"><b>Pagos sin factura:</b> ' + txt(sinFactTxt(FP.sinFactura)) + '</p>' : '') +
     (FP.aFavor.length ? '<p class="fp-nota"><b>A favor:</b> ' + FP.aFavor.map(x => fmt2(x.monto) + ' ' + txt("(sobró " + (x.forma && PG_FORMAS[x.forma] ? "del " + PG_FORMAS[x.forma] : "de un pago") + (x.dia ? " del " + pgDia(x.dia) : "") + ")")).join(" · ") + '</p>' : '') +
     (FP.lista.length ? '<div class="tabla-wrap" style="max-height:260px;overflow-y:auto;overflow-x:hidden"><table class="densa fp-tabla"><thead><tr><th>Factura</th><th>Fecha</th><th class="r">Total</th><th>Vence</th><th>Pagos</th><th></th></tr></thead><tbody>' +
       FP.lista.map(fila).join("") + '</tbody></table></div>' : '<p class="por" style="margin:0">Todavía no tiene facturas cargadas.</p>') + '</div>';
 }
 /** "eCheq $ 500.000,00 el 05/12/2026". */
 const pagoCorto = x => (x.forma && PG_FORMAS[x.forma] ? PG_FORMAS[x.forma] : "Pago") + " " + fmt2(x.monto) + (x.dia ? " el " + pgDia(x.dia) : "");
-/** Cuánto está pagada (V.0.12.74, el reparto lo hace el servidor). */
+/** Los últimos pagos sin factura (vienen del más viejo al más nuevo). Con los
+    meses se juntan muchos: los demás, contados. */
+function sinFactTxt(lista){
+  const mas = lista.length - 6;
+  return lista.slice(-6).reverse().map(pagoCorto).join(" · ") + (mas > 0 ? " · y " + mas + (mas === 1 ? " anterior" : " anteriores") : "");
+}
+/** Cuánto está pagada (V.0.12.74, el reparto lo hace el servidor) y con qué
+    pagos. V.0.12.102: los pagos a la vista; en el celular no hay mouse que
+    muestre el cartelito. */
 function pagosDeFact(f){
   const r = f.reparto || { pagado: 0, agendado: 0, falta: null, pagos: [] };
   const sub = t => '<small class="fp-sub">' + txt(t) + '</small>';
-  const ag = r.agendado > 0 ? sub("agendado " + fmt2(r.agendado)) : "";
+  const pagos = r.pagos || [];
+  // Con sucursales fijas no vienen los pagos de las otras: si los que se ven
+  // no suman todo, también el total (si no, se agenda dos veces).
+  const total = (que, n) => {
+    const suyos = pagos.filter(x => (x.estado === "pagado") === (que === "pagado")), v = suyos.reduce((s, x) => s + (+x.monto || 0), 0);
+    return n - v > 0.005 ? sub((suyos.length ? "en total hay " : "") + que + " " + fmt2(n)) : "";
+  };
+  const ag = r.falta !== 0 ? total("agendado", r.agendado) : "";
   let h;
-  if(r.falta === null || r.falta === undefined) h = r.pagado > 0 ? '<span class="pill p-n">sin total</span>' + sub("pagado " + fmt2(r.pagado)) : r.agendado > 0 ? "" : '<span class="pill p-n">sin pagos</span>';
+  if(r.falta === null || r.falta === undefined) h = r.pagado > 0 ? '<span class="pill p-n">sin total</span>' + total("pagado", r.pagado) : r.agendado > 0 ? "" : '<span class="pill p-n">sin pagos</span>';
   else if(r.falta === 0) h = '<span class="pill p-ok">pagada</span>';
   else if(!r.pagado && !r.agendado) h = '<span class="pill p-n">sin pagos</span>';
   else h = '<span class="pill p-warn">falta ' + fmt2(r.falta) + '</span>';
-  const tit = (r.pagos || []).map(x => (x.estado === "pagado" ? "Pagado: " : "Agendado: ") + pagoCorto(x)).join(" · ");
-  return '<span' + (tit ? ' title="' + atrib(tit) + '"' : '') + '>' + h + (r.falta === 0 ? "" : ag) + '</span>';
+  return h + pagos.map(x => sub((x.estado === "pagado" ? "Pagado: " : "Agendado: ") + pagoCorto(x))).join("") + ag;
 }
 function blobDeBase64(b64, tipo){
   const bin = atob(b64), u8 = new Uint8Array(bin.length);
@@ -25496,6 +25510,38 @@ function tfAvisoStock(hay, cant){
   if(!(f > 0)) return "";
   return h > 0 ? "En Buenos Aires hay " + cantTxt(h) + ": faltan " + cantTxt(f) + "." : "No hay en Buenos Aires según Punto.";
 }
+/** Las piezas de un código, o null si va él mismo: la misma regla que baja el
+    stock en el servidor (piezasDe, src/lib/punto-acopio-reglas.ts): las del
+    combo, o las de un código con "+" si todas están en Artículos. */
+function tfPiezas(cod, artDe){
+  const p = artDe(cod), pz = p && p.combo && Array.isArray(p.combo.piezas) ? p.combo.piezas : [];
+  if(pz.length){
+    const ok = pz.filter(x => x && x.cod && x.cod !== cod).map(x => ({ cod:x.cod, cant:+x.cant || 1 }));
+    return ok.length ? ok : null;
+  }
+  const partes = String(cod).split("+").map(x => x.trim()).filter(Boolean);
+  return partes.length > 1 && partes.every(x => !!artDe(x)) ? partes.map(x => ({ cod:x, cant:1 })) : null;
+}
+/** V.0.12.102: cada renglón puede alcanzar por su cuenta y juntos no: el
+    artículo suelto y los combos que lo llevan salen del mismo stock. Uno por
+    renglón: "" o el aviso. piezasDe(cod): las del combo, o null. */
+function tfJuntos(ren, piezasDe, hayDe){
+  const usos = {};
+  (ren || []).forEach((r, i) => {
+    const c = +r.cant || 0; if(!(c > 0)) return;
+    for(const x of piezasDe(r.cod) || [{ cod:r.cod, cant:1 }]){
+      const u = Object.prototype.hasOwnProperty.call(usos, x.cod) ? usos[x.cod] : (usos[x.cod] = { n:0, de:[] });
+      u.n = tfR3(u.n + c * (+x.cant || 1)); if(u.de.indexOf(i) < 0) u.de.push(i);
+    }
+  });
+  const out = (ren || []).map(() => "");
+  for(const cod of Object.keys(usos)){
+    const u = usos[cod], hay = +hayDe(cod) || 0;
+    if(u.de.length < 2 || !(tfR3(u.n - hay) > 0)) continue;
+    for(const i of u.de) if(!out[i]) out[i] = "Sumando los " + u.de.length + " renglones que llevan " + cod + ", salen " + cantTxt(u.n) + " y en Buenos Aires hay " + cantTxt(hay) + ".";
+  }
+  return out;
+}
 /** Lo escrito en «Llegó distinto»: de cada artículo hay que decir cuánto
     llegó (0 si no llegó), y no puede llegar más de lo que salió. */
 function tfLlegada(ren, valores){
@@ -25784,9 +25830,10 @@ function tfArmar(){
   const conCosto = () => ed.ren.map(r => { const p = prod(r.cod); return { cod:r.cod, cant:r.cant, costo: p ? cent(p.costo) : 0 }; });
   const cuentas = () => {
     const cc = conCosto();
+    const juntos = tfJuntos(ed.ren, c => tfPiezas(c, x => { const a = prod(x); return a && !a.aMano ? a : null; }), c => paraVenderDe(prod(c), "BA"));
     for(const f of v.f.querySelectorAll("[data-tf-i]")){
       const i = +f.dataset.tfI, r = ed.ren[i], p = r && prod(r.cod); if(!r) continue;
-      const hay = p ? paraVenderDe(p, "BA") : 0, ya = tfEnCamino(p), ojo = p ? tfAvisoStock(hay, r.cant) : "Ya no está en Artículos: sacalo del envío.";
+      const hay = p ? paraVenderDe(p, "BA") : 0, ya = tfEnCamino(p), ojo = p ? tfAvisoStock(hay, r.cant) || juntos[i] : "Ya no está en Artículos: sacalo del envío.";
       f.querySelector(".tf-info").innerHTML = (p ? 'Buenos Aires: ' + cantTxt(hay) + (veDep("TS") ? ' · Córdoba: ' + cantTxt(paraVenderDe(p, "TS")) : '') +
         (ya > 0 ? ' · <b>' + cantTxt(ya) + ' ya en camino</b>' : '') + ' · ' + (cc[i].costo > 0 ? fmt2(cc[i].costo) + ' c/u' : 'sin costo') : '') + (ojo ? ' <b class="tf-ojo">' + txt(ojo) + '</b>' : '');
       f.querySelector(".tf-plata").textContent = cc[i].costo > 0 ? fmt2(cent(r.cant * cc[i].costo)) : "—";

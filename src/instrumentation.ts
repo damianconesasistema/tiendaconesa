@@ -58,13 +58,25 @@ function avisosAlCelular(): void {
           const { anotarError } = await import("@/lib/errores");
           await anotarError({
             donde: `aviso de ${de} al celular`,
-            que: `De ${r.celulares} celulares, ${r.fallados} no recibieron el aviso de ${de} de hoy.`,
+            que: `De ${r.celulares} celulares, ${r.fallados} no recibieron el aviso de ${de} de hoy.${r.motivo ? ` ${r.motivo}` : ""}`,
             tipo: "en el servidor, en el aviso de la mañana",
             usuario: "sistema",
           });
         }
-      } catch {
-        /* la proxima vuelta lo vuelve a probar (si el dia no se llego a tomar) */
+      } catch (e) {
+        // No salio ninguno: la proxima vuelta lo vuelve a probar (el dia se
+        // toma recien al mandar). Queda en Errores por si se repite.
+        try {
+          const { anotarError } = await import("@/lib/errores");
+          await anotarError({
+            donde: `aviso de ${de} al celular`,
+            que: `No pude armar el aviso de ${de} de hoy; se prueba de nuevo en 10 minutos. ${String((e as Error)?.message || e).slice(0, 200)}`,
+            tipo: "en el servidor, en el aviso de la mañana",
+            usuario: "sistema",
+          });
+        } catch {
+          /* sin poder anotarlo, igual se prueba de nuevo */
+        }
       }
     }
   };

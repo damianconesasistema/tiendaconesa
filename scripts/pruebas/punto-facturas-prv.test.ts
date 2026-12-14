@@ -2,6 +2,7 @@
 // Las facturas de cada proveedor (V.0.11.285).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   clavePrv,
   conDescuentoPago,
@@ -165,4 +166,36 @@ test("subir completa la del mismo número aunque se haya cargado con otro tipo",
   assert.equal(facturaParaCompletar(lista, { proveedor: "proveedor de prueba", tipo: "B", nro: "0001-00000001" }, false), undefined);
   assert.equal(facturaParaCompletar(lista, { proveedor: "PROVEEDOR DE PRUEBA", tipo: "", nro: "0001-00000001" }, false), lista[0]);
   assert.equal(facturaParaCompletar(lista, { proveedor: "OTRO DE PRUEBA", tipo: "A", nro: "0001-00000001" }, true), undefined);
+});
+
+// Con qué pagos se pagó estaba solo en el cartelito del mouse: en el celular
+// no se veía.
+test("la factura muestra sus pagos a la vista", () => {
+  const p = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const a = p.indexOf("const pagoCorto = "), b = p.indexOf("function blobDeBase64(", a);
+  assert.ok(a > 0 && b > a);
+  const f = new Function("txt", "fmt2", "pgDia", "atrib", "PG_FORMAS", (new Function("return `" + p.slice(a, b) + "`;")() as string) + "; return { pagosDeFact, sinFactTxt };")(
+    (x: string) => x, (n: number) => "$ " + n, (d: string) => d, (x: string) => x, { echeq: "eCheq" },
+  ) as { pagosDeFact: (f: object) => string; sinFactTxt: (l: object[]) => string };
+  const visible = (r: object) => f.pagosDeFact({ reparto: r }).replace(/title="[^"]*"/g, "");
+  const pago = (estado: string, monto: number, dia: string) => ({ id: "x", estado, monto, dia, forma: "echeq" });
+  const paga = visible({ falta: 0, pagado: 300, agendado: 0, pagos: [pago("pagado", 100, "2026-12-01"), pago("pagado", 200, "2026-12-05")] });
+  for (const que of ["pagada", "eCheq $ 100 el 2026-12-01", "eCheq $ 200 el 2026-12-05"]) assert.ok(paga.includes(que), que + "\n" + paga);
+  const parte = visible({ falta: 50, pagado: 100, agendado: 50, pagos: [pago("pagado", 100, "2026-12-01"), pago("pendiente", 50, "2026-12-20")] });
+  for (const que of ["falta $ 50", "Pagado: eCheq $ 100", "Agendado: eCheq $ 50 el 2026-12-20"]) assert.ok(parte.includes(que), que + "\n" + parte);
+  assert.ok(visible({ falta: null, pagado: 0, agendado: 0, pagos: [] }).includes("sin pagos"));
+  // Con sucursales fijas no se le mandan los pagos de las otras: queda el total.
+  assert.ok(visible({ falta: 50, pagado: 0, agendado: 80, pagos: [] }).includes("agendado $ 80"));
+  // Y si viene uno propio y hay más de otras, también: si no, parece que hay
+  // agendado menos de lo que hay.
+  const mixta = visible({ falta: 100, pagado: 0, agendado: 80, pagos: [pago("pendiente", 30, "2026-12-20")] });
+  for (const que of ["Agendado: eCheq $ 30", "en total hay agendado $ 80"]) assert.ok(mixta.includes(que), que + "\n" + mixta);
+  const sinTotal = visible({ falta: null, pagado: 200, agendado: 0, pagos: [pago("pagado", 50, "2026-12-01")] });
+  for (const que of ["sin total", "Pagado: eCheq $ 50", "en total hay pagado $ 200"]) assert.ok(sinTotal.includes(que), que + "\n" + sinTotal);
+  assert.ok(!parte.includes("en total"), "si están todos no hace falta");
+  // Los pagos sin factura se juntan con los meses: los últimos, y cuántos más.
+  const muchos = f.sinFactTxt(Array.from({ length: 9 }, (_, i) => pago("pagado", i + 1, "d" + (i + 1))));
+  assert.ok(muchos.startsWith("eCheq $ 9 el d9 · "), muchos);
+  assert.ok(muchos.includes("$ 4 el d4") && !muchos.includes("$ 3 el d3") && muchos.endsWith(" · y 3 anteriores"), muchos);
+  assert.equal(f.sinFactTxt([pago("pagado", 1, "d1")]), "eCheq $ 1 el d1");
 });

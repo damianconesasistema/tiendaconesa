@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.101";
+export const APP_VERSION = "V.0.12.102";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.102",
+    date: "2026-12-14",
+    changes: [
+      "Avisos al celular: si a las 7 el celular está apagado, al prenderlo llegan los avisos de pagos y de cumpleaños. Antes el de cumpleaños podía reemplazar al de pagos.",
+      "Avisos al celular: si a las 7 el sistema no puede leer los datos para armar el aviso, prueba de nuevo a los 10 minutos. Antes el de ese día se perdía y nadie se enteraba.",
+      "Envíos a Córdoba: avisa cuando un artículo suelto y un combo que lo lleva, juntos, no alcanzan con lo que hay en Buenos Aires.",
+      "Envíos a Córdoba: el remito reimpreso dice qué pasó con lo que había faltado (llegó después, volvió o se perdió), quién lo anotó y cuándo.",
+      "Facturas de proveedor: con qué pagos se pagó cada una se lee en la lista, también en el celular. De los pagos sin factura se muestran los últimos 6 y cuántos más hay.",
+    ],
+  },
   {
     version: "V.0.12.101",
     date: "2026-12-14",

@@ -3,7 +3,7 @@
 // node:crypto y sin librerías de afuera.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDecipheriv, createECDH, createPublicKey, hkdfSync, verify } from "node:crypto";
+import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from "node:crypto";
 import { cifrarPush, clavesVapidNuevas, firmaVapid, limpiarSuscripcion } from "../../src/lib/web-push.ts";
 
 const b64 = (s: string) => Buffer.from(s, "base64url");
@@ -89,4 +89,20 @@ test("suscripción: solo de los servicios de avisos conocidos y con las claves b
   assert.equal(typeof limpiarSuscripcion({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "corta", auth: AUTH } }), "string");
   assert.equal(typeof limpiarSuscripcion({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: UA_PUBLICA, auth: "AAAA" } }), "string");
   assert.equal(typeof limpiarSuscripcion(null), "string");
+});
+
+test("el aviso sale con la etiqueta que le pasan", async () => {
+  const { mandarPush } = await import("../../src/lib/web-push.ts");
+  const ec = createECDH("prime256v1");
+  ec.generateKeys();
+  const s = { endpoint: "https://fcm.googleapis.com/fcm/send/inventado", p256dh: ec.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") };
+  const antes = globalThis.fetch;
+  let cab: Record<string, string> = {};
+  globalThis.fetch = (async (_u: string, o: { headers: Record<string, string> }) => ((cab = o.headers), new Response(null, { status: 201 }))) as unknown as typeof fetch;
+  try {
+    assert.equal((await mandarPush(s, "hola", clavesVapidNuevas(), "https://ejemplo.invalid", "cumples")).ok, true);
+  } finally {
+    globalThis.fetch = antes;
+  }
+  assert.equal(cab.Topic, "cumples");
 });

@@ -120,6 +120,7 @@ export async function GET(req: Request): Promise<Response> {
           total: e.total,
           recibidoEn: e.recibidoEn,
           recibio: e.recibidoNombre || e.recibidoPor || "",
+          resueltos: e.resoluciones.map((r) => ({ cant: r.cant, cod: r.cod, que: r.que, motivo: r.motivo, nombre: r.nombre || r.por, en: r.en })),
           anulado: e.estado === "anulado",
         },
         await emisorDe(e.sucursal),

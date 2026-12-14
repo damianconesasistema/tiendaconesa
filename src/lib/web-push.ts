@@ -94,13 +94,18 @@ export function limpiarSuscripcion(x: unknown): Suscripcion | string {
   return { endpoint, p256dh, auth };
 }
 
-/** Manda un aviso. "vencida" = ese celular ya no los recibe (apagó los
+/** Manda un aviso. tema: si el celular estuvo apagado, el nuevo reemplaza al
+ *  que quedó esperando con el MISMO tema (el de mañana al de hoy). Cada clase
+ *  de aviso va con el suyo: hasta V.0.12.101 iban todos con uno solo y el de
+ *  cumpleaños podía tapar al de pagos. Hasta 32 letras, números, - o _
+ *  (RFC 8030). "vencida" = ese celular ya no los recibe (apagó los
  *  avisos o desinstaló): hay que borrar la suscripción. */
 export async function mandarPush(
   s: Suscripcion,
   texto: string,
   claves: ClavesVapid,
   sujeto: string,
+  tema: string,
   horas = 20,
 ): Promise<{ ok: boolean; status: number; vencida: boolean; detalle: string }> {
   const r = await fetch(s.endpoint, {
@@ -111,8 +116,7 @@ export async function mandarPush(
       "Content-Type": "application/octet-stream",
       TTL: String(horas * 3600),
       Urgency: "normal",
-      // El de mañana reemplaza al de hoy si el celular estuvo apagado.
-      Topic: "agenda-pagos",
+      Topic: tema,
     },
     body: new Uint8Array(cifrarPush(texto, s.p256dh, s.auth)),
     redirect: "error",

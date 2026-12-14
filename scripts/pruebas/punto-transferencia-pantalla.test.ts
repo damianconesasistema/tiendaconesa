@@ -5,6 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { piezasDe } from "../../src/lib/punto-acopio-reglas.ts";
 import { type Movido, type Resolucion, faltaDe, faltaTotal, totalDe, unidadesDe } from "../../src/lib/punto-transferencia-reglas.ts";
 
 const FUENTE = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -20,7 +21,7 @@ const cantDe = (v: string) => {
 };
 const esEntera = (n: number) => Math.abs(n - Math.round(n)) < 0.0005;
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const P = new Function("cantTxt", "cantDe", "esEntera", trozo("envios") + "; return { tfFalta, tfFaltaTotal, tfTotal, tfUnidades, tfAvisoStock, tfLlegada, tfBorradorLeido, tfTrasEnviar, tfTrasResolver, tfBuscar };")(
+const P = new Function("cantTxt", "cantDe", "esEntera", trozo("envios") + "; return { tfFalta, tfFaltaTotal, tfTotal, tfUnidades, tfAvisoStock, tfPiezas, tfJuntos, tfLlegada, tfBorradorLeido, tfTrasEnviar, tfTrasResolver, tfBuscar };")(
   cantTxt, cantDe, esEntera,
 ) as Record<string, (...a: any[]) => any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -54,6 +55,31 @@ test("avisa si en Buenos Aires no alcanza, y deja seguir", () => {
   assert.equal(P.tfAvisoStock(5, 5), "");
   assert.match(P.tfAvisoStock(2, 5), /hay 2.*faltan 3/i);
   assert.match(P.tfAvisoStock(0, 5), /no hay/i);
+});
+
+// Cada renglón alcanza solo, pero el suelto y el que va adentro del combo
+// salen del mismo stock: se mandaba de más sin avisar.
+test("avisa si un suelto y un combo juntos no alcanzan", () => {
+  const combos: Record<string, { cod: string; cant: number }[]> = { COMBO: [{ cod: "INO", cant: 1 }, { cod: "TAPA", cant: 2 }], OTRO: [{ cod: "INO", cant: 1 }] };
+  const hay: Record<string, number> = { INO: 3, TAPA: 10, CAN: 1 };
+  const j = (...r: [string, number][]) => P.tfJuntos(r.map(([cod, cant]) => ({ cod, cant })), (c: string) => combos[c] || null, (c: string) => hay[c] || 0);
+  const mal = j(["INO", 2], ["COMBO", 2], ["CAN", 1]);
+  assert.match(mal[0], /INO/);
+  assert.match(mal[0], /salen 4.*hay 3/);
+  assert.equal(mal[1], mal[0], "lo dice en los dos renglones");
+  assert.equal(mal[2], "");
+  assert.deepEqual(j(["INO", 1], ["COMBO", 2]), ["", ""], "justo alcanza");
+  assert.match(j(["COMBO", 2], ["OTRO", 2])[1], /INO/, "dos combos con la misma pieza");
+  assert.deepEqual(j(["CAN", 5]), [""], "uno solo lo avisa tfAvisoStock");
+  assert.deepEqual(j(["INO", 0], ["COMBO", 3]), ["", ""], "sin cantidad todavía no suma");
+});
+
+test("las piezas de un código, con la misma regla que baja el stock en el servidor", () => {
+  const arts: Record<string, { combo?: { piezas: { cod: string; cant: number }[] } }> = {
+    INO: {}, TAPA: {}, COMBO: { combo: { piezas: [{ cod: "INO", cant: 1 }, { cod: "TAPA", cant: 2 }] } }, "INO+TAPA": {}, "INO+NADA": {}, PROPIO: { combo: { piezas: [{ cod: "PROPIO", cant: 1 }] } }, VACIO: { combo: { piezas: [] } },
+  };
+  for (const cod of [...Object.keys(arts), "NOESTA"])
+    assert.deepEqual(P.tfPiezas(cod, (c: string) => arts[c]) ?? undefined, piezasDe(cod, (c) => arts[c]?.combo?.piezas ?? null, (c) => c in arts), cod);
 });
 
 test("lo que llegó: hay que decir algo de cada uno, y no más de lo que salió", () => {

@@ -25,6 +25,8 @@ export type DatosEnvioPdf = {
   total: number;
   recibidoEn: string | null;
   recibio: string;
+  /** Qué pasó con lo que no había llegado (V.0.12.102). */
+  resueltos: { cant: number; cod: string; que: "llego" | "vuelve" | "perdido"; motivo: string; nombre: string; en: string }[];
   anulado: boolean;
 };
 
@@ -39,6 +41,7 @@ const fechaHora = (iso: string) =>
 const cantTxt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000).replace(".", ","));
 const plata = (n: number) => (Math.round(n * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const limpio = (s: string) => String(s ?? "").replace(/[<>]/g, "").trim();
+const QUE = { llego: "llegó después", vuelve: "volvió a Buenos Aires", perdido: "se perdió o se rompió" } as const;
 const nro = (n: number) => "TR-" + String(Math.max(0, Math.round(n))).padStart(8, "0");
 
 function logo(): Buffer | null {
@@ -227,6 +230,23 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
     if (y + 16 > PIE) otraHoja();
     doc.fillColor(GRIS).font("Helvetica").fontSize(8.5).text(`Recibido en Punto el ${fechaHora(d.recibidoEn)} por ${limpio(d.recibio) || "-"}.`, M, y, { width: anchoUtil });
     y += 16;
+  }
+  // Sin esto, reimpreso decía que llegó de menos y que no faltaba nada.
+  // Anulado no va: todo volvió a como estaba antes del envío.
+  if (d.resueltos.length && !d.anulado) {
+    for (const [i, r] of d.resueltos.entries()) {
+      const t = `${cantTxt(r.cant)} de ${limpio(r.cod)}: ${QUE[r.que]}${r.motivo ? `. ${limpio(r.motivo)}` : ""} · ${limpio(r.nombre) || "-"}, ${fechaHora(r.en)}`;
+      const alto = doc.font("Helvetica").fontSize(9).heightOfString(t, { width: anchoUtil });
+      // El título, en la misma hoja que el primero.
+      if (y + alto + (i ? 0 : 11) > PIE) otraHoja();
+      if (!i) {
+        doc.fillColor(GRIS).font("Helvetica").fontSize(8).text("QUÉ PASÓ CON LO QUE FALTÓ", M, y);
+        y += 11;
+      }
+      doc.fillColor(NEGRO).font("Helvetica").fontSize(9).text(t, M, y, { width: anchoUtil });
+      y += alto + 2;
+    }
+    y += 6;
   }
 
   // ---------------------------------------------------------------- FIRMAS
