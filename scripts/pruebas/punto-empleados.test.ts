@@ -14,6 +14,7 @@ import {
   avisoCumples,
   avisoRepetida,
   cumplesDe,
+  paraRevisar,
   diasDeFalta,
   empleadoPara,
   leerAcceso,
@@ -26,6 +27,7 @@ import {
   novedadPara,
   problemaAnotar,
   problemaAnular,
+  tallesTxt,
   textoRegistro,
   totalesDe,
   veFicha,
@@ -47,7 +49,8 @@ const SIN_HORARIO: Horario = [[], [], [], [], [], [], []];
 const empleado = (x: Partial<Empleado> = {}): Empleado => ({
   id: "emp00001", version: 1, nombre: "Ana Prueba", sucursal: "cnc", puesto: "Ventas", usuario: "ana",
   documento: "00.000.001", telefono: "000-0001", emergencia: "Contacto de prueba", ingreso: "2020-03-02",
-  cumpleDia: 20, cumpleMes: 12, nacAnio: 1990, notas: "nota interna", vacacionesDias: 14, sueldo: 987654, horario: CORTADO, bajaEn: null, bajaMotivo: "", ...x,
+  cumpleDia: 20, cumpleMes: 12, nacAnio: 1990, notas: "nota interna", vacacionesDias: 14, sueldo: 987654, horario: CORTADO, bajaEn: null, bajaMotivo: "",
+  tallePantalon: "42", talleRemera: "L", talleCalzado: "41", revisada: "2026-12-14", ...x,
 });
 const novedad = (x: Partial<Novedad> = {}): Novedad => ({
   id: "nov00001", empleadoId: "emp00001", tipo: "falta", desde: "2026-12-07", hasta: "2026-12-07", horaDesde: null, horaHasta: null,
@@ -86,7 +89,8 @@ test("la ficha del encargado sale sin lo reservado (ni la clave del campo)", () 
   assert.equal(v.cumpleDia, 20);
   assert.equal(v.cumpleMes, 12);
   assert.deepEqual(v.horario, CORTADO);
-  for (const k of ["documento", "telefono", "emergencia", "ingreso", "notas", "nacAnio", "usuario", "bajaEn", "bajaMotivo", "version", "vacacionesDias", "sueldo"])
+  assert.deepEqual([v.tallePantalon, v.talleRemera, v.talleCalzado], ["42", "L", "41"], "los talles los ve el encargado");
+  for (const k of ["documento", "telefono", "emergencia", "ingreso", "notas", "nacAnio", "usuario", "bajaEn", "bajaMotivo", "version", "vacacionesDias", "sueldo", "revisada"])
     assert.ok(!(k in v), "el encargado no recibe " + k);
   assert.doesNotMatch(JSON.stringify(v), /1990|nota interna|000-0001|00\.000\.001|987654/);
   const g = empleadoPara(gerencia, empleado())!;
@@ -411,4 +415,58 @@ test("una página de antes no puede cambiar una ficha: pide recargar", () => {
   assert.match(String(f({ id: "emp-1", sucursal: "srl" })), /recargá la página/i);
   assert.equal(typeof f({ id: "emp-1", sucursal: ["srl"] }), "object");
   assert.equal(typeof f({ sucursal: "srl" }), "object", "una ficha nueva no pisa nada");
+});
+
+// ------------------------------------------------------------------ indumentaria y revisión (V.0.12.107)
+// Damián, 15/12/2026: "talles de la ropa y calzado también para reposición de
+// indumentaria, pantalón remera y calzado", "la indumentaria se renueva una
+// vez por año por cada cumpleaños", "que aparezca por alerta que después de 1
+// año volver a ver si algún dato cambió".
+
+test("los talles son opcionales y cortos", () => {
+  const f = limpiarFicha({ idLocal: "loc-t", nombre: "Ana Prueba", sucursal: "cnc", tallePantalon: " 42 ", talleRemera: "xl", talleCalzado: "41/42 y algo más largo" });
+  assert.ok(typeof f === "object", String(f));
+  if (typeof f !== "object") return;
+  assert.deepEqual([f.tallePantalon, f.talleRemera, f.talleCalzado], ["42", "xl", "41/42 y al"]);
+  const sin = limpiarFicha({ idLocal: "loc-u", nombre: "Beto Prueba", sucursal: "tsl" });
+  assert.ok(typeof sin === "object");
+  if (typeof sin === "object") assert.deepEqual([sin.tallePantalon, sin.talleRemera, sin.talleCalzado], ["", "", ""]);
+  assert.ok(!("revisada" in (sin as object)), "la fecha de revisión no la manda la pantalla");
+});
+
+test("los talles en una línea, solo los cargados", () => {
+  assert.equal(tallesTxt(empleado()), "pantalón 42 · remera L · calzado 41");
+  assert.equal(tallesTxt(empleado({ tallePantalon: "", talleCalzado: "" })), "remera L");
+  assert.equal(tallesTxt(empleado({ tallePantalon: "", talleRemera: "", talleCalzado: "" })), "");
+  assert.equal(tallesTxt({}), "");
+});
+
+test("el cumpleaños trae los talles para la indumentaria nueva", () => {
+  const [a, b] = cumplesDe([cu("Ana", 14, 12), cu("Beto", 15, 12, { tallePantalon: "", talleRemera: "", talleCalzado: "" })], "2026-12-14", 30);
+  assert.equal(a.talles, "pantalón 42 · remera L · calzado 41");
+  assert.equal(b.talles, "");
+  const [c] = cumplesDe([{ id: "c-1", nombre: "Cliente", cumpleDia: 14, cumpleMes: 12, nacAnio: null }], "2026-12-14", 30);
+  assert.ok(!("talles" in c), "los clientes no tienen indumentaria");
+});
+
+test("el aviso de los empleados recuerda la indumentaria y revisar la ficha; el de los clientes no", () => {
+  const l = (hoy: string) => cumplesDe([cu("Ana", 14, 12), cu("Beto", 15, 12), cu("Caro", 15, 12)], hoy, 1);
+  const hoy = avisoCumples(l("2026-12-14"))!;
+  assert.match(hoy.cuerpo, /Mañana cumplen años Beto y Caro\./);
+  assert.match(hoy.cuerpo, /Le toca la indumentaria nueva: revisá sus talles y si cambió algún dato de la ficha\./);
+  assert.match(avisoCumples(l("2026-12-13"))!.cuerpo, /^Le toca la indumentaria nueva/);
+  assert.match(avisoCumples(l("2026-12-15"))!.cuerpo, /^Les toca la indumentaria nueva/);
+  const cli = cumplesDe([{ id: "c-1", nombre: "Cliente", cumpleDia: 14, cumpleMes: 12, nacAnio: null }], "2026-12-14", 1);
+  assert.doesNotMatch(avisoCumples(cli, true)!.cuerpo, /indumentaria/);
+});
+
+test("una ficha que no se revisa hace un año o más aparece para revisar", () => {
+  const l = paraRevisar([
+    empleado({ id: "a", nombre: "Ana", revisada: "2025-12-15" }),
+    empleado({ id: "b", nombre: "Beto", revisada: "2025-12-16" }),
+    empleado({ id: "c", nombre: "Caro", revisada: "2024-06-01" }),
+    empleado({ id: "d", nombre: "Dani", revisada: "2024-01-01", bajaEn: "2025-01-01" }),
+    empleado({ id: "e", nombre: "Eva", revisada: null }),
+  ], "2026-12-15");
+  assert.deepEqual(l, [{ id: "c", nombre: "Caro", desde: "2024-06-01" }, { id: "a", nombre: "Ana", desde: "2025-12-15" }]);
 });

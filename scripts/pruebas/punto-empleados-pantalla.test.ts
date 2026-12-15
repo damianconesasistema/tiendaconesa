@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { type Horario, TIPOS_NOVEDAD, minutosTarde } from "../../src/lib/punto-empleados-reglas.ts";
+import { type Horario, TIPOS_NOVEDAD, leerCumple, minutosTarde, paraRevisar, tallesTxt } from "../../src/lib/punto-empleados-reglas.ts";
 
 const FUENTE = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 function trozo(marca: string): string {
@@ -15,7 +15,7 @@ function trozo(marca: string): string {
 }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const P = new Function(trozo("empleados") +
-  "; return { EM_TIPOS, emTarde, emHorarioFilas, emCuando, emTitulo, emTotales, emVacTxt, emCumpleTxt, emTiposPara, emCumplen, emFechaCorta, emGrupos, emSucs, juntarY, usFicheroFijo, usEmpPedido };")() as Record<string, any>;
+  "; return { EM_TIPOS, emTarde, emHorarioFilas, emCuando, emTitulo, emTotales, emVacTxt, emCumpleTxt, emTiposPara, emCumplen, emFechaCorta, emLeerCumple, emTalles, emRevisar, emGrupos, emSucs, juntarY, usFicheroFijo, usEmpPedido };")() as Record<string, any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 const CORTADO: Horario = [
@@ -188,4 +188,38 @@ test("en Usuarios, el acceso al fichero se manda solo si cambió", () => {
 
 test("el árbol del sistema no ofrece Empleados al que no lo ve", () => {
   assert.match(FUENTE, /it\[2\] !== "empleados" \|\| !!emAcceso\(\)/);
+});
+
+// V.0.12.107: el cumpleaños en un solo campo. Damián, 15/12/2026: "la ficha
+// el cumpleaños ponémelo directamente en un campo solo".
+test("el cumpleaños se escribe en un solo campo, con o sin el año", () => {
+  const f = (t: string) => { const x = P.emLeerCumple(t); return x && [x.cumpleDia, x.cumpleMes, x.nacAnio]; };
+  assert.deepEqual(f("15/03/1985"), [15, 3, 1985]);
+  assert.deepEqual(f(" 5/3 "), [5, 3, null]);
+  assert.deepEqual(f("05-03-85"), [5, 3, 1985]);
+  assert.deepEqual(f("5.3.05"), [5, 3, 2005]);
+  assert.deepEqual(f("29/02"), [29, 2, null]);
+  assert.deepEqual(f(""), [null, null, null]);
+  for (const mal of ["15 de marzo", "32/01", "15/13", "0/5", "15", "15/03/198", "15/03/1985/1"]) assert.equal(P.emLeerCumple(mal), null, mal);
+});
+
+test("lo que la ficha muestra en el campo se vuelve a leer igual, y el servidor lo acepta", () => {
+  for (const x of [{ cumpleDia: 5, cumpleMes: 3, nacAnio: 1985 }, { cumpleDia: 29, cumpleMes: 2, nacAnio: null }, { cumpleDia: null, cumpleMes: null, nacAnio: null }]) {
+    const leido = P.emLeerCumple(P.emFechaCorta(x));
+    assert.deepEqual(leido, x);
+    assert.deepEqual(leerCumple(leido.cumpleDia ?? "", leido.cumpleMes ?? "", leido.nacAnio ?? ""), x);
+  }
+});
+
+test("los talles de la página son los del servidor", () => {
+  const t = (p: string, r: string, c: string) => ({ tallePantalon: p, talleRemera: r, talleCalzado: c });
+  for (const x of [t("42", "L", "41"), t("", "L", ""), t("", "", ""), t("44", "", "40")]) assert.equal(P.emTalles(x), tallesTxt(x));
+  assert.equal(P.emTalles({}), "");
+});
+
+test("la página pide revisar las mismas fichas que el servidor", () => {
+  const gente = ["2025-12-15", "2025-12-16", "2024-01-01", null].map((r, i) => ({ id: "e" + i, nombre: "N" + i, bajaEn: null, revisada: r }));
+  gente.push({ id: "baja", nombre: "Baja", bajaEn: "2025-01-01" as never, revisada: "2024-01-01" });
+  const servidor = new Set(paraRevisar(gente, "2026-12-15").map((x) => x.id));
+  for (const e of gente) assert.equal(P.emRevisar(e, "2026-12-15"), servidor.has(e.id), e.id);
 });
