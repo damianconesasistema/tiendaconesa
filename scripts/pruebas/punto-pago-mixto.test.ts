@@ -12,8 +12,8 @@ import {
   formaSinRecargo,
   limpiarPagos,
   parteEfectivo,
-  textoFormasPago,
 } from "../../src/lib/punto-pago-mixto.ts";
+import { textoFormasPago } from "../../src/lib/punto-pdf.ts";
 
 const EFE = "01-Efectivo";
 const TRA = "02-Transferencia";

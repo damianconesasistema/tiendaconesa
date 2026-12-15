@@ -103,17 +103,5 @@ export function cambioEnVentaPartida(
   return "Esa venta se cobró con dos formas de pago: para cambiarle el total o la forma, eliminala y cobrala de nuevo.";
 }
 
-const sinPrefijo = (f: string) => f.replace(/^\s*\d+\s*[-.]\s*/, "");
-
-/** "Efectivo $ 100.000,00 + Transferencia $ 700,00", o la forma sola. */
-export function textoFormasPago(datos: { forma?: unknown; pagos?: unknown }, pesos: (n: number) => string): string {
-  if (Array.isArray(datos.pagos) && datos.pagos.length) {
-    return datos.pagos
-      .map((p) => {
-        const o = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
-        return sinPrefijo(String(o.forma ?? "")) + " " + pesos(Number(o.monto) || 0);
-      })
-      .join(" + ");
-  }
-  return typeof datos.forma === "string" ? sinPrefijo(datos.forma) : "";
-}
+// El texto de la forma de pago para el PDF está en src/lib/punto-pdf.ts
+// (textoFormasPago): ese archivo no importa nada de @/lib.

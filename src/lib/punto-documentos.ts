@@ -9,6 +9,7 @@ import { cajaParaCobro, type Cuenta } from "@/lib/punto-cuentas-reglas";
 import { cajaDeVentaEfectivo, cajasPartidas } from "@/lib/punto-cajas-reglas";
 import { cajasEfeDe } from "@/lib/punto-cierres";
 import { limpiarPagoDolares, type PagoDolares } from "@/lib/punto-dolares";
+import { cambioEnVentaPartida, limpiarPagos, type ParteGuardada } from "@/lib/punto-pago-mixto";
 import { cantidadDe } from "@/lib/punto-cantidad";
 import { limpiarRedondeo } from "@/lib/punto-redondeo";
 import { limpiarNotaPie } from "@/lib/punto-nota-pie";
@@ -123,6 +124,9 @@ export type DocumentoNuevo = {
   cuentaId: string | null;
   /** V.0.12.25: el pago en dólares tal como llegó (lo revisa crear()). */
   dolares: unknown;
+  /** V.0.12.107: las dos formas de pago tal como llegaron, la principal
+   *  primero (las revisa crear(); ver src/lib/punto-pago-mixto.ts). */
+  pagos: unknown;
   /** V.0.12.29: lo que se redondeó el total al peso (entre −0,50 y 0,50). */
   redondeo: number;
   /** V.0.12.36: las anotaciones que salen al pie del PDF ("" = ninguna). */
@@ -249,6 +253,7 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
   if (ventaId && !ID_VALIDO.test(ventaId)) return { error: "No sé de qué venta sale este comprobante." };
   const cuentaId = letra === "X" ? null : texto(o.cuentaId, 40) || null;
   const dolares = letra === "X" ? null : o.dolares ?? null;
+  const pagos = letra === "X" ? null : o.pagos ?? null;
   if (cuentaId && !ID_VALIDO.test(cuentaId)) return { error: "No sé en qué caja entra la plata." };
 
   return {
@@ -283,6 +288,7 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
       ventaId,
       cuentaId,
       dolares,
+      pagos,
       redondeo: limpiarRedondeo(o.redondeo),
       notaPie: limpiarNotaPie(o.notaPie),
     },
@@ -565,19 +571,47 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
 
   // V.0.12.18: la caja donde entra la plata. Tiene que ser de esta sucursal,
   // estar activa y ser del tipo de la forma de pago; si no, no se emite nada.
-  let caja: { id: string; nombre: string; tipo: string } | null = null;
-  // V.0.12.76: con dos cajas de efectivo, la factura va a la de facturas y el
-  // Recibo X a la otra, sola (Damián: "uno que cuente una y otra lo otro").
-  const sola =
-    d.tipo === "factura" || d.tipo === "sin-comprobante"
-      ? cajaDeVentaEfectivo(d.forma, d.tipo, cajasPartidas(await cajasEfeDe(prisma, d.sucursal), d.sucursal))
-      : null;
-  if (sola) caja = { id: sola.id, nombre: sola.nombre, tipo: "efectivo" };
-  else if (d.cuentaId) {
-    const k = await prisma.puntoCuenta.findUnique({ where: { id: d.cuentaId } });
-    const mal = cajaParaCobro(k ? { sucursal: k.sucursal, tipo: k.tipo as Cuenta["tipo"], activa: k.activa } : null, d.sucursal, d.forma);
+  // V.0.12.107: lo mismo para cada forma de pago de una venta con dos.
+  type Caja = { id: string; nombre: string; tipo: string };
+  const cajaDeParte = async (forma: string, cuentaId: string | null): Promise<{ caja: Caja | null } | { error: string }> => {
+    // V.0.12.76: con dos cajas de efectivo, la factura va a la de facturas y el
+    // Recibo X a la otra, sola (Damián: "uno que cuente una y otra lo otro").
+    const sola =
+      d.tipo === "factura" || d.tipo === "sin-comprobante"
+        ? cajaDeVentaEfectivo(forma, d.tipo, cajasPartidas(await cajasEfeDe(prisma, d.sucursal), d.sucursal))
+        : null;
+    if (sola) return { caja: { id: sola.id, nombre: sola.nombre, tipo: "efectivo" } };
+    if (!cuentaId) return { caja: null };
+    const k = await prisma.puntoCuenta.findUnique({ where: { id: cuentaId } });
+    const mal = cajaParaCobro(k ? { sucursal: k.sucursal, tipo: k.tipo as Cuenta["tipo"], activa: k.activa } : null, d.sucursal, forma);
     if (mal || !k) return { error: mal ?? "Esa caja ya no está." };
-    caja = { id: k.id, nombre: k.nombre, tipo: k.tipo };
+    return { caja: { id: k.id, nombre: k.nombre, tipo: k.tipo } };
+  };
+  const cp = await cajaDeParte(d.forma, d.cuentaId);
+  if ("error" in cp) return cp;
+  const caja = cp.caja;
+
+  // V.0.12.107: cobrada con dos formas de pago (Damián, 15/12/2026: "tenemos
+  // que poner 2 modalidades de pago"). Solo en un cobro, sin dólares; cada
+  // parte con su caja. La principal es la de arriba (d.forma, d.cuentaId).
+  let pagos: ParteGuardada[] | null = null;
+  if (d.pagos != null) {
+    if (d.tipo !== "factura" && d.tipo !== "sin-comprobante")
+      return { error: "Dos formas de pago, solo en una factura o un Recibo X. No se emitió nada." };
+    if (d.dolares != null) return { error: "En una venta con dos formas de pago no se cobra en dólares. No se emitió nada." };
+    const lp = limpiarPagos(d.pagos, d.total, d.forma);
+    if (lp && "error" in lp) return lp;
+    if (lp) {
+      const [p0, p1] = lp.pagos;
+      if (p1.cuentaId && !ID_VALIDO.test(p1.cuentaId))
+        return { error: "No sé en qué caja entra la otra forma de pago. No se emitió nada." };
+      const c1 = await cajaDeParte(p1.forma, p1.cuentaId);
+      if ("error" in c1) return c1;
+      pagos = [
+        { forma: p0.forma, monto: p0.monto, ...(caja ? { caja } : {}) },
+        { forma: p1.forma, monto: p1.monto, ...(c1.caja ? { caja: c1.caja } : {}) },
+      ];
+    }
   }
 
   // V.0.12.25: pagó en dólares (en efectivo, una factura o un recibo). Se
@@ -606,6 +640,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
     fiscal: false,
     ...(caja ? { caja } : {}),
     ...(dolares ? { dolares } : {}),
+    ...(pagos ? { pagos } : {}),
     ...(d.redondeo ? { redondeo: d.redondeo } : {}),
     // V.0.12.36: las anotaciones del pie del PDF (solo en el papel).
     ...(d.notaPie ? { notaPie: d.notaPie } : {}),
@@ -868,6 +903,11 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
         if (no) return { error: no + " No se guardó el cambio." };
       }
     }
+    // V.0.12.107: cobrada con dos formas de pago, sin tocar el total ni la forma.
+    {
+      const no = cambioEnVentaPartida(prev, { forma: d.forma, total: d.total }, Number(actual.total));
+      if (no) return { error: no };
+    }
 
     const editadoAntes = prev.editado as { en?: string } | undefined;
     const anterior = {
@@ -904,6 +944,8 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       ...(d.notaPie ? { notaPie: d.notaPie } : {}),
       // V.0.12.18: la caja donde entro la plata no cambia al editarlo.
       ...(prev.caja !== undefined ? { caja: prev.caja } : {}),
+      // V.0.12.107: y las dos formas de pago, como estaban.
+      ...(Array.isArray(prev.pagos) ? { pagos: prev.pagos } : {}),
       ed: veces + 1,
       editado: { en: new Date().toISOString(), por: usuario, veces: veces + 1 },
       marcas: [...marcas, d.idLocal].slice(-MAX_MARCAS),

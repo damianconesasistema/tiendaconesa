@@ -83,6 +83,8 @@ type Renglon = { cod: string; tit: string; cant: number; contado: number; iva?: 
 type Datos = {
   cliente?: { n?: string; t?: string; doc?: string };
   forma?: string;
+  /** V.0.12.107: las dos formas de pago (ver src/lib/punto-pago-mixto.ts). */
+  pagos?: unknown;
   recargo?: number;
   desc?: number;
   deposito?: string;
@@ -156,6 +158,21 @@ function hora(iso: string): string {
 
 /** "01-Efectivo" -> "Efectivo". */
 const sinPrefijo = (s: string) => String(s || "").replace(/^\d+[-.]\s*/, "");
+
+/** V.0.12.107: la forma de pago como sale en el papel. Cobrada con dos (ver
+ *  src/lib/punto-pago-mixto.ts), las dos con su monto: "Efectivo $ 100.000,00 +
+ *  Transferencia $ 700,00". Vive acá y no en las reglas: este archivo no
+ *  importa nada de @/lib para que las pruebas lo carguen con node solo. */
+export function textoFormasPago(datos: { forma?: unknown; pagos?: unknown }, aPesos: (n: number) => string = pesos): string {
+  if (Array.isArray(datos.pagos) && datos.pagos.length)
+    return datos.pagos
+      .map((p) => {
+        const o = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+        return sinPrefijo(String(o.forma ?? "")) + " " + aPesos(Number(o.monto) || 0);
+      })
+      .join(" + ");
+  return typeof datos.forma === "string" ? sinPrefijo(datos.forma) : "";
+}
 
 function logo(): Buffer | null {
   try {
@@ -385,7 +402,8 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
   const sobreCliente = [
     arca ? docArca : cli.doc && cli.doc !== "—" ? `Doc.: ${cli.doc}` : "",
     arca ? COND_IVA[arca.condIva] || "" : cli.t || "",
-    dt.forma ? `Forma de pago: ${sinPrefijo(dt.forma)}` : "",
+    // V.0.12.107: con dos formas de pago, las dos con su monto.
+    dt.forma ? `Forma de pago: ${textoFormasPago(dt, pesos)}` : "",
     dt.motivo ? `Motivo: ${dt.motivo}` : "",
     dt.dePedido && dt.dePedido.nro ? `Del pedido interno ${dt.dePedido.nro}` : "",
   ]
@@ -395,7 +413,7 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
   if (remito) {
     const ent = opciones.entrega || {};
     const docRem = ent.cuit ? `CUIT: ${ent.cuit.replace(/^(\d{2})(\d{8})(\d)$/, "$1-$2-$3")}` : cli.doc && cli.doc !== "—" ? `Doc.: ${cli.doc}` : "";
-    const lineaDoc = [docRem, cli.t || "", dt.forma ? `Condición de venta: ${sinPrefijo(dt.forma)}` : ""].filter(Boolean).join(" · ");
+    const lineaDoc = [docRem, cli.t || "", dt.forma ? `Condición de venta: ${textoFormasPago(dt, pesos)}` : ""].filter(Boolean).join(" · ");
     const dom = [ent.domicilio, ent.localidad, ent.provincia].map((x) => String(x || "").trim()).filter(Boolean).join(", ");
     doc.font("Helvetica").fontSize(8).fillColor(GRIS).text(lineaDoc, M + 12, y + 34, { width: anchoUtil - 24 });
     doc.text(`Domicilio de entrega: ${dom || "_______________________________________________"}`, M + 12, y + 48, { width: anchoUtil - 24 });
