@@ -14,7 +14,8 @@
 #    (crece la particion y el sistema de archivos con la maquina andando).
 # 2. Borra del disco las copias de la base que YA ESTAN en el deposito de
 #    Google con el mismo nombre y el mismo tamano. Quedan siempre las 3 mas
-#    nuevas y las de la noche (las de las 3:00) de los ultimos 14 dias. Si no
+#    nuevas y las programadas (2 y 14 hs; antes las de las 3:00 UTC) de los
+#    ultimos 14 dias. Si no
 #    se puede leer el deposito, no se borra ninguna.
 # 3. La cache de npm de root (en el servidor no se instala nada: las
 #    dependencias llegan armadas desde GitHub).
@@ -79,7 +80,7 @@ if [ -d "$DESTINO" ] && [ -n "${BUCKET:-}" ] && command -v gcloud >/dev/null 2>&
       n=$(basename "$f")
       # Las de la noche de los ultimos 14 dias quedan.
       case "$n" in
-        *_0300.sql.gz) [ -n "$(find "$f" -mtime -14 2>/dev/null)" ] && continue ;;
+        *_0300.sql.gz|*_0500.sql.gz|*_1700.sql.gz) [ -n "$(find "$f" -mtime -14 2>/dev/null)" ] && continue ;;
       esac
       t=$(stat -c %s "$f")
       # "  TAMANO  FECHA  gs://deposito/nombre": mismo nombre y mismo tamano.

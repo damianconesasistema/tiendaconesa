@@ -67,6 +67,12 @@ jobs:
       - name: Lugar en el disco del servidor
         run: $SSH 'sudo bash -s' < /opt/conesa/deploy/limpiar-disco.sh || echo "    (no se pudo revisar el disco, seguimos)"
 
+      # 15/12/2026: respaldos de la base dos veces por dia, a las 2 y a las 14
+      # (ver deploy/programar-respaldos.sh). Si falla no frena la publicacion:
+      # la copia fuera de Google avisa por mail si falta un respaldo.
+      - name: Respaldos programados
+        run: $SSH 'sudo bash -s' < /opt/conesa/deploy/programar-respaldos.sh || echo "    (no se pudieron programar los respaldos, seguimos)"
+
       # Sin cache de npm: el cache busca el package-lock DENTRO de la carpeta
       # del runner y el nuestro esta en /opt/conesa, que es a proposito (ver
       # arriba). Pedirselo igual hace fallar el paso entero. Bajar las

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Respaldo de la base. Corre solo todas las noches a las 3 (cron) y tambien
+# Respaldo de la base. Corre solo dos veces por dia, a las 2 y a las 14 hora
+# argentina (cron, ver programar-respaldos.sh) y tambien
 # antes de cada actualizacion.
 #
 # Guarda 14 dias en el disco de la VM y, si hay un deposito de Google Cloud

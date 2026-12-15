@@ -1,7 +1,8 @@
-# Una copia de la base FUERA DE GOOGLE, todos los dias (14/12/2026).
+# Una copia de la base FUERA DE GOOGLE, dos veces por dia (14/12/2026; dos
+# por dia desde el 15/12).
 #
 # POR QUE
-# El servidor, la base y los respaldos de cada noche (deploy/backup.sh ->
+# El servidor, la base y sus respaldos (deploy/backup.sh ->
 # gs://conesa-respaldos-...) viven en la misma cuenta de Google. Si esa cuenta
 # se traba (ya paso con otra el 22/10/2026), se pierden la tienda y los
 # respaldos juntos. Esto guarda ademas una copia aca, en GitHub.
@@ -16,21 +17,23 @@
 # con un LEEME y el script para abrirla. Sin esa llave la copia no se abre.
 #
 # QUE GUARDA
-# El ultimo respaldo que hizo el servidor (el de las 3, o uno posterior de
-# antes de publicar), despues de comprobar que esta entero. Dura 30 dias; el
+# El ultimo respaldo que hizo el servidor (el de las 2 o las 14, o uno posterior de
+# antes de publicar), despues de comprobar que esta entero. Dura 30 dias; los
 # del dia 1 de cada mes, 90. Si el servidor no tiene un respaldo de las
-# ultimas 30 horas, falla y GitHub manda el mail: el respaldo de la noche no
-# se hizo.
+# ultimas 12 horas, falla y GitHub manda el mail: el ultimo respaldo
+# programado no se hizo.
 #
-# Cuesta poco: unos 50 MB por dia de salida del servidor de Google (centavos
-# de dolar por mes pasado el cupo gratis). Guardarlo en GitHub es gratis.
+# Cuesta poco: unos 170 MB por dia de salida del servidor de Google (menos de
+# un dolar por mes pasado el cupo gratis). Guardarlo en GitHub es gratis.
 
 name: Respaldo fuera de Google
 
 on:
   schedule:
-    # 07:30 UTC = 04:30 en Argentina, despues del respaldo de las 3.
-    - cron: "30 7 * * *"
+    # 06:20 y 18:20 UTC = 03:20 y 15:20 en Argentina, despues de los
+    # respaldos de las 2 y las 14 (deploy/programar-respaldos.sh).
+    - cron: "20 6 * * *"
+    - cron: "20 18 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -63,9 +66,9 @@ jobs:
           nombre=${info% *}; hecho=${info#* }
           horas=$(( ( $(date +%s) - hecho ) / 3600 ))
           echo "Ultimo respaldo del servidor: $nombre (de hace $horas horas)"
-          if [ "$horas" -gt 30 ]; then
+          if [ "$horas" -gt 12 ]; then
             echo
-            echo "EL RESPALDO DE LA NOCHE NO SE HIZO: el ultimo tiene $horas horas."
+            echo "EL ULTIMO RESPALDO PROGRAMADO NO SE HIZO: el ultimo tiene $horas horas."
             echo "Mirar en el servidor: /var/log/conesa-backup.log"
             exit 1
           fi
