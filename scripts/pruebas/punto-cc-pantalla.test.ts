@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { conceptoACuenta } from "../../src/lib/punto-recibo-pdf.ts";
+import { efectoAnularCobranza } from "../../src/lib/punto-cobranzas-reglas.ts";
 
 const FUENTE = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 function trozo(marca: string): string {
@@ -19,7 +20,7 @@ const nroReciboCC = (n: number) => String(n).padStart(8, "0");
 const cbCent = (n: number) => Math.round((+n || 0) * 100);
 const P = new Function(
   "fmt2", "nroReciboCC", "cbCent",
-  trozo("cc-textos") + "; return { cbPreguntaAnular, cbTrasAnular, cbDejaACuenta, cbDebeTxt, cbSueltas, cbTopeACuenta, cbCuantoDebenTxt, cbFilaDeudor, cbACuentaTxt, cbConceptoACuenta, cbIntroDeben };",
+  trozo("cc-textos") + "; return { cbPreguntaAnular, cbTrasAnular, cbDejaACuenta, cbDebeTxt, cbSueltas, cbTopeACuenta, cbCuantoDebenTxt, cbFilaDeudor, cbACuentaTxt, cbConceptoACuenta, cbIntroDeben, cbEfectoCobranza };",
 )(fmt2, nroReciboCC, cbCent) as Record<string, (...a: any[]) => any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -27,9 +28,23 @@ const base = { numero: 7, cliente: "CLIENTE DE PRUEBA", monto: 1000, cuentaNombr
 
 test("anular una cobranza: la venta vuelve a deberse", () => {
   const t = P.cbPreguntaAnular({ ...base, tipo: "cobranza" });
-  assert.match(t, /^¿Por qué se anula esta cobranza\? La venta vuelve a deberse y se anula su movimiento en la cuenta\./);
+  assert.match(t, /^¿Por qué se anula esta cobranza\? La venta vuelve a deberse\. También se anula su movimiento en la cuenta\./);
   assert.match(t, /Recibo 00000007 · CLIENTE DE PRUEBA · \$ 1000,00$/);
   assert.match(P.cbTrasAnular({ ...base, tipo: "cobranza" }), /la venta vuelve a deberse/);
+});
+
+// Si tiene plata a favor en esa razón social, la venta se paga sola con eso:
+// lo mismo que dice el servidor desde Cuentas y gastos.
+test("anular una cobranza con plata a favor lo dice", () => {
+  for (const a of [0, 200, 600, 900])
+    assert.equal(P.cbEfectoCobranza(600, { aFavor: a, n: "CONESA SRL" }), efectoAnularCobranza(600, { aFavor: a, sucursal: "srl" }));
+  const af = { aFavor: 1100, n: "CONESA SRL" };
+  assert.match(
+    P.cbPreguntaAnular({ ...base, tipo: "cobranza" }, af),
+    /^¿Por qué se anula esta cobranza\? La venta se paga sola con los \$ 1100,00 que tiene a favor en CONESA SRL: le quedan \$ 100,00 a favor\. También se anula su movimiento en la cuenta\./,
+  );
+  assert.match(P.cbTrasAnular({ ...base, tipo: "cobranza" }, af), /^Cobranza anulada: la venta se paga sola/);
+  assert.doesNotMatch(P.cbTrasAnular({ ...base, tipo: "cobranza" }, af), /vuelve a deberse/);
 });
 
 test("anular un pago a cuenta no habla de una venta ni de una cobranza", () => {

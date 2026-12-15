@@ -27985,18 +27985,31 @@ async function cbPdf(id, imprimir, boton){
 /* [cc-textos:ini] */
 /** Qué pregunta al anular: una cobranza, un pago a cuenta y una devolución no
     son lo mismo (V.0.12.103). Un cheque sin depositar no tiene movimiento. */
-function cbPreguntaAnular(c){
+function cbPreguntaAnular(c, af){
   const dev = c.tipo === "devolucion", aC = c.tipo === "a-cuenta";
+  if(!aC && !dev) return "¿Por qué se anula esta cobranza? " + cbMayus(cbEfectoCobranza(c.monto, af)) + "." +
+    (c.cuentaNombre ? " También se anula su movimiento en la cuenta." : "") +
+    "\\n\\nRecibo " + nroReciboCC(c.numero) + " · " + c.cliente + " · " + fmt2(c.monto);
   return (aC ? "¿Por qué se anula este pago a cuenta? Esa plata deja de contar para el cliente"
-    : dev ? "¿Por qué se anula esta devolución? Esa plata vuelve al cliente: paga lo que debe y lo que sobre le queda a favor"
-    : "¿Por qué se anula esta cobranza? La venta vuelve a deberse") +
+    : "¿Por qué se anula esta devolución? Esa plata vuelve al cliente: paga lo que debe y lo que sobre le queda a favor") +
     (!c.cuentaNombre ? "." : dev ? ". También se anula su movimiento en la cuenta." : " y se anula su movimiento en la cuenta.") +
     "\\n\\n" + (dev ? "Constancia " : "Recibo ") + nroReciboCC(c.numero) + " · " + c.cliente + " · " + fmt2(c.monto);
 }
-function cbTrasAnular(c){
+function cbTrasAnular(c, af){
   return c.tipo === "a-cuenta" ? "Pago a cuenta anulado: esa plata ya no cuenta para el cliente."
     : c.tipo === "devolucion" ? "Devolución anulada: esa plata paga lo que debe y lo que sobre le queda a favor."
-    : "Cobranza anulada: la venta vuelve a deberse.";
+    : "Cobranza anulada: " + cbEfectoCobranza(c.monto, af) + ".";
+}
+const cbMayus = t => t.charAt(0).toUpperCase() + t.slice(1);
+/** V.0.12.105: qué pasa al anular la cobranza de una venta, con lo que el
+    cliente tiene a favor en esa razón social (af = {aFavor, n}). Lo mismo
+    que efectoAnularCobranza en el servidor. */
+function cbEfectoCobranza(monto, af){
+  const m = cbCent(monto), a = Math.max(0, cbCent(af && af.aFavor));
+  if(!a) return "la venta vuelve a deberse";
+  if(a < m) return "la venta vuelve a deberse: se usan los " + fmt2(a / 100) + " que tiene a favor en " + af.n + " y queda debiendo " + fmt2((m - a) / 100);
+  return "la venta se paga sola con los " + fmt2(a / 100) + " que tiene a favor en " + af.n +
+    (a > m ? ": le quedan " + fmt2((a - m) / 100) + " a favor" : " y no le queda nada a favor");
 }
 /** Si a ese cliente se le puede anotar un pago a cuenta en esa razón social:
     lo dice el servidor (aCuentaEn). */
@@ -28054,7 +28067,10 @@ function cbSinACuentaTxt(){
 }
 async function cbAnular(id){
   const c = ((CB.d && CB.d.cobranzas) || []).find(x => x.id === id); if(!c) return;
-  const motivo = (prompt(cbPreguntaAnular(c)) || "").trim();
+  // Lo que tiene a favor ahí antes de anular (la ventana lo trajo recién).
+  const sv = ((CB.d && CB.d.saldos) || []).find(x => x.sucursal === c.sucursal && x.clienteId === c.clienteId);
+  const af = { aFavor: sv && c.clienteId ? sv.aFavor : 0, n: sucDe(c.sucursal).n };
+  const motivo = (prompt(cbPreguntaAnular(c, af)) || "").trim();
   if(!motivo) return;
   let r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo });
   // V.0.12.10: un pago a cuenta que ya no está entero a favor: cuánto pasa a deber.
@@ -28063,7 +28079,7 @@ async function cbAnular(id){
     r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo, confirmado: true });
   }
   if(r.error){ toast("No se anuló: " + r.error); return; }
-  toast(cbTrasAnular(c));
+  toast(cbTrasAnular(c, af));
   cbRefrescar();
   if(CB.fondo && CB.cli) await cbCliente(CB.cli);
 }

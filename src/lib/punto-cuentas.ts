@@ -319,12 +319,20 @@ async function pagoACuentaUsado(tx: Prisma.TransactionClient, m: PuntoMovimiento
 }
 
 /** V.0.12.103: que es ese movimiento en la cuenta corriente de un cliente
- *  (todavia sin anular). null = nada: se anoto a mano en Cuentas y gastos. */
-export async function cobranzaSinAnularDe(m: Movimiento): Promise<TipoCobranza | null> {
+ *  (todavia sin anular). null = nada: se anoto a mano en Cuentas y gastos.
+ *  V.0.12.105: con lo que el cliente tiene a favor ahi, para decir que pasa. */
+export async function cobranzaSinAnularDe(
+  m: Movimiento,
+): Promise<{ tipo: TipoCobranza; monto: number; aFavor: number; sucursal: string } | null> {
   if (m.tipo !== "cobranza" && m.tipo !== "devolucion") return null;
-  const c = await prisma.puntoCobranza.findUnique({ where: { idLocal: m.grupo }, select: { tipo: true, anuladoEn: true } });
+  const c = await prisma.puntoCobranza.findUnique({
+    where: { idLocal: m.grupo },
+    select: { tipo: true, anuladoEn: true, clienteId: true, sucursal: true, monto: true },
+  });
   if (!c || c.anuladoEn) return null;
-  return (TIPOS_COBRANZA as readonly string[]).includes(c.tipo) ? (c.tipo as TipoCobranza) : "cobranza";
+  const tipo = (TIPOS_COBRANZA as readonly string[]).includes(c.tipo) ? (c.tipo as TipoCobranza) : "cobranza";
+  const aFavor = tipo === "cobranza" && c.clienteId ? saldoCCDe((await leerCuentaCC()).saldos, c.clienteId, c.sucursal).aFavor : 0;
+  return { tipo, monto: c.monto, aFavor, sucursal: c.sucursal };
 }
 
 export async function movimientoPorId(id: string): Promise<Movimiento | null> {

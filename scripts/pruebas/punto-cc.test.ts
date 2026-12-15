@@ -16,6 +16,7 @@ import {
   cuentaCorriente,
   deudaSinVenta,
   deudores,
+  efectoAnularCobranza,
   limpiarPedidoACuenta,
   motivoPorAnular,
   notaAlAnular,
@@ -281,6 +282,29 @@ test("al anular, cada cosa con su nombre", () => {
   assert.equal(motivoPorAnular("a-cuenta", "x".repeat(300)).length, 200);
 });
 
+// Lo que dice al anular una cobranza es lo que de verdad pasa: se compara
+// con la cuenta hecha de nuevo sin esa cobranza.
+test("anular una cobranza con plata a favor: lo que dice coincide con la cuenta", () => {
+  const casos: [number, RegExp][] = [
+    [0, /^la venta vuelve a deberse$/],
+    [300, /^la venta vuelve a deberse: se usan los \$ 300,00 que tiene a favor en CONESA SRL y queda debiendo \$ 700,00$/],
+    [1000, /^la venta se paga sola con los \$ 1\.000,00 que tiene a favor en CONESA SRL y no le queda nada a favor$/],
+    [1500, /^la venta se paga sola con los \$ 1\.500,00 que tiene a favor en CONESA SRL: le quedan \$ 500,00 a favor$/],
+  ];
+  for (const [dejo, dice] of casos) {
+    const v = [venta("v1aaaaaa", "2026-12-01", 1000)], otras = dejo ? [aCuenta(dejo)] : [];
+    const antes = saldoCCDe(cuentaCorriente(v, [], [...otras, cobranza("v1aaaaaa", 1000)]).saldos, ID, "srl");
+    const despues = saldoCCDe(cuentaCorriente(v, [], otras).saldos, ID, "srl");
+    assert.equal(antes.aFavor, dejo);
+    const t = efectoAnularCobranza(1000, antes);
+    assert.match(t, dice);
+    const debe = /queda debiendo \$ ([0-9.]+,[0-9]{2})/.exec(t), queda = /le quedan \$ ([0-9.]+,[0-9]{2}) a favor/.exec(t);
+    const num = (x: RegExpExecArray | null) => (x ? Number(x[1].replace(/\./g, "").replace(",", ".")) : 0);
+    assert.equal(despues.debe, dejo ? num(debe) : 1000, t);
+    assert.equal(despues.aFavor, num(queda), t);
+  }
+});
+
 // Desde Cuentas y gastos: un movimiento anotado a mano no es la cobranza de
 // una venta, y un pago a cuenta no hace que una venta vuelva a deberse.
 test("notaAlAnular: solo habla de la venta si era la cobranza de una venta", () => {
@@ -291,6 +315,12 @@ test("notaAlAnular: solo habla de la venta si era la cobranza de una venta", () 
   // La plata de la devolución primero paga lo que deba: puede no quedar nada a favor.
   assert.match(notaAlAnular("devolucion")!, /paga lo que debe y lo que sobre le queda a favor/);
   assert.equal(notaAlAnular(null), null);
+  // Con plata a favor, la venta se paga sola con eso.
+  assert.equal(
+    notaAlAnular("cobranza", { monto: 1000, aFavor: 1500, sucursal: "srl" }),
+    "La cobranza también se anuló: la venta se paga sola con los $ 1.500,00 que tiene a favor en CONESA SRL: le quedan $ 500,00 a favor.",
+  );
+  assert.match(notaAlAnular("cobranza", { monto: 1000, aFavor: 300, sucursal: "srl" })!, /queda debiendo \$ 700,00\. La podés cobrar de nuevo\.$/);
 });
 
 test("sucursalesPagoACuenta: solo donde tiene la cuenta corriente, y nunca dado de baja", () => {

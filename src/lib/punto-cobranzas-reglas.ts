@@ -764,13 +764,27 @@ export function motivoPorAnular(tipo: TipoCobranza, motivo: string): string {
   return `Se anuló ${NOMBRE_ANULADO[tipo]}: ${motivo}`.slice(0, 200);
 }
 
+/** V.0.12.105: que pasa al anular la cobranza de una venta. Si el cliente
+ *  tiene plata a favor en esa razon social, la venta se paga sola con eso (con
+ *  plata a favor no debe ninguna otra). Decia siempre "vuelve a deberse". */
+export function efectoAnularCobranza(monto: number, s: { aFavor: number; sucursal: string }): string {
+  const m = cent(monto), a = Math.max(0, cent(s.aFavor));
+  if (!a) return "la venta vuelve a deberse";
+  const en = nombreSucCC(s.sucursal);
+  if (a < m) return `la venta vuelve a deberse: se usan los ${pesosTxt(pesos(a))} que tiene a favor en ${en} y queda debiendo ${pesosTxt(pesos(m - a))}`;
+  return `la venta se paga sola con los ${pesosTxt(pesos(a))} que tiene a favor en ${en}` +
+    (a > m ? `: le quedan ${pesosTxt(pesos(a - m))} a favor` : " y no le queda nada a favor");
+}
+
 /** Al anular un movimiento desde Cuentas y gastos: que mas se anulo. null =
- *  nada (un movimiento anotado a mano). */
-export function notaAlAnular(tipo: TipoCobranza | null): string | null {
+ *  nada (un movimiento anotado a mano). `s`: la cobranza y lo que el cliente
+ *  tenia a favor antes de anularla. */
+export function notaAlAnular(tipo: TipoCobranza | null, s?: { monto: number; aFavor: number; sucursal: string } | null): string | null {
   if (!tipo) return null;
   if (tipo === "a-cuenta") return "El pago a cuenta también se anuló: esa plata deja de contar para el cliente.";
   if (tipo === "devolucion") return "La devolución también se anuló: esa plata vuelve al cliente, paga lo que debe y lo que sobre le queda a favor.";
-  return "La cobranza también se anuló: la venta vuelve a deberse y la podés cobrar de nuevo.";
+  if (!s || !(cent(s.aFavor) > 0)) return "La cobranza también se anuló: la venta vuelve a deberse y la podés cobrar de nuevo.";
+  return `La cobranza también se anuló: ${efectoAnularCobranza(s.monto, s)}.` + (cent(s.aFavor) < cent(s.monto) ? " La podés cobrar de nuevo." : "");
 }
 
 /** El limite y la habilitacion de un cliente que llega del Excel de GBP: el
