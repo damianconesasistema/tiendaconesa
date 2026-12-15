@@ -10,8 +10,8 @@
 #   - Mercado Pago, Resend y Gemini: la clave nueva se saca del panel de cada
 #     uno y se carga en GitHub como secreto del repositorio (Settings ->
 #     Secrets and variables -> Actions -> New repository secret), con estos
-#     nombres: NUEVA_MP_ACCESS_TOKEN, NUEVA_RESEND_API_KEY,
-#     NUEVA_GEMINI_API_KEY. La que no este cargada queda como esta. Antes de
+#     nombres: NUEVA_MP_ACCESS_TOKEN, NUEVA_MP_ACCESS_TOKEN_BSAS (la cuenta
+#     de Buenos Aires), NUEVA_RESEND_API_KEY, NUEVA_GEMINI_API_KEY. La que no este cargada queda como esta. Antes de
 #     guardarla se prueba contra el servicio; un token de Mercado Pago se
 #     guarda solo si es de la MISMA cuenta que el de ahora. Despues de usarlas
 #     se pueden borrar de GitHub.
@@ -66,6 +66,7 @@ jobs:
           SESIONES: ${{ inputs.sesiones && 's' || 'n' }}
           BASE: ${{ inputs.base && 's' || 'n' }}
           NUEVA_MP_ACCESS_TOKEN: ${{ secrets.NUEVA_MP_ACCESS_TOKEN }}
+          NUEVA_MP_ACCESS_TOKEN_BSAS: ${{ secrets.NUEVA_MP_ACCESS_TOKEN_BSAS }}
           NUEVA_RESEND_API_KEY: ${{ secrets.NUEVA_RESEND_API_KEY }}
           NUEVA_GEMINI_API_KEY: ${{ secrets.NUEVA_GEMINI_API_KEY }}
         run: |
@@ -74,6 +75,7 @@ jobs:
             echo "base=$BASE"
             echo "guardar=s"
             if [ -n "$NUEVA_MP_ACCESS_TOKEN" ]; then printf 'MP_ACCESS_TOKEN=%s\n' "$NUEVA_MP_ACCESS_TOKEN"; fi
+            if [ -n "$NUEVA_MP_ACCESS_TOKEN_BSAS" ]; then printf 'MP_ACCESS_TOKEN_BSAS=%s\n' "$NUEVA_MP_ACCESS_TOKEN_BSAS"; fi
             if [ -n "$NUEVA_RESEND_API_KEY" ]; then printf 'RESEND_API_KEY=%s\n' "$NUEVA_RESEND_API_KEY"; fi
             if [ -n "$NUEVA_GEMINI_API_KEY" ]; then printf 'GEMINI_API_KEY=%s\n' "$NUEVA_GEMINI_API_KEY"; fi
           }
