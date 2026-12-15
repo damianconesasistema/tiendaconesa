@@ -83,7 +83,7 @@ type Renglon = { cod: string; tit: string; cant: number; contado: number; iva?: 
 type Datos = {
   cliente?: { n?: string; t?: string; doc?: string };
   forma?: string;
-  /** V.0.12.107: las dos formas de pago (ver src/lib/punto-pago-mixto.ts). */
+  /** V.0.12.108: las dos formas de pago (ver src/lib/punto-pago-mixto.ts). */
   pagos?: unknown;
   recargo?: number;
   desc?: number;
@@ -159,7 +159,7 @@ function hora(iso: string): string {
 /** "01-Efectivo" -> "Efectivo". */
 const sinPrefijo = (s: string) => String(s || "").replace(/^\d+[-.]\s*/, "");
 
-/** V.0.12.107: la forma de pago como sale en el papel. Cobrada con dos (ver
+/** V.0.12.108: la forma de pago como sale en el papel. Cobrada con dos (ver
  *  src/lib/punto-pago-mixto.ts), las dos con su monto: "Efectivo $ 100.000,00 +
  *  Transferencia $ 700,00". Vive acá y no en las reglas: este archivo no
  *  importa nada de @/lib para que las pruebas lo carguen con node solo. */
@@ -402,7 +402,7 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
   const sobreCliente = [
     arca ? docArca : cli.doc && cli.doc !== "—" ? `Doc.: ${cli.doc}` : "",
     arca ? COND_IVA[arca.condIva] || "" : cli.t || "",
-    // V.0.12.107: con dos formas de pago, las dos con su monto.
+    // V.0.12.108: con dos formas de pago, las dos con su monto.
     dt.forma ? `Forma de pago: ${textoFormasPago(dt, pesos)}` : "",
     dt.motivo ? `Motivo: ${dt.motivo}` : "",
     dt.dePedido && dt.dePedido.nro ? `Del pedido interno ${dt.dePedido.nro}` : "",

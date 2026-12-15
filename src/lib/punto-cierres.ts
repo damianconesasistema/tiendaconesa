@@ -148,7 +148,7 @@ const PESOS_DE = Prisma.sql`CASE WHEN jsonb_typeof("datos"->'pagos') = 'array'
   THEN COALESCE(("datos"->'dolares'->>'pesos')::float8, 0) - COALESCE(("datos"->'dolares'->>'vuelto')::float8, 0)
   ELSE ${SIGNO} END`;
 const USD_DE = Prisma.sql`COALESCE(("datos"->'dolares'->>'usd')::float8, 0)`;
-/** V.0.12.107: el comprobante entró, todo o en parte, en efectivo: su forma es
+/** V.0.12.108: el comprobante entró, todo o en parte, en efectivo: su forma es
  *  efectivo o una de sus dos formas de pago lo es (src/lib/punto-pago-mixto.ts).
  *  Cobrado con dos, PESOS_DE y conParteEfectivo toman solo esa parte. */
 const EFECTIVO_EN = (datos: Prisma.Sql) =>
@@ -187,12 +187,12 @@ const filtroCaja = (sucursal: string, caja: CajaDeCierre) =>
 type FilaPlata = {
   tipo: string; total: number; cajaId: string | null; dolares: DocPlata["dolares"]; facturaTipo: string | null; facturaCajaId: string | null;
   createdAt: Date; eliminadoEn: Date | null;
-  /** V.0.12.107: las dos formas de pago, si se cobró con dos. */
+  /** V.0.12.108: las dos formas de pago, si se cobró con dos. */
   pagos?: unknown;
 };
 
 /** Los comprobantes en efectivo de esa sucursal que cumplen `cuando`, con la
- *  caja donde entró la plata (y la de su factura, para las notas). V.0.12.107:
+ *  caja donde entró la plata (y la de su factura, para las notas). V.0.12.108:
  *  cobrado con dos formas de pago, solo la parte en efectivo, en su caja. */
 async function docsEfectivo(db: Db, sucursal: string, cuando: Prisma.Sql): Promise<FilaPlata[]> {
   const filas = await db.$queryRaw<FilaPlata[]>`
@@ -577,7 +577,7 @@ export async function detalleCierre(
   // V.0.12.80 (revisión): lo eliminado DESPUÉS de este cierre se cobró acá y
   // figura acá (y resta en el cierre en que se eliminó). Antes desaparecía de
   // acá y además restaba allá.
-  // V.0.12.107: cobrado con dos formas de pago, solo la parte en efectivo.
+  // V.0.12.108: cobrado con dos formas de pago, solo la parte en efectivo.
   const cobrados = (await docs(Prisma.sql`d."createdAt" > ${desde} AND d."createdAt" <= ${hasta} AND (d."eliminadoEn" IS NULL OR d."eliminadoEn" > ${hasta})`, Prisma.sql`d."createdAt"`)).map(conParteEfectivo).filter(deEsta);
   const devueltos = (await docs(Prisma.sql`d."createdAt" <= ${desde} AND d."eliminadoEn" > ${desde} AND d."eliminadoEn" <= ${hasta}`, Prisma.sql`d."eliminadoEn"`)).map(conParteEfectivo).filter(deEsta);
   const nro = (d: Doc) =>

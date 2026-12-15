@@ -124,7 +124,7 @@ export type DocumentoNuevo = {
   cuentaId: string | null;
   /** V.0.12.25: el pago en dólares tal como llegó (lo revisa crear()). */
   dolares: unknown;
-  /** V.0.12.107: las dos formas de pago tal como llegaron, la principal
+  /** V.0.12.108: las dos formas de pago tal como llegaron, la principal
    *  primero (las revisa crear(); ver src/lib/punto-pago-mixto.ts). */
   pagos: unknown;
   /** V.0.12.29: lo que se redondeó el total al peso (entre −0,50 y 0,50). */
@@ -571,7 +571,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
 
   // V.0.12.18: la caja donde entra la plata. Tiene que ser de esta sucursal,
   // estar activa y ser del tipo de la forma de pago; si no, no se emite nada.
-  // V.0.12.107: lo mismo para cada forma de pago de una venta con dos.
+  // V.0.12.108: lo mismo para cada forma de pago de una venta con dos.
   type Caja = { id: string; nombre: string; tipo: string };
   const cajaDeParte = async (forma: string, cuentaId: string | null): Promise<{ caja: Caja | null } | { error: string }> => {
     // V.0.12.76: con dos cajas de efectivo, la factura va a la de facturas y el
@@ -591,7 +591,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
   if ("error" in cp) return cp;
   const caja = cp.caja;
 
-  // V.0.12.107: cobrada con dos formas de pago (Damián, 15/12/2026: "tenemos
+  // V.0.12.108: cobrada con dos formas de pago (Damián, 15/12/2026: "tenemos
   // que poner 2 modalidades de pago"). Solo en un cobro, sin dólares; cada
   // parte con su caja. La principal es la de arriba (d.forma, d.cuentaId).
   let pagos: ParteGuardada[] | null = null;
@@ -903,7 +903,7 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
         if (no) return { error: no + " No se guardó el cambio." };
       }
     }
-    // V.0.12.107: cobrada con dos formas de pago, sin tocar el total ni la forma.
+    // V.0.12.108: cobrada con dos formas de pago, sin tocar el total ni la forma.
     {
       const no = cambioEnVentaPartida(prev, { forma: d.forma, total: d.total }, Number(actual.total));
       if (no) return { error: no };
@@ -944,7 +944,7 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       ...(d.notaPie ? { notaPie: d.notaPie } : {}),
       // V.0.12.18: la caja donde entro la plata no cambia al editarlo.
       ...(prev.caja !== undefined ? { caja: prev.caja } : {}),
-      // V.0.12.107: y las dos formas de pago, como estaban.
+      // V.0.12.108: y las dos formas de pago, como estaban.
       ...(Array.isArray(prev.pagos) ? { pagos: prev.pagos } : {}),
       ed: veces + 1,
       editado: { en: new Date().toISOString(), por: usuario, veces: veces + 1 },

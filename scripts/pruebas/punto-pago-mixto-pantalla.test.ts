@@ -1,5 +1,5 @@
 // node --test scripts/pruebas/punto-pago-mixto-pantalla.test.ts
-// V.0.12.107: la venta cobrada con dos formas de pago, del lado de la pantalla
+// V.0.12.108: la venta cobrada con dos formas de pago, del lado de la pantalla
 // (Damián, 15/12/2026: "tenemos que poner 2 modalidades de pago"). El código
 // vive en la página (src/app/sistema/punto.ts): se saca de ahí, entre marcas.
 // Montos inventados.

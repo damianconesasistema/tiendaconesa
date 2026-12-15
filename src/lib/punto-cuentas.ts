@@ -193,7 +193,7 @@ export async function todosLosMovimientosDe(cuentaIds: string[]): Promise<Movimi
  *  y nota de debito suman; la nota de credito resta; lo eliminado no cuenta;
  *  pagada en dolares, solo lo que entro en pesos menos el vuelto. La cuenta es
  *  la caja que eligio el que cobro (datos.caja, V.0.12.18); la nota de
- *  credito o de debito va a la caja de su factura. V.0.12.107: cobrada con dos
+ *  credito o de debito va a la caja de su factura. V.0.12.108: cobrada con dos
  *  formas de pago (datos.pagos), cada parte suma en su caja. */
 export async function ventasCobradasPorCuenta(cuentaIds: string[], desdeDia: string): Promise<VentaCobrada[]> {
   if (!cuentaIds.length) return [];

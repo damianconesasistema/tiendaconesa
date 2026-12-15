@@ -1,5 +1,5 @@
 // node --test scripts/pruebas/punto-pago-mixto.test.ts
-// V.0.12.107: una venta cobrada con dos formas de pago (Damián, 15/12/2026:
+// V.0.12.108: una venta cobrada con dos formas de pago (Damián, 15/12/2026:
 // "tenemos que poner 2 modalidades de pago para cuando se hace un venta").
 // Diseño: docs/superpowers/specs/2026-12-15-dos-formas-de-pago-design.md.
 // Montos inventados: el repositorio es público.

@@ -1,4 +1,4 @@
-// Una venta cobrada con dos formas de pago (V.0.12.107): las reglas, sin base.
+// Una venta cobrada con dos formas de pago (V.0.12.108): las reglas, sin base.
 //
 // Damián, 15/12/2026: "tenemos que poner 2 modalidades de pago para cuando se
 // hace un venta hay posibilidad?". El caso: Daniel cobró una venta con
