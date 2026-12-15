@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { cuentaCierre, limpiarBilletes, pesos, type Billetes } from "@/lib/punto-cierres-reglas";
 import { nroVenta } from "@/lib/punto-cobranzas-reglas";
 import { cuentaCierreUsd } from "@/lib/punto-dolares";
+import { conParteEfectivo } from "@/lib/punto-pago-mixto";
 import { esRubroDeGerencia, GASTO_DE_GERENCIA } from "@/lib/punto-cuentas-reglas";
 import {
   type CajaDeCierre,
@@ -141,10 +142,17 @@ const TIPOS_PLATA = Prisma.sql`('factura', 'sin-comprobante', 'nota-debito', 'no
 const SIGNO = Prisma.sql`CASE WHEN "tipo" = 'nota-credito' THEN -"total" ELSE "total" END`;
 /** V.0.12.25: lo que movió en PESOS: pagada en dólares, solo lo que dio en
  *  pesos menos el vuelto (los dólares van aparte, USD). */
-const PESOS_DE = Prisma.sql`CASE WHEN "datos"->'dolares' IS NOT NULL
+const PESOS_DE = Prisma.sql`CASE WHEN jsonb_typeof("datos"->'pagos') = 'array'
+  THEN (SELECT COALESCE(SUM((p."v"->>'monto')::float8), 0) FROM jsonb_array_elements("datos"->'pagos') AS p("v") WHERE p."v"->>'forma' LIKE '01-Efectivo%')
+  WHEN "datos"->'dolares' IS NOT NULL
   THEN COALESCE(("datos"->'dolares'->>'pesos')::float8, 0) - COALESCE(("datos"->'dolares'->>'vuelto')::float8, 0)
   ELSE ${SIGNO} END`;
 const USD_DE = Prisma.sql`COALESCE(("datos"->'dolares'->>'usd')::float8, 0)`;
+/** V.0.12.107: el comprobante entró, todo o en parte, en efectivo: su forma es
+ *  efectivo o una de sus dos formas de pago lo es (src/lib/punto-pago-mixto.ts).
+ *  Cobrado con dos, PESOS_DE y conParteEfectivo toman solo esa parte. */
+const EFECTIVO_EN = (datos: Prisma.Sql) =>
+  Prisma.sql`(COALESCE(${datos}->>'forma', '') LIKE '01-Efectivo%' OR jsonb_path_exists(CASE WHEN jsonb_typeof(${datos}->'pagos') = 'array' THEN ${datos}->'pagos' ELSE '[]'::jsonb END, '$[*] ? (@.forma starts with "01-Efectivo")'))`;
 
 /** V.0.12.76: las cuentas de efectivo de esa razón social, de la primera que
  *  se cargó a la última (el orden que usan las reglas de las cajas). */
@@ -179,18 +187,23 @@ const filtroCaja = (sucursal: string, caja: CajaDeCierre) =>
 type FilaPlata = {
   tipo: string; total: number; cajaId: string | null; dolares: DocPlata["dolares"]; facturaTipo: string | null; facturaCajaId: string | null;
   createdAt: Date; eliminadoEn: Date | null;
+  /** V.0.12.107: las dos formas de pago, si se cobró con dos. */
+  pagos?: unknown;
 };
 
 /** Los comprobantes en efectivo de esa sucursal que cumplen `cuando`, con la
- *  caja donde entró la plata (y la de su factura, para las notas). */
-function docsEfectivo(db: Db, sucursal: string, cuando: Prisma.Sql): Promise<FilaPlata[]> {
-  return db.$queryRaw<FilaPlata[]>`
+ *  caja donde entró la plata (y la de su factura, para las notas). V.0.12.107:
+ *  cobrado con dos formas de pago, solo la parte en efectivo, en su caja. */
+async function docsEfectivo(db: Db, sucursal: string, cuando: Prisma.Sql): Promise<FilaPlata[]> {
+  const filas = await db.$queryRaw<FilaPlata[]>`
     SELECT d."tipo", d."total"::float8 AS "total", d."datos"->'caja'->>'id' AS "cajaId", d."datos"->'dolares' AS "dolares",
-           f."tipo" AS "facturaTipo", f."datos"->'caja'->>'id' AS "facturaCajaId", d."createdAt", d."eliminadoEn"
+           f."tipo" AS "facturaTipo", f."datos"->'caja'->>'id' AS "facturaCajaId", d."createdAt", d."eliminadoEn",
+           d."datos"->'pagos' AS "pagos"
       FROM "PuntoDocumento" d
       LEFT JOIN "PuntoDocumento" f ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
      WHERE d."sucursal" = ${sucursal} AND d."tipo" IN ${TIPOS_PLATA}
-       AND COALESCE(d."datos"->>'forma', '') LIKE '01-Efectivo%' AND ${cuando}`;
+       AND ${EFECTIVO_EN(Prisma.sql`d."datos"`)} AND ${cuando}`;
+  return filas.map(conParteEfectivo);
 }
 
 /** Lo cobrado en efectivo y los movimientos del efectivo entre (desde, hasta]. */
@@ -261,13 +274,13 @@ async function efectivoEntre(db: Db, sucursal: string, cp: CajaYPartidas, desde:
   const [cobrado] = await db.$queryRaw<{ v: number; u: number }[]>`
     SELECT COALESCE(SUM(${PESOS_DE}), 0)::float8 AS "v", COALESCE(SUM(${USD_DE}), 0)::float8 AS "u" FROM "PuntoDocumento"
      WHERE "sucursal" = ${sucursal} AND "tipo" IN ${TIPOS_PLATA}
-       AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
+       AND ${EFECTIVO_EN(Prisma.sql`"datos"`)}
        AND "eliminadoEn" IS NULL AND "createdAt" > ${desde} AND "createdAt" <= ${hasta}`;
   // Cobrado antes y eliminado en este tiempo: la plata se devolvio.
   const [devuelto] = await db.$queryRaw<{ v: number; u: number }[]>`
     SELECT COALESCE(SUM(${PESOS_DE}), 0)::float8 AS "v", COALESCE(SUM(${USD_DE}), 0)::float8 AS "u" FROM "PuntoDocumento"
      WHERE "sucursal" = ${sucursal} AND "tipo" IN ${TIPOS_PLATA}
-       AND COALESCE("datos"->>'forma', '') LIKE '01-Efectivo%'
+       AND ${EFECTIVO_EN(Prisma.sql`"datos"`)}
        AND "createdAt" <= ${desde} AND "eliminadoEn" > ${desde} AND "eliminadoEn" <= ${hasta}`;
   const [movs] = await db.$queryRaw<{ v: number }[]>`
     SELECT COALESCE(SUM(m."monto"), 0)::float8 AS "v"
@@ -540,14 +553,16 @@ export async function detalleCierre(
     tipo: string; letra: string | null; pv: string; numero: number | null; pedido: number; createdAt: Date; eliminadoEn: Date | null;
     total: number; cliente: string; dolares: { usd?: number; cotizacion?: number; pesos?: number; vuelto?: number } | null;
     cajaId: string | null; facturaTipo: string | null; facturaCajaId: string | null;
+    pagos?: unknown;
   };
   const docs = (cuando: Prisma.Sql, orden: Prisma.Sql) => prisma.$queryRaw<Doc[]>`
     SELECT d."tipo", d."letra", d."pv", d."numero", d."pedido", d."createdAt", d."eliminadoEn", d."total", d."cliente", d."datos"->'dolares' AS "dolares",
-           d."datos"->'caja'->>'id' AS "cajaId", f."tipo" AS "facturaTipo", f."datos"->'caja'->>'id' AS "facturaCajaId"
+           d."datos"->'caja'->>'id' AS "cajaId", f."tipo" AS "facturaTipo", f."datos"->'caja'->>'id' AS "facturaCajaId",
+           d."datos"->'pagos' AS "pagos"
       FROM "PuntoDocumento" d
       LEFT JOIN "PuntoDocumento" f ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
      WHERE d."sucursal" = ${c.sucursal} AND d."tipo" IN ${TIPOS_PLATA}
-       AND COALESCE(d."datos"->>'forma', '') LIKE '01-Efectivo%' AND ${cuando}
+       AND ${EFECTIVO_EN(Prisma.sql`d."datos"`)} AND ${cuando}
      ORDER BY ${orden}`;
   // V.0.12.76: un cierre de caja partida lista lo que entró en ESA caja (la
   // otra, la de hoy si sigue; si no, igual queda afuera lo anotado en ella).
@@ -562,9 +577,12 @@ export async function detalleCierre(
   // V.0.12.80 (revisión): lo eliminado DESPUÉS de este cierre se cobró acá y
   // figura acá (y resta en el cierre en que se eliminó). Antes desaparecía de
   // acá y además restaba allá.
-  const cobrados = (await docs(Prisma.sql`d."createdAt" > ${desde} AND d."createdAt" <= ${hasta} AND (d."eliminadoEn" IS NULL OR d."eliminadoEn" > ${hasta})`, Prisma.sql`d."createdAt"`)).filter(deEsta);
-  const devueltos = (await docs(Prisma.sql`d."createdAt" <= ${desde} AND d."eliminadoEn" > ${desde} AND d."eliminadoEn" <= ${hasta}`, Prisma.sql`d."eliminadoEn"`)).filter(deEsta);
-  const nro = (d: Doc) => nroVenta({ tipo: d.tipo, letra: d.letra, pv: d.pv, numero: d.numero == null ? null : Number(d.numero), pedido: Number(d.pedido) });
+  // V.0.12.107: cobrado con dos formas de pago, solo la parte en efectivo.
+  const cobrados = (await docs(Prisma.sql`d."createdAt" > ${desde} AND d."createdAt" <= ${hasta} AND (d."eliminadoEn" IS NULL OR d."eliminadoEn" > ${hasta})`, Prisma.sql`d."createdAt"`)).map(conParteEfectivo).filter(deEsta);
+  const devueltos = (await docs(Prisma.sql`d."createdAt" <= ${desde} AND d."eliminadoEn" > ${desde} AND d."eliminadoEn" <= ${hasta}`, Prisma.sql`d."eliminadoEn"`)).map(conParteEfectivo).filter(deEsta);
+  const nro = (d: Doc) =>
+    nroVenta({ tipo: d.tipo, letra: d.letra, pv: d.pv, numero: d.numero == null ? null : Number(d.numero), pedido: Number(d.pedido) }) +
+    (Array.isArray(d.pagos) ? " · la parte en efectivo" : "");
   // V.0.12.25: pagada en dólares, en pesos cuenta lo que dio en pesos menos el vuelto.
   const signo = (d: Doc) =>
     d.dolares ? (Number(d.dolares.pesos) || 0) - (Number(d.dolares.vuelto) || 0) : (d.tipo === "nota-credito" ? -1 : 1) * Number(d.total);

@@ -193,21 +193,27 @@ export async function todosLosMovimientosDe(cuentaIds: string[]): Promise<Movimi
  *  y nota de debito suman; la nota de credito resta; lo eliminado no cuenta;
  *  pagada en dolares, solo lo que entro en pesos menos el vuelto. La cuenta es
  *  la caja que eligio el que cobro (datos.caja, V.0.12.18); la nota de
- *  credito o de debito va a la caja de su factura. */
+ *  credito o de debito va a la caja de su factura. V.0.12.107: cobrada con dos
+ *  formas de pago (datos.pagos), cada parte suma en su caja. */
 export async function ventasCobradasPorCuenta(cuentaIds: string[], desdeDia: string): Promise<VentaCobrada[]> {
   if (!cuentaIds.length) return [];
   // La medianoche de Argentina de ese dia (UTC-3, sin horario de verano).
   const desde = new Date(`${/^\d{4}-\d{2}-\d{2}$/.test(desdeDia) ? desdeDia : "2000-01-01"}T03:00:00.000Z`);
   const filas = await prisma.$queryRaw<{ cuenta: string; dia: string; v: number; n: number }[]>`
     SELECT x."cuenta", x."dia", COALESCE(SUM(x."v"), 0)::float8 AS "v", COUNT(*)::int AS "n" FROM (
-      SELECT COALESCE(d."datos"->'caja'->>'id', f."datos"->'caja'->>'id') AS "cuenta",
+      SELECT CASE WHEN p."v" IS NOT NULL THEN p."v"->'caja'->>'id'
+                  ELSE COALESCE(d."datos"->'caja'->>'id', f."datos"->'caja'->>'id') END AS "cuenta",
              to_char(d."createdAt" - interval '3 hours', 'YYYY-MM-DD') AS "dia",
-             CASE WHEN d."datos"->'dolares' IS NOT NULL
+             CASE WHEN p."v" IS NOT NULL THEN COALESCE((p."v"->>'monto')::float8, 0)
+               WHEN d."datos"->'dolares' IS NOT NULL
                THEN COALESCE((d."datos"->'dolares'->>'pesos')::float8, 0) - COALESCE((d."datos"->'dolares'->>'vuelto')::float8, 0)
                ELSE CASE WHEN d."tipo" = 'nota-credito' THEN -d."total" ELSE d."total" END END AS "v"
         FROM "PuntoDocumento" d
         LEFT JOIN "PuntoDocumento" f
           ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
+        LEFT JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(d."datos"->'pagos') = 'array' THEN d."datos"->'pagos' ELSE '[]'::jsonb END
+        ) AS p("v") ON TRUE
        WHERE d."tipo" IN ('factura', 'sin-comprobante', 'nota-debito', 'nota-credito')
          AND d."eliminadoEn" IS NULL AND d."createdAt" >= ${desde}
     ) x
