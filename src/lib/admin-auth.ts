@@ -3,6 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { leerPermisos, puedeVer, type Seccion } from "@/lib/permisos";
 import { PRINCIPAL, sigueActivo } from "@/lib/usuarios";
+import { sesionDeAdminVigente } from "@/lib/clave-admin";
 
 const COOKIE_NAME = "conesa_admin";
 const SESSION_HOURS = 24 * 7; // 7 dias
@@ -165,6 +166,9 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   // Un usuario desactivado o borrado deja de entrar al momento, aunque tenga
   // la sesion abierta (src/lib/usuarios.ts).
   if (s && !(await sigueActivo(s.username))) return null;
+  // V.0.12.106: si admin cambio su contrasena en el panel, las sesiones de
+  // admin abiertas antes se cierran (src/lib/clave-admin.ts).
+  if (s && s.username === PRINCIPAL && !(await sesionDeAdminVigente(inicioDeSesion(s)))) return null;
   return s;
 }
 

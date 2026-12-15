@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getAdminSession } from "@/lib/admin-auth";
+import { createAdminSession, getAdminSession } from "@/lib/admin-auth";
+import { guardarClaveDeAdmin } from "@/lib/clave-admin";
 import { prisma } from "@/lib/db";
 import { guardarPermisos as aGuardar } from "@/lib/permisos";
 import { claveProvisoria, huella, olvidarVigencia, PRINCIPAL, problemaConLaClave, usuarioLimpio } from "@/lib/usuarios";
@@ -48,8 +49,15 @@ async function cambiarClave__(datos: { id?: string; clave: string }): Promise<R>
   // Sin id: la propia. Con id: solo admin le cambia la de otro.
   const where = datos.id ? { id: datos.id } : { username: s.username };
   if (datos.id && s.username !== PRINCIPAL) return { error: "Solo el usuario admin puede cambiar la contraseña de otro." };
-  if (!datos.id && s.username === PRINCIPAL)
-    return { error: "La contraseña de admin está en el servidor: se cambia desde ahí." };
+  // V.0.12.106: la de admin se guarda en el panel (src/lib/clave-admin.ts). La
+  // del servidor deja de servir y se cierran las otras sesiones de admin; la
+  // de quien la cambia se renueva para que no lo saque a el.
+  if (!datos.id && s.username === PRINCIPAL) {
+    await guardarClaveDeAdmin(datos.clave);
+    await createAdminSession(PRINCIPAL);
+    revalidatePath("/admin", "layout");
+    return { ok: true };
+  }
   const fila = await prisma.adminUser.findUnique({ where });
   if (!fila) return { error: "No está ese usuario." };
   // Si se la pone admin a otro, es provisoria; si es la propia, ya es la suya.

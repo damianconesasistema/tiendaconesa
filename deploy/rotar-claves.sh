@@ -22,6 +22,14 @@
 #   6. Reinicia la tienda UNA vez y espera que conteste. Si no contesta,
 #      vuelve TODO atras (archivo y contrasena de la base) y la reinicia.
 #
+# SIN TERMINAL (V.0.12.106): con CONESA_PEDIDO=<archivo> no pregunta nada.
+# Las respuestas salen de ese archivo, una por linea: "sesiones=s", "base=s",
+# "panel=s", y las claves nuevas como "MP_ACCESS_TOKEN=...". Lo usa
+# .github/workflows/claves.yml. Lo que imprime queda en un registro publico
+# (el repositorio es publico): nunca muestra una clave, ni la cuenta de Mercado
+# Pago. Sin nadie que mire la cuenta, un token nuevo de Mercado Pago se guarda
+# solo si es de la MISMA cuenta que el de ahora.
+#
 # Lo que NO hace: la clave de ARCA (AFIP_KEY). Esa necesita un certificado
 # nuevo de ARCA con la clave fiscal; va aparte, con los scripts arca-*.sh.
 #
@@ -37,6 +45,7 @@ PASE="${CONESA_ADMIN_PASS:-/etc/conesa.admin-pass}"
 COPIAS="${CONESA_COPIAS:-/root}"
 PROBAR="${CONESA_PROBAR:-}"   # 1 = no toca Postgres ni systemd ni internet
 ENTRADA="${CONESA_ENTRADA:-/dev/tty}"   # de donde lee las respuestas
+PEDIDO="${CONESA_PEDIDO:-}"             # sin terminal: las respuestas de un archivo
 # El python que de verdad corre (en Windows "python3" puede ser un atajo vacio).
 PY=""; for c in python3 python; do "$c" -c 'print(1)' >/dev/null 2>&1 && { PY=$c; break; }; done
 [ -n "$PY" ] || { echo "Falta python3"; exit 1; }
@@ -44,7 +53,8 @@ PY=""; for c in python3 python; do "$c" -c 'print(1)' >/dev/null 2>&1 && { PY=$c
 [ "$(id -u)" = "0" ] || [ -n "$PROBAR" ] || { echo "Correlo con sudo"; exit 1; }
 [ -f "$ENV" ] || { echo "No encuentro $ENV"; exit 1; }
 umask 077
-exec 3< "$ENTRADA"
+[ -n "$PEDIDO" ] && { [ -f "$PEDIDO" ] || { echo "No encuentro el pedido $PEDIDO"; exit 1; }; }
+[ -n "$PEDIDO" ] || exec 3< "$ENTRADA"
 
 hora=$(date +%Y%m%d-%H%M%S)
 COPIA="$COPIAS/conesa.env.antes-de-rotar-$hora"
@@ -67,11 +77,20 @@ poner() { # poner VARIABLE VALOR  (sin sed: el valor puede traer cualquier signo
 }
 sacar() { local t; t=$(mktemp); TMPS+=("$t"); grep -v "^$1=" "$NUEVO" > "$t"; cat "$t" > "$NUEVO"; }
 al_azar() { openssl rand -base64 64 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
-si() { local r=""; read -r -u 3 -p "$1 [s/N] " r; [[ "$r" =~ ^[sS] ]]; }
-pegar() { # pegar "texto" -> la clave en $PEGADA (vacia = no cambiar)
+# Lo que dice el pedido para ETIQUETA (vacio si no dice nada).
+del_pedido() { grep -m1 "^$1=" "$PEDIDO" 2>/dev/null | cut -d= -f2- || true; }
+si() { # si ETIQUETA "pregunta"
+  if [ -n "$PEDIDO" ]; then [ "$(del_pedido "$1")" = "s" ]; return; fi
+  local r=""; read -r -u 3 -p "$2 [s/N] " r; [[ "$r" =~ ^[sS] ]]
+}
+pegar() { # pegar ETIQUETA "texto" -> la clave en $PEGADA (vacia = no cambiar)
   PEGADA=""
-  read -r -s -u 3 -p "$1 (pegala y Enter; Enter solo = dejar la de ahora): " PEGADA
-  echo
+  if [ -n "$PEDIDO" ]; then
+    PEGADA=$(del_pedido "$1")
+  else
+    read -r -s -u 3 -p "$2 (pegala y Enter; Enter solo = dejar la de ahora): " PEGADA
+    echo
+  fi
   PEGADA=$(printf '%s' "$PEGADA" | tr -d '[:space:]')
 }
 # curl con la clave en una cabecera que viaja por archivo (no queda en `ps`).
@@ -103,21 +122,34 @@ echo "== Copia de como estaba: $COPIA"
 echo "== Variables que hay (solo los nombres):"
 grep -oE '^[A-Z0-9_]+=' "$NUEVO" | tr -d '=' | tr '\n' ' '; echo; echo
 
-# ---------------------------------------------------------------- 2. PANEL
-if si "¿Contraseña de admin y secreto de sesión nuevos? (todos tienen que volver a entrar)"; then
-  P=$(al_azar 20); S=$(al_azar 48)
-  poner ADMIN_PASSWORD "$P"
-  poner ADMIN_COOKIE_SECRET "$S"
+# ------------------------------------------------------------- 2. SESIONES
+# Con el secreto viejo cualquiera se puede fabricar una sesion de admin.
+# Tambien firma los links de comprobantes que se mandan a los clientes: los
+# mandados antes dejan de abrir (se vuelven a mandar desde Punto).
+if si sesiones "¿Secreto de sesión nuevo? (todos vuelven a entrar, y los links de comprobantes ya mandados dejan de abrir)"; then
+  poner ADMIN_COOKIE_SECRET "$(al_azar 48)"
+  cambios+=("sesiones")
+  echo "   listo (se guarda al final)"
+fi
+
+# ---------------------------------------------------------------- 2b. PANEL
+# Desde V.0.12.106 admin cambia su contrasena en el panel (Usuarios) y esa
+# manda: la de aca queda solo de repuesto.
+if si panel "¿Contraseña de admin del servidor nueva, al azar? (la del panel, si la cambiaron ahí, sigue mandando)"; then
+  poner ADMIN_PASSWORD "$(al_azar 20)"
   cambios+=("panel")
   echo "   listo (se guarda al final)"
 fi
 
 # ----------------------------------------------------------------- 3. BASE
 URL=$(valor DATABASE_URL)
+# setup-vm.sh la escribe entre comillas: sin sacarlas, no se reconocia la
+# direccion y la contraseña de la base nunca se cambiaba (14/12/2026).
+URL="${URL#\"}"; URL="${URL%\"}"
 if [[ "$URL" =~ ^(postgres(ql)?://)([^:@/]+):([^@]*)@(.*)$ ]]; then
   # Se guardan antes de preguntar: "si" usa =~ y pisa BASH_REMATCH.
   u_ini="${BASH_REMATCH[1]}"; u_rol="${BASH_REMATCH[3]}"; u_clave="${BASH_REMATCH[4]}"; u_resto="${BASH_REMATCH[5]}"
-  if si "¿Contraseña nueva para la base de datos (usuario $u_rol)?"; then
+  if si base "¿Contraseña nueva para la base de datos (usuario $u_rol)?"; then
     ROL_BASE="$u_rol"
     VIEJA_BASE=$(printf '%s' "$u_clave" | "$PY" -c 'import sys,urllib.parse;print(urllib.parse.unquote(sys.stdin.read()),end="")')
     NUEVA_BASE=$(al_azar 32)
@@ -133,7 +165,7 @@ fi
 for VAR in $(grep -oE '^MP_ACCESS_TOKEN[A-Z0-9_]*=' "$NUEVO" | tr -d '='); do
   echo
   echo "-- $VAR"
-  pegar "   Token NUEVO de producción (APP_USR-...)"
+  pegar "$VAR" "   Token NUEVO de producción (APP_USR-...)"
   [ -z "$PEGADA" ] && { echo "   queda el de ahora"; continue; }
   if [[ ! "$PEGADA" =~ ^APP_USR- ]]; then echo "   eso no es un token de producción (empieza con APP_USR-): no se guarda"; continue; fi
   # La Public Key tambien empieza con APP_USR-, pero sigue con letras y
@@ -143,15 +175,27 @@ for VAR in $(grep -oE '^MP_ACCESS_TOKEN[A-Z0-9_]*=' "$NUEVO" | tr -d '='); do
   else consultar "https://api.mercadopago.com/users/me" "Authorization: Bearer $PEGADA"; fi
   cod=$COD
   if [ "$cod" != "200" ]; then echo "   Mercado Pago no lo acepta (código $cod: $(motivo)): no se guarda"; continue; fi
+  if [ -n "$PEDIDO" ]; then
+    # Sin nadie que mire: tiene que ser la misma cuenta que la del token de
+    # ahora (el numero del final del token es el de la cuenta). No se imprime.
+    nueva_id=$(printf '%s' "$CUERPO" | "$PY" -c 'import sys,json;print(json.load(sys.stdin).get("id",""))' 2>/dev/null)
+    vieja_id=$(valor "$VAR" | tr -d '"' | grep -oE '[0-9]+$' || true)
+    if [ -n "$vieja_id" ] && [ "$vieja_id" = "$nueva_id" ]; then
+      poner "$VAR" "$PEGADA"; cambios+=("$VAR"); echo "   Mercado Pago lo acepta y es la misma cuenta que la de ahora"
+    else
+      echo "   Mercado Pago lo acepta, pero NO es la misma cuenta que la de ahora (o no se puede saber): no se guarda"
+    fi
+    continue
+  fi
   cuenta=$(printf '%s' "$CUERPO" | "$PY" -c 'import sys,json;d=json.load(sys.stdin);print(d.get("nickname","?"),"- cuenta",d.get("id","?"))' 2>/dev/null)
   echo "   Mercado Pago lo acepta: $cuenta"
-  if si "   ¿Es la cuenta que corresponde a $VAR?"; then poner "$VAR" "$PEGADA"; cambios+=("$VAR"); fi
+  if si mp_cuenta "   ¿Es la cuenta que corresponde a $VAR?"; then poner "$VAR" "$PEGADA"; cambios+=("$VAR"); fi
 done
 
 # --------------------------------------------------------------- RESEND
 if hay RESEND_API_KEY; then
   echo; echo "-- RESEND_API_KEY (mails)"
-  pegar "   Clave NUEVA de Resend (re_...)"
+  pegar RESEND_API_KEY "   Clave NUEVA de Resend (re_...)"
   if [ -n "$PEGADA" ]; then
     if [ -n "$PROBAR" ]; then COD="${CONESA_PROBAR_COD:-200}"; CUERPO='{"statusCode":401,"name":"restricted_api_key","message":"This API key is restricted to only send emails"}'
     else consultar "https://api.resend.com/domains" "Authorization: Bearer $PEGADA"; fi
@@ -167,7 +211,7 @@ fi
 # --------------------------------------------------------------- GEMINI
 if hay GEMINI_API_KEY; then
   echo; echo "-- GEMINI_API_KEY (leer fotos y facturas)"
-  pegar "   Clave NUEVA de Gemini (AIza...)"
+  pegar GEMINI_API_KEY "   Clave NUEVA de Gemini (AIza...)"
   if [ -n "$PEGADA" ]; then
     if [ -n "$PROBAR" ]; then COD="${CONESA_PROBAR_COD:-200}"; CUERPO='{"error":{"message":"API key not valid"}}'
     else consultar "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1" "x-goog-api-key: $PEGADA"; fi
@@ -183,7 +227,7 @@ if hay DEMO_PASSWORD; then sacar DEMO_PASSWORD; cambios+=("sin DEMO_PASSWORD"); 
 echo
 if [ ${#cambios[@]} -eq 0 ]; then echo "No se cambió nada."; rm -f "$COPIA"; exit 0; fi
 echo "== Se va a guardar: ${cambios[*]}"
-si "¿Guardo y reinicio la tienda? (corta unos 10 segundos)" || { echo "No se guardó nada. Todo queda como estaba."; rm -f "$COPIA"; exit 0; }
+si guardar "¿Guardo y reinicio la tienda? (corta unos 10 segundos)" || { echo "No se guardó nada. Todo queda como estaba."; rm -f "$COPIA"; exit 0; }
 
 # ------------------------------------------------------- 6. GUARDAR
 rol_clave() { # rol_clave ROL CLAVE: cambia la contrasena del usuario de Postgres
@@ -219,8 +263,14 @@ if reiniciar_y_esperar; then
   echo
   echo "LISTO. La tienda contesta con las claves nuevas: ${cambios[*]}"
   [[ " ${cambios[*]} " == *" panel "* ]] && echo "  Contraseña nueva de admin:  sudo cat $PASE   (no la saques en captura ni la pegues en un chat)"
-  echo "  La copia de antes tiene las claves VIEJAS. Cuando confirmes que todo anda, borrala:"
-  echo "    sudo shred -u $COPIA"
+  if [ -n "$PEDIDO" ]; then
+    # Sin terminal nadie la va a borrar a mano, y tiene las claves viejas.
+    shred -u "$COPIA" 2>/dev/null || rm -f "$COPIA"
+    echo "  La copia con las claves viejas ya se borró."
+  else
+    echo "  La copia de antes tiene las claves VIEJAS. Cuando confirmes que todo anda, borrala:"
+    echo "    sudo shred -u $COPIA"
+  fi
   exit 0
 fi
 

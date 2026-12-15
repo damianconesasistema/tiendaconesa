@@ -1,0 +1,102 @@
+# El firewall del servidor: a la web (80 y 443) entra solo Cloudflare.
+#
+# Hasta el 14/12/2026 el servidor contestaba tambien directo por su IP,
+# salteando Cloudflare (ver deploy/firewall-cloudflare.sh). Esto lo cierra
+# sin entrar a la consola de Google: lo pone, mira DESDE AFUERA que la tienda
+# siga contestando por Cloudflare y que por la IP ya no, y recien ahi lo deja
+# fijo. Si la tienda no contesta, lo saca. Y si esta prueba se corta a la
+# mitad, el servidor lo saca solo a los 10 minutos.
+#
+# Corre solo cuando cambia el script, y a mano (Run workflow): "poner"
+# tambien sirve para actualizar la lista de Cloudflare. "quitar" lo saca.
+# El SSH (puerto 22) no se toca nunca: por ahi publica GitHub.
+
+name: Firewall
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/firewall-cloudflare.sh
+      - .github/workflows/firewall.yml
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: "poner (prueba y lo deja fijo si la tienda contesta), quitar, o estado"
+        required: true
+        default: poner
+        type: choice
+        options: [poner, quitar, estado]
+
+# No al mismo tiempo que una publicacion: la publicacion reinicia la tienda y
+# la prueba de aca la veria caida.
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  firewall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ACCION: ${{ inputs.accion || 'poner' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Llave y huella del servidor
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ vars.VM_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          echo "VM=${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
+          echo "VM_HOST=${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
+          echo "SSH=ssh -o BatchMode=yes ${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
+
+      - name: Subir el script
+        run: scp -o BatchMode=yes deploy/firewall-cloudflare.sh "$VM:/tmp/firewall-cloudflare.sh"
+
+      - name: Quitar o mirar
+        if: env.ACCION != 'poner'
+        run: $SSH "sudo bash /tmp/firewall-cloudflare.sh $ACCION"
+
+      - name: Poner, probar desde afuera y fijar
+        if: env.ACCION == 'poner'
+        run: |
+          set -u
+          codigo() { curl "$@" -s -o /dev/null -w '%{http_code}' || true; }
+
+          $SSH 'sudo bash /tmp/firewall-cloudflare.sh probar'
+          sleep 5
+
+          # 1. Por Cloudflare tiene que seguir andando (con reintentos: el
+          #    primer pedido a veces tarda).
+          for i in 1 2 3 4; do
+            web=$(codigo -m 25 https://conesa.com.ar/sistema/version)
+            tienda=$(codigo -m 25 https://tienda.conesa.com.ar/)
+            [ "$web" = 200 ] && [ "$tienda" = 200 ] && break
+            sleep 10
+          done
+          echo "Por Cloudflare: conesa.com.ar $web, tienda.conesa.com.ar $tienda"
+          if [ "$web" != 200 ] || [ "$tienda" != 200 ]; then
+            echo
+            echo "LA TIENDA NO CONTESTA POR CLOUDFLARE CON EL FIREWALL PUESTO: lo saco."
+            $SSH 'sudo bash /tmp/firewall-cloudflare.sh quitar'
+            exit 1
+          fi
+
+          # 2. Anda: que quede fijo (tambien despues de reiniciar).
+          $SSH 'sudo bash /tmp/firewall-cloudflare.sh fijar'
+
+          # 3. Por la IP ya no tiene que contestar (000 = no contesta).
+          https=$(codigo -k -m 8 "https://$VM_HOST/")
+          http=$(codigo -m 8 "http://$VM_HOST/")
+          echo "Directo por la IP: https $https, http $http (000 = cerrado)"
+          $SSH 'sudo bash /tmp/firewall-cloudflare.sh estado'
+          if [ "$https" != 000 ] || [ "$http" != 000 ]; then
+            echo "OJO: la tienda anda, pero por la IP todavia contesta. Revisar."
+            exit 1
+          fi
+          echo
+          echo "LISTO: a la web se entra solo por Cloudflare."

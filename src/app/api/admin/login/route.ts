@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { checkPassword, createAdminSession, getAdminPassword } from "@/lib/admin-auth";
+import { createAdminSession, getAdminPassword } from "@/lib/admin-auth";
+import { claveDeAdminCorrecta } from "@/lib/clave-admin";
 import { entrarComo, PRINCIPAL, usuarioLimpio } from "@/lib/usuarios";
 import { registrar } from "@/lib/actividad";
 import { conexionDe, FRENO_INGRESO, minutosTxt } from "@/lib/freno-ingreso";
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
 
   const quien =
     username.toLowerCase() === PRINCIPAL
-      ? checkPassword(password)
+      ? (await claveDeAdminCorrecta(password))
         ? PRINCIPAL
         : null
       : await entrarComo(username, password);

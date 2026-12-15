@@ -34,6 +34,11 @@ printf '%s\n' "$CLAVE" > /etc/conesa.admin-pass
 chmod 600 /etc/conesa.admin-pass
 shred -u "$ORIGEN"
 
+# V.0.12.106: si admin habia cambiado su contrasena desde el panel, esa manda
+# sobre la de este archivo (src/lib/clave-admin.ts). Se borra la del panel
+# para que valga esta: es el camino cuando admin se olvido la suya.
+printf '%s\n' "DELETE FROM \"Setting\" WHERE key = 'panel.admin.clave';" | su postgres -c "psql -q -d conesa" >/dev/null
+
 # La tienda que atiende ahora (conesa@3000 o conesa@3001, ver
 # deploy/cambiar-version.sh), para que lea la clave nueva.
 systemctl restart "$(bash /opt/conesa/deploy/cambiar-version.sh --servicio)"

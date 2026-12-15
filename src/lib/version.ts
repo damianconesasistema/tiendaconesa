@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.105";
+export const APP_VERSION = "V.0.12.106";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.106",
+    date: "2026-12-14",
+    changes: [
+      "Seguridad: la contraseña de admin se cambia desde el panel (Usuarios), como la de todos. Desde que se cambia ahí, la que estaba en el servidor deja de servir y se cierran las sesiones de admin abiertas en otros equipos.",
+      "Seguridad: firewall en el servidor. A la web se entra solo por Cloudflare; por la IP directa ya no contesta. El vigía avisa si algún día vuelve a contestar.",
+      "Seguridad: las claves del servidor se pueden cambiar desde GitHub (Actions → Claves), sin entrar al servidor. Se corrigió además que la contraseña de la base nunca se cambiaba.",
+    ],
+  },
   {
     version: "V.0.12.105",
     date: "2026-12-14",

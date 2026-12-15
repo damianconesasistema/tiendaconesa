@@ -220,3 +220,23 @@ jobs:
             echo "     -> Discos -> conesa -> Editar) y volver a publicar."
             exit 1
           fi
+
+      # 14/12/2026: el servidor contestaba directo por su IP, salteando
+      # Cloudflare. Ahora el firewall lo cierra (deploy/firewall-cloudflare.sh).
+      # Si algun dia vuelve a contestar por la IP (se cayo el firewall, alguien
+      # lo saco), el vigia falla y llega el mail.
+      - name: Por la IP no se entra
+        if: always()
+        run: |
+          https=$(curl -sk -o /dev/null -w '%{http_code}' -m 8 "https://${{ vars.VM_HOST }}/" || true)
+          http=$(curl -s -o /dev/null -w '%{http_code}' -m 8 "http://${{ vars.VM_HOST }}/" || true)
+          echo "Directo por la IP: https $https, http $http (000 = cerrado, que es lo que va)"
+          if [ "$https" != 000 ] || [ "$http" != 000 ]; then
+            echo
+            echo "=============================================="
+            echo "EL SERVIDOR CONTESTA DIRECTO, SIN PASAR POR CLOUDFLARE"
+            echo "=============================================="
+            echo "Se cayo el firewall. Para volver a ponerlo:"
+            echo "  la pestana Actions -> Firewall -> Run workflow -> poner."
+            exit 1
+          fi

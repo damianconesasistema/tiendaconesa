@@ -1,33 +1,22 @@
 // Los usuarios del panel, uno por persona. Damian, 18/11/2026: "haceme un
 // usuario para cada uno podemos?".
 //
-// "admin" es el principal: su contrasena esta en /etc/conesa.env y no pasa
-// por aca. Es el unico que crea, desactiva, borra o le cambia la contrasena a
-// los demas (src/app/admin/usuarios). Cada uno puede cambiar la suya.
+// "admin" es el principal: no es una fila de aca. Su contrasena es la del
+// panel (V.0.12.106, src/lib/clave-admin.ts) o, si nunca la cambio ahi, la de
+// /etc/conesa.env. Es el unico que crea, desactiva, borra o le cambia la
+// contrasena a los demas (src/app/admin/usuarios). Cada uno puede cambiar la suya.
 //
-// La contrasena nunca se guarda: se guarda su huella con scrypt y una sal
-// propia ("scrypt$sal$huella"). Al entrar se calcula la huella de lo que se
-// escribio y se compara.
+// La contrasena nunca se guarda: se guarda su huella (src/lib/claves-reglas.ts).
 
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { leerPermisos, type Seccion } from "@/lib/permisos";
+import { claveCorrecta } from "@/lib/claves-reglas";
+
+export { claveCorrecta, huella } from "@/lib/claves-reglas";
 
 export const PRINCIPAL = "admin";
 export const MINIMO_CLAVE = 8;
-
-export function huella(clave: string): string {
-  const sal = randomBytes(16);
-  return `scrypt$${sal.toString("hex")}$${scryptSync(clave, sal, 64).toString("hex")}`;
-}
-
-export function claveCorrecta(clave: string, guardada: string): boolean {
-  const [tipo, sal, h] = guardada.split("$");
-  if (tipo !== "scrypt" || !sal || !h) return false;
-  const esperado = Buffer.from(h, "hex");
-  const calculado = scryptSync(clave, Buffer.from(sal, "hex"), esperado.length);
-  return calculado.length === esperado.length && timingSafeEqual(calculado, esperado);
-}
 
 /** "Juan Perez " -> "juanperez". Letras, numeros, punto y guion. */
 export function usuarioLimpio(x: string): string {

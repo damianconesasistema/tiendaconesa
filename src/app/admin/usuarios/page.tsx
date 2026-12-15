@@ -82,7 +82,17 @@ export default async function UsuariosPage() {
           </section>
         )}
         {principal ? (
-          <UsuariosAdmin usuarios={filas} />
+          <>
+            <UsuariosAdmin usuarios={filas} />
+            <h2 className="mt-8 font-display text-sm font-bold uppercase tracking-wider text-[var(--muted)]">
+              La contraseña de admin
+            </h2>
+            <p className="mt-2 max-w-md text-sm text-[var(--muted)]">
+              Se cambia acá. Desde que la cambiás, la que estaba guardada en el servidor deja de servir y se cierran
+              las sesiones de admin abiertas en otros equipos.
+            </p>
+            <CambiarMiClave />
+          </>
         ) : (
           <>
             <h2 className="mt-8 font-display text-sm font-bold uppercase tracking-wider text-[var(--muted)]">
