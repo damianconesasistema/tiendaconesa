@@ -1902,6 +1902,13 @@ th[data-ord].ord.asc::after{content:" ↑"}
 
 .campos{display:grid; grid-template-columns:repeat(auto-fit,minmax(196px,1fr)); gap:13px 14px; padding:13px 14px}
 .campos[hidden]{display:none}   /* el grid le gana al hidden si no se dice */
+/* V.0.12.107: la otra forma de pago, a lo ancho debajo de Caja. */
+.vta-otra{grid-column:1/-1}
+.vta-otra[hidden]{display:none}
+.vta-otra-fila{display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end}
+.vta-otra-fila > .campo{flex:1 1 170px}
+.vta-otra-x{flex:0 0 auto; padding:6px 12px; font-size:16px; line-height:1}
+.vta-otra-res{margin-top:6px; font-weight:600}
 .campo{display:flex; flex-direction:column; gap:5px; min-width:0}
 .campo > label{font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-3); font-weight:600}
 .campo select,.campo input,.campo textarea{
@@ -4217,6 +4224,33 @@ function formaEsCC(f){ return /^\\s*08\\s*[-.]/.test(String(f || "")) || /cuenta
     solo si la tiene habilitada (Damián: "no todos los clientes pueden tener
     cuenta corriente, deberían autorizarse"). */
 function formasPara(c, extra){ return Object.keys(MULT).concat(extra || []).filter(f => !formaEsCC(f) || ccAca(c)); }
+/* [pagoMixto:ini] V.0.12.107: cobrar con dos formas de pago (Damián, 15/12/2026:
+   "tenemos que poner 2 modalidades de pago para cuando se hace un venta"). La
+   de arriba (Condición de venta) se queda con el resto; las dos, sin recargo.
+   El servidor lo vuelve a revisar (src/lib/punto-pago-mixto.ts). Pruebas:
+   scripts/pruebas/punto-pago-mixto-pantalla.test.ts. */
+function formaSinRecargoVta(f){ return /^\\s*0[1-5]\\s*[-.]/.test(String(f || "")); }
+/** Las dos partes de la venta, o null si no hay otra forma de pago. */
+function partesVta(forma, total, otra){
+  if(!otra) return null;
+  if(!otra.forma) return { error: "Elegí la otra forma de pago." };
+  if(!formaSinRecargoVta(forma) || !formaSinRecargoVta(otra.forma))
+    return { error: "Con dos formas de pago, las dos tienen que ser sin recargo." };
+  if(otra.forma === forma) return { error: "Elegí otra forma de pago distinta de la de arriba." };
+  const m = Math.round((+otra.monto || 0) * 100), t = Math.round((+total || 0) * 100);
+  if(!(m > 0)) return { error: "Poné cuánto paga con la otra forma de pago." };
+  if(m >= t) return { error: "La otra forma de pago es igual o más que el total: corregí el monto." };
+  return { partes: [{ forma: forma, monto: (t - m) / 100 }, { forma: otra.forma, monto: m / 100 }] };
+}
+/** Para los informes: cada parte en su forma; sin dos formas, todo en la suya. */
+function repartoPorForma(forma, cobrado, pagos){
+  return Array.isArray(pagos) && pagos.length ? pagos.map(p => [p.forma, +p.monto || 0]) : [[forma, cobrado]];
+}
+/** "Efectivo + Transferencia", o la forma sola. */
+function formasTxtVta(forma, pagos, corta){
+  return Array.isArray(pagos) && pagos.length ? pagos.map(p => corta(p.forma)).join(" + ") : corta(forma);
+}
+/* [pagoMixto:fin] */
 /** V.0.12.19. Damián: "tiene que haber un botón que se pueda habilitar por
     sucursal [...] eso debería setearse y no cambiarse, salvo Gerencia". La
     cuenta corriente vale en las sucursales que se eligieron al habilitarla. */
@@ -5603,6 +5637,8 @@ function pintarCamposVenta(){
   const comp = S.comp || sComp[0];
   const cond = S.cond || sCond[0];
   if(!S.cond) S.forma = cond;
+  // V.0.12.107: con cuotas o cuenta corriente no hay segunda forma de pago.
+  if(S.otra && !formaSinRecargoVta(S.forma)) S.otra = null;
   const opcCli = '<option value=""'+(S.cliente?"":" selected")+'>Consumidor final</option>' +
     CLIENTES.map(x=>'<option value="'+atrib(x.id)+'"'+(x.id===S.cliente?" selected":"")+'>'+txt(x.n)+'</option>').join("") +
     '<option value="__nuevo">+ Agregar un cliente nuevo…</option>';
@@ -5682,6 +5718,8 @@ function pintarCamposVenta(){
     (puede("cobrar") ? '<div class="campo"><label for="vtaCaja">Caja</label>'+
       '<select id="vtaCaja"></select>'+
       '<span class="por" id="vtaCajaPor"></span></div>' : '')+
+    // V.0.12.107: «+ Otra forma de pago» (lo pinta pintarOtraVta()).
+    (puede("cobrar") ? '<div class="vta-otra" id="vtaOtra" hidden></div>' : '')+
     // El deposito solo se muestra cuando hay algo para elegir. Traslasierra
     // puede vender de Buenos Aires -se lo traen en el proximo viaje-; desde
     // Buenos Aires no hay segunda opcion, asi que no se pregunta.
@@ -5693,6 +5731,7 @@ function pintarCamposVenta(){
               depAct() === su.dep)
       : "");
   pintarCajaVta();
+  pintarOtraVta();   // V.0.12.107
 
   // El mismo comprobante, en un renglón: lo que se mira de reojo antes de
   // emitir. Sin los números de orden adelante, que no los lee nadie.
@@ -5755,6 +5794,16 @@ document.getElementById("camposVta").closest(".card").addEventListener("change",
   }
   if(id==="vtaComp") S.comp = e.target.value;
   if(id==="vtaCond"){ S.cond = e.target.value; S.forma = e.target.value; }
+  // V.0.12.107: la otra forma de pago se repinta sola, sin rehacer el bloque
+  // entero (el monto se escribe: repintar le sacaría el foco).
+  if(id==="vtaOtraForma" && S.otra){
+    S.otra.forma = e.target.value; S.otra.caja = "";
+    pintarOtraVta();
+    const m = document.getElementById("vtaOtraMonto"); if(m) m.focus();
+    return;
+  }
+  if(id==="vtaOtraMonto" && S.otra){ S.otra.monto = aNum(e.target.value) || 0; resumenOtraVta(); return; }
+  if(id==="vtaOtraCaja" && S.otra){ S.otra.caja = e.target.value; return; }
   if(id==="vtaCaja") S.caja = e.target.value;
   if(id==="vtaLista") S.lista = e.target.value === "Lista Mayorista" ? 0 : e.target.value === "Lista 1" ? 1 : 2;
   if(id==="vtaVend" && !VENDEDOR_LOGIN){
@@ -5808,10 +5857,29 @@ document.getElementById("camposVta").closest(".card").addEventListener("change",
   if(vuelve) vuelve.focus();
 });
 
+// V.0.12.107: el resumen de las dos partes sigue al monto mientras se
+// escribe, sin repintar nada (el foco se queda en el campo).
+document.getElementById("camposVta").closest(".card").addEventListener("input", e => {
+  if(e.target && e.target.id === "vtaOtraMonto" && S.otra){ S.otra.monto = aNum(e.target.value) || 0; resumenOtraVta(); }
+});
+
 // El "+" de al lado del cliente. Va delegado porque el bloque se redibuja
 // entero cada vez que cambia algo del comprobante.
 document.getElementById("camposVta").closest(".card").addEventListener("click",e=>{
   if(e.target.closest("#vtaCliNuevo")) abrirCliente();
+  // V.0.12.107: «+ Otra forma de pago» propone la más común (con efectivo
+  // arriba, transferencia; si no, efectivo) y deja el cursor en el monto.
+  if(e.target.closest("#vtaOtraMas")){
+    S.otra = { forma: esEfectivoVta(S.forma) ? "02-Transferencia" : "01-Efectivo", monto: 0, caja: "" };
+    pintarOtraVta();
+    const m = document.getElementById("vtaOtraMonto"); if(m) m.focus();
+    return;
+  }
+  if(e.target.closest("#vtaOtraNo")){
+    S.otra = null; pintarOtraVta();
+    const b = document.getElementById("vtaOtraMas"); if(b) b.focus();
+    return;
+  }
   if(e.target.closest("#vtaNroEdit")){
     S.nroLibre = !S.nroLibre;
     pintarCamposVenta();
@@ -7062,6 +7130,7 @@ function pintarTicket(){
   // esté cambiando uno: ahí se pueden sacar todos y poner otros.
   if(!S.linea.length && !S.editando) S.origen = null;
   pintarEdicion();
+  resumenOtraVta();   // V.0.12.107: las dos partes siguen al total
   const fAj = factorAjuste();
   const cont = document.getElementById("tkLineas");
   // Aunque no haya nada, se ve la grilla con sus encabezados: la pantalla
@@ -7422,6 +7491,26 @@ async function cerrar(conComp){
   // V.0.12.76: con dos cajas de efectivo, la de este comprobante (factura →
   // la de facturas; sin comprobante, el Recibo X → la otra).
   const pvta = partidasVta(S.suc), claseVta = conComp ? "arca" : "x";
+  // V.0.12.107: con dos formas de pago, las dos partes y la caja de la otra.
+  // En un presupuesto o un pedido interno no se cobra: no va.
+  let partes = null, otraCaja = "";
+  if(esCobro && S.otra){
+    const pp = partesVta(S.forma, +doc.total || 0, S.otra);
+    if(pp && pp.error){
+      toast(pp.error);
+      const f = document.getElementById(S.otra.forma ? "vtaOtraMonto" : "vtaOtraForma"); if(f) f.focus();
+      return;
+    }
+    partes = pp ? pp.partes : null;
+    if(partes){
+      otraCaja = pvta && esEfectivoVta(S.otra.forma) ? pvta[claseVta].id : cajaOtraVta();
+      if(cajasPara(S.suc, S.otra.forma).length && !otraCaja){
+        toast("Elegí en qué caja entra la otra forma de pago.");
+        const sc = document.getElementById("vtaOtraCaja"); if(sc) sc.focus();
+        return;
+      }
+    }
+  }
   if(esCobro && !formaEsCC(S.forma)){
     const caja = pvta && esEfectivoVta(S.forma) ? pvta[claseVta].id : cajaVta();
     if(cajasPara(S.suc, S.forma).length && !caja){
@@ -7431,13 +7520,19 @@ async function cerrar(conComp){
     }
     if(caja) doc.cuentaId = caja;
   }
+  if(partes) doc.pagos = [
+    { forma: S.forma, monto: partes[0].monto, cuentaId: doc.cuentaId || null },
+    { forma: S.otra.forma, monto: partes[1].monto, cuentaId: otraCaja || null },
+  ];
   if(esCobro){
     const no = await cajaNoCobra(S.suc, pvta ? pvta[claseVta].id : "");
     if(no){ toast(no); return; }
   }
   let pago = null;
-  if(esCobro && /^01-Efectivo/.test(S.forma || "")){
-    pago = await pedirEfectivo(+doc.total || 0);
+  // V.0.12.107: con dos formas de pago, la ventana pide solo la parte en efectivo.
+  const efeParte = partes ? partes.filter(p => esEfectivoVta(p.forma)).reduce((a, p) => a + p.monto, 0) : 0;
+  if(esCobro && (partes ? efeParte > 0 : /^01-Efectivo/.test(S.forma || ""))){
+    pago = await pedirEfectivo(partes ? efeParte : +doc.total || 0, !!partes);
     if(!pago) return;              // canceló: no se emite nada
     // V.0.12.25: en dólares, queda asentado en el comprobante (el servidor
     // vuelve a revisar la cotización y calcula el vuelto).
@@ -7471,6 +7566,7 @@ async function traerCajasVta(){
     ? d.cuentas.concat(Array.isArray(d.destinos) ? d.destinos : []).filter(c => c && c.activa)
     : [];
   pintarCajaVta();
+  pintarOtraVta();   // V.0.12.107: la caja de la otra forma de pago
 }
 const esEfectivoVta = f => /^\s*01\s*[-.]/.test(String(f || "")) || /efectivo/i.test(String(f || ""));
 function cajasPara(suc, forma){
@@ -7515,6 +7611,64 @@ function pintarCajaVta(){
     cs.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === elegida ? ' selected' : '') + '>' + txt(nombreCajaVta(c)) + '</option>').join(""),
     false, elegida ? "dónde entra la plata" : "dónde entra la plata: elegila");
 }
+/* V.0.12.107: la otra forma de pago de la venta (S.otra = { forma, monto,
+   caja }), debajo de Caja. La de arriba se queda con el resto (partesVta). Se
+   repinta solo este pedazo: el bloque entero le sacaría el foco al monto. */
+function cajaOtraVta(){
+  const o = S.otra; if(!o || !o.forma) return "";
+  const cs = cajasPara(S.suc, o.forma);
+  if(!cs.length) return "";
+  if(o.caja && cs.some(c => c.id === o.caja)) return o.caja;
+  if(cs.length === 1) return cs[0].id;
+  if(/^\\s*03\\s*[-.]/.test(o.forma)){
+    const mp = cs.filter(c => c.tipo === "mercadopago");
+    if(mp.length === 1) return mp[0].id;
+  }
+  return "";
+}
+function resumenOtraVta(){
+  const r = document.getElementById("vtaOtraResumen"); if(!r || !S.otra) return;
+  const p = partesVta(S.forma, totalDeVenta(), S.otra);
+  r.textContent = !p ? "" : p.error ? p.error : p.partes.map(x => formaCorta(x.forma) + " " + fmt2(x.monto)).join(" · ");
+  r.style.color = p && p.error ? "var(--bad)" : "";
+}
+function pintarOtraVta(){
+  const el = document.getElementById("vtaOtra"); if(!el) return;
+  // Con cuotas o cuenta corriente no va; cambiando un comprobante ya hecho, tampoco.
+  if(!formaSinRecargoVta(S.forma) || formaEsCC(S.forma) || S.editando){ el.innerHTML = ""; el.hidden = true; return; }
+  el.hidden = false;
+  if(!S.otra){
+    el.innerHTML = '<button type="button" class="b3" id="vtaOtraMas" title="Si paga una parte de otra manera: por ejemplo, efectivo y el resto por transferencia">+ Otra forma de pago</button>';
+    return;
+  }
+  if(S.otra.forma === S.forma) S.otra.forma = "";
+  const formas = Object.keys(MULT).filter(f => formaSinRecargoVta(f) && f !== S.forma);
+  const caja = (html, apagado) => '<select id="vtaOtraCaja"' + (apagado ? ' disabled' : '') + '>' + html + '</select>';
+  let cajaHtml;
+  const cs = S.otra.forma ? cajasPara(S.suc, S.otra.forma) : [];
+  if(!S.otra.forma) cajaHtml = caja('<option value="">Elegí la forma</option>', true);
+  else if(!CAJAS_VTA.lista) cajaHtml = caja('<option value="">Buscando…</option>', true);
+  else if(esEfectivoVta(S.otra.forma) && partidasVta(S.suc)) cajaHtml = caja('<option value="">Va sola</option>', true);
+  else if(!cs.length) cajaHtml = caja('<option value="">Sin cajas cargadas</option>', true);
+  else {
+    const eleg = cajaOtraVta();
+    cajaHtml = caja((eleg ? '' : '<option value="" selected>Elegí la caja</option>') +
+      cs.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === eleg ? ' selected' : '') + '>' + txt(nombreCajaVta(c)) + '</option>').join(""), false);
+  }
+  el.innerHTML =
+    '<div class="vta-otra-fila">' +
+      '<div class="campo"><label for="vtaOtraForma">Otra forma de pago</label><select id="vtaOtraForma">' +
+        (S.otra.forma ? '' : '<option value="" selected>Elegí</option>') +
+        formas.map(f => '<option value="' + atrib(f) + '"' + (f === S.otra.forma ? ' selected' : '') + '>' + txt(formaCorta(f)) + '</option>').join("") +
+      '</select></div>' +
+      '<div class="campo"><label for="vtaOtraMonto">Cuánto paga así</label><input id="vtaOtraMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0"' +
+        (S.otra.monto > 0 ? ' value="' + atrib(plata2(S.otra.monto)) + '"' : '') + '></div>' +
+      '<div class="campo"><label for="vtaOtraCaja">Entra en la caja</label>' + cajaHtml + '</div>' +
+      '<button type="button" class="b3 vta-otra-x" id="vtaOtraNo" title="Sacar la otra forma de pago" aria-label="Sacar la otra forma de pago">×</button>' +
+    '</div>' +
+    '<div class="por vta-otra-res" id="vtaOtraResumen" aria-live="polite"></div>';
+  resumenOtraVta();
+}
 /** V.0.11.256: por qué no se puede cobrar en esa caja (o "" si se puede). Si
     no se puede leer (sin permiso de Caja, sin conexión), no frena: el
     servidor lo vuelve a mirar al emitir. */
@@ -7530,7 +7684,7 @@ async function cajaNoCobra(suc, caja){
 /* V.0.11.253: "¿Con cuánto paga?". Devuelve { recibido, vuelto } o null si
    se cancela. Botones rápidos: justo y redondeos hacia arriba. Enter cobra,
    Escape cancela. No deja seguir si lo que paga no alcanza. */
-function pedirEfectivo(total){
+function pedirEfectivo(total, sinUsd){
   return new Promise(resolve => {
     const viejo = document.getElementById("efeCaja"); if(viejo) viejo.remove();
     const rapidos = [];
@@ -7550,8 +7704,9 @@ function pedirEfectivo(total){
     fondo.innerHTML = '<div class="envio-caja" style="width:min(460px,100%)" role="dialog" aria-label="Cobro en efectivo">' +
       '<div class="envio-h"><h3>Cobro en efectivo</h3><button class="x" type="button" data-efe-no aria-label="cerrar">×</button></div>' +
       '<div class="efe-cuerpo">' +
-        '<div class="efe-fila"><span>Total a cobrar</span><b>' + fmt2(total) + '</b></div>' +
-        '<label class="efe-usd"><input type="checkbox" id="efeEnUsd"><span>Paga en dólares</span><small id="efeCot">al Banco Nación venta</small></label>' +
+        // V.0.12.107: con dos formas de pago, solo la parte en efectivo y sin dólares.
+        '<div class="efe-fila"><span>' + (sinUsd ? 'En efectivo (el resto, con la otra forma)' : 'Total a cobrar') + '</span><b>' + fmt2(total) + '</b></div>' +
+        (sinUsd ? '' : '<label class="efe-usd"><input type="checkbox" id="efeEnUsd"><span>Paga en dólares</span><small id="efeCot">al Banco Nación venta</small></label>') +
         '<div id="efeMedio">' + pesosHtml + '</div>' +
         '<div class="efe-vuelto" id="efeVuelto" aria-live="polite">Escribí con cuánto paga.</div>' +
       '</div>' +
@@ -7565,7 +7720,7 @@ function pedirEfectivo(total){
     const fin = v => { if(listo) return; listo = true; fondo.remove(); resolve(v); };
     // En dólares: la cotización BNA venta de ahora (se lee al tildar).
     const USD = { cot: 0, en: "" };
-    const enUsd = () => fondo.querySelector("#efeEnUsd").checked && USD.cot > 0;
+    const enUsd = () => { const k = fondo.querySelector("#efeEnUsd"); return !!(k && k.checked) && USD.cot > 0; };
     const usd2 = n => "US$ " + (Math.round(n * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const pintarMedio = () => {
       const m = fondo.querySelector("#efeMedio");
@@ -7586,7 +7741,7 @@ function pedirEfectivo(total){
       cuenta();
       setTimeout(() => inp.focus(), 0);
     };
-    fondo.querySelector("#efeEnUsd").addEventListener("change", async e => {
+    if(!sinUsd) fondo.querySelector("#efeEnUsd").addEventListener("change", async e => {
       const cot = fondo.querySelector("#efeCot");
       if(e.target.checked && !(USD.cot > 0)){
         cot.textContent = "buscando el dólar…";
@@ -12713,13 +12868,14 @@ function pintarCaja(){
       '<td style="font-size:12.5px;color:var(--ink-2);white-space:nowrap">'+sucDe(v.suc).n+'</td>'+
       '<td style="font-weight:600;white-space:nowrap">'+(v.web?'<span class="pill p-n">web</span> ':'')+(v.vend||"—")+'</td>'+
       '<td class="nom" style="min-width:260px">'+n+' art. <small>'+q.slice(0,72)+(q.length>72?"…":"")+'</small></td>'+
-      '<td style="font-size:12.5px;color:var(--ink-2)">'+formaCorta(v.forma)+'</td>'+
+      '<td style="font-size:12.5px;color:var(--ink-2)">'+formasTxtVta(v.forma, v.pagos, formaCorta)+'</td>'+
       '<td>'+(v.facturada?'<span class="pill p-ok">factura</span>':'<span class="pill p-n">sin factura</span>')+'</td>'+
       '<td class="r">'+fmt(ventaCobrado(v))+'</td></tr>';
   }).join("");
 
   const pagos = {};
-  for(const v of vs) pagos[v.forma] = (pagos[v.forma]||0) + ventaCobrado(v);
+  // V.0.12.107: cobrada con dos formas, cada parte en la suya.
+  for(const v of vs) for(const [f, m] of repartoPorForma(v.forma, ventaCobrado(v), v.pagos)) pagos[f] = (pagos[f]||0) + m;
   const mx1 = Math.max(...Object.values(pagos));
   document.getElementById("porPago").innerHTML = Object.entries(pagos)
     .sort((a,b)=>b[1]-a[1]).map(([k,v])=>barra(formaCorta(k), v, mx1)).join("");
@@ -14463,8 +14619,11 @@ function pintarRenta(){
 
   const tj = {};
   for(const v of vs){
-    const t = tj[v.forma] || (tj[v.forma] = {cob:0, rec:0, n:0});
-    t.cob += ventaCobrado(v); t.rec += ventaCobrado(v)-ventaBase(v); t.n++;
+    // V.0.12.107: cobrada con dos formas (las dos sin recargo), cada parte en la suya.
+    for(const [f, m] of repartoPorForma(v.forma, ventaCobrado(v), v.pagos)){
+      const t = tj[f] || (tj[f] = {cob:0, rec:0, n:0});
+      t.cob += m; t.rec += v.pagos ? 0 : ventaCobrado(v)-ventaBase(v); t.n++;
+    }
   }
   document.getElementById("tbTarjeta").innerHTML = Object.entries(tj)
     .sort((a,b)=>b[1].cob-a[1].cob).map(([k,t])=>
@@ -15041,7 +15200,7 @@ document.getElementById("bajadas").addEventListener("click",e=>{
       const co = v.linea.reduce((a,l)=>a+pdl(l).costo*l.cant,0);
       const c = clienteDeVenta(v);
       f.push([HOY, v.hora, sucDe(v.suc).n, sucDe(v.suc).pv, v.nro||"", v.facturada?("Factura "+v.letra):"Sin comprobante",
-              v.facturada?"SI":"NO", v.vend, formaCorta(v.forma), c?c.n:"Consumidor final",
+              v.facturada?"SI":"NO", v.vend, formasTxtVta(v.forma, v.pagos, formaCorta), c?c.n:"Consumidor final",
               num2(neto21(t)), num2(iva21(t)), num2(t), num2(co), num2(ventaBase(v)-co)]);
     }
     bajarCSV("ventas-"+sufijo(), f);
@@ -15309,6 +15468,8 @@ function ventaDeDocumento(g){
   return {
     hora: horaAR(g.createdAt), suc: g.sucursal, puesto: sinEtiquetas(g.puesto), vend: sinEtiquetas(g.vendedor),
     forma: MULT[dt.forma] ? dt.forma : "01-Efectivo",
+    // V.0.12.107: cobrada con dos formas de pago, las dos con su monto.
+    pagos: Array.isArray(dt.pagos) && dt.pagos.length ? dt.pagos.map(p => ({ forma: String((p && p.forma) || ""), monto: +(p && p.monto) || 0 })) : null,
     // Solo la factura va al libro. Un remito o un pedido interno tienen
     // número, pero no son facturas (antes entraban al Libro IVA).
     facturada, web:false, ped: "P-" + g.pedido,
@@ -15493,6 +15654,7 @@ function limpiarVentaEmitida(){
   S.cobrarPresu = null; S.origenPresu = null; S.facturaPedido = null;
   S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = null; S.emision = null; terminarEdicion();
+  S.otra = null;   // V.0.12.107
   // El ticket de caja ya se cobró (o se mandó, o se devolvió).
   VSRV.caja = null; pintarCajaTicket();
   // Lo emitido cerró la venta del servidor (iba con ventaId): ya no es de
@@ -15727,8 +15889,11 @@ function pintarListaCp(){
           '<tr><td class="num">' + txt(r.cod) + '</td><td>' + txt(r.tit) + '</td><td class="r">' + cantTxt(+r.cant || 0) + '</td>' +
           '<td class="r">' + fmt(+r.contado || 0) + '</td><td class="r">' + fmt((+r.contado || 0) * (+r.cant || 0)) + '</td></tr>').join("") +
         '</tbody></table><div class="cp-mas">' +
-        'Forma de pago: ' + txt(formaCorta(dt.forma || "")) +
-        (dt.caja && dt.caja.nombre ? ' · entró en ' + txt(dt.caja.nombre) : '') +
+        // V.0.12.107: cobrada con dos formas, cada una con su monto y su caja.
+        'Forma de pago: ' + (Array.isArray(dt.pagos) && dt.pagos.length
+          ? dt.pagos.map(p => txt(formaCorta(String((p && p.forma) || ""))) + ' ' + fmt2(+(p && p.monto) || 0) +
+              (p && p.caja && p.caja.nombre ? ' (entró en ' + txt(p.caja.nombre) + ')' : '')).join(' + ')
+          : txt(formaCorta(dt.forma || "")) + (dt.caja && dt.caja.nombre ? ' · entró en ' + txt(dt.caja.nombre) : '')) +
         (dt.dolares ? ' · <b>pagó US$ ' + (+dt.dolares.usd || 0).toLocaleString("es-AR") + ' a ' + fmt2(+dt.dolares.cotizacion || 0) +
           ' (BNA venta) = ' + fmt2(+dt.dolares.enPesos || 0) + '</b>' + (+dt.dolares.pesos > 0 ? ' y ' + fmt2(+dt.dolares.pesos) + ' en pesos' : '') +
           (+dt.dolares.vuelto > 0 ? ' · vuelto ' + fmt2(+dt.dolares.vuelto) + ' en pesos' : '') : '') +
@@ -16204,6 +16369,7 @@ function editarPresu(d){
   S.notaPie = notaPieDe(d.datos && d.datos.notaPie);
   const fo = d.datos && d.datos.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
+  S.otra = null;   // V.0.12.107: la otra forma de pago no viene con el comprobante
   // La sucursal del presupuesto: su número es de esa serie. Al terminar,
   // la venta vuelve a la de antes (terminarEdicion).
   terminarEdicion();
@@ -16255,6 +16421,7 @@ function editarVenta(d){
   S.notaPie = notaPieDe(dt.notaPie);
   const fo = dt.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
+  S.otra = null;   // V.0.12.107: la otra forma de pago no viene con el comprobante
   terminarEdicion();
   const sucAntes = S.suc;
   if(SUCURSALES.some(x => x.id === d.sucursal)){ S.suc = d.sucursal; document.getElementById("selSuc").value = S.suc; }
@@ -16376,6 +16543,7 @@ function facturarPedido(d){
   S.notaPie = notaPieDe(dt.notaPie);
   const fo = dt.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
+  S.otra = null;   // V.0.12.107: la otra forma de pago no viene con el comprobante
   if(SUCURSALES.some(x => x.id === d.sucursal)){ S.suc = d.sucursal; document.getElementById("selSuc").value = S.suc; }
   S.dep = dt.deposito && dt.deposito !== sucDe(d.sucursal).dep ? dt.deposito : null;
   S.cobrarPresu = null; S.origenPresu = null; S.actualiza = null; S.nroLibre = false; S.emision = null;
@@ -16417,6 +16585,7 @@ function actualizarPresu(d){
   S.notaPie = notaPieDe(d.datos && d.datos.notaPie);
   const fo = d.datos && d.datos.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
+  S.otra = null;   // V.0.12.107: la otra forma de pago no viene con el comprobante
   S.comp = null; S.dep = null; S.nroLibre = false;
   S.origen = d.id; S.emision = null;
   S.actualiza = { id:d.id, nro:numeroCorto(d), total:+d.total || 0 };
@@ -16450,6 +16619,7 @@ function pasarAVenta(d){
   S.notaPie = notaPieDe(d.datos && d.datos.notaPie);
   const fo = d.datos && d.datos.forma;
   if(fo && MULT[fo]){ S.forma = fo; S.cond = fo; }
+  S.otra = null;   // V.0.12.107: la otra forma de pago no viene con el comprobante
   S.comp = null; S.dep = null; S.nroLibre = false; S.cobrarPresu = null;
   terminarEdicion();
   S.origen = d.id; S.emision = null;
