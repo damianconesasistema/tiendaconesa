@@ -30,5 +30,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", "scripts/pruebas"]
+  "exclude": ["node_modules", "scripts/pruebas", "scripts/clave-admin-huella.ts"]
 }
