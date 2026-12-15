@@ -4,6 +4,7 @@
 // captura. Las contraseñas de acá son inventadas.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   adminEntraCon,
   claveCorrecta,
@@ -53,4 +54,35 @@ test("al cambiarla se cierran las sesiones de admin abiertas antes", () => {
   assert.equal(sesionDeAdminVale(5000, g), true, "la que abre el cambio mismo");
   assert.equal(sesionDeAdminVale(9000, g), true);
   assert.equal(sesionDeAdminVale(1, null), true, "sin cambio en el panel, no se echa a nadie");
+});
+
+// Resetear la de admin sin entrar al panel (Actions → Claves, secreto
+// NUEVA_CLAVE_ADMIN): GitHub arma la huella con scripts/clave-admin-huella.ts y
+// al servidor viaja solo la huella, nunca la contraseña.
+function armar(clave: string) {
+  return spawnSync(process.execPath, ["scripts/clave-admin-huella.ts"], { input: clave, encoding: "utf8" });
+}
+
+test("la huella que arma GitHub la acepta el panel, y solo con esa contraseña", () => {
+  const r = armar("Nueva-De-Prueba-2026");
+  assert.equal(r.status, 0, r.stderr);
+  const valor = r.stdout.trim();
+  assert.match(valor, /^\{"huella":"scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}","desde":[0-9]{13}\}$/);
+  assert.ok(!valor.includes("Nueva-De-Prueba-2026"));
+  const g = leerClaveGuardada(valor);
+  assert.ok(g);
+  assert.equal(adminEntraCon("Nueva-De-Prueba-2026", g, DEL_SERVIDOR), true);
+  assert.equal(adminEntraCon(DEL_SERVIDOR, g, DEL_SERVIDOR), false);
+  assert.ok(Math.abs(g!.desde - Date.now()) < 60_000);
+});
+
+test("una contraseña de menos de 8 no se arma", () => {
+  const r = armar("corta");
+  assert.notEqual(r.status, 0);
+  assert.equal(r.stdout.trim(), "");
+});
+
+test("un Enter al final de lo pegado no forma parte de la contraseña", () => {
+  const g = leerClaveGuardada(armar("Nueva-De-Prueba-2026\n").stdout.trim());
+  assert.equal(adminEntraCon("Nueva-De-Prueba-2026", g, null), true);
 });

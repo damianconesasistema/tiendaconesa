@@ -11,11 +11,17 @@
 #     uno y se carga en GitHub como secreto del repositorio (Settings ->
 #     Secrets and variables -> Actions -> New repository secret), con estos
 #     nombres: NUEVA_MP_ACCESS_TOKEN, NUEVA_MP_ACCESS_TOKEN_BSAS (la cuenta
-#     de Buenos Aires), NUEVA_RESEND_API_KEY, NUEVA_GEMINI_API_KEY. La que no este cargada queda como esta. Antes de
-#     guardarla se prueba contra el servicio; un token de Mercado Pago se
-#     guarda solo si es de la MISMA cuenta que el de ahora. Despues de usarlas
-#     se pueden borrar de GitHub.
-#   - La contraseña de admin NO va aca: se cambia en el panel (Usuarios).
+#     de Buenos Aires), NUEVA_RESEND_API_KEY, NUEVA_GEMINI_API_KEY. La que no
+#     este cargada queda como esta. Antes de guardarla se prueba contra el
+#     servicio; un token de Mercado Pago se guarda solo si es de la MISMA
+#     cuenta que el de ahora. Despues de usarlas se pueden borrar de GitHub.
+#   - La contraseña de admin se cambia en el panel (Usuarios). Si nadie la
+#     sabe, se resetea aca: secreto NUEVA_CLAVE_ADMIN con la contraseña nueva.
+#     GitHub arma la huella (scripts/clave-admin-huella.ts) y al servidor
+#     viaja solo la huella, que se guarda igual que cuando se cambia en el
+#     panel: la vieja deja de servir y se cierran las sesiones de admin. No
+#     se escribe en /etc/conesa.env porque ese archivo lo leen scripts de
+#     bash, y algunos signos de una contraseña se podrian ejecutar.
 #
 # Si la tienda no arranca con las claves nuevas, vuelve todo como estaba.
 # El registro de esto es publico (el repositorio es publico): no se imprime
@@ -30,11 +36,11 @@ on:
       sesiones:
         description: "Secreto de sesion nuevo (todos vuelven a entrar, y los links de comprobantes ya mandados dejan de abrir)"
         type: boolean
-        default: true
+        default: false
       base:
         description: "Contraseña nueva de la base de datos (nadie la tiene que saber)"
         type: boolean
-        default: true
+        default: false
 
 # No al mismo tiempo que una publicacion: las dos reinician la tienda.
 concurrency:
@@ -57,6 +63,25 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
           echo "VM=${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
           echo "SSH=ssh -o BatchMode=yes ${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Solo si hay un secreto NUEVA_CLAVE_ADMIN. No reinicia nada: el panel
+      # lee la huella nueva en menos de 15 segundos.
+      - name: Contraseña de admin
+        env:
+          NUEVA_CLAVE_ADMIN: ${{ secrets.NUEVA_CLAVE_ADMIN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$NUEVA_CLAVE_ADMIN" ]; then echo "No hay NUEVA_CLAVE_ADMIN: la de admin queda como esta."; exit 0; fi
+          valor=$(printf '%s' "$NUEVA_CLAVE_ADMIN" | node scripts/clave-admin-huella.ts)
+          forma='^\{"huella":"scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}","desde":[0-9]{13}\}$'
+          [[ "$valor" =~ $forma ]] || { echo "No pude armar la huella"; exit 1; }
+          printf 'INSERT INTO "Setting" (key, value, "updatedAt") VALUES (%s, %s, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, "updatedAt" = now();\n' \
+            "'panel.admin.clave'" "'$valor'" | $SSH 'sudo -u postgres psql -q -d conesa -v ON_ERROR_STOP=1'
+          echo "Listo: admin entra con la contraseña nueva. La anterior ya no sirve y se cerraron las sesiones de admin."
 
       - name: Subir el script
         run: scp -o BatchMode=yes deploy/rotar-claves.sh "$VM:/tmp/rotar-claves.sh"
