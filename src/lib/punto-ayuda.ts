@@ -131,7 +131,7 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Venta y caja",
     titulo: "Cobrar un pedido y facturar",
     resumen: "El cajero cobra lo que mandaron desde Venta y emite la factura o el recibo.",
-    palabras: ["cobrar", "facturar", "factura", "recibo", "pagar", "efectivo", "vuelto", "emitir", "por cobrar", "dolares"],
+    palabras: ["cobrar", "facturar", "factura", "recibo", "pagar", "efectivo", "vuelto", "emitir", "por cobrar", "dolares", "dos formas de pago", "pago mixto", "parte transferencia"],
     permisos: ["cobrar"],
     pasos: [
       "Tiene que estar abierta hoy la caja de lo que vas a emitir: **EFECTIVO** para la factura, **EFECTIVO 2** para el Recibo X (mirá «Abrir y cerrar las cajas»).",
@@ -139,6 +139,7 @@ export const AYUDA: TemaAyuda[] = [
       "Se abre en la pantalla de venta. Revisá el cliente, el documento y la forma de pago. Si querés el remito impreso con la factura, tildá **Sale con remito**.",
       "Tocá **Emitir factura**, **Emitir Recibo** (sin factura) o **Cerrar como pedido interno**.",
       "Si paga en efectivo se abre **Cobro en efectivo**: poné con cuánto paga (o **Justo**; también **Paga en dólares**) y **Cobrar y emitir**.",
+      "Si paga una parte de otra manera (por ejemplo, efectivo y el resto por transferencia): **+ Otra forma de pago**, debajo de Caja. Elegí la forma, cuánto paga así y en qué caja entra; la de arriba se queda con el resto. Las dos, sin recargo y en pesos.",
       "Los presupuestos del día se cobran igual, desde **Presupuestos de hoy**, en Comprobantes.",
     ],
     ojo: [

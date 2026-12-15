@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.106";
+export const APP_VERSION = "V.0.12.107";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.107",
+    date: "2026-12-15",
+    changes: [
+      "Punto: una venta se puede cobrar con dos formas de pago (Damián: \"tenemos que poner 2 modalidades de pago para cuando se hace un venta\"). En la venta, debajo de Caja, «+ Otra forma de pago»: se elige la forma, cuánto paga así y en qué caja entra; la de arriba se queda con el resto. Por ejemplo, $100.000 en efectivo y $700 por transferencia.",
+      "Las dos tienen que ser sin recargo (efectivo, transferencia, QR, débito o crédito en 1 pago) y en pesos. La ventana del efectivo pide solo la parte en efectivo.",
+      "El cierre de caja cuenta solo la parte en efectivo; cada parte suma en el saldo de su caja; la Caja, los informes, el Excel y el PDF muestran las dos con su monto.",
+    ],
+  },
   {
     version: "V.0.12.106",
     date: "2026-12-14",
