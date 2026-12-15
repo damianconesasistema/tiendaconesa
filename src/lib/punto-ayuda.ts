@@ -139,7 +139,7 @@ export const AYUDA: TemaAyuda[] = [
       "Se abre en la pantalla de venta. Revisá el cliente, el documento y la forma de pago. Si querés el remito impreso con la factura, tildá **Sale con remito**.",
       "Tocá **Emitir factura**, **Emitir Recibo** (sin factura) o **Cerrar como pedido interno**.",
       "Si paga en efectivo se abre **Cobro en efectivo**: poné con cuánto paga (o **Justo**; también **Paga en dólares**) y **Cobrar y emitir**.",
-      "Si paga una parte de otra manera (por ejemplo, efectivo y el resto por transferencia): **+ Otra forma de pago**, debajo de Caja. Elegí la forma, cuánto paga así y en qué caja entra; la de arriba se queda con el resto. Las dos, sin recargo y en pesos.",
+      "Si paga una parte de otra manera (por ejemplo, efectivo y el resto por transferencia): **+ Otra forma de pago**, debajo de Caja. Elegí la forma, cuánto paga así y en qué caja entra; la de arriba se queda con el resto. Las dos, sin recargo y en pesos; con Remito no va.",
       "Los presupuestos del día se cobran igual, desde **Presupuestos de hoy**, en Comprobantes.",
     ],
     ojo: [

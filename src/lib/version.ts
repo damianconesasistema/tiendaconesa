@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.108";
+export const APP_VERSION = "V.0.12.109";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.109",
+    date: "2026-12-15",
+    changes: [
+      "Punto, dos formas de pago (Damián: \"Sí, que lo arregle\"): con Remito ya no aparece «+ Otra forma de pago». Antes aparecía y el servidor rechazaba la venta recién después de la ventana del efectivo.",
+      "Punto, Gerencia → Cuentas: una venta cobrada con dos formas que van al mismo banco (por ejemplo, transferencia y débito) cuenta como una venta, no como dos. La plata ya sumaba bien.",
+    ],
+  },
   {
     version: "V.0.12.108",
     date: "2026-12-15",
