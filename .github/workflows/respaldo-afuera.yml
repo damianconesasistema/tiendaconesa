@@ -1,0 +1,132 @@
+# Una copia de la base FUERA DE GOOGLE, todos los dias (14/12/2026).
+#
+# POR QUE
+# El servidor, la base y los respaldos de cada noche (deploy/backup.sh ->
+# gs://conesa-respaldos-...) viven en la misma cuenta de Google. Si esa cuenta
+# se traba (ya paso con otra el 22/10/2026), se pierden la tienda y los
+# respaldos juntos. Esto guarda ademas una copia aca, en GitHub.
+#
+# CIFRADA
+# El repositorio es publico y lo que guarda Actions lo puede bajar cualquiera
+# con cuenta de GitHub. Por eso la copia sale cifrada con el certificado que
+# esta en el paso "Cifrar" (es publico: sirve solo para cifrar; va ahi y no en
+# un .crt porque los .crt no se suben al repositorio, por los de ARCA). La llave
+# para abrirla NO esta en ningun repositorio ni en Google: esta en la PC de
+# Damian (Escritorio\PENDRIVE-CONESA\BACKUP-CONESA\llave-del-respaldo-diario),
+# con un LEEME y el script para abrirla. Sin esa llave la copia no se abre.
+#
+# QUE GUARDA
+# El ultimo respaldo que hizo el servidor (el de las 3, o uno posterior de
+# antes de publicar), despues de comprobar que esta entero. Dura 30 dias; el
+# del dia 1 de cada mes, 90. Si el servidor no tiene un respaldo de las
+# ultimas 30 horas, falla y GitHub manda el mail: el respaldo de la noche no
+# se hizo.
+#
+# Cuesta poco: unos 50 MB por dia de salida del servidor de Google (centavos
+# de dolar por mes pasado el cupo gratis). Guardarlo en GitHub es gratis.
+
+name: Respaldo fuera de Google
+
+on:
+  schedule:
+    # 07:30 UTC = 04:30 en Argentina, despues del respaldo de las 3.
+    - cron: "30 7 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: respaldo-afuera
+  cancel-in-progress: false
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Llave y huella del servidor
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VM_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ vars.VM_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          echo "SSH=ssh -o BatchMode=yes ${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
+
+      - name: Traer el ultimo respaldo y comprobar que esta entero
+        run: |
+          set -euo pipefail
+          info=$($SSH 'f=$(sudo ls -t /var/backups/conesa/ | grep -E "^conesa-.*\.sql\.gz$" | head -1); [ -n "$f" ] && echo "$f $(sudo stat -c %Y "/var/backups/conesa/$f")"' || true)
+          if [ -z "$info" ]; then
+            echo "NO HAY NINGUN RESPALDO EN EL SERVIDOR (/var/backups/conesa)."; exit 1
+          fi
+          nombre=${info% *}; hecho=${info#* }
+          horas=$(( ( $(date +%s) - hecho ) / 3600 ))
+          echo "Ultimo respaldo del servidor: $nombre (de hace $horas horas)"
+          if [ "$horas" -gt 30 ]; then
+            echo
+            echo "EL RESPALDO DE LA NOCHE NO SE HIZO: el ultimo tiene $horas horas."
+            echo "Mirar en el servidor: /var/log/conesa-backup.log"
+            exit 1
+          fi
+          $SSH "sudo cat '/var/backups/conesa/$nombre'" > base.sql.gz
+          gunzip -t base.sql.gz
+          principio=$(zcat base.sql.gz 2>/dev/null | head -c 4000 || true)
+          grep -q "PostgreSQL database dump" <<<"$principio" || { echo "El archivo no es un volcado de Postgres"; exit 1; }
+          echo "Entero: $(stat -c %s base.sql.gz) bytes"
+          echo "NOMBRE=${nombre%.sql.gz}" >> "$GITHUB_ENV"
+
+      - name: Cifrar
+        run: |
+          set -euo pipefail
+          # El certificado de la llave del respaldo (creado el 14/12/2026).
+          cat > respaldo.crt <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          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
+          a+p7
+          -----END CERTIFICATE-----
+          CERT
+          openssl cms -encrypt -binary -aes-256-cbc -in base.sql.gz -outform DER \
+            -out "$NOMBRE.sql.gz.cms" respaldo.crt
+          shred -u base.sql.gz
+          sha256sum "$NOMBRE.sql.gz.cms" > "$NOMBRE.sha256"
+          echo "Cifrado: $(stat -c %s "$NOMBRE.sql.gz.cms") bytes"
+          if [ "$(date -u +%d)" = "01" ]; then echo "DIAS=90" >> "$GITHUB_ENV"; else echo "DIAS=30" >> "$GITHUB_ENV"; fi
+
+      - name: Guardar en GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NOMBRE }}
+          path: |
+            ${{ env.NOMBRE }}.sql.gz.cms
+            ${{ env.NOMBRE }}.sha256
+          retention-days: ${{ env.DIAS }}
+          compression-level: 0
+          if-no-files-found: error
