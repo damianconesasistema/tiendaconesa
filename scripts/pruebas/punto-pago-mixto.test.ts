@@ -5,6 +5,7 @@
 // Montos inventados: el repositorio es público.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   cambioEnVentaPartida,
   conParteEfectivo,
@@ -145,4 +146,19 @@ test("el texto de la forma de pago", () => {
   assert.equal(textoFormasPago({ forma: EFE, pagos: guardadas() }, (n) => "$ " + n), "Efectivo $ 100000 + Transferencia $ 700");
   assert.equal(textoFormasPago({ forma: TRA }, (n) => "$ " + n), "Transferencia");
   assert.equal(textoFormasPago({}, (n) => "$ " + n), "");
+});
+
+// V.0.12.109 (Damián: "Sí, que lo arregle"): en Gerencia → Cuentas, una venta
+// partida cuyas dos partes van al mismo banco (transferencia y débito) es una
+// venta, no dos. La consulta corre en Postgres (no hay base en estas pruebas):
+// se mira que cuente comprobantes distintos. Se probó contra PGlite con la
+// consulta real: tres comprobantes, uno partido en el mismo banco, dan 3.
+test("Cuentas: una venta partida en el mismo banco cuenta una sola vez", () => {
+  const src = readFileSync(new URL("../../src/lib/punto-cuentas.ts", import.meta.url), "utf8");
+  const i = src.indexOf("export async function ventasCobradasPorCuenta");
+  assert.ok(i > 0, "falta ventasCobradasPorCuenta");
+  const sql = src.slice(i, src.indexOf("`;", i));
+  assert.match(sql, /COUNT\(DISTINCT x\."doc"\)/, "tiene que contar comprobantes distintos");
+  assert.match(sql, /d\."id" AS "doc"/, "cada fila tiene que llevar su comprobante");
+  assert.doesNotMatch(sql, /COUNT\(\*\)/);
 });

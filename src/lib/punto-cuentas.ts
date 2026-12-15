@@ -194,14 +194,16 @@ export async function todosLosMovimientosDe(cuentaIds: string[]): Promise<Movimi
  *  pagada en dolares, solo lo que entro en pesos menos el vuelto. La cuenta es
  *  la caja que eligio el que cobro (datos.caja, V.0.12.18); la nota de
  *  credito o de debito va a la caja de su factura. V.0.12.108: cobrada con dos
- *  formas de pago (datos.pagos), cada parte suma en su caja. */
+ *  formas de pago (datos.pagos), cada parte suma en su caja. V.0.12.109: si
+ *  las dos partes van a la misma cuenta, cuenta una venta (n), no dos. */
 export async function ventasCobradasPorCuenta(cuentaIds: string[], desdeDia: string): Promise<VentaCobrada[]> {
   if (!cuentaIds.length) return [];
   // La medianoche de Argentina de ese dia (UTC-3, sin horario de verano).
   const desde = new Date(`${/^\d{4}-\d{2}-\d{2}$/.test(desdeDia) ? desdeDia : "2000-01-01"}T03:00:00.000Z`);
   const filas = await prisma.$queryRaw<{ cuenta: string; dia: string; v: number; n: number }[]>`
-    SELECT x."cuenta", x."dia", COALESCE(SUM(x."v"), 0)::float8 AS "v", COUNT(*)::int AS "n" FROM (
-      SELECT CASE WHEN p."v" IS NOT NULL THEN p."v"->'caja'->>'id'
+    SELECT x."cuenta", x."dia", COALESCE(SUM(x."v"), 0)::float8 AS "v", COUNT(DISTINCT x."doc")::int AS "n" FROM (
+      SELECT d."id" AS "doc",
+             CASE WHEN p."v" IS NOT NULL THEN p."v"->'caja'->>'id'
                   ELSE COALESCE(d."datos"->'caja'->>'id', f."datos"->'caja'->>'id') END AS "cuenta",
              to_char(d."createdAt" - interval '3 hours', 'YYYY-MM-DD') AS "dia",
              CASE WHEN p."v" IS NOT NULL THEN COALESCE((p."v"->>'monto')::float8, 0)
