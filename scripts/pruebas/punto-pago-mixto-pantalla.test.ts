@@ -86,3 +86,22 @@ test("en las listas se ve «Efectivo + Transferencia»", () => {
   assert.equal(formasTxtVta(EFE, ps, corta), "Efectivo + Transferencia");
   assert.equal(formasTxtVta(EFE, null, corta), "Efectivo");
 });
+
+// Revisión final: la otra forma de pago a medio cargar no puede pasar a la
+// venta siguiente (tomar otro ticket de la caja, borrador, «Borrar datos»...):
+// saldría partida sin que nadie lo pida y el efectivo pediría de menos. Todo
+// lo que reemplaza la venta entera la olvida en el mismo bloque.
+test("lo que cambia de venta olvida la otra forma de pago", () => {
+  const lineas = FUENTE.split("\n");
+  const faltan: string[] = [];
+  lineas.forEach((l, i) => {
+    if (!/\bS\.linea\s*=(?!=)/.test(l) || /S\.linea\s*=\s*S\.linea\./.test(l)) return;
+    let ok = false;
+    for (let j = i; j < Math.min(lineas.length, i + 12); j++) {
+      if (j > i && /^(async\s+)?function\s|^\}/.test(lineas[j])) break;
+      if (/S\.otra\s*=\s*null/.test(lineas[j])) { ok = true; break; }
+    }
+    if (!ok) faltan.push(i + 1 + ": " + l.trim().slice(0, 60));
+  });
+  assert.deepEqual(faltan, []);
+});

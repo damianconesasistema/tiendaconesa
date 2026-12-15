@@ -5877,7 +5877,9 @@ document.getElementById("camposVta").closest(".card").addEventListener("click",e
   }
   if(e.target.closest("#vtaOtraNo")){
     S.otra = null; pintarOtraVta();
-    const b = document.getElementById("vtaOtraMas"); if(b) b.focus();
+    // El cursor a Cant., como al terminar una venta: en un botón, Enter
+    // sumaría el artículo marcado del buscador (la trampa de #camposVta).
+    const qc = document.getElementById("qCant"); if(qc){ qc.focus(); try{ qc.select(); }catch(_){} }
     return;
   }
   if(e.target.closest("#vtaNroEdit")){
@@ -7289,6 +7291,7 @@ document.getElementById("borradores").addEventListener("click",e=>{
   if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o tocá «Dejar para que lo cobre otro» primero."); return; }
   if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el borrador?")) return;
   S.linea = b.linea.map(l=>({...l}));
+  S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
   S.cliente = b.cliente; S.desc = b.desc; S.forma = b.forma; S.cond = b.forma; S.comp = null; S.suc = b.suc;
   S.notaPie = notaPieDe(b.notaPie);
   if(!puedeSuc(S.suc)){
@@ -7919,6 +7922,7 @@ document.getElementById("btnBorrador").addEventListener("click",()=>{
   // arranca limpia. Si no, el cliente que entraba despues le descontaba de
   // Buenos Aires sin que nadie lo hubiera pedido.
   S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
   pintarCamposVenta(); pintarDtos(); pintarTicket();
   toast("Guardado como borrador. No gastó número ni movió stock: lo retomás cuando el cliente vuelva.");
 });
@@ -7981,6 +7985,7 @@ document.getElementById("btnBorrarDatosVta").addEventListener("click", () => {
     (S.linea.length === 1 ? " artículo cargado." : " artículos cargados."))) return;
   S.cliente = ""; S.comp = null; S.cond = null; S.desc = 0; S.lista = 2; S.dep = null; S.nroLibre = false;
   S.linea = []; S.notaPie = "";
+  S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
   pintarCamposVenta(); pintarDtos(); pintarTicket();
   toast("Venta en blanco: consumidor final, Lista 2, sin descuento, sin anotaciones y sin artículos.");
 });
@@ -16344,6 +16349,7 @@ document.addEventListener("click", e => {
   if(EMITIENDO || trabadaPorDuda()) return;
   if(!confirm("¿Lo dejás? La venta de la pantalla se vacía y " + (S.editando && S.editando.tipo && S.editando.tipo !== "presupuesto" ? "el comprobante" : "el presupuesto") + " queda como estaba.")) return;
   S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
   S.origen = null; S.emision = null; terminarEdicion();
   pintarCamposVenta(); pintarDtos(); pintarTicket(); guardarLocal();
 });
@@ -19469,6 +19475,7 @@ function aplicarEntrada(e, cuenta, principal){
     PANTALLA_SRV = srvGuardado(v.srv);
     if(PANTALLA_SRV) PANTALLA_SRV.cods = lin.map(l => l.cod);
     S.linea = lin; S.cliente = cliente; S.desc = +v.desc || 0; S.lista = listaGuardada(v.lista);
+    S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
     S.ajuste = +v.ajuste > 0 ? { total: +v.ajuste, firma: null } : null;
     S.notaPie = notaPieDe(v.notaPie);
     if(forma){ S.forma = forma; S.cond = MULT[v.cond] ? v.cond : null; }
@@ -19492,6 +19499,7 @@ function aplicarEntrada(e, cuenta, principal){
     PANTALLA_SRV = srvGuardado(v.srv);
     if(PANTALLA_SRV) PANTALLA_SRV.cods = lin.map(l => l.cod);
     S.linea = lin; S.cliente = cliente; S.desc = +v.desc || 0; S.lista = listaGuardada(v.lista);
+    S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
     S.ajuste = +v.ajuste > 0 ? { total: +v.ajuste, firma: null } : null;
     S.notaPie = notaPieDe(v.notaPie);
     if(forma){ S.forma = forma; S.cond = MULT[v.cond] ? v.cond : null; }
@@ -19851,6 +19859,7 @@ function soltarPantalla(aviso, aBorradores){
   } else aBorradores = false;
   VSRV.id = null; VSRV.version = null; VSRV.caja = null;
   S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
+  S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
   S.origen = null; S.emision = null; terminarEdicion();
   pintarCajaTicket(); pintarCamposVenta(); pintarDtos(); pintarTicket(); pintarBorradores();
   VSRV.ultimo = JSON.stringify(datosDeVenta()) + "|" + S.suc;
@@ -20004,6 +20013,7 @@ function aplicarVentaDelServidor(v){
   for(const m of (Array.isArray(d.manuales) ? d.manuales : [])) agregarManual(m);
   ponerClienteDeDatos(d);
   S.linea = renglonesUsables(d.linea, cuenta);
+  S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
   S.cliente = d.cliente && CLIENTES.some(c => c.id === d.cliente) ? d.cliente : "";
   S.desc = +d.desc || 0;
   S.lista = listaGuardada(d.lista);
@@ -20085,6 +20095,7 @@ function pintarCajaTicket(){
 document.getElementById("tkCaja").addEventListener("click", e => {
   if(e.target.closest("#btnNoFacturarPed")){
     S.facturaPedido = null; S.origen = null; S.linea = []; S.desc = 0; S.comp = null; S.notaPie = "";
+    S.otra = null;   // la otra forma de pago (V.0.12.107) no pasa a otra venta
     pintarCamposVenta(); pintarDtos(); pintarTicket(); pintarCajaTicket(); guardarLocal();
     toast("Listo: no se facturó. El pedido sigue como estaba.");
     return;
