@@ -15,11 +15,13 @@ import {
   type Sancion,
   type TipoNovedad,
   type Totales,
+  type ParaRevisar,
   avisoRepetida,
   cumplesDe,
   empleadoPara,
   leerHorario,
   novedadPara,
+  paraRevisar,
   problemaAnotar,
   problemaAnular,
   totalesDe,
@@ -59,6 +61,10 @@ function empleadoDe(f: PuntoEmpleado): Empleado {
     horario: leerHorario(f.horario),
     bajaEn: f.bajaEn,
     bajaMotivo: f.bajaMotivo,
+    tallePantalon: f.tallePantalon,
+    talleRemera: f.talleRemera,
+    talleCalzado: f.talleCalzado,
+    revisada: f.actualizadoEn.toISOString().slice(0, 10),
   };
 }
 
@@ -108,7 +114,7 @@ export async function listarEmpleados(
   yo: Quien,
   anio: number,
   hoy: string,
-): Promise<{ empleados: (EmpleadoVisto & { totales: Totales })[]; cumples: Cumple[] }> {
+): Promise<{ empleados: (EmpleadoVisto & { totales: Totales })[]; cumples: Cumple[]; revisar: ParaRevisar[] }> {
   const empleados = await visibles(yo);
   const novedades = empleados.length
     ? await prisma.puntoEmpleadoNovedad.findMany({
@@ -128,6 +134,8 @@ export async function listarEmpleados(
   return {
     empleados: empleados.map((e) => ({ ...e, totales: totalesDe(yo, por.get(e.id) ?? [], anio) })),
     cumples: cumplesDe(empleados, hoy, 30),
+    // Solo Gerencia, que es la que edita las fichas (y la que trae la fecha).
+    revisar: yo.acceso === "gerencia" ? paraRevisar(empleados, hoy) : [],
   };
 }
 
@@ -220,7 +228,8 @@ async function cambiarFichaSi(id: unknown, version: unknown, data: Prisma.PuntoE
   if (typeof id !== "string" || !ID.test(id)) return NO_ESTA_FICHA;
   if (typeof version !== "number" || !Number.isInteger(version)) return CAMBIO;
   try {
-    const r = await prisma.puntoEmpleado.updateMany({ where: { id, version }, data: { ...data, version: { increment: 1 } } });
+    // actualizadoEn a mano: guardarla, aunque no cambie nada, la da por revisada.
+    const r = await prisma.puntoEmpleado.updateMany({ where: { id, version }, data: { ...data, version: { increment: 1 }, actualizadoEn: new Date() } });
     const e = await elEmpleado(id);
     if (!e) return NO_ESTA_FICHA;
     return r.count || yaGuardado(e, version, data) ? e : CAMBIO;

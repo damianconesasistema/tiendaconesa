@@ -1192,9 +1192,12 @@ model PuntoEmpleado {
   horario       Json     @default("[]") // 7 dias, de lunes a domingo, cada uno con sus turnos
   bajaEn        String?
   bajaMotivo    String   @default("")
+  tallePantalon String   @default("") // V.0.12.107: para la indumentaria, que se renueva en su cumpleaños
+  talleRemera   String   @default("")
+  talleCalzado  String   @default("")
   creadoEn      DateTime @default(now())
   creadoPor     String
-  actualizadoEn DateTime @default(now()) @updatedAt
+  actualizadoEn DateTime @default(now()) @updatedAt // al año de esta fecha se pide revisar la ficha
 }
 
 /// Las novedades de cada uno: faltas, tardanzas, salidas y sanciones. No se

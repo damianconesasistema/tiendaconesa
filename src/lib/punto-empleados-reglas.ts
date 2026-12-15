@@ -61,6 +61,14 @@ export type Empleado = {
   horario: Horario;
   bajaEn: string | null;
   bajaMotivo: string;
+  /** V.0.12.107: los talles, para la indumentaria que se renueva en su
+   *  cumpleaños. Texto corto, como se diga ("42", "XL", "40/41"). */
+  tallePantalon: string;
+  talleRemera: string;
+  talleCalzado: string;
+  /** La última vez que se guardó la ficha (aaaa-mm-dd). Al año, se pide
+   *  revisarla (paraRevisar). */
+  revisada: string | null;
 };
 type Reservado =
   | "version"
@@ -74,7 +82,8 @@ type Reservado =
   | "vacacionesDias"
   | "sueldo"
   | "bajaEn"
-  | "bajaMotivo";
+  | "bajaMotivo"
+  | "revisada";
 /** propia: es la ficha del que mira (el encargado no se anota a sí mismo). */
 export type EmpleadoVisto = Omit<Empleado, Reservado> & Partial<Pick<Empleado, Reservado>> & { propia: boolean };
 
@@ -106,14 +115,23 @@ export type Novedad = {
 type NovedadReservado = "nota" | "archivo" | "motivoAnula";
 export type NovedadVista = Omit<Novedad, NovedadReservado> & Partial<Pick<Novedad, NovedadReservado>>;
 
-export type FichaPedida = Omit<Empleado, "id" | "version" | "bajaEn" | "bajaMotivo"> & { idLocal: string };
+export type FichaPedida = Omit<Empleado, "id" | "version" | "bajaEn" | "bajaMotivo" | "revisada"> & { idLocal: string };
 export type NovedadPedida = Pick<
   Novedad,
   "empleadoId" | "tipo" | "desde" | "hasta" | "horaDesde" | "horaHasta" | "minutos" | "dias" | "justificada" | "sancion" | "nota"
 > & { idLocal: string };
 
 export type Totales = { faltas: number; sinJustificar: number; tardanzas: number; minutosTarde: number; salidas: number; /** Días. */ vacaciones: number; sanciones?: number };
-export type Cumple = { id: string; nombre: string; fecha: string; faltan: number; /** Cuántos cumple, si se sabe. */ cumple: number | null };
+export type Cumple = {
+  id: string;
+  nombre: string;
+  fecha: string;
+  faltan: number;
+  /** Cuántos cumple, si se sabe. */
+  cumple: number | null;
+  /** Solo los empleados: sus talles, para la indumentaria nueva (tallesTxt). */
+  talles?: string;
+};
 
 // ------------------------------------------------------------------ acceso
 
@@ -147,6 +165,10 @@ export function empleadoPara(yo: Quien, e: Empleado): EmpleadoVisto | null {
     cumpleDia: e.cumpleDia,
     cumpleMes: e.cumpleMes,
     horario: e.horario,
+    // La indumentaria la puede entregar el encargado: los talles los ve.
+    tallePantalon: e.tallePantalon,
+    talleRemera: e.talleRemera,
+    talleCalzado: e.talleCalzado,
     propia,
   };
 }
@@ -417,6 +439,9 @@ export function limpiarFicha(x: unknown): FichaPedida | string {
     ingreso,
     ...cumple,
     notas: parrafo(o.notas, 2000),
+    tallePantalon: texto(o.tallePantalon, MAX_TALLE),
+    talleRemera: texto(o.talleRemera, MAX_TALLE),
+    talleCalzado: texto(o.talleCalzado, MAX_TALLE),
     vacacionesDias,
     sueldo,
     horario,
@@ -503,7 +528,31 @@ export const limpiarMotivo = (x: unknown): string => texto(x, 200);
 // ------------------------------------------------------------------ cumpleaños
 
 /** Un empleado o un cliente (los de baja se le pasan ya sacados, o con bajaEn). */
-type ConCumple = Partial<FechaCumple> & { id: string; nombre: string; bajaEn?: string | null };
+type ConCumple = Partial<FechaCumple> & Partial<Talles> & { id: string; nombre: string; bajaEn?: string | null };
+
+const MAX_TALLE = 10;
+type Talles = Pick<Empleado, "tallePantalon" | "talleRemera" | "talleCalzado">;
+/** "pantalón 42 · remera L · calzado 41", solo con los que están cargados. */
+export function tallesTxt(e: Partial<Talles>): string {
+  return ([["pantalón", e.tallePantalon], ["remera", e.talleRemera], ["calzado", e.talleCalzado]] as const)
+    .filter(([, t]) => t)
+    .map(([n, t]) => `${n} ${t}`)
+    .join(" · ");
+}
+/** Es un empleado (los clientes no traen los talles). */
+const esEmpleado = (e: ConCumple) => "tallePantalon" in e;
+
+/** Al año de guardada, la ficha se pide revisar: si cambió algún dato. */
+export const REVISAR_DIAS = 365;
+export type ParaRevisar = { id: string; nombre: string; desde: string };
+/** Las fichas (de los que siguen) que no se guardan hace un año o más, de la
+ *  más vieja a la más nueva. */
+export function paraRevisar(gente: readonly { id: string; nombre: string; bajaEn?: string | null; revisada?: string | null }[], hoy: string): ParaRevisar[] {
+  return gente
+    .filter((e) => !e.bajaEn && e.revisada && entre(e.revisada, hoy) >= REVISAR_DIAS)
+    .map((e) => ({ id: e.id, nombre: e.nombre, desde: e.revisada as string }))
+    .sort((a, b) => a.desde.localeCompare(b.desde) || a.nombre.localeCompare(b.nombre, "es"));
+}
 
 /** Cuándo se festeja ese año: el 29 de febrero, el 28 si no es bisiesto. */
 function festejo(anio: number, mes: number, dia: number): string {
@@ -522,7 +571,14 @@ export function cumplesDe(gente: readonly ConCumple[], hoy: string, dias: number
     if (fecha < hoy) fecha = festejo(anio + 1, e.cumpleMes, e.cumpleDia);
     const faltan = entre(hoy, fecha);
     if (faltan > dias) continue;
-    l.push({ id: e.id, nombre: e.nombre, fecha, faltan, cumple: e.nacAnio ? Number(fecha.slice(0, 4)) - e.nacAnio : null });
+    l.push({
+      id: e.id,
+      nombre: e.nombre,
+      fecha,
+      faltan,
+      cumple: e.nacAnio ? Number(fecha.slice(0, 4)) - e.nacAnio : null,
+      ...(esEmpleado(e) ? { talles: tallesTxt(e) } : {}),
+    });
   }
   return l.sort((a, b) => a.faltan - b.faltan || a.nombre.localeCompare(b.nombre, "es"));
 }
@@ -542,8 +598,13 @@ const cumplen = (l: readonly Cumple[]) => `${l.length === 1 ? "cumple" : "cumple
 export function avisoCumples(cumples: readonly Cumple[], deClientes = false): { titulo: string; cuerpo: string } | null {
   const hoy = cumples.filter((c) => c.faltan === 0), maniana = cumples.filter((c) => c.faltan === 1);
   const titulo = (cuando: string, l: readonly Cumple[]) => `🎂 ${deClientes ? `Clientes: ${cuando.toLowerCase()}` : cuando} ${cumplen(l)}`;
-  if (hoy.length) return { titulo: titulo("Hoy", hoy), cuerpo: maniana.length ? `Mañana ${cumplen(maniana)}.` : "" };
-  if (maniana.length) return { titulo: titulo("Mañana", maniana), cuerpo: "" };
+  // La indumentaria se renueva en el cumpleaños, y con ella se revisa la
+  // ficha. Va para los del título (los de hoy, o si no los de mañana).
+  const ropa = (l: readonly Cumple[]) =>
+    deClientes ? "" : `${l.length === 1 ? "Le" : "Les"} toca la indumentaria nueva: revisá sus talles y si cambió algún dato de la ficha.`;
+  const juntos = (...t: string[]) => t.filter(Boolean).join(" ");
+  if (hoy.length) return { titulo: titulo("Hoy", hoy), cuerpo: juntos(maniana.length ? `Mañana ${cumplen(maniana)}.` : "", ropa(hoy)) };
+  if (maniana.length) return { titulo: titulo("Mañana", maniana), cuerpo: ropa(maniana) };
   return null;
 }
 

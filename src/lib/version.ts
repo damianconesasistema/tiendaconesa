@@ -31,6 +31,15 @@ export const VERSION_HISTORY: VersionEntry[] = [
     ],
   },
   {
+    version: "V.0.12.107",
+    date: "2026-12-15",
+    changes: [
+      "Punto, Empleados: el cumpleaños va en un solo campo (\"15/03/1985\", o \"15/03\" si no se sabe el año), en vez de día, mes y año por separado. Damián: \"el cumpleaños ponémelo directamente en un campo solo\".",
+      "Punto, Empleados: la ficha guarda los talles de pantalón, remera y calzado, para la indumentaria, que se renueva una vez por año en el cumpleaños. Los próximos cumpleaños muestran los talles, y el aviso del día (en Punto y en el celular) recuerda la indumentaria nueva y revisar si cambió algún dato. Los talles los ve también el encargado.",
+      "Punto, Empleados: una ficha que no se guarda hace un año o más aparece en «Fichas para revisar» (solo Gerencia), y al abrirla avisa que hay que fijarse si cambió algún dato. Guardarla, aunque esté todo igual, la da por revisada.",
+    ],
+  },
+  {
     version: "V.0.12.106",
     date: "2026-12-14",
     changes: [

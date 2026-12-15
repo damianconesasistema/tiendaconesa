@@ -3797,6 +3797,7 @@ footer{
       <p id="emIntro"></p>
     </div>
     <div class="card em-cumples" id="emCumples" hidden></div>
+    <div class="card em-cumples" id="emRevisar" hidden></div>
     <div class="pg-push" id="emPush" style="padding-left:2px" hidden></div>
     <div class="filtros" style="margin:0 0 10px">
       <input type="search" id="emBusca" placeholder="Buscar por nombre o puesto" autocomplete="off" aria-label="Buscar empleado" style="min-width:240px">
@@ -26319,6 +26320,30 @@ function emFechaCorta(c){
   return c.cumpleDia && c.cumpleMes ? p(c.cumpleDia) + "/" + p(c.cumpleMes) + (c.nacAnio ? "/" + c.nacAnio : "") : "";
 }
 function emCumpleTxt(c){ return c.faltan === 0 ? "hoy" : c.faltan === 1 ? "mañana" : "el " + emFecha(c.fecha); }
+/** V.0.12.107: el cumpleaños escrito en un solo campo: "15/03", "15/03/1985"
+    o "15-3-85". Vacío: sin cumpleaños. null: no se entiende. Que la fecha
+    exista (un 31/02) lo revisa el servidor. */
+function emLeerCumple(t){
+  const s = String(t == null ? "" : t).trim();
+  if(!s) return { cumpleDia:null, cumpleMes:null, nacAnio:null };
+  const m = /^(\\d{1,2})[\\/.\\-](\\d{1,2})(?:[\\/.\\-](\\d{2}|\\d{4}))?$/.exec(s);
+  if(!m) return null;
+  const dia = +m[1], mes = +m[2];
+  if(dia < 1 || dia > 31 || mes < 1 || mes > 12) return null;
+  let anio = m[3] ? +m[3] : null;
+  // Con dos cifras: "85" es 1985 y "05", 2005.
+  if(anio != null && m[3].length === 2) anio += anio <= new Date().getFullYear() % 100 ? 2000 : 1900;
+  return { cumpleDia:dia, cumpleMes:mes, nacAnio:anio };
+}
+/** Los talles en una línea, solo los cargados (tallesTxt del servidor). */
+function emTalles(e){
+  return [["pantalón", e.tallePantalon], ["remera", e.talleRemera], ["calzado", e.talleCalzado]].filter(x => x[1]).map(x => x[0] + " " + x[1]).join(" · ");
+}
+/** Al año de guardada se pide revisar la ficha (paraRevisar del servidor). */
+const EM_REVISAR_DIAS = 365;
+function emRevisar(e, hoy){
+  return !!(e && !e.bajaEn && e.revisada && Math.round((Date.parse(hoy + "T12:00:00Z") - Date.parse(e.revisada + "T12:00:00Z")) / 864e5) >= EM_REVISAR_DIAS);
+}
 /** En Usuarios, el acceso al fichero no se le elige al que administra
     usuarios (como está en pantalla) ni a los dueños: lo ven entero. */
 const usFicheroFijo = (u, adm) => !!(adm || (u && u.empleadosFijo && !u.adminPunto));
@@ -26338,7 +26363,7 @@ const emHoy = () => (EM.d && EM.d.hoy) || hoyLocal();
 const emSucTxt = e => juntarY(emSucs(e).map(s => sucDe(s).n));
 /** Un próximo cumpleaños, para tocar. atributo: con qué se abre su ficha. */
 const emCumpleBoton = (c, atributo) => '<button type="button" class="em-cumple' + (c.faltan < 2 ? " ya" : "") + '" ' + atributo + '="' + atrib(c.id) + '">🎂 ' +
-  txt(c.nombre + " · " + emCumpleTxt(c) + (c.cumple ? " (cumple " + c.cumple + ")" : "")) + '</button>';
+  txt(c.nombre + " · " + emCumpleTxt(c) + (c.cumple ? " (cumple " + c.cumple + ")" : "") + (c.talles != null ? " · 👕 " + (c.talles || "faltan los talles") : "")) + '</button>';
 const emChips = t => emTotales(t).map(x => '<span class="pill ' + x[1] + '">' + txt(x[0]) + '</span>').join("");
 /** El día, en la hora de acá, de una marca del servidor. */
 const emDiaDe = iso => pgDia(new Date(Date.parse(iso) - 3 * 3600e3).toISOString().slice(0, 10));
@@ -26375,7 +26400,12 @@ function pintarListaEm(){
   const $ = id => document.getElementById(id), ger = d.acceso === "gerencia";
   const cu = d.cumples || [];
   $("emCumples").hidden = !cu.length;
-  $("emCumples").innerHTML = "<b>Próximos cumpleaños</b>" + cu.map(c => emCumpleBoton(c, "data-em-ficha")).join("");
+  $("emCumples").innerHTML = "<b>Próximos cumpleaños</b>" + cu.map(c => emCumpleBoton(c, "data-em-ficha")).join("") +
+    (cu.length ? '<span class="por">👕 En el cumpleaños se renueva la indumentaria.</span>' : "");
+  const rv = ger ? (d.revisar || []) : [];
+  $("emRevisar").hidden = !rv.length;
+  $("emRevisar").innerHTML = "<b>Fichas para revisar</b>" + rv.map(r => '<button type="button" class="em-cumple" data-em-ficha="' + atrib(r.id) + '">📋 ' +
+    txt(r.nombre + " · sin revisar desde el " + pgDia(r.desde)) + '</button>').join("") + '<span class="por">Hace un año o más: fijate si cambió algún dato.</span>';
   const sucs = SUCURSALES.filter(s => d.empleados.some(e => emSucs(e).indexOf(s.id) >= 0));
   if(EM.suc && !sucs.some(s => s.id === EM.suc)) EM.suc = "";
   $("emSuc").hidden = sucs.length < 2;
@@ -26419,6 +26449,7 @@ function pintarFichaEm(){
   const union = e.usuario ? ((EM.d && EM.d.usuarios) || []).find(u => u.usuario === e.usuario) : null;
   // Lo que no vino (al encargado le llega menos) no se dibuja.
   const datos = dato("Cumpleaños", e.cumpleDia ? e.cumpleDia + " de " + EM_MESES[e.cumpleMes - 1] + (e.nacAnio ? " de " + e.nacAnio : "") : "") +
+    dato("Indumentaria", emTalles(e)) +
     dato("Ingreso", pgDia(e.ingreso)) + dato("Teléfono", e.telefono) + dato("DNI", e.documento) + dato("Emergencia", e.emergencia) +
     dato("Usuario de Punto", union ? union.nombre : e.usuario) + dato("Vacaciones por año", e.vacacionesDias ? emCuantos(e.vacacionesDias, "día", "días") : "") +
     dato("Sueldo", e.sueldo ? fmt2(e.sueldo) : "") + dato("Notas", e.notas);
@@ -26443,6 +26474,8 @@ function pintarFichaEm(){
         (ger ? (e.bajaEn ? '<button class="b2" type="button" data-em-reinc>Reincorporar</button>' : '<button class="b3" type="button" data-em-baja>Dar de baja</button>') +
           '<button class="b2" type="button" data-em-editar>Editar ficha</button>' : "") + '</div></div>' +
     (e.propia && !ger ? '<p class="nota" style="padding:0 0 12px">Es tu ficha: lo tuyo lo anota Gerencia.</p>' : "") +
+    (ger && emRevisar(e, f.hoy) ? '<div class="card em-cumples"><span>📋 Hace más de un año que no se revisa esta ficha (la última vez, el ' + pgDia(e.revisada) + '): fijate con ' + txt(e.nombre) +
+      ' si cambió algún dato, como el teléfono, a quién avisar o los talles, y guardala aunque esté todo igual.</span><button class="b2" type="button" data-em-editar>Revisar la ficha</button></div>' : "") +
     '<div class="em-cols"><div class="card"><div class="card-h"><h3>Anotar y ver novedades</h3><select data-em-anio aria-label="Año" style="margin-left:auto">' +
         f.anios.map(a => '<option' + (a === f.anio ? " selected" : "") + '>' + a + '</option>').join("") + '</select></div>' +
       (!e.bajaEn && (ger || !e.propia) ? '<div class="em-rapido" role="group" aria-label="Anotar">' + emBotones(ger, "rapido") + '</div>' : "") +
@@ -26628,9 +26661,7 @@ function abrirFormEm(e){
       '<div class="campo ancho" role="group" aria-label="Sucursal, una o más"><label>Sucursal (una o más)</label><div class="em-sucs">' + SUCURSALES.map(s =>
         '<label><input type="checkbox" data-em-suc="' + s.id + '"' + (sucIni.indexOf(s.id) >= 0 ? " checked" : "") + '>' + txt(s.n) + '</label>').join("") +
         '</div><span class="por">Con más de una, lo ve el encargado de cada una de ellas.</span></div>' +
-      emCampo("Cumpleaños: día", '<select data-n="cumpleDia">' + op("", "—") + Array.from({ length:31 }, (_, i) => op(i + 1, i + 1, x.cumpleDia === i + 1)).join("") + '</select>') +
-      emCampo("Cumpleaños: mes", '<select data-n="cumpleMes">' + op("", "—") + EM_MESES.map((m, i) => op(i + 1, m, x.cumpleMes === i + 1)).join("") + '</select>') +
-      emCampo("Año en que nació", inp("nacAnio", 'inputmode="numeric" maxlength="4" placeholder="opcional"')) +
+      emCampo("Cumpleaños", '<input data-em-cumple value="' + atrib(emFechaCorta(x)) + '" autocomplete="off" maxlength="10" placeholder="15/03/1985 (el año es opcional)">') +
       emCampo("Teléfono", inp("telefono", 'type="tel" maxlength="40"')) +
       emCampo("DNI", inp("documento", 'inputmode="numeric" maxlength="20"')) +
       emCampo("En una emergencia, avisar a", inp("emergencia", 'maxlength="120" placeholder="nombre y teléfono"')) +
@@ -26639,7 +26670,13 @@ function abrirFormEm(e){
       emCampo("Su usuario de Punto", '<select data-n="usuario">' + op("", "Sin unir") + us.map(u => op(u.usuario, u.nombre, u.usuario === x.usuario)).join("") + '</select>') +
       emCampo("Notas", '<textarea data-n="notas" maxlength="2000" rows="2">' + txt(x.notas) + '</textarea>', true) +
     '</div>' +
-    '<p class="em-pie">El encargado ve el nombre, el puesto, el cumpleaños (sin el año) y el horario; lo demás, <b>solo Gerencia</b>. El sueldo es un dato: Punto no calcula nada con él. Al que es encargado conviene unirle su usuario: así no puede anotar en su propia ficha.</p>' +
+    '<h4 class="em-sub">Indumentaria</h4><p class="em-pie" style="padding-top:6px">Se renueva una vez por año, en su cumpleaños: ese día Punto lo avisa con estos talles.</p>' +
+    '<div class="campos">' +
+      emCampo("Talle de pantalón", inp("tallePantalon", 'maxlength="10" placeholder="42"')) +
+      emCampo("Talle de remera", inp("talleRemera", 'maxlength="10" placeholder="L"')) +
+      emCampo("Talle de calzado", inp("talleCalzado", 'maxlength="10" placeholder="41"')) +
+    '</div>' +
+    '<p class="em-pie">El encargado ve el nombre, el puesto, el cumpleaños (sin el año), los talles y el horario; lo demás, <b>solo Gerencia</b>. El sueldo es un dato: Punto no calcula nada con él. Al que es encargado conviene unirle su usuario: así no puede anotar en su propia ficha.</p>' +
     '<h4 class="em-sub">Horario</h4><p class="em-pie" style="padding-top:6px">El día que no trabaja va en blanco. <button type="button" class="link-chico" data-em-copiar>Copiar el lunes de martes a viernes</button></p>' +
     '<div style="padding-top:8px">' + EM_DIAS.map((d, i) => { const h = (x.horario && x.horario[i]) || []; return '<div class="em-hd"><span>' + d + '</span>' + tramo(i, h[0]) + tramo(i, h[1], true) +
       '<button type="button" class="link-chico" data-em-turno>' + (h[1] ? DOS : UNO) + '</button></div>'; }).join("") + '</div>',
@@ -26647,6 +26684,9 @@ function abrirFormEm(e){
       const c = { accion:"ficha", yo: soyYo(), idLocal };
       if(!nuevo){ c.id = x.id; c.version = x.version; }
       v.fondo.querySelectorAll("[data-n]").forEach(i => { c[i.dataset.n] = i.value.trim(); });
+      const cumple = emLeerCumple(v.$("[data-em-cumple]").value);
+      if(!cumple) return "El cumpleaños va con el día y el mes, y el año si se sabe: por ejemplo 15/03 o 15/03/1985.";
+      Object.assign(c, cumple);
       c.sucursal = [...v.fondo.querySelectorAll("[data-em-suc]:checked")].map(i => i.dataset.emSuc);
       if(c.sueldo) c.sueldo = aNum(c.sueldo) || -1;
       c.horario = filas.map(f => turnos(f).filter(t => t[0] || t[1]));
@@ -26748,7 +26788,7 @@ document.getElementById("emBusca").addEventListener("input", ev => { EM.busca = 
    antes y el mismo día) y el aviso al celular (pushPintar: una suscripción
    sola, la misma que la de pagos). No se mezclan: el que tiene Clientes puede
    no tener el fichero. */
-const EM_FRANJA = { caja:"emAviso", key:"punto.empleados.avisoCerrado", vista:"empleados", boton:"Ver el fichero", antes:"" };
+const EM_FRANJA = { caja:"emAviso", key:"punto.empleados.avisoCerrado", vista:"empleados", boton:"Ver el fichero", antes:"", ropa:true };
 const CLS_FRANJA = { caja:"clAviso", key:"punto.clientes.avisoCerrado", vista:"clientes", boton:"Ver clientes", antes:"Clientes: " };
 function pintarFranjaCumples(o, hoy, cumples){
   const b = document.getElementById(o.caja), clave = hoy + "|" + cumples.map(c => c.id).join(",");
@@ -26756,7 +26796,8 @@ function pintarFranjaCumples(o, hoy, cumples){
   if(!cumples.length || cerrado === clave){ b.hidden = true; return; }
   const t = emCumplen(cumples, n => "<b>" + txt(n) + "</b>");
   b.dataset.emVisto = clave;
-  b.innerHTML = "<span>🎂 " + (o.antes ? o.antes + t.charAt(0).toLowerCase() + t.slice(1) : t) + "</span>" +
+  b.innerHTML = "<span>🎂 " + (o.antes ? o.antes + t.charAt(0).toLowerCase() + t.slice(1) : t) +
+    (o.ropa ? " 👕 Le toca la indumentaria nueva: revisá sus talles y si cambió algún dato de la ficha." : "") + "</span>" +
     '<button class="b1 pg-ir" type="button" data-em-ir>' + o.boton + '</button><button class="pg-x" type="button" data-em-x aria-label="Ocultar el aviso" title="Ocultar por hoy">×</button>';
   b.hidden = false;
 }
