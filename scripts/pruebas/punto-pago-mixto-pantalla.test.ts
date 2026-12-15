@@ -105,3 +105,23 @@ test("lo que cambia de venta olvida la otra forma de pago", () => {
   });
   assert.deepEqual(faltan, []);
 });
+
+// V.0.12.109 (Damián: "Sí, que lo arregle"): con Remito no va la otra forma
+// de pago. El servidor solo la acepta en una factura o un Recibo X, y antes
+// lo decía recién después de la ventana del efectivo.
+test("con Remito no aparece la otra forma de pago", () => {
+  const { otraFormaVa } = new Function(
+    trozo("pagoMixto") + "; return { otraFormaVa: typeof otraFormaVa === 'function' ? otraFormaVa : null };",
+  )() as { otraFormaVa: ((forma: string, comp: string) => boolean) | null };
+  assert.equal(typeof otraFormaVa, "function", "falta otraFormaVa en el bloque [pagoMixto]");
+  const va = otraFormaVa!;
+  assert.equal(va(EFE, "04.Remito"), false);
+  assert.equal(va(TRA, "04.Remito"), false);
+  assert.equal(va(EFE, "02.Factura B"), true);
+  assert.equal(va(EFE, "01.Factura A"), true);
+  // Con Presupuesto arriba, «Emitir factura» lo pasa a la factura y «Emitir Recibo» saca un Recibo X.
+  assert.equal(va(EFE, "03.Presupuesto"), true);
+  // Con cuotas o cuenta corriente, como siempre: no va.
+  assert.equal(va("06-Tarjeta de crédito 3 cuotas", "02.Factura B"), false);
+  assert.equal(va("08-Cuenta corriente 30 días", "02.Factura B"), false);
+});

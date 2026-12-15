@@ -4231,6 +4231,10 @@ function formasPara(c, extra){ return Object.keys(MULT).concat(extra || []).filt
    El servidor lo vuelve a revisar (src/lib/punto-pago-mixto.ts). Pruebas:
    scripts/pruebas/punto-pago-mixto-pantalla.test.ts. */
 function formaSinRecargoVta(f){ return /^\\s*0[1-5]\\s*[-.]/.test(String(f || "")); }
+/** V.0.12.109: si va «+ Otra forma de pago»: la forma, sin recargo, y un
+    documento que la acepte. Con Remito no: el servidor la toma solo en una
+    factura o un Recibo X (con Presupuesto arriba se emite una de las dos). */
+function otraFormaVa(forma, comp){ return formaSinRecargoVta(forma) && !/remito/i.test(String(comp || "")); }
 /** Las dos partes de la venta, o null si no hay otra forma de pago. */
 function partesVta(forma, total, otra){
   if(!otra) return null;
@@ -5638,8 +5642,9 @@ function pintarCamposVenta(){
   const comp = S.comp || sComp[0];
   const cond = S.cond || sCond[0];
   if(!S.cond) S.forma = cond;
-  // V.0.12.108: con cuotas o cuenta corriente no hay segunda forma de pago.
-  if(S.otra && !formaSinRecargoVta(S.forma)) S.otra = null;
+  // V.0.12.108: con cuotas o cuenta corriente no hay segunda forma de pago;
+  // V.0.12.109: con Remito, tampoco.
+  if(S.otra && !otraFormaVa(S.forma, comp)) S.otra = null;
   const opcCli = '<option value=""'+(S.cliente?"":" selected")+'>Consumidor final</option>' +
     CLIENTES.map(x=>'<option value="'+atrib(x.id)+'"'+(x.id===S.cliente?" selected":"")+'>'+txt(x.n)+'</option>').join("") +
     '<option value="__nuevo">+ Agregar un cliente nuevo…</option>';
@@ -7498,6 +7503,11 @@ async function cerrar(conComp){
   // V.0.12.108: con dos formas de pago, las dos partes y la caja de la otra.
   // En un presupuesto o un pedido interno no se cobra: no va.
   let partes = null, otraCaja = "";
+  // V.0.12.109: con Remito no va, y se dice antes de la ventana del efectivo.
+  if(esCobro && S.otra && !otraFormaVa(S.forma, conComp ? comp : "Sin comprobante")){
+    toast("Con Remito no va otra forma de pago: sacala (×) o emití la factura o el Recibo.");
+    return;
+  }
   if(esCobro && S.otra){
     const pp = partesVta(S.forma, +doc.total || 0, S.otra);
     if(pp && pp.error){
@@ -7639,7 +7649,8 @@ function resumenOtraVta(){
 function pintarOtraVta(){
   const el = document.getElementById("vtaOtra"); if(!el) return;
   // Con cuotas o cuenta corriente no va; cambiando un comprobante ya hecho, tampoco.
-  if(!formaSinRecargoVta(S.forma) || formaEsCC(S.forma) || S.editando){ el.innerHTML = ""; el.hidden = true; return; }
+  // V.0.12.109: con Remito, tampoco (otraFormaVa).
+  if(!otraFormaVa(S.forma, compAct()) || formaEsCC(S.forma) || S.editando){ el.innerHTML = ""; el.hidden = true; return; }
   el.hidden = false;
   if(!S.otra){
     el.innerHTML = '<button type="button" class="b3" id="vtaOtraMas" title="Si paga una parte de otra manera: por ejemplo, efectivo y el resto por transferencia">+ Otra forma de pago</button>';
