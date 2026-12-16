@@ -70,8 +70,27 @@ jobs:
       # 15/12/2026: respaldos de la base dos veces por dia, a las 2 y a las 14
       # (ver deploy/programar-respaldos.sh). Si falla no frena la publicacion:
       # la copia fuera de Google avisa por mail si falta un respaldo.
+      #
+      # 16/12/2026: GitHub casi no corria el horario de la copia fuera de
+      # Google (no salio sola ni una vez). Ahora la pide el servidor despues de
+      # cada respaldo: aca se le pone el script (deploy/pedir-copia-afuera.sh)
+      # y el permiso de GitHub que solo sirve para eso (secreto
+      # TOKEN_COPIA_AFUERA). El permiso viaja por la entrada del SSH, nunca en
+      # la linea de comandos, y no se imprime.
       - name: Respaldos programados
-        run: $SSH 'sudo bash -s' < /opt/conesa/deploy/programar-respaldos.sh || echo "    (no se pudieron programar los respaldos, seguimos)"
+        env:
+          TOKEN_COPIA: ${{ secrets.TOKEN_COPIA_AFUERA }}
+        run: |
+          f=/usr/local/bin/conesa-pedir-copia
+          $SSH "sudo tee $f.nuevo >/dev/null && sudo chmod 755 $f.nuevo && sudo mv -f $f.nuevo $f" \
+            < /opt/conesa/deploy/pedir-copia-afuera.sh || echo "    (no se pudo poner el pedido de la copia de afuera, seguimos)"
+          if [ -n "$TOKEN_COPIA" ]; then
+            t=/etc/conesa-copia-afuera.token
+            r=$(printf '%s' "$TOKEN_COPIA" | $SSH "sudo sh -c 'umask 077; cat > $t.nuevo; if cmp -s $t.nuevo $t; then rm -f $t.nuevo; echo igual; else mv -f $t.nuevo $t; echo nuevo; fi'" || echo "no se pudo guardar")
+            echo "    permiso para pedir la copia de afuera: $r"
+            if [ "$r" = nuevo ]; then echo "COPIA_PROBAR=1" >> "$GITHUB_ENV"; fi
+          fi
+          $SSH 'sudo bash -s' < /opt/conesa/deploy/programar-respaldos.sh || echo "    (no se pudieron programar los respaldos, seguimos)"
 
       # Sin cache de npm: el cache busca el package-lock DENTRO de la carpeta
       # del runner y el nuestro esta en /opt/conesa, que es a proposito (ver
@@ -101,6 +120,15 @@ jobs:
 
       - name: Respaldo antes de pisar nada
         run: $SSH 'sudo /usr/local/bin/conesa-backup' || echo "    (el respaldo fallo, seguimos)"
+
+      # Con un permiso nuevo, la prueba de verdad: el servidor pide la copia
+      # del respaldo que se acaba de hacer, como lo hara despues de cada
+      # respaldo programado. Si GitHub la acepta, en la pestana Actions
+      # aparece una "Respaldo fuera de Google" corriendo.
+      - name: Probar el pedido de la copia de afuera
+        if: env.COPIA_PROBAR == '1'
+        run: |
+          $SSH 'sudo /usr/local/bin/conesa-pedir-copia' || echo "    (GitHub no acepto el pedido: revisar el permiso TOKEN_COPIA_AFUERA)"
 
       - name: Al servidor
         working-directory: /opt/conesa

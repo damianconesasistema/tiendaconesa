@@ -112,9 +112,12 @@ systemctl enable -q conesa
 # Respaldo dos veces por dia (05 y 17 UTC = 2 y 14 en Argentina; ver
 # programar-respaldos.sh). Esto es justamente lo que no tenia Railway y por
 # eso se perdio todo.
+# Despues de cada uno el servidor pide la copia fuera de Google
+# (pedir-copia-afuera.sh); el permiso de GitHub lo pone Publicar.
 install -m 755 "$DESTINO/deploy/backup.sh" /usr/local/bin/conesa-backup
+install -m 755 "$DESTINO/deploy/pedir-copia-afuera.sh" /usr/local/bin/conesa-pedir-copia
 mkdir -p /var/backups/conesa
-echo "0 5,17 * * * root /usr/local/bin/conesa-backup >> /var/log/conesa-backup.log 2>&1" > /etc/cron.d/conesa-backup
+echo "0 5,17 * * * root /usr/local/bin/conesa-backup >> /var/log/conesa-backup.log 2>&1 && /usr/local/bin/conesa-pedir-copia >> /var/log/conesa-backup.log 2>&1" > /etc/cron.d/conesa-backup
 
 cat <<'FIN'
 

@@ -1,6 +1,14 @@
 # Una copia de la base FUERA DE GOOGLE, dos veces por dia (14/12/2026; dos
 # por dia desde el 15/12).
 #
+# QUIEN LA PIDE (16/12/2026)
+# El servidor, apenas termina cada respaldo de las 2 y las 14
+# (deploy/pedir-copia-afuera.sh, desde el cron de programar-respaldos.sh).
+# Con el horario de abajo sola no salio nunca: GitHub no garantiza los
+# horarios y casi no los corria. El horario queda por si algun dia el pedido
+# del servidor falla; si las dos cosas fallan mas de un dia, el vigia avisa
+# por mail (vigilar.yml).
+#
 # POR QUE
 # El servidor, la base y sus respaldos (deploy/backup.sh ->
 # gs://conesa-respaldos-...) viven en la misma cuenta de Google. Si esa cuenta
@@ -31,7 +39,8 @@ name: Respaldo fuera de Google
 on:
   schedule:
     # 06:20 y 18:20 UTC = 03:20 y 15:20 en Argentina, despues de los
-    # respaldos de las 2 y las 14 (deploy/programar-respaldos.sh).
+    # respaldos de las 2 y las 14 (deploy/programar-respaldos.sh). Es el
+    # repuesto: la que vale es la que pide el servidor (ver arriba).
     - cron: "20 6 * * *"
     - cron: "20 18 * * *"
   workflow_dispatch:

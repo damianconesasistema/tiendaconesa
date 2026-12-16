@@ -37,6 +37,9 @@ jobs:
   mirar:
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    # Solo para mirar cuando salio la ultima copia fuera de Google.
+    permissions:
+      actions: read
 
     steps:
       - name: La tienda esta sana
@@ -238,5 +241,33 @@ jobs:
             echo "=============================================="
             echo "Se cayo el firewall. Para volver a ponerlo:"
             echo "  la pestana Actions -> Firewall -> Run workflow -> poner."
+            exit 1
+          fi
+
+      # 16/12/2026: la copia de la base fuera de Google la pide el servidor
+      # despues de cada respaldo, a las 2 y a las 14 (deploy/pedir-copia-afuera.sh).
+      # Si deja de salir (vencio o se borro el permiso de GitHub, el servidor no
+      # la pide) nadie se enteraria: con mas de 26 horas sin una copia buena,
+      # el vigia falla y llega el mail.
+      - name: La copia fuera de Google esta al dia
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! ultima=$(gh run list -R "$GITHUB_REPOSITORY" -w respaldo-afuera.yml -s success -L 1 --json createdAt --jq '.[0].createdAt // ""'); then
+            echo "No pude mirar las copias de afuera (no es grave, se mira la proxima vez)."
+            exit 0
+          fi
+          if [ -z "$ultima" ]; then horas=999; else horas=$(( ( $(date +%s) - $(date -d "$ultima" +%s) ) / 3600 )); fi
+          echo "Ultima copia fuera de Google: hace $horas horas (salen cada 12)."
+          if [ "$horas" -gt 26 ]; then
+            echo
+            echo "=============================================="
+            echo "LA COPIA DE LA BASE FUERA DE GOOGLE NO SE ESTA HACIENDO"
+            echo "=============================================="
+            echo "Que hacer:"
+            echo "  1. Actions -> Respaldo fuera de Google -> Run workflow (hace una ahora)."
+            echo "  2. Si el permiso de GitHub vencio: crear otro, cargarlo como secreto"
+            echo "     TOKEN_COPIA_AFUERA y volver a publicar (deploy/pedir-copia-afuera.sh)."
             exit 1
           fi
