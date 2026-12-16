@@ -61,8 +61,8 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "${{ vars.VM_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
-          echo "VM=${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
-          echo "SSH=ssh -o BatchMode=yes ${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
+          echo "VM=${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" >> "$GITHUB_ENV"
+          echo "SSH=ssh -o BatchMode=yes ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:

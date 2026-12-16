@@ -46,7 +46,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "${{ vars.VM_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
-          echo "SSH=ssh -o BatchMode=yes ${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
+          echo "SSH=ssh -o BatchMode=yes ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" >> "$GITHUB_ENV"
 
       - name: Pedido del certificado
         if: inputs.paso == 'pedido'
@@ -66,7 +66,7 @@ jobs:
           printf '%s' "$CRT_B64" | tr -d ' \r\n' | base64 -d > /tmp/sanitarioscnc.crt
           grep -q 'BEGIN CERTIFICATE' /tmp/sanitarioscnc.crt || { echo "Eso no es un certificado"; exit 1; }
           openssl x509 -in /tmp/sanitarioscnc.crt -noout -subject -enddate
-          scp -o BatchMode=yes /tmp/sanitarioscnc.crt "${{ vars.VM_USER }}@${{ vars.VM_HOST }}":/tmp/sanitarioscnc.crt
+          scp -o BatchMode=yes /tmp/sanitarioscnc.crt "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}":/tmp/sanitarioscnc.crt
           $SSH 'sudo bash -s' <<'FIN'
           set -euo pipefail
           bash /opt/conesa/deploy/arca-cargar-certificado.sh /tmp/sanitarioscnc.crt cnc

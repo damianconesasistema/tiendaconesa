@@ -50,8 +50,8 @@ jobs:
 
       - name: Saludar al servidor
         run: |
-          echo "SSH=ssh -o BatchMode=yes ${{ vars.VM_USER }}@${{ vars.VM_HOST }}" >> "$GITHUB_ENV"
-          ssh -o BatchMode=yes "${{ vars.VM_USER }}@${{ vars.VM_HOST }}" 'hostname'
+          echo "SSH=ssh -o BatchMode=yes ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" >> "$GITHUB_ENV"
+          ssh -o BatchMode=yes "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" 'hostname'
 
       - name: Codigo, en el mismo camino que el servidor
         run: |
@@ -140,11 +140,11 @@ jobs:
           REMOTO=$($SSH 'sha1sum /opt/conesa/package-lock.json 2>/dev/null | cut -c1-40' | tr -d '\r\n ')
 
           tar czf /tmp/next.tgz .next
-          scp -o BatchMode=yes /tmp/next.tgz "${{ vars.VM_USER }}@${{ vars.VM_HOST }}":/tmp/
+          scp -o BatchMode=yes /tmp/next.tgz "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}":/tmp/
           if [ "$LOCAL" != "$REMOTO" ]; then
             echo "    cambiaron las dependencias: tambien viajan"
             tar czf /tmp/mods.tgz node_modules
-            scp -o BatchMode=yes /tmp/mods.tgz "${{ vars.VM_USER }}@${{ vars.VM_HOST }}":/tmp/
+            scp -o BatchMode=yes /tmp/mods.tgz "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}":/tmp/
           fi
 
           # Todo lo del servidor esta en deploy/cambiar-version.sh: prende la

@@ -192,7 +192,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "${{ vars.VM_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
-          if ! salida=$(ssh -o BatchMode=yes -o ConnectTimeout=25 "${{ vars.VM_USER }}@${{ vars.VM_HOST }}" \
+          if ! salida=$(ssh -o BatchMode=yes -o ConnectTimeout=25 "${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}" \
               'df -P / | tail -1; df -h / | tail -1; if pg_isready -q; then echo BASE_OK; else echo BASE_MAL; fi'); then
             echo "No pude entrar al servidor para mirar el disco (si la tienda anda, no es grave)."
             exit 0
@@ -231,8 +231,8 @@ jobs:
       - name: Por la IP no se entra
         if: always()
         run: |
-          https=$(curl -sk -o /dev/null -w '%{http_code}' -m 8 "https://${{ vars.VM_HOST }}/" || true)
-          http=$(curl -s -o /dev/null -w '%{http_code}' -m 8 "http://${{ vars.VM_HOST }}/" || true)
+          https=$(curl -sk -o /dev/null -w '%{http_code}' -m 8 "https://${{ secrets.VM_HOST }}/" || true)
+          http=$(curl -s -o /dev/null -w '%{http_code}' -m 8 "http://${{ secrets.VM_HOST }}/" || true)
           echo "Directo por la IP: https $https, http $http (000 = cerrado, que es lo que va)"
           if [ "$https" != 000 ] || [ "$http" != 000 ]; then
             echo
