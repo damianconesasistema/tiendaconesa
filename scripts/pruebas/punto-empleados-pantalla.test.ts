@@ -223,3 +223,14 @@ test("la página pide revisar las mismas fichas que el servidor", () => {
   const servidor = new Set(paraRevisar(gente, "2026-12-15").map((x) => x.id));
   for (const e of gente) assert.equal(P.emRevisar(e, "2026-12-15"), servidor.has(e.id), e.id);
 });
+
+test("en las ventanas de empleados, el × de cerrar y los botones no se van con el scroll", () => {
+  const regla = (sel: string) => {
+    const m = FUENTE.match(new RegExp("\\n\\.em-vent " + sel.replace(".", "\\.") + "\\{([^}]*)\\}"));
+    assert.ok(m, "falta la regla .em-vent " + sel);
+    return m[1].replace(/\s+/g, "");
+  };
+  const h = regla(".envio-h"), acc = regla(".envio-acc");
+  assert.match(h, /position:sticky/); assert.match(h, /top:0/); assert.match(h, /background:var\(--surface\)/);
+  assert.match(acc, /position:sticky/); assert.match(acc, /bottom:0/); assert.match(acc, /background:var\(--surface\)/);
+});

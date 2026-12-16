@@ -1295,6 +1295,9 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .em-dato span:first-child{color:var(--ink-2); flex:0 0 auto}
 .em-dato span:last-child{text-align:right; min-width:0; overflow-wrap:anywhere; white-space:pre-line}
 .em-vent .envio-caja:focus{outline:none}
+/* V.0.12.110: en una ficha larga, el × de cerrar y los botones no se van con el scroll. */
+.em-vent .envio-h{position:sticky; top:0; z-index:2; background:var(--surface)}
+.em-vent .envio-acc{position:sticky; bottom:0; z-index:2; background:var(--surface); border-top:1px solid var(--line); padding-top:12px; padding-bottom:12px}
 .em-tipos{display:grid; gap:12px; padding:10px 16px 0}
 .em-grupo h4{margin:0 0 6px; font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-2)}
 .em-tipos .em-grupo > div{display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:8px}
