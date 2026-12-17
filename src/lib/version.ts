@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.110";
+export const APP_VERSION = "V.0.12.111";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.111",
+    date: "2026-12-17",
+    changes: [
+      "Punto, Venta: después de Cerrar (o de Crear) la venta en blanco queda con los datos del comprobante abiertos, y el Cliente se puede elegir enseguida. Antes Cerrar los dejaba en un renglón y había que tocar Cambiar.",
+      "Punto, Venta: con los datos en un renglón, tocar el cliente abre el buscador de clientes; tocar el documento, la condición, el descuento, el vendedor o el depósito abre los datos en ese campo.",
+    ],
+  },
   {
     version: "V.0.12.110",
     date: "2026-12-16",

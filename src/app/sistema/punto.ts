@@ -1828,6 +1828,9 @@ th[data-ord].ord.asc::after{content:" ↑"}
    que seguir entrando en un solo renglon en una pantalla normal. */
 .vcel{padding:1px 13px 1px 0; margin-right:13px; border-right:1px solid var(--line)}
 .vcel:last-of-type{border-right:0; margin-right:0; padding-right:0}
+/* V.0.12.111: tocar un dato lo abre para cambiarlo. */
+.vcel[data-campo]{cursor:pointer}
+.vcel[data-campo]:hover .vva{color:var(--accent)}
 .tira-vta{display:flex; align-items:center; flex-wrap:wrap; gap:10px 0}
 .tira-vta .resumen-vta{flex:1 1 auto; min-width:0}
 .vet{display:block; font-size:11px; letter-spacing:.07em; text-transform:uppercase;
@@ -5746,18 +5749,20 @@ function pintarCamposVenta(){
   // emitir. Sin los números de orden adelante, que no los lee nadie.
   const limpio = t => String(t).replace(/^\\d+[.\\-]\\s*/, "");
   const libre = c && c.cc ? alcanzaCC(c, sucAct().id) : null;
-  const cel = (et, va) =>
-    '<div class="vcel"><span class="vet">'+et+'</span>'+
+  // V.0.12.111: cada dato dice qué campo abre al tocarlo (ver el click de
+  // #resumenVta, abajo).
+  const cel = (et, va, campo) =>
+    '<div class="vcel"'+(campo ? ' data-campo="'+campo+'" title="Tocá para cambiarlo"' : '')+'><span class="vet">'+et+'</span>'+
     '<span class="vva">'+va+'</span></div>';
   document.getElementById("resumenVta").innerHTML =
-    cel("Cliente", txt(c ? c.n : "Consumidor final"))+
-    cel("Documento", txt(limpio(comp))+' <i>'+nroDe(comp).slice(2)+'</i>')+
+    cel("Cliente", txt(c ? c.n : "Consumidor final"), "vtaCliente")+
+    cel("Documento", txt(limpio(comp))+' <i>'+nroDe(comp).slice(2)+'</i>', "vtaComp")+
     cel("Pedido", nroPedido())+
-    cel("Condición", txt(limpio(cond)))+
-    cel("Descuento", S.desc ? S.desc+"%" : "sin descuento")+
-    cel("Vendedor", txt(S.usuario))+
+    cel("Condición", txt(limpio(cond)), "vtaCond")+
+    cel("Descuento", S.desc ? S.desc+"%" : "sin descuento", "selDto")+
+    cel("Vendedor", txt(S.usuario), "vtaVend")+
     cel("Depósito", txt(DEPOSITOS[depAct()])+
-      (depAct() === su.dep ? "" : ' <i>se lo traen</i>'))+
+      (depAct() === su.dep ? "" : ' <i>se lo traen</i>'), "vtaDeposito")+
     (libre !== null && formaEsCC(cond) && totalDeVenta() > libre + 0.004
       ? '<span class="av ojo">'+txt(c.n)+': en cuenta corriente puede comprar hasta '+fmt(libre)+' y la venta es de '+fmt(totalDeVenta())+'.'+
         (ccAca(c) && (puede("caja") || puede("cuentas"))
@@ -5780,6 +5785,20 @@ document.getElementById("btnCambiarVta").addEventListener("click",()=>{
   pintarCamposVenta();
   // V.0.12.50: con Listo los campos se cierran y la lista de artículos crece.
   requestAnimationFrame(ajustarGrilla);
+});
+/* V.0.12.111 (Damián: "no me deja cambiar el cliente"): con los datos
+   cerrados en un renglón, tocar un dato los abre con el cursor ahí. El
+   Cliente abre directo el buscador, como cuando los datos están abiertos. */
+document.getElementById("resumenVta").addEventListener("click", e => {
+  if(e.target.closest("button, a")) return;   // "Anotar pago a cuenta" sigue siendo suyo
+  const cel = e.target.closest(".vcel"); if(!cel) return;
+  S.verComp = true;
+  pintarCamposVenta();
+  requestAnimationFrame(ajustarGrilla);
+  const id = cel.dataset.campo;
+  if(id === "vtaCliente"){ bcliAbrir(""); return; }
+  const el = id && document.getElementById(id);
+  if(el && !el.disabled) el.focus();
 });
 
 document.getElementById("camposVta").closest(".card").addEventListener("change",e=>{
@@ -8012,7 +8031,11 @@ document.getElementById("btnCerrarSG").addEventListener("click", () => {
   if(VSRV.caja){ toast("Es un pedido de la caja: si no lo cobrás vos, tocá «Dejar para que lo cobre otro»."); return; }
   const ed = S.editando ? " El " + S.editando.nro + " queda como estaba." : "";
   if((S.linea.length || S.editando) && !confirm("¿Cerrás sin guardar? Lo cargado se pierde." + ed)) return;
-  S.cliente = ""; S.cond = null; S.verComp = false;
+  // V.0.12.111 (Damián: "cuando pongo cerrar en un presupuesto ... no me
+  // deja cambiar el cliente"): la venta en blanco arranca con los datos
+  // abiertos, como al entrar y como Crear. Antes (V.0.12.35) Cerrar los
+  // dejaba en un renglón y el Cliente no se podía elegir sin tocar Cambiar.
+  S.cliente = ""; S.cond = null; S.verComp = true;
   limpiarVentaEmitida();
   toast("Cerrado sin guardar: la venta quedó en blanco." + ed);
 });
@@ -8022,7 +8045,7 @@ document.getElementById("btnCrearVta").addEventListener("click",()=>{
   const n = S.linea.length;
   if(n && !confirm("¿Crear un comprobante nuevo?\\n\\nSe sacan " + (n === 1 ? "el artículo" : "los " + n + " artículos") +
       " que cargaste. Si lo querés guardar, tocá Cancelar y después Guardar como borrador.")) return;
-  S.cliente = ""; S.cond = null;
+  S.cliente = ""; S.cond = null; S.verComp = true;   // V.0.12.111: con los datos abiertos, como Cerrar
   limpiarVentaEmitida();
 });
 
