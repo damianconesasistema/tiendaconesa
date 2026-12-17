@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.111";
+export const APP_VERSION = "V.0.12.112";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.112",
+    date: "2026-12-17",
+    changes: [
+      "Punto, Proveedores → Lista de precios del proveedor: acepta el Excel viejo (.xls), como la lista de MALVAR, sin abrirlo y guardarlo como .xlsx. También por adjunto.",
+      "Punto, lista del proveedor sin renglón de títulos (MALVAR): encuentra solo la columna del código, la del precio y la de la descripción, y la marca por los códigos. El código de fabricante sirve también con la caja atrás (\"ARA5 - 500\").",
+      "Punto, lista del proveedor: el precio de la caja (\"(CAJA X 300)\", \"(X 2000)\") se divide, y la bolsita de Conesa (\"X 10 UNID.\" en el nombre del artículo) se multiplica, si el precio de hoy lo confirma. Lo que se le compra al mismo proveedor pero es de otra marca también se actualiza, con aviso.",
+      "Punto, lista del proveedor en PDF sin códigos y por secciones (METALCOR): se lee sin IA, y cada artículo se encuentra por el precio (el proveedor subió todo lo mismo). El resumen dice cuántos se encontraron y cuánto suben.",
+      "Punto, lista del proveedor: si una palabra del nombre del archivo coincide con otra marca, mandan los códigos o los precios de la lista.",
+    ],
+  },
   {
     version: "V.0.12.111",
     date: "2026-12-17",

@@ -9780,6 +9780,136 @@ async function filasXlsx(buf, tipado){
   return salen;
 }
 
+/* [xls:ini] V.0.12.112 (Damián, 17/12/2026: la lista de MALVAR viene en .xls,
+   el Excel viejo, y había que abrirla y guardarla como .xlsx). Un .xls es un
+   archivo compuesto: una carpetita con archivos adentro, cada uno repartido
+   en pedazos (la FAT dice cuál sigue a cuál). La planilla está en el que se
+   llama "Workbook", en registros BIFF8. Se lee la primera hoja visible:
+   textos, números y lo que dan las fórmulas. Sin librerías. */
+function filasXls(buf){
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const FIRMA = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+  if(b.length < 1024 || FIRMA.some((x, i) => b[i] !== x)) throw new Error("Ese archivo no parece un Excel .xls.");
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const u16 = o => dv.getUint16(o, true), u32 = o => dv.getUint32(o, true);
+  const tS = 1 << u16(30), tM = 1 << u16(32), RARO = 0xFFFFFFFA;
+  const pos = s => (s + 1) * tS;
+  // La FAT: los primeros 109 sectores que la tienen están en el encabezado;
+  // si hay más, en una cadena aparte (la DIFAT).
+  const fatS = [];
+  for(let i = 0; i < 109; i++){ const s = u32(76 + i * 4); if(s < RARO) fatS.push(s); }
+  for(let d = u32(68), k = u32(72); k > 0 && d < RARO && pos(d) + tS <= b.length; k--){
+    const por = tS / 4 - 1;
+    for(let i = 0; i < por; i++){ const s = u32(pos(d) + i * 4); if(s < RARO) fatS.push(s); }
+    d = u32(pos(d) + por * 4);
+  }
+  const fat = [];
+  for(const s of fatS) for(let j = 0; j < tS / 4; j++){ const o = pos(s) + j * 4; fat.push(o + 4 <= b.length ? u32(o) : 0xFFFFFFFE); }
+  const cadena = (s, f) => { const out = []; while(s < RARO && s < f.length && out.length <= f.length){ out.push(s); s = f[s]; } return out; };
+  const juntar = (secs, tam, de, t, enArchivo) => {
+    const out = new Uint8Array(secs.length * t); let o = 0;
+    for(const s of secs){ const a = enArchivo ? pos(s) : s * t; out.set(de.subarray(Math.min(de.length, a), Math.min(de.length, a + t)), o); o += t; }
+    return tam != null ? out.subarray(0, Math.min(tam, out.length)) : out;
+  };
+  const leer = (s, tam) => juntar(cadena(s, fat), tam, b, tS, true);
+  const dir = leer(u32(48)), dd = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
+  const ents = [];
+  for(let o = 0; o + 128 <= dir.length; o += 128){
+    const n = Math.max(0, Math.min(31, dd.getUint16(o + 64, true) / 2 - 1));
+    let nombre = ""; for(let i = 0; i < n; i++) nombre += String.fromCharCode(dd.getUint16(o + i * 2, true));
+    ents.push({ nombre, tipo: dir[o + 66], ini: dd.getUint32(o + 116, true), tam: dd.getUint32(o + 120, true) });
+  }
+  const libro = ents.find(e => e.tipo === 2 && /^(workbook|book)$/i.test(e.nombre));
+  if(!libro) throw new Error("Ese .xls no trae ninguna planilla adentro.");
+  let W;
+  if(libro.tam < u32(56)){
+    // Los chicos (menos de 4 KB) van en el "mini stream", de a pedazos de 64.
+    const raiz = ents.find(e => e.tipo === 5), mini = raiz ? leer(raiz.ini, raiz.tam) : new Uint8Array(0);
+    const mf = leer(u32(60)), mdv = new DataView(mf.buffer, mf.byteOffset, mf.byteLength), mfat = [];
+    for(let o = 0; o + 4 <= mf.length; o += 4) mfat.push(mdv.getUint32(o, true));
+    W = juntar(cadena(libro.ini, mfat), libro.tam, mini, tM, false);
+  } else W = leer(libro.ini, libro.tam);
+  const wv = new DataView(W.buffer, W.byteOffset, W.byteLength);
+  const w16 = o => wv.getUint16(o, true), w32 = o => wv.getUint32(o, true);
+  const regs = function*(o){ while(o + 4 <= W.length){ const t = w16(o), l = w16(o + 2); yield { t, l, o: o + 4 }; o += 4 + l; } };
+  // Un texto de n letras: de a un byte (latín) o de a dos.
+  const texto = (o, n, alto) => {
+    let s = ""; n = Math.max(0, Math.min(n, Math.floor((W.length - o) / (alto ? 2 : 1))));
+    for(let i = 0; i < n; i++) s += String.fromCharCode(alto ? w16(o + i * 2) : W[o + i]);
+    return s;
+  };
+  if(W.length < 8 || w16(0) !== 0x0809) throw new Error("Ese .xls no se puede leer.");
+  if(w16(4) !== 0x0600) throw new Error("Ese .xls es de un Excel muy viejo: abrilo y guardalo como .xlsx.");
+  // El libro: las hojas (dónde empieza cada una) y los textos compartidos.
+  const hojas = [], partes = [];
+  let enSst = false;
+  for(const r of regs(0)){
+    if(r.t === 0x0085){ hojas.push({ pos: w32(r.o), oculta: (W[r.o + 4] & 3) !== 0, tipo: W[r.o + 5] }); enSst = false; }
+    else if(r.t === 0x00FC){ partes.push(W.subarray(r.o, r.o + r.l)); enSst = true; }
+    else if(r.t === 0x003C && enSst) partes.push(W.subarray(r.o, r.o + r.l));
+    else { enSst = false; if(r.t === 0x000A) break; }
+  }
+  // Los textos compartidos. Uno largo sigue en el registro de al lado
+  // (CONTINUE), que arranca con su propio byte de opciones: de uno o de dos.
+  const sst = [];
+  if(partes.length && partes[0].length >= 8){
+    let p = 0, o = 8;
+    const hay = () => { while(p < partes.length && o >= partes[p].length){ p++; o = 0; } return p < partes.length; };
+    const byte = () => hay() ? partes[p][o++] : 0;
+    const dos = () => byte() | (byte() << 8);
+    const cuatro = () => (dos() | (dos() << 16)) >>> 0;
+    const p0 = partes[0], cuantos = (p0[4] | (p0[5] << 8) | (p0[6] << 16) | (p0[7] << 24)) >>> 0;
+    for(let i = 0; i < cuantos && hay(); i++){
+      const n = dos(); let op = byte();
+      const runs = op & 8 ? dos() : 0, ext = op & 4 ? cuatro() : 0;
+      let s = "", quedan = n;
+      while(quedan > 0 && p < partes.length){
+        if(o >= partes[p].length){ p++; o = 0; if(p < partes.length) op = partes[p][o++]; continue; }
+        const P = partes[p], alto = op & 1, k = Math.min(quedan, Math.floor((P.length - o) / (alto ? 2 : 1)));
+        for(let j = 0; j < k; j++){ s += String.fromCharCode(alto ? P[o] | (P[o + 1] << 8) : P[o]); o += alto ? 2 : 1; }
+        quedan -= k;
+        if(!k) o = P.length;
+      }
+      for(let j = runs * 4 + ext; j > 0 && hay(); ){ const k = Math.min(j, partes[p].length - o); o += k; j -= k; }
+      sst.push(s);
+    }
+  }
+  const deHoja = hojas.filter(h => h.tipo === 0), hoja = deHoja.find(h => !h.oculta) || deHoja[0];
+  if(!hoja) throw new Error("Ese .xls no trae ninguna hoja.");
+  const filas = [];
+  const poner = (fi, co, v) => { const f = filas[fi] || (filas[fi] = []); while(f.length < co) f.push(""); f[co] = v; };
+  const rk = v => {
+    let n;
+    if(v & 2) n = v >> 2;
+    else { const t = new DataView(new ArrayBuffer(8)); t.setUint32(4, v & 0xFFFFFFFC, true); n = t.getFloat64(0, true); }
+    return v & 1 ? n / 100 : n;
+  };
+  let formula = null;
+  for(const r of regs(hoja.pos)){
+    const o = r.o;
+    if(r.t === 0x000A) break;
+    // El texto que da una fórmula viene en el registro que le sigue.
+    if(r.t === 0x0207){ if(formula && r.l >= 3) poner(formula.fi, formula.co, texto(o + 3, w16(o), W[o + 2] & 1)); formula = null; continue; }
+    if(r.l < 6 || r.t === 0x0809) continue;
+    const fi = w16(o), co = w16(o + 2);
+    if(r.t === 0x00FD){ const i = w32(o + 6); poner(fi, co, sst[i] != null ? sst[i] : ""); }
+    else if(r.t === 0x0203 && r.l >= 14) poner(fi, co, wv.getFloat64(o + 6, true));
+    else if(r.t === 0x027E && r.l >= 10) poner(fi, co, rk(w32(o + 6)));
+    else if(r.t === 0x00BD){ const n = Math.floor((r.l - 6) / 6); for(let k = 0; k < n; k++) poner(fi, co + k, rk(w32(o + 6 + k * 6))); }
+    else if(r.t === 0x0204 && r.l >= 9) poner(fi, co, texto(o + 9, w16(o + 6), W[o + 8] & 1));
+    else if(r.t === 0x0006 && r.l >= 14){
+      if(w16(o + 12) !== 0xFFFF) poner(fi, co, wv.getFloat64(o + 6, true));
+      else if(W[o + 6] === 0) formula = { fi, co };
+      else if(W[o + 6] === 1) poner(fi, co, W[o + 8] ? "VERDADERO" : "FALSO");
+    }
+  }
+  const salen = [];
+  for(const f of filas) if(f && f.some(c => String(c).trim())) salen.push(f);
+  if(!salen.length) throw new Error("Ese Excel está vacío.");
+  return salen;
+}
+/* [xls:fin] */
+
 /* ------------------------------------------------ leer un PDF de verdad
    Un PDF que salió de un sistema (una lista de precios, una factura
    electrónica, un remito) lleva el texto adentro, casi siempre
@@ -10159,10 +10289,11 @@ async function leerAdjunto(file){
   const n = file.name.toLowerCase();
   if(/\\.(csv|txt)$/.test(n))  return { tipo:"CSV",   filas: filasCSV(await file.text()) };
   if(/\\.xlsx$/.test(n))       return { tipo:"Excel", filas: await filasXlsx(await file.arrayBuffer()) };
-  if(/\\.xls$/.test(n))        throw new Error("Ese Excel es del formato viejo (.xls). Guardalo como .xlsx o como CSV y volvé a adjuntarlo.");
+  // V.0.12.112: el .xls (el Excel viejo), con todo como texto, igual que el .xlsx de acá arriba.
+  if(/\\.xls$/.test(n))        return { tipo:"Excel", filas: arreglarRotos(filasXls(await file.arrayBuffer()).map(f => f.map(c => typeof c === "number" ? String(c) : c))) };
   if(/\\.pdf$/.test(n))        return { tipo:"PDF",   filas: await filasPdf(await file.arrayBuffer()) };
   if(/^image\\//.test(file.type)) return { tipo:"Foto", filas: [], foto:true };
-  throw new Error("No sé leer ese archivo. Va un Excel (.xlsx), un CSV, o la foto o el PDF de una factura.");
+  throw new Error("No sé leer ese archivo. Va un Excel (.xlsx o .xls), un CSV, o la foto o el PDF de una factura.");
 }
 
 /* ---------------------------------------------------- el mapeo de columnas */
@@ -21390,6 +21521,207 @@ function reglaDeArt(a){
   return r && r.factor && r.factor(a) !== 1 ? r : null;
 }
 /* [reglas:fin] */
+/* [listas-prov:ini] V.0.12.112 (Damián, 17/12/2026, con las listas de MALVAR y
+   METALCOR: "en malvar vende por caja y en conesa se vende fraccionado", y
+   después "Sí, enseñale"). Lo que hace falta para leer solas dos listas raras:
+   - MALVAR: un .xls sin renglón de títulos (código, descripción, unidades por
+     caja, precio). Unos precios son de la caja ("(CAJA X 300)", "(X 2000)") y
+     Conesa vende en bolsitas ("X 10 UNID."). Su código de fabricante viene a
+     veces con la caja atrás ("ARA5 - 500").
+   - METALCOR: un PDF sin códigos, por secciones ("PUERTAS PARA CANILLA…",
+     "ACERO INOXIDABLE", "15 X 20 … $ 1234.50"). Cada artículo se encuentra
+     por el precio: el proveedor subió todo lo mismo. */
+
+/** El código de fabricante sin la caja del proveedor atrás: "ARA5 - 500" es el ARA5. */
+const cxFabSinCaja = s => cxT(s).toUpperCase().replace(/\\s+-\\s+\\d{1,5}$/, "").replace(/\\s+/g, "");
+
+/** Las unidades del precio de la lista, si la descripción lo dice ("x 12
+    Unidades", "(CAJA X 20 UNIDADES)", "(CAJA X 300)", "(X 2000)"). 0 si no. */
+function cxCajaDeDescr(d){
+  const s = cxT(d);
+  const m = /\\bx\\s*(\\d{1,4})\\s*(u\\b|un\\b|unid|unidades)/i.exec(s) ||
+    /\\(\\s*(?:caja|bolsa|paquete|pack)?\\s*x\\s*(\\d{1,4})\\s*(?:u\\b|un\\b|unid\\w*)?\\.?\\s*\\)/i.exec(s);
+  const n = m ? +m[1] : 0;
+  return n >= 2 ? n : 0;
+}
+
+/** Cuántas unidades de la lista lleva el artículo de Punto, por lo que dice su
+    nombre ("X 10 UNID.", "X 5 UNIDADES", "PAR", "X 10"). Solo si el precio de
+    hoy lo confirma: con esa cuenta queda más cerca del de hoy que sin ella, y
+    a menos de un 65 % de distancia ("22 X 60" es una medida: con 60 se va
+    lejos). 0 si no. */
+function cxBolsaDeTit(tit, hoy, nueva){
+  if(!(hoy > 0) || !(nueva > 0)) return 0;
+  const s = plano(cxT(tit)), ns = [];
+  for(const m of s.matchAll(/\\bx\\s*(\\d{1,3})(?![\\d.,\\/])/g)) ns.push(+m[1]);
+  if(/\\bpar\\b/.test(s)) ns.push(2);
+  const lejos = k => Math.abs(Math.log(hoy / (nueva * k)));
+  let mejor = 0;
+  for(const n of ns) if(n >= 2 && lejos(n) < lejos(1) && lejos(n) < Math.log(1.65) && (!mejor || lejos(n) < lejos(mejor))) mejor = n;
+  return mejor;
+}
+
+/** Una lista sin renglón de títulos: las columnas por lo que traen. El
+    código es la que tiene más códigos de Punto (conocido(texto) da el
+    artículo o null); el precio, la de números más parecidos al precio de hoy
+    de esos artículos; la descripción, la de textos más largos. null si no se
+    puede. */
+function cxSinTitulos(filas, conocido){
+  const F = (filas || []).slice(0, 5000), nCols = F.reduce((n, f) => Math.max(n, (f || []).length), 0);
+  let cod = -1, nCod = 0;
+  for(let j = 0; j < nCols; j++){
+    let n = 0;
+    for(const f of F){ const v = cxT((f || [])[j]); if(v && conocido(v)) n++; }
+    if(n > nCod){ nCod = n; cod = j; }
+  }
+  if(nCod < 3) return null;
+  const datos = [];
+  F.forEach((f, i) => { const v = cxT((f || [])[cod]), a = v ? conocido(v) : null; if(a) datos.push({ f: f || [], i, a }); });
+  let precio = -1, nPre = 0;
+  for(let j = 0; j < nCols; j++){
+    if(j === cod) continue;
+    let n = 0;
+    for(const x of datos){ const v = cxN(x.f[j]), r = +x.a.lista / v; if(v > 0 && r > 0.6 && r < 1.67) n++; }
+    if(n > nPre){ nPre = n; precio = j; }
+  }
+  if(nPre < 3) return null;
+  let descr = -1, largo = 0;
+  for(let j = 0; j < nCols; j++){
+    if(j === cod || j === precio) continue;
+    let s = 0, n = 0;
+    for(const x of datos){ const v = x.f[j]; if(typeof v === "string" && cxT(v) && cxN(v) == null){ s += cxT(v).length; n++; } }
+    if(n * 2 >= datos.length && s / n > largo){ largo = s / n; descr = j; }
+  }
+  // Los datos arrancan en el primer renglón con código y precio, esté o no
+  // cargado en Punto (el de arriba hace de título: "ACOPLES …" o nada).
+  const fila = F.findIndex(f => cxT((f || [])[cod]) && cxN((f || [])[precio]) > 0);
+  return { fila: fila >= 0 ? fila : datos[0].i, cod, precio, descr, descuentos: [], conIva: false };
+}
+
+/** Los códigos de un artículo: el suyo y el de fabricante (junto y sin la caja). */
+const cxClavesDe = a => [...new Set([cxT(a.cod).toUpperCase(), cxT(a.fab).toUpperCase().replace(/\\s+/g, ""), cxFabSinCaja(a.fab)])].filter(Boolean);
+
+/** La marca de una lista que no la nombra: la de más artículos con un código
+    de la lista (al menos 5, y el doble que la que sigue). "" si no. */
+function cxMarcaPorCodigos(filas, col, arts){
+  const de = new Map();
+  for(const a of arts || []){
+    const mk = a && a.prov; if(!cxT(mk)) continue;       // tal cual, como en la lista de marcas
+    for(const k of cxClavesDe(a)){ if(!de.has(k)) de.set(k, new Set()); de.get(k).add(mk); }
+  }
+  const n = new Map();
+  for(const f of (filas || []).slice(col.fila)){
+    const k = cxT((f || [])[col.cod]).toUpperCase(); if(!k) continue;
+    const s = de.get(k) || de.get(k.replace(/\\s+/g, "")); if(!s) continue;
+    for(const mk of s) n.set(mk, (n.get(mk) || 0) + 1);
+  }
+  const o = [...n].sort((x, y) => y[1] - x[1]);
+  return o.length && o[0][1] >= 5 && (!o[1] || o[0][1] >= 2 * o[1][1]) ? o[0][0] : "";
+}
+
+/** Los números de un texto, con ½ ¼ ¾ como 1/2 1/4 3/4 (las medidas). */
+const cxNums = t => (plano(cxT(t)).replace(/½/g, " 1/2").replace(/¼/g, " 1/4").replace(/¾/g, " 3/4").match(/\\d+/g) || []).map(Number);
+
+/** Una lista sin códigos y sin regla propia (METALCOR): cada artículo se
+    busca por el precio. Si el proveedor subió todo lo mismo, casi todos
+    tienen en la lista un renglón con el precio de hoy por ese mismo número:
+    ese es el aumento, y cada uno va con el renglón que lo cumple y que
+    comparte alguna medida con él (si el artículo tiene números). Si quedan
+    dos con distinto precio, gana el de más medidas iguales; si empatan, no
+    se toca. Sale igual que cxCruzarPorDescr, con el aumento. */
+function cxCruzarPorPrecio(filas, col, arts){
+  const fila = col.fila || 1, pIx = col.precio;
+  const renglones = [];
+  for(const f of (filas || []).slice(fila)){
+    const v = cxN((f || [])[pIx]); if(v == null || !(v > 0)) continue;
+    const desc = (f || []).filter((c, i) => i !== pIx).map(cxT).filter(Boolean).join(" ");
+    renglones.push({ desc, precio: f[pIx], v, nums: cxNums(desc) });
+  }
+  const salida = [["Código", "Descripción", "Precio"]], dudosos = [], usados = new Set();
+  const conHoy = (arts || []).filter(a => a && +a.lista > 0);
+  // El aumento que más se repite, de a 0,1 % (cada artículo cuenta una vez
+  // por casillero). Tiene que ser de al menos 3 y el doble que cualquier otro.
+  const veces = new Map();
+  for(const a of conHoy){
+    const ya = new Set();
+    for(const r of renglones){ const k = Math.round(r.v / +a.lista * 1000); if(k >= 500 && k <= 2000 && !ya.has(k)){ ya.add(k); veces.set(k, (veces.get(k) || 0) + 1); } }
+  }
+  const junto = k => (veces.get(k - 1) || 0) + (veces.get(k) || 0) + (veces.get(k + 1) || 0);
+  let k0 = 0, n0 = 0, n1 = 0, aumento = null, cruzados = 0;
+  for(const k of veces.keys()){ const n = junto(k); if(n > n0 || (n === n0 && (veces.get(k) || 0) > (veces.get(k0) || 0))){ n0 = n; k0 = k; } }
+  for(const k of veces.keys()) if(Math.abs(k - k0) > 2) n1 = Math.max(n1, junto(k));
+  if(n0 >= 3 && n0 >= 2 * n1){
+    const cerca = [];
+    for(const a of conHoy) for(const r of renglones){ const q = r.v / +a.lista; if(Math.abs(q * 1000 - k0) <= 1.5) cerca.push(q); }
+    cerca.sort((x, y) => x - y);
+    aumento = cerca[Math.floor(cerca.length / 2)];
+    for(const a of conHoy){
+      const meta = +a.lista * aumento, na = cxNums(a.tit);
+      const iguales = r => na.filter(n => r.nums.includes(n)).length;
+      let cand = renglones.filter(r => Math.abs(r.v - meta) <= Math.max(0.02, meta * 0.0008));
+      if(na.length) cand = cand.filter(r => iguales(r) > 0);
+      if(!cand.length) continue;
+      const mx = Math.max(...cand.map(iguales));
+      cand = cand.filter(r => iguales(r) === mx);
+      if(new Set(cand.map(r => r.v)).size > 1){ dudosos.push(a.cod); continue; }
+      usados.add(cand[0]); cruzados++;
+      salida.push([a.cod, cand[0].desc, cand[0].precio]);
+    }
+  }
+  for(const r of renglones) if(!usados.has(r)) salida.push(["(sin código)", r.desc, r.precio]);
+  return { filas: salida, col: { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: !!col.conIva }, dudosos, cruzados, aumento };
+}
+
+/** Una lista en PDF sin códigos, por secciones (METALCOR). Cada precio ("$
+    9876.54", "$ 1.234,56", "$4321.00neto") sale con su sección, el
+    subtítulo ("ACERO INOXIDABLE", "PESADAS") y lo que dice su renglón; igual
+    que la de la IA: Código vacío, Descripción, Precio. El membrete de cada
+    hoja (dirección, teléfono, "LISTA 94") corta la sección. [] si no parece
+    eso: menos de 4 precios, o renglones que empiezan con un código (esa la
+    lee la IA, que saca los códigos). */
+function renglonesPdf(filas){
+  const plata = c => {
+    const m = /^\\$\\s*([\\d.,]+)\\s*(?:neto|[cs]\\/\\s*iva|\\+\\s*iva)?$/i.exec(cxT(c)); if(!m) return null;
+    let s = m[1];
+    if(/,\\d{1,2}$/.test(s)) s = s.replace(/\\./g, "").replace(",", ".");
+    else if(/^\\d{1,3}(\\.\\d{3})+$/.test(s)) s = s.replace(/\\./g, "");
+    else s = s.replace(/,/g, "");
+    const n = +s; return isFinite(n) && n > 0 ? n : null;
+  };
+  const DTO = /\\bdto\\.?\\s*:?\\s*[-−]?\\s*\\d+(?:[.,]\\d+)?(?:\\s*[-+]\\s*\\d+(?:[.,]\\d+)?)*\\s*-?\\s*%?/gi;
+  const CORTE = /@|\\btel\\b|\\bwhatsapp\\b|\\bcuit\\b|\\be-?mail\\b|\\bwww\\.|no incluyen iva|iva incluido|\\blista\\s*(?:n[°º.o]*\\s*)?\\d+|\\bpagina\\s*\\d/;
+  const CABEZA = /^(medidas?|importe|precios?|descripcion|detalle|articulos?|codigo|cantidad|unidad)$/;
+  const fracciones = t => t.replace(/\\s*½/g, " 1/2").replace(/\\s*¼/g, " 1/4").replace(/\\s*¾/g, " 3/4");
+  const esCodigo = t => /^(?=\\S*\\d)(?=\\S*[a-z])[a-z0-9][a-z0-9\\-.\\/]{2,}$/i.test(t || "");
+  const out = [["Código", "Descripción", "Precio"]];
+  let sec = "", sub = "", trasTitulo = false, conCodigo = 0;
+  for(const f0 of filas || []){
+    const f = (f0 || []).map(cxT).filter(Boolean);
+    if(!f.length) continue;
+    const precios = f.map(plata), n = precios.filter(v => v != null).length;
+    if(n){
+      trasTitulo = false;
+      const resto = f.filter((c, i) => precios[i] == null);
+      if(n > 1 || !resto.length) continue;        // una grilla (REFORZADA | LIVIANA) o un precio suelto
+      const renglon = fracciones(resto.join(" ")).replace(/(^|\\s)[“”"]+(?=\\s|$)/g, " ").replace(/\\s+/g, " ").trim();
+      if(esCodigo(renglon.split(" ")[0])) conCodigo++;
+      out.push(["", [sec, sub, renglon].filter(Boolean).join(" "), precios.find(v => v != null)]);
+      continue;
+    }
+    const txt = f.join(" ");
+    if(CORTE.test(plano(txt))){ sec = ""; sub = ""; trasTitulo = false; continue; }
+    const t = fracciones(txt.replace(DTO, " ")).replace(/[“”"]/g, " ").replace(/\\s+/g, " ").trim();
+    if(!t || f.every(c => CABEZA.test(plano(c)))) continue;
+    // Con el descuento al lado es una sección. Una o tres palabras pegadas al
+    // título, o al lado de otro subtítulo, son un subtítulo.
+    if(!/\\bdto\\b/i.test(txt) && sec && t.split(" ").length <= 3 && (trasTitulo || sub)) sub = t;
+    else { sec = t; sub = ""; }
+    trasTitulo = true;
+  }
+  if(out.length - 1 < 4 || conCodigo * 10 >= (out.length - 1) * 3) return [];
+  return out;
+}
+/* [listas-prov:fin] */
 /** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
 function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
 /** La lista sin códigos, pasada a renglones con el código de Punto. Los
@@ -21429,6 +21761,31 @@ function cxMarcaPorDescr(filas){
   }
   return "";
 }
+/** V.0.12.112: busca un código de la lista entre los artículos de Punto: por
+    el código, por el de fabricante, o por ese sin la caja atrás. */
+function cxConocido(){
+  const mapa = new Map();
+  for(const a of Object.values(GBP_CRUDO)) if(a) for(const k of cxClavesDe(a)) if(!mapa.has(k)) mapa.set(k, a);
+  return v => { const k = cxT(v).toUpperCase(); return mapa.get(k) || mapa.get(k.replace(/\\s+/g, "")) || null; };
+}
+/** V.0.12.112: la marca de una lista sin códigos ni nombre (METALCOR): la que
+    encuentra por el precio más de la mitad de sus artículos (al menos 5). */
+function cxMarcaPorPrecio(filas, col){
+  if((filas || []).slice(col.fila).some(f => cxT((f || [])[col.cod]))) return "";
+  const porMarca = new Map();
+  for(const a of Object.values(GBP_CRUDO)){
+    if(!a || !a.prov || !(+a.lista > 0)) continue;
+    if(!porMarca.has(a.prov)) porMarca.set(a.prov, []);
+    porMarca.get(a.prov).push(a);
+  }
+  let mejor = "", n = 0;
+  for(const [mk, arts] of porMarca){
+    if(arts.length < 5 || arts.length > 600) continue;
+    const x = cxCruzarPorPrecio(filas, col, arts);
+    if(x.cruzados >= Math.max(5, arts.length * 0.5) && x.cruzados > n){ n = x.cruzados; mejor = mk; }
+  }
+  return mejor;
+}
 /** Hay un renglón que parece el encabezado de una lista (código y precio).
     Un PDF con texto pero sin eso es un catálogo armado a mano: a la IA. */
 function cxHayCabecera(filas){
@@ -21444,6 +21801,8 @@ function cxAdivinar(filas){
     const h = (filas[i] || []).map(c => plano(cxT(c)));
     if(h.filter(Boolean).length >= 3 && h.some(x => /^cod|codigo|sku|^articulo$/.test(x)) && h.some(x => /precio|lista|costo|neto|distribuidor/.test(x))){ fila = i + 1; break; }
   }
+  // V.0.12.112: sin renglón de títulos (MALVAR), las columnas por lo que traen.
+  if(!fila){ const s = cxSinTitulos(filas, cxConocido()); if(s) return s; }
   if(!fila) fila = 1;
   return Object.assign({ fila }, cxAdivinarCols(filas, fila));
 }
@@ -21492,15 +21851,35 @@ function cxRevisarProveedor(m){
   // V.0.11.283: el código de la lista puede ser el del fabricante (TST: "20-2"
   // es el 9771 de Punto). Si dos artículos tienen el mismo, no se usa.
   const nFab = s => cxT(s).toUpperCase().replace(/\\s+/g, "");
+  // V.0.12.112: también sin la caja atrás ("ARA5 - 500" es el ARA5 de MALVAR).
+  const fabsDe = a => [...new Set([nFab(a.fab), cxFabSinCaja(a.fab)])].filter(Boolean);
   const porFab = new Map(), fabRep = new Set();
-  for(const a of deMarca.values()){ const k = nFab(a.fab); if(!k) continue; if(porFab.has(k)) fabRep.add(k); else porFab.set(k, a); }
+  for(const a of deMarca.values()) for(const k of fabsDe(a)){ if(porFab.has(k)) fabRep.add(k); else porFab.set(k, a); }
+  // V.0.12.112: lo que se le compra al mismo proveedor pero es de otra marca
+  // (a MALVAR SRL se le compran filtros MGA y válvulas PIAZZA): se encuentra
+  // por el código de fabricante. Si no está en la lista, no se avisa.
+  const provs = new Map();
+  for(const a of deMarca.values()){ const c = cxT(a.cat); if(c) provs.set(c, (provs.get(c) || 0) + 1); }
+  const [provDe, nProv] = [...provs].sort((x, y) => y[1] - x[1])[0] || ["", 0];
+  const delProv = [], provPorFab = new Map(), provPorCod = new Map(), provRep = new Set();
+  if(provDe && nProv >= deMarca.size * 0.6) for(const cod of Object.keys(GBP_CRUDO)){
+    const a = GBP_CRUDO[cod];
+    if(!a || plano(a.prov || "").trim() === mk || cxT(a.cat) !== provDe) continue;
+    delProv.push(a); provPorCod.set(cxT(a.cod).toUpperCase(), a);
+    for(const k of fabsDe(a)){ if(provPorFab.has(k)) provRep.add(k); else provPorFab.set(k, a); }
+  }
   // V.0.12.83: la marca con una regla propia (CX_REGLAS). Si su lista no trae
   // códigos, cada artículo de Punto se busca en la lista por la descripción.
   const regla = CX_REGLAS[mk] || null;
   let F = m.filas;
-  m.porDescr = null;
-  const conCodigos = m.filas.slice(col.fila).some(f => deMarca.has(cxT(f[col.cod]).toUpperCase()) || porFab.has(nFab(f[col.cod])));
+  m.porDescr = null; m.porPrecio = null;
+  const conCodigos = m.filas.slice(col.fila).some(f => deMarca.has(cxT(f[col.cod]).toUpperCase()) || porFab.has(nFab(f[col.cod])) || provPorFab.has(nFab(f[col.cod])));
   if(regla && regla.cruzar && !conCodigos){ const x =cxCruzarPorDescr(m.filas, col, [...deMarca.values()], regla); F = x.filas; col = x.col; m.porDescr = x; }
+  // V.0.12.112: sin códigos y sin regla propia (METALCOR), por el precio: el
+  // proveedor subió todo lo mismo.
+  else if(!conCodigos && !m.filas.slice(col.fila).some(f => cxT(f[col.cod]))){
+    const x = cxCruzarPorPrecio(m.filas, col, [...deMarca.values()].concat(delProv)); F = x.filas; col = x.col; m.porPrecio = x;
+  }
   const descrIx = col.descr != null ? col.descr : cxAdivinarCols(F, col.fila).descr;
   const filas = F.slice(col.fila), cab = plano(cxT((F[col.fila - 1] || [])[col.cod]));
   const veces = new Map();
@@ -21509,8 +21888,10 @@ function cxRevisarProveedor(m){
   for(const f of filas){
     const codX = cxT(f[col.cod]); if(!codX || plano(codX) === cab) continue;
     const key = codX.toUpperCase();
-    let a = deMarca.get(key), porFabDe = "";
+    let a = deMarca.get(key), porFabDe = "", otra = false;
     if(!a){ const k2 = nFab(codX); if(porFab.has(k2) && !fabRep.has(k2)){ a = porFab.get(k2); porFabDe = codX; } }
+    if(!a && m.porPrecio && provPorCod.has(key)){ a = provPorCod.get(key); otra = true; }
+    if(!a){ const k3 = nFab(codX); if(provPorFab.has(k3) && !provRep.has(k3)){ a = provPorFab.get(k3); porFabDe = codX; otra = true; } }
     // V.0.12.01: un renglón sin precio y que no está cargado es un título
     // de la lista ("REPUESTOS BOSCA"), no un código que falta.
     if(!a){ if(cxN(f[col.precio]) != null) out.push({ cod: codX, tit: descrIx >= 0 ? cxT(f[descrIx]).slice(0, 80) : "", estado:"nocargado" }); continue; }
@@ -21531,20 +21912,29 @@ function cxRevisarProveedor(m){
     if(a.mon === "USD"){ mal("tiene el costo en dólares: cambialo en la ficha"); continue; }
     const p = productoDeGbp(a);
     let lista = col.conIva ? precio / facIva(ivaDe(p)) : precio;
-    const bolsa = cxPareceBolsa(+a.lista, lista, cxBolsaCod(a.cod));
+    // V.0.12.112: la bolsa del código ("-D5") primero; después la del nombre
+    // ("X 10 UNID.") y recién después la cuenta exacta. Con MALVAR, un
+    // tornillo "X 10 UNID." que subió 11 % daba justo 9 veces el de hoy.
+    const nCod = cxBolsaCod(a.cod);
+    const bolsa = (nCod >= 2 && cxPareceBolsa(+a.lista, lista, nCod)) || cxBolsaDeTit(a.tit, +a.lista, lista) || cxPareceBolsa(+a.lista, lista, 0);
     if(bolsa){
       r.bolsa = bolsa;
       if(!m.bolsaNo[a.cod]) lista = lista * bolsa;
-    } else if(descrIx >= 0 && +a.lista > 0){
+    } else if(+a.lista > 0){
       // V.0.11.283: al revés que la bolsa: la lista trae el precio de la caja
       // ("EXTRACTOR BAÑO (CP4) x 12 Unidades") y acá está por unidad. Solo si
       // el precio queda más cerca de N veces el de hoy que del de hoy.
-      const mx = /\\bx\\s*(\\d{1,4})\\s*(u\\b|un\\b|unid|unidades)/i.exec(cxT(f[descrIx]));
-      const nC = mx ? +mx[1] : 0, rr = lista / +a.lista;
+      // V.0.12.112: también "(CAJA X 300)" y "(X 2000)" (MALVAR).
+      const nC = descrIx >= 0 ? cxCajaDeDescr(f[descrIx]) : 0, rr = lista / +a.lista;
       if(nC >= 2 && rr > 0 && Math.abs(Math.log(rr / nC)) < Math.abs(Math.log(rr))){
         r.caja = nC;
         if(!m.cajaNo[a.cod]) lista = lista / nC;
       }
+      // V.0.12.112: y la bolsita de Conesa ("ARANDELA … X 10 UNID."): la lista
+      // viene por unidad y acá se vende de a 10. Lo dice el nombre y lo
+      // confirma el precio de hoy.
+      const nB = cxBolsaDeTit(a.tit, +a.lista, lista);
+      if(nB){ r.bolsa = nB; if(!m.bolsaNo[a.cod]) lista = lista * nB; }
     }
     // V.0.12.83: la regla de la marca (ROTAR: los tanques que vienen 11 por
     // cada 10 van prorrateados). Se avisa solo cuando el precio cambia.
@@ -21554,6 +21944,7 @@ function cxRevisarProveedor(m){
     // Un par de centavos de diferencia (redondeos de cada sistema) no es un cambio.
     if(!cxIgual(lista, +a.lista, Math.max(0.05, Math.abs(+a.lista) * 0.0001))) r.d.lista = lista;
     if(fx !== 1 && r.d.lista !== undefined) r.avisos.push(regla.aviso);
+    if(otra && r.d.lista !== undefined) r.avisos.push("es de la marca " + cxT(a.prov) + ": se le compra al mismo proveedor (" + provDe + ")");
     // V.0.11.283: sin columnas de descuento (la de TST no trae), cada
     // artículo se queda con los suyos. Antes se los sacaba.
     if(col.descuentos.length){
@@ -21733,8 +22124,9 @@ async function cxLeer(file){
   // lee acá, como en "Por adjunto"; si es escaneado, o el texto no deja ver
   // una tabla con código y precio, lo lee la IA. Después sigue igual que un
   // Excel: se eligen las columnas y se revisa antes de cambiar nada.
-  const pdf = esPdf(file);
-  if(!pdf && !/\\.xlsx$/i.test(file.name)){ toast("Tiene que ser un Excel .xlsx o un PDF (si es .xls, abrilo y guardalo como .xlsx)."); return; }
+  // V.0.12.112: también el .xls, el Excel viejo (la lista de MALVAR).
+  const pdf = esPdf(file), xls = !pdf && /\\.xls$/i.test(file.name);
+  if(!pdf && !xls && !/\\.xlsx$/i.test(file.name)){ toast("Tiene que ser un Excel (.xlsx o .xls) o un PDF."); return; }
   if(CX.leyendo) return;
   let filas;
   try{
@@ -21743,12 +22135,15 @@ async function cxLeer(file){
       filas = await filasPdf(buf);
       // V.0.12.84: una grilla sin códigos (ROTAR) se lee acá, sin IA.
       if(!cxHayCabecera(filas)){ const g = await grillaPdf(buf); if(g.length) filas = g; }
+      // V.0.12.112: una lista por secciones y sin códigos (METALCOR), también sin IA.
+      if(!cxHayCabecera(filas)){ const r = renglonesPdf(filas); if(r.length) filas = r; }
       if(!cxHayCabecera(filas)){
         CX.leyendo = true; cxPintar();
         try{ filas = (await filasConIA(file, "lista")).filas; } finally { CX.leyendo = false; }
       }
       if(!filas || filas.length < 2) throw new Error("no encontré ninguna lista de precios adentro. Si es un catálogo largo, mandá solo las hojas con los precios.");
-    } else filas = await filasXlsx(await file.arrayBuffer(), true);
+    } else if(xls) filas = arreglarRotos(filasXls(await file.arrayBuffer()));
+    else filas = await filasXlsx(await file.arrayBuffer(), true);
   }
   catch(e){ cxPintar(); toast("No pude leer " + file.name + ": " + (e && e.message ? e.message : (pdf ? "¿es un PDF?" : "¿es un Excel?"))); return; }
   m.filas = filas; m.archivo = file.name; m.tilde = {}; m.mk = {}; m.bolsaNo = {}; m.cajaNo = {}; m.resultado = null; m.hecho = false; m.avisado = false;
@@ -21757,10 +22152,20 @@ async function cxLeer(file){
   if(m.colP){ m.modo = "excel"; m.filtro = "cambia"; }
   else {
     m.modo = "proveedor";
-    m.marca = cxAdivinarMarca(filas, file.name) || cxMarcaPorDescr(filas);
     const g = cxAdivinar(filas);
+    // V.0.12.112: la lista que no dice la marca (MALVAR, METALCOR): la de los
+    // códigos, o la de la descripción (ROTAR), o la del precio. Una palabra
+    // del nombre del archivo o de los primeros renglones puede ser otra marca
+    // ("GAS NATURAL", "BUENOS AIRES"): si los códigos dicen otra, o si con esa
+    // no se encuentra nada por el precio y con otra sí, gana la otra.
+    const porNombre = cxAdivinarMarca(filas, file.name), porCod = cxMarcaPorCodigos(filas, g, Object.values(GBP_CRUDO));
+    const sinCodigos = !filas.slice(g.fila).some(f => cxT((f || [])[g.cod]));
+    let marca = porCod || porNombre || cxMarcaPorDescr(filas);
+    if(porNombre && !porCod && sinCodigos && !(CX_REGLAS[plano(porNombre).trim()] || {}).cruzar &&
+      !cxCruzarPorPrecio(filas, g, Object.values(GBP_CRUDO).filter(a => a && a.prov === porNombre)).cruzados) marca = "";
+    m.marca = marca || cxMarcaPorPrecio(filas, g) || porNombre;
     const guardada = m.marca && CX.columnas[m.marca];
-    m.col = guardada && guardada.fila <= filas.length &&
+    m.col = guardada && guardada.fila >= 1 && guardada.fila <= filas.length &&
       cxTitulos(filas, guardada.fila).join("|") === (guardada.titulos || []).join("|") ? Object.assign({}, guardada) : g;
     m.recordada = m.col === g ? false : true;
     m.filtro = "cambia";
@@ -21826,6 +22231,15 @@ function cxResumenHtml(m){
   // V.0.12.83: la lista sin códigos (ROTAR), cruzada por la descripción.
   if(m.porDescr) li.push('<li>La lista no trae códigos: ' + n(m.porDescr.cruzados, "artículo se encontró", "artículos se encontraron") + ' por lo que es y sus litros.' +
     (m.porDescr.dudosos.length ? ' <b>' + txt(m.porDescr.dudosos.join(", ")) + '</b> ' + (m.porDescr.dudosos.length === 1 ? 'encaja' : 'encajan') + ' en más de un precio: no se ' + (m.porDescr.dudosos.length === 1 ? 'toca' : 'tocan') + '.' : '') + '</li>');
+  // V.0.12.112: la lista sin códigos ni regla propia (METALCOR), cruzada por el precio.
+  if(m.porPrecio){
+    const x = m.porPrecio, q = x.aumento != null ? Math.round((x.aumento - 1) * 1000) / 10 : 0;
+    li.push('<li>La lista no trae códigos: ' + (x.cruzados
+      ? n(x.cruzados, "artículo se encontró", "artículos se encontraron") + ' por el precio. En la lista ' + (x.cruzados === 1 ? 'está' : 'están') + ' ' +
+        (q > 0 ? 'un ' + pTxt(q) + ' % más ' : q < 0 ? 'un ' + pTxt(-q) + ' % más ' : 'al mismo precio que hoy') + (q > 0 ? 'caros' : q < 0 ? 'baratos' : '') + (q ? ' que hoy, todos lo mismo' : '') + '.'
+      : 'no encontré ningún artículo por el precio (cada uno subió distinto). Bajá el Excel de la marca en Artículos, poné los precios nuevos y subilo.') +
+      (x.dudosos.length ? ' <b>' + txt(x.dudosos.join(", ")) + '</b> ' + (x.dudosos.length === 1 ? 'encaja' : 'encajan') + ' en más de un precio: no se ' + (x.dudosos.length === 1 ? 'toca' : 'tocan') + '.' : '') + '</li>');
+  }
   const prorr = (m.renglones || []).filter(r => r.estado === "cambia" && (r.avisos || []).some(t => /11 por cada 10/.test(t))).length;
   if(prorr) li.push('<li>' + n(prorr, "tanque va", "tanques van") + ' × 10 ÷ 11: vienen 11 por cada 10 (regla de ROTAR).</li>');
   if(s.cajas) li.push('<li>' + n(s.cajas, "viene", "vienen") + ' por caja en la lista y acá está por unidad: se divide por la cantidad de la caja.</li>');
@@ -21855,7 +22269,7 @@ function cxPintar(){
     if(pie) pie.innerHTML = "";
     return;
   }
-  const zona = '<div class="soltar" id="cxZona" style="margin:12px 0"><input type="file" id="cxFile" accept=".xlsx,.pdf,application/pdf" hidden>' +
+  const zona = '<div class="soltar" id="cxZona" style="margin:12px 0"><input type="file" id="cxFile" accept=".xlsx,.xls,.pdf,application/pdf" hidden>' +
     '<div class="st"><b>' + (m.filas ? "Soltá otro Excel o PDF acá" : "Soltá el Excel o el PDF acá") + '</b> o <button class="b2" type="button" data-cx-elegir>elegilo</button></div>' +
     '<span class="por">' + (m.desde === "proveedor"
       ? "La lista del proveedor como la manda (el Excel o el PDF de FV, por ejemplo): elegís qué columna es el código, el precio de lista y los descuentos, y la próxima vez se acuerda. El PDF escaneado lo lee la IA."

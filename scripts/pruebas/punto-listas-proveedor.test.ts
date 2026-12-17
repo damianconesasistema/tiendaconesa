@@ -1,0 +1,308 @@
+/* V.0.12.112: Punto lee solo las listas de MALVAR y METALCOR. Damián, 17/12/2026:
+   "en malvar vende por caja y en conesa se vende fraccionado", y después
+   "Sí, enseñale".
+   - MALVAR manda un .xls (el Excel viejo), sin renglón de títulos, con el
+     precio por unidad o por caja ("(CAJA X 300)"), y Conesa lo vende en
+     bolsitas ("X 10 UNID.").
+   - METALCOR manda un PDF sin códigos: secciones, medidas y precios.
+   El código vive en la página (src/app/sistema/punto.ts): se saca de ahí, entre
+   marcas, para probar el de verdad. Datos inventados. */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const FUENTE = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+function trozo(marca: string): string {
+  const a = FUENTE.indexOf("/* [" + marca + ":ini]"), b = FUENTE.indexOf("/* [" + marca + ":fin]");
+  assert.ok(a > 0 && b > a, "falta la marca " + marca + " en punto.ts");
+  // Adentro de la página las barras van dobles.
+  return new Function("return `" + FUENTE.slice(a, b) + "`;")() as string;
+}
+const AYUDAS = `
+  const plano = s => String(s).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+  const cxT = v => String(v == null ? "" : v).replace(/\\s+/g, " ").trim();
+  const aNum = s => +String(s).replace(/\\./g, "").replace(",", ".");
+  const cxN = v => { if(typeof v === "number") return isFinite(v) ? v : null; const s = cxT(v).replace(/[%$]/g, "").trim(); if(!s || !/\\d/.test(s)) return null; const n = aNum(s); return isFinite(n) ? n : null; };
+`;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const L: any = new Function(AYUDAS + trozo("listas-prov") +
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf };")();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
+
+/* ------------------------------------------------ un .xls armado a mano */
+const u16 = (n: number) => [n & 255, (n >> 8) & 255];
+const u32 = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+const f64 = (n: number) => { const b = Buffer.alloc(8); b.writeDoubleLE(n); return [...b]; };
+const latin = (s: string) => [...Buffer.from(s, "latin1")];
+const utf16 = (s: string) => [...Buffer.from(s, "utf16le")];
+const rec = (t: number, d: number[]) => [...u16(t), ...u16(d.length), ...d];
+const bof = (dt: number) => rec(0x0809, [...u16(0x0600), ...u16(dt), ...u16(0), ...u16(0), ...u32(0), ...u32(0)]);
+const eof = () => rec(0x000a, []);
+const rk = (n: number, x100 = false) => ((n << 2) | 2 | (x100 ? 1 : 0)) >>> 0;
+const hoja = (pos: number, nombre: string, oculta: boolean) => rec(0x0085, [...u32(pos), oculta ? 1 : 0, 0, nombre.length, 0, ...latin(nombre)]);
+
+/** El libro: una hoja oculta primero (no es la de los datos) y después la lista. */
+function libro(): number[] {
+  // Los textos compartidos. El tercero viene partido: empieza con letras de un
+  // byte y sigue, en el CONTINUE, con letras de dos (el ” no entra en uno).
+  const sst = [...u32(5), ...u32(4),
+    ...u16(6), 0, ...latin("CÓDIGO"),
+    ...u16(14), 0, ...latin("ARANDELA Ø 1/2"),
+    ...u16(8), 0, ...latin("CAÑO")];
+  const cont = [1, ...utf16(" 1¼”"), ...u16(4), 1, ...utf16("ÁÉÍÓ")];
+  const hojaVisible = (): number[] => [
+    ...bof(0x10),
+    ...rec(0x00fd, [...u16(0), ...u16(0), ...u16(15), ...u32(0)]),           // CÓDIGO
+    ...rec(0x00fd, [...u16(0), ...u16(1), ...u16(15), ...u32(1)]),           // ARANDELA
+    ...rec(0x0204, [...u16(1), ...u16(0), ...u16(15), ...u16(4), 0, ...latin("AB12")]),
+    ...rec(0x0203, [...u16(1), ...u16(2), ...u16(15), ...f64(1234.56)]),
+    ...rec(0x027e, [...u16(1), ...u16(3), ...u16(15), ...u32(rk(50))]),
+    ...rec(0x00fd, [...u16(2), ...u16(0), ...u16(15), ...u32(2)]),           // CAÑO 1¼”
+    ...rec(0x027e, [...u16(2), ...u16(1), ...u16(15), ...u32(rk(6529, true))]),
+    ...rec(0x00bd, [...u16(3), ...u16(1), ...u16(15), ...u32(rk(7)), ...u16(15), ...u32(rk(-3)), ...u16(2)]),
+    ...rec(0x0006, [...u16(4), ...u16(0), ...u16(15), ...f64(2.5), ...u16(0), ...u32(0), ...u16(0)]),
+    ...rec(0x0006, [...u16(4), ...u16(1), ...u16(15), 0, 0, 0, 0, 0, 0, 0xff, 0xff, ...u16(0), ...u32(0), ...u16(0)]),
+    ...rec(0x0207, [...u16(5), 1, ...utf16("TOTAL")]),
+    ...rec(0x00fd, [...u16(6), ...u16(0), ...u16(15), ...u32(3)]),           // ÁÉÍÓ (fila 5 vacía)
+    ...eof(),
+  ];
+  const oculta = [...bof(0x10), ...rec(0x0204, [...u16(0), ...u16(0), ...u16(15), ...u16(6), 0, ...latin("OCULTA")]), ...eof()];
+  const armar = (p1: number, p2: number) => [...bof(5), ...hoja(p1, "Vieja", true), ...hoja(p2, "Lista", false), ...rec(0x00fc, sst), ...rec(0x003c, cont), ...eof()];
+  const largo = armar(0, 0).length;
+  return [...armar(largo, largo + oculta.length), ...oculta, ...hojaVisible()];
+}
+
+/** El archivo compuesto: FAT, directorio y el "Workbook" (o en el mini stream, si es chico). */
+function cfb(st: number[], mini: boolean): Uint8Array {
+  const S = 512, FIN = 0xfffffffe, LIBRE = 0xffffffff;
+  const relleno = (a: number[], m: number) => a.concat(new Array((m - (a.length % m)) % m).fill(0));
+  const sectores: number[][] = [];
+  const fat: number[] = [0xfffffffd, FIN];                    // 0 = FAT, 1 = directorio
+  let raizIni = FIN, raizTam = 0, wbIni: number, miniFat = FIN, nMini = 0;
+  if(!mini){
+    const d = relleno(st, S);
+    wbIni = 2;
+    for(let i = 0; i < d.length / S; i++){ sectores.push(d.slice(i * S, (i + 1) * S)); fat.push(i === d.length / S - 1 ? FIN : 3 + i); }
+  } else {
+    const m = relleno(st, 64), n = m.length / 64;
+    sectores.push(relleno(Array.from({ length: n }, (_, i) => u32(i === n - 1 ? FIN : i + 1)).flat(), S)); fat.push(FIN);   // 2 = mini FAT
+    miniFat = 2; nMini = 1;
+    const d = relleno(m, S);
+    raizIni = 3; raizTam = m.length; wbIni = 0;
+    for(let i = 0; i < d.length / S; i++){ sectores.push(d.slice(i * S, (i + 1) * S)); fat.push(i === d.length / S - 1 ? FIN : 4 + i); }
+  }
+  const ent = (nombre: string, tipo: number, ini: number, tam: number) => {
+    const e = new Array(128).fill(0), n = utf16(nombre);
+    n.forEach((x, i) => (e[i] = x));
+    Object.assign(e, { 64: (nombre.length + 1) * 2, 65: 0, 66: tipo });
+    u32(LIBRE).forEach((x, i) => { e[68 + i] = x; e[72 + i] = x; e[76 + i] = x; });
+    u32(ini).forEach((x, i) => (e[116 + i] = x));
+    u32(tam).forEach((x, i) => (e[120 + i] = x));
+    return e;
+  };
+  const dir = [...ent("Root Entry", 5, raizIni, raizTam), ...ent("Workbook", 2, wbIni, st.length), ...new Array(256).fill(0)];
+  const cab = new Array(S).fill(0);
+  [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].forEach((x, i) => (cab[i] = x));
+  const pon = (o: number, b: number[]) => b.forEach((x, i) => (cab[o + i] = x));
+  pon(0x18, u16(0x3e)); pon(0x1a, u16(3)); pon(0x1c, u16(0xfffe)); pon(0x1e, u16(9)); pon(0x20, u16(6));
+  pon(0x2c, u32(1)); pon(0x30, u32(1)); pon(0x38, u32(4096)); pon(0x3c, u32(miniFat)); pon(0x40, u32(nMini));
+  pon(0x44, u32(FIN)); pon(0x48, u32(0)); pon(0x4c, u32(0));
+  for(let i = 1; i < 109; i++) pon(0x4c + i * 4, u32(LIBRE));
+  const fatS = relleno(fat.map(u32).flat(), S).map((x, i) => (i >= fat.length * 4 ? 0xff : x));
+  return Uint8Array.from([...cab, ...fatS, ...dir, ...sectores.flat()]);
+}
+
+const ESPERADO = [
+  ["CÓDIGO", "ARANDELA Ø 1/2"],
+  ["AB12", "", 1234.56, 50],
+  ["CAÑO 1¼”", 65.29],
+  ["", 7, -3],
+  [2.5, "TOTAL"],
+  ["ÁÉÍÓ"],
+];
+
+test("el .xls: la primera hoja visible, con textos, números y fórmulas", () => {
+  const st = libro();
+  assert.ok(st.length < 4096, "el libro de prueba es chico");
+  const grande = st.concat(new Array(5000 - st.length).fill(0));    // relleno después del último EOF
+  assert.deepEqual(filasXls(cfb(grande, false)), ESPERADO);
+});
+test("el .xls chico (menos de 4 KB) va en el mini stream y también se lee", () => {
+  assert.deepEqual(filasXls(cfb(libro(), true)), ESPERADO);
+});
+test("lo que no es un .xls se dice claro", () => {
+  assert.throws(() => filasXls(new Uint8Array(600)), /no parece un Excel/);
+  assert.throws(() => filasXls(Uint8Array.from([0x50, 0x4b, 3, 4, ...new Array(600).fill(0)])), /no parece un Excel/);
+});
+
+/* ------------------------------------------------ la caja y la bolsita */
+test("el código de fabricante con la caja atrás", () => {
+  assert.equal(L.cxFabSinCaja("ZZ5 - 500"), "ZZ5");
+  assert.equal(L.cxFabSinCaja(" qq21 -  20 "), "QQ21");
+  assert.equal(L.cxFabSinCaja("20-2"), "20-2", "un guion pegado es parte del código");
+  assert.equal(L.cxFabSinCaja("AB 12"), "AB12");
+  assert.equal(L.cxFabSinCaja(""), "");
+});
+
+test("las unidades del precio, cuando la descripción lo dice", () => {
+  assert.equal(L.cxCajaDeDescr("GRAMPA INVENTADA 1/2 (CAJA X 20 UNIDADES)"), 20);
+  assert.equal(L.cxCajaDeDescr("GRAMPA MEDIA INVENTADA 3/8 (CAJA X 300)"), 300);
+  assert.equal(L.cxCajaDeDescr("TACO INVENTADO N° 6 (X 2000)"), 2000);
+  assert.equal(L.cxCajaDeDescr("EXTRACTOR INVENTADO (CP4) x 12 Unidades"), 12, "como antes");
+  assert.equal(L.cxCajaDeDescr("PERCHA INVENTADA - BLISTER X 6"), 0, "el blíster se vende entero");
+  assert.equal(L.cxCajaDeDescr("FLEXIBLE INVENTADO 1/2 X 25"), 0, "25 cm, no una caja");
+  assert.equal(L.cxCajaDeDescr("REJA INVENTADA (X 1)"), 0);
+});
+
+test("la bolsita de Conesa sale del nombre, si el precio lo confirma", () => {
+  // La lista sube 6 %: 10 de 8,48 contra 80 de hoy.
+  assert.equal(L.cxBolsaDeTit("ARANDELA INVENTADA X 10 UNID.", 80, 8.48), 10);
+  assert.equal(L.cxBolsaDeTit("ARANDELA INVENTADA X 5 UNIDADES", 500, 106), 5);
+  assert.equal(L.cxBolsaDeTit("TORNILLO INVENTADO 22 X 60 X 2 UNID.", 1000, 530), 2, "el 60 es la medida");
+  assert.equal(L.cxBolsaDeTit("ARANDELA INVENTADA 3/4 X 10 QQ03", 300, 31.8), 10, "sin la palabra UNID también");
+  assert.equal(L.cxBolsaDeTit("GRAMPA INVENTADA L PAR QQ10", 2000, 1060), 2);
+  assert.equal(L.cxBolsaDeTit("CABEZAL INVENTADO (PAR) QQ07", 700, 742), 0, "el precio de la lista ya es del par");
+  assert.equal(L.cxBolsaDeTit("GRAMPA INVENTADA 1/2 X 8 QQ01", 1000, 1000), 0, "8 cm: el precio ya es el de hoy");
+  assert.equal(L.cxBolsaDeTit("TEFLON INVENTADO 3/4 X 20 MT", 500, 525), 0);
+  assert.equal(L.cxBolsaDeTit("PUERTA INVENTADA 1,45 X 0,46", 100, 104), 0);
+  assert.equal(L.cxBolsaDeTit("ARANDELA INVENTADA X 10 UNID.", 80, 1.5), 0, "ni con 10 se acerca: no se adivina");
+  assert.equal(L.cxBolsaDeTit("ARANDELA INVENTADA X 10 UNID.", 0, 6.5), 0);
+});
+
+/* ------------------------------------------------ la lista sin títulos */
+const ARTS = [
+  { cod: "P1", tit: "ACOPLE INVENTADO 1/2", prov: "MARCA UNO", fab: "QQ02", lista: 1400 },
+  { cod: "P2", tit: "ACOPLE INVENTADO 3/4", prov: "MARCA UNO", fab: "QQ03 - 50", lista: 2050 },
+  { cod: "P3", tit: "ARANDELA INVENTADA X 10 UNID.", prov: "MARCA UNO", fab: "QQ05", lista: 600 },
+  { cod: "P4", tit: "CODO INVENTADO", prov: "MARCA UNO", fab: "QQ07", lista: 150 },
+  { cod: "P5", tit: "FILTRO INVENTADO", prov: "MARCA DOS", fab: "QQ09", lista: 3000 },
+  { cod: "P6", tit: "OTRA COSA", prov: "MARCA TRES", fab: "", lista: 10 },
+];
+const conocer = (v: unknown) => {
+  const k = String(v ?? "").trim().toUpperCase();
+  return ARTS.find((a) => a.cod === k || a.fab.replace(/\s+/g, "") === k.replace(/\s+/g, "") || L.cxFabSinCaja(a.fab) === k) || null;
+};
+const SIN_TITULOS = [
+  ["", "ACOPLES INVENTADOS", "", "", "", ""],
+  ["", "QQ02", "ACOPLE INVENTADO P/CAÑO 1/2", 50, 1500.5, 0.07],
+  ["", "QQ03", "ACOPLE INVENTADO P/CAÑO 3/4", 50, 2200.25, 0.072],
+  ["", "QQ04", "ACOPLE INVENTADO P/CAÑO 1", 30, 3100.1, ""],
+  ["", "ARANDELAS INVENTADAS", "", "", "", ""],
+  ["", "QQ05", "ARANDELA INVENTADA 1/2", 100, 63.6, 0.06],
+  ["", "QQ07", "CODO INVENTADO", 20, 159.75, 0.068],
+  ["", "QQ09", "FILTRO INVENTADO", 1, 3150, 0.05],
+];
+
+test("sin renglón de títulos: código, precio y descripción por lo que traen", () => {
+  const c = L.cxSinTitulos(SIN_TITULOS, conocer);
+  assert.deepEqual({ cod: c.cod, precio: c.precio, descr: c.descr }, { cod: 1, precio: 4, descr: 2 }, "la caja (50, 100) no es el precio, ni el % de aumento");
+  assert.ok(c.fila >= 1 && c.fila <= 1, "los datos arrancan en el segundo renglón");
+  assert.deepEqual(c.descuentos, []);
+  assert.equal(c.conIva, false);
+  assert.equal(L.cxSinTitulos([["a", "b"], ["c", "d"]], conocer), null, "sin códigos de Punto no se adivina");
+});
+
+test("sin títulos: los datos arrancan en el primer renglón con código y precio, aunque ese no esté cargado", () => {
+  // Con MALVAR: los primeros 15 renglones no estaban en Punto y se salteaban.
+  const antes = [["", "ACOPLES INVENTADOS", "", "", "", ""], ["", "ZZ01", "NO CARGADO 1", 10, 500, ""], ["", "ZZ02", "NO CARGADO 2", 10, 600, ""]];
+  assert.equal(L.cxSinTitulos(antes.concat(SIN_TITULOS.slice(1)), conocer).fila, 1);
+  const deUna = [["", "ZZ01", "NO CARGADO 1", 10, 500, ""]].concat(SIN_TITULOS.slice(1));
+  assert.equal(L.cxSinTitulos(deUna, conocer).fila, 0, "sin nada arriba, desde el primero");
+});
+
+test("la marca de una lista sin nombre: la de los códigos", () => {
+  const col = L.cxSinTitulos(SIN_TITULOS, conocer);
+  const muchas = SIN_TITULOS.concat(SIN_TITULOS.slice(1, 4), SIN_TITULOS.slice(5, 7));
+  assert.equal(L.cxMarcaPorCodigos(muchas, col, ARTS), "MARCA UNO");
+  assert.equal(L.cxMarcaPorCodigos(SIN_TITULOS.slice(0, 3), col, ARTS), "", "con dos códigos no alcanza");
+});
+
+/* ------------------------------------------------ la lista sin códigos */
+const SECCIONES = [
+  ["Calle Inventada 123"],
+  ["CIUDAD INVENTADA (1000) LISTA 94"],
+  ["TEL: 011-0000-0000 // WhatsApp: 1100000000"],
+  ["Mail: alguien@ejemplo.com"],
+  ["PUERTAS INVENTADAS PARA GAS", "DTO:-20%"],
+  ["MEDIDAS", "IMPORTE"],
+  ["40 X 50 (MARCO CHAPA)", "$ 1040.00"],
+  ["40 X 60 “ “", "$ 1144.00"],
+  ["REJAS INVENTADAS"],
+  ["“APROBADAS”"],
+  ["15 x 15", "100 cm2 pasaje de aire", "$ 832.00neto"],
+  ["20 X 20", "$1300.00neto"],
+  ["ESTOS PRECIOS NO INCLUYEN IVA"],
+  ["Calle Inventada 123"],
+  ["GRAMPAS INVENTADAS", "DTO: -15-15%"],
+  ["MEDIDAS", "IMPORTE"],
+  ["OMEGA ½", "$ 156.00"],
+  ["MEDIA OMEGA 1 1/4", "$ 312.00"],
+  ["PUERTAS INVENTADAS DE PASO DTO:-20%"],
+  ["ACERO"],
+  ["15 X 15", "$ 14.560,00"],
+  ["CHAPA DE Hº"],
+  ["15 X 15", "$ 7280.00"],
+  ["REFORZADA", "LIVIANA"],
+  ["$ 99999.99", "$ 88888.88"],
+];
+
+test("el PDF por secciones: cada precio con su sección, el subtítulo y su renglón", () => {
+  const f = L.renglonesPdf(SECCIONES);
+  assert.deepEqual(f[0], ["Código", "Descripción", "Precio"]);
+  const d = Object.fromEntries(f.slice(1).map((x: string[]) => [x[1], x[2]]));
+  assert.deepEqual(Object.keys(d), [
+    "PUERTAS INVENTADAS PARA GAS 40 X 50 (MARCO CHAPA)",
+    "PUERTAS INVENTADAS PARA GAS 40 X 60",
+    "REJAS INVENTADAS APROBADAS 15 x 15 100 cm2 pasaje de aire",
+    "REJAS INVENTADAS APROBADAS 20 X 20",
+    "GRAMPAS INVENTADAS OMEGA 1/2",
+    "GRAMPAS INVENTADAS MEDIA OMEGA 1 1/4",
+    "PUERTAS INVENTADAS DE PASO ACERO 15 X 15",
+    "PUERTAS INVENTADAS DE PASO CHAPA DE Hº 15 X 15",
+  ]);
+  assert.deepEqual(Object.values(d), [1040, 1144, 832, 1300, 156, 312, 14560, 7280]);
+  assert.ok(f.every((x: string[]) => x[0] === "" || x[0] === "Código"), "sin códigos");
+});
+test("un PDF con códigos o con pocos precios no es de estos (lo lee la IA, como antes)", () => {
+  assert.deepEqual(L.renglonesPdf(SECCIONES.slice(0, 8)), [], "dos precios no son una lista");
+  const conCodigos = [["REPUESTOS"], ...["AB102", "AB103", "AB104", "AB105", "AB106"].map((c, i) => [c + " ARANDELA INVENTADA", "$ " + (100 + i) + ".50"])];
+  assert.deepEqual(L.renglonesPdf(conCodigos), []);
+  assert.deepEqual(L.renglonesPdf([]), []);
+});
+
+const METAL = [
+  { cod: "M1", tit: "PUERTA INVENTADA GAS 40 X 50", prov: "METAL", lista: 1000 },
+  { cod: "M2", tit: "PUERTA INVENTADA GAS 40 X 60", prov: "METAL", lista: 1100 },
+  { cod: "M3", tit: "REJA INVENTADA 15 APROBADA", prov: "METAL", lista: 800 },
+  { cod: "M4", tit: "REJA INVENTADA 20 APROBADA", prov: "METAL", lista: 1250 },
+  { cod: "M5", tit: "GRAMPA OMEGA 1/2", prov: "METAL", lista: 150 },
+  { cod: "M6", tit: "GRAMPA MEDIA OMEGA 11/4", prov: "METAL", lista: 300 },
+  { cod: "M7", tit: "PUERTA ACERO 15 X 15", prov: "METAL", lista: 14000 },
+  { cod: "M8", tit: "PUERTA CHAPA 15 X 15", prov: "METAL", lista: 7000 },
+  { cod: "M9", tit: "PUERTA CHAPA 15 X 25", prov: "METAL", lista: 9820 },
+];
+
+test("sin códigos: cada artículo va con el renglón que tiene su precio por el aumento de todos", () => {
+  const f = L.renglonesPdf(SECCIONES);
+  const x = L.cxCruzarPorPrecio(f, { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false }, METAL);
+  assert.equal(Math.round(x.aumento * 1000) / 1000, 1.04);
+  assert.equal(x.cruzados, 8);
+  const de = Object.fromEntries(x.filas.slice(1).filter((r: string[]) => r[0] !== "(sin código)").map((r: (string | number)[]) => [r[0], r[2]]));
+  assert.deepEqual(de, { M1: 1040, M2: 1144, M3: 832, M4: 1300, M5: 156, M6: 312, M7: 14560, M8: 7280 });
+  assert.ok(!("M9" in de), "la medida que no está en la lista queda como está");
+  assert.deepEqual(x.col, { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false });
+});
+test("dos renglones con el mismo aumento: gana el de las medidas del artículo", () => {
+  const f = [["Código", "Descripción", "Precio"], ["", "PUERTA 15 X 15", 1040], ["", "PUERTA 20 X 20", 1040.4], ["", "REJA 30", 520], ["", "REJA 40", 624], ["", "TAPA 50", 104]];
+  const arts = [{ cod: "A", tit: "PUERTA 20 X 20", lista: 1000.2 }, { cod: "B", tit: "REJA 30", lista: 500 }, { cod: "C", tit: "REJA 40", lista: 600 }, { cod: "D", tit: "TAPA 50", lista: 100 }];
+  const x = L.cxCruzarPorPrecio(f, { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false }, arts);
+  assert.deepEqual(x.filas.find((r: string[]) => r[0] === "A"), ["A", "PUERTA 20 X 20", 1040.4]);
+});
+test("si cada uno sube distinto no se adivina nada", () => {
+  const f = [["Código", "Descripción", "Precio"], ["", "UNO 10", 110], ["", "DOS 20", 230], ["", "TRES 30", 390], ["", "CUATRO 40", 570]];
+  const arts = [{ cod: "A", tit: "UNO 10", lista: 100 }, { cod: "B", tit: "DOS 20", lista: 200 }, { cod: "C", tit: "TRES 30", lista: 300 }, { cod: "D", tit: "CUATRO 40", lista: 400 }];
+  const x = L.cxCruzarPorPrecio(f, { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false }, arts);
+  assert.equal(x.cruzados, 0);
+  assert.equal(x.aumento, null);
+});
