@@ -9784,6 +9784,12 @@ async function filasXlsx(buf, tipado, elegir){
   const salen = arreglarRotos(llenas(filas));
   const rutaFoto = tipado && etFoto ? rutaDe(etFoto.rid) : "";
   if(rutaFoto) salen.foto = leerHoja(await texto(rutaFoto));
+  // V.0.12.115: el texto de los dibujos. TRICOLOR pone su nombre solo en el
+  // membrete, que es un cuadro de texto y no una celda.
+  let membrete = "";
+  for(const n of Object.keys(zip).filter(n => /^xl\\/drawings\\/[^\\/]+\\.xml$/.test(n)).sort((x, y) => x.localeCompare(y, "en", { numeric: true })))
+    for(const x of (await texto(n)).matchAll(/<t(?:\\s[^>]*)?>([\\s\\S]*?)<\\/t>/g)) membrete += " " + desescapar(x[1]);
+  salen.membrete = membrete.replace(/\\s+/g, " ").trim();
   return salen;
 }
 /* [xlsx:fin] */
@@ -21619,25 +21625,48 @@ function cxSinTitulos(filas, conocido){
   return { fila: fila >= 0 ? fila : datos[0].i, cod, precio, descr, descuentos: [], conIva: false };
 }
 
-/** Los códigos de un artículo: el suyo y el de fabricante (junto y sin la caja). */
-const cxClavesDe = a => [...new Set([cxT(a.cod).toUpperCase(), cxT(a.fab).toUpperCase().replace(/\\s+/g, ""), cxFabSinCaja(a.fab)])].filter(Boolean);
+/** V.0.12.115: los códigos de fabricante de un artículo: junto, sin la caja
+    atrás y, si es un número, también con las tres primeras letras de la marca
+    adelante (PROTEC manda "DOG54010" y acá está el 54010 de DOGO). */
+function cxFabsDe(a){
+  const f = cxT(a && a.fab).toUpperCase().replace(/\\s+/g, ""), out = [f, cxFabSinCaja(a && a.fab)];
+  const pre = plano(cxT(a && a.prov)).replace(/[^a-z]/g, "").slice(0, 3).toUpperCase();
+  if(/^\\d/.test(f) && pre.length === 3) out.push(pre + f);
+  return [...new Set(out)].filter(Boolean);
+}
+/** Los códigos de un artículo: el suyo y los de fabricante. */
+const cxClavesDe = a => [...new Set([cxT(a.cod).toUpperCase()].concat(cxFabsDe(a)))].filter(Boolean);
 
 /** La marca de una lista que no la nombra: la de más artículos con un código
-    de la lista (al menos 5, y el doble que la que sigue). "" si no. */
+    de la lista (al menos 5, y el doble que la que sigue). V.0.12.115: una
+    lista de muchas marcas (PROTEC trae DOGO, BAHCO, LABOR…) puede cruzar con
+    marcas que acá se le compran a otro: si ninguna gana sola, el proveedor de
+    más códigos con letras (un número suelto puede ser un código de Conesa), y
+    de él la marca de más. "" si no. */
 function cxMarcaPorCodigos(filas, col, arts){
   const de = new Map();
   for(const a of arts || []){
-    const mk = a && a.prov; if(!cxT(mk)) continue;       // tal cual, como en la lista de marcas
-    for(const k of cxClavesDe(a)){ if(!de.has(k)) de.set(k, new Set()); de.get(k).add(mk); }
+    if(!a || !cxT(a.prov)) continue;                       // tal cual, como en la lista de marcas
+    for(const k of cxClavesDe(a)){ if(!de.has(k)) de.set(k, new Set()); de.get(k).add(a); }
   }
-  const n = new Map();
+  const n = new Map(), nProv = new Map(), deProv = new Map();
+  const suma = (m, k) => m.set(k, (m.get(k) || 0) + 1);
   for(const f of (filas || []).slice(col.fila)){
     const k = cxT((f || [])[col.cod]).toUpperCase(); if(!k) continue;
     const s = de.get(k) || de.get(k.replace(/\\s+/g, "")); if(!s) continue;
-    for(const mk of s) n.set(mk, (n.get(mk) || 0) + 1);
+    const mks = new Set([...s].map(a => a.prov));
+    for(const mk of mks) suma(n, mk);
+    if(!/[A-Z]/.test(k) || !/\\d/.test(k)) continue;
+    for(const pv of new Set([...s].map(a => cxT(a.cat)).filter(Boolean))){
+      suma(nProv, pv);
+      if(!deProv.has(pv)) deProv.set(pv, new Map());
+      for(const a of s) if(cxT(a.cat) === pv) suma(deProv.get(pv), a.prov);
+    }
   }
-  const o = [...n].sort((x, y) => y[1] - x[1]);
-  return o.length && o[0][1] >= 5 && (!o[1] || o[0][1] >= 2 * o[1][1]) ? o[0][0] : "";
+  const gana = m => { const o = [...m].sort((x, y) => y[1] - x[1]); return o.length && o[0][1] >= 5 && (!o[1] || o[0][1] >= 2 * o[1][1]) ? o[0][0] : ""; };
+  const mk = gana(n); if(mk) return mk;
+  const pv = gana(nProv);
+  return pv ? [...deProv.get(pv)].sort((x, y) => y[1] - x[1])[0][0] : "";
 }
 
 /** Los números de un texto, con ½ ¼ ¾ como 1/2 1/4 3/4 (las medidas). */
@@ -21773,6 +21802,84 @@ function cxReCabeceras(filas, col){
   }
   return out || filas;
 }
+
+/** V.0.12.115: una columna de descuentos escrita en fracción (PROTEC: 0,3 es
+    30 %): todos entre 0 y 1, y alguno más que 0. */
+function cxDtoEnFraccion(filas, fila, i){
+  let alguno = false;
+  for(const f of (filas || []).slice(fila)){
+    const v = cxN((f || [])[i]); if(v == null) continue;
+    if(v < 0 || v >= 1) return false;
+    if(v > 0) alguno = true;
+  }
+  return alguno;
+}
+/** V.0.12.115 (Damián, 18/12/2026, con la lista de PROTEC: "Sí, dejá los
+    nuestros"): las bonificaciones de la lista no son los descuentos de Conesa
+    si no coinciden en ninguno de los artículos que cruzan (al menos 3). Salvo
+    que las columnas hayan quedado guardadas o que las hayas tildado vos. */
+const cxDtosAjenos = m => !!(m && m.col && m.col.descuentos.length && !m.recordada && !m.dtosTocados && m.dtosComp >= 3 && !m.dtosIg);
+
+/** Los dominios de mail de cualquiera: no dicen de qué marca es la lista. */
+const CX_CORREOS = /^(gmail|hotmail|yahoo|outlook|live|icloud|msn|aol|protonmail|fibertel|speedy|arnet|ciudad|uolsinectis)$/;
+/** V.0.12.115: el texto nombra la marca: la palabra entera, o (de cinco letras
+    o más) al principio de un mail, de un @usuario o de una página. TRICOLOR se
+    nombra solo en el membrete: en su mail y en
+    su @ de Instagram, con la marca al principio. */
+function cxNombraMarca(texto, marca){
+  const t = " " + plano(cxT(texto)) + " ", k = plano(cxT(marca)).trim();
+  if(k.length < 2) return false;
+  const re = new RegExp("[^a-z0-9]" + k.replace(/[.*+?^\${}()|[\\]\\\\]/g, "\\\\$&") + "[^a-z0-9]");
+  if(re.test(t.replace(/([a-z0-9._-])@[a-z0-9.-]+/g, "$1 "))) return true;
+  const j = k.replace(/[^a-z0-9]/g, "");
+  if(j.length < 5) return false;
+  const pedazos = [];
+  for(const x of t.matchAll(/([a-z0-9._-]+)@([a-z0-9.-]+)/g)){
+    pedazos.push(x[1]);
+    if(!CX_CORREOS.test(x[2].split(".")[0])) pedazos.push(...x[2].split("."));
+  }
+  for(const x of t.matchAll(/(?:^|[^a-z0-9._-])@([a-z0-9._]+)/g)) pedazos.push(x[1]);
+  for(const x of t.matchAll(/(?:www\\.|https?:\\/\\/)([a-z0-9.-]+)/g)) pedazos.push(...x[1].split("."));
+  return pedazos.some(p => p.replace(/[^a-z0-9]/g, "").startsWith(j));
+}
+
+/** V.0.12.115 (TRICOLOR): los artículos están cargados con el código de
+    Conesa y el de la lista va en el nombre ("BOT.370 CAPILLA…" es el 370 de la
+    lista; "ESPEJO 700 C/REPISA", el "700 c/r"). Cada artículo va con el código
+    de la lista cuyo número (de tres o más, con algún dígito) está suelto en su
+    nombre, si es uno solo y ningún otro artículo lo pide. Devuelve otras filas
+    (la lista que vino no se toca) con el código de Punto en esos renglones, y
+    de qué código de la lista vino cada uno. */
+function cxCruzarPorNumero(filas, col, arts){
+  const cabeza = v => plano(cxT(v)).split(/[^a-z0-9]+/).filter(Boolean)[0] || "";
+  const cods = new Map();                       // número → códigos de la lista
+  for(const f of (filas || []).slice(col.fila)){
+    const c = cxT((f || [])[col.cod]), k = cabeza(c);
+    if(k.length < 3 || !/\\d/.test(k) || cxN((f || [])[col.precio]) == null) continue;
+    if(!cods.has(k)) cods.set(k, new Set());
+    cods.get(k).add(c.toUpperCase());
+  }
+  const pide = new Map();                       // código de la lista → artículos
+  for(const a of arts || []){
+    const enNombre = new Set();
+    for(const p of plano(cxT(a.tit)).split(/[^a-z0-9]+/)) for(const c of cods.get(p) || []) enNombre.add(c);
+    if(enNombre.size !== 1) continue;
+    const c = [...enNombre][0];
+    if(!pide.has(c)) pide.set(c, []);
+    pide.get(c).push(a);
+  }
+  const de = {}, aCod = new Map();
+  for(const [c, as] of pide) if(as.length === 1) aCod.set(c, as[0]);
+  if(!aCod.size) return { filas, de, cruzados: 0 };
+  const out = (filas || []).map((f, i) => {
+    if(i < col.fila) return f;
+    const c = cxT((f || [])[col.cod]), a = aCod.get(c.toUpperCase());
+    if(!a) return f;
+    de[a.cod] = c;
+    const g = f.slice(); g[col.cod] = a.cod; return g;
+  });
+  return { filas: out, de, cruzados: aCod.size };
+}
 /* [listas-prov:fin] */
 /** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
 function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
@@ -21871,13 +21978,10 @@ const cxTitulos = (filas, fila) => (filas[fila - 1] || []).map(c => cxT(c).slice
 /** La marca de la lista: la que aparece en el nombre del archivo o en los
     primeros renglones ("FV S.A"), la de más artículos si hay varias. */
 function cxAdivinarMarca(filas, archivo){
-  const t = " " + plano(archivo + " " + filas.slice(0, 4).map(f => f.map(cxT).join(" ")).join(" ")) + " ";
+  // V.0.12.115: y el membrete dibujado del Excel (TRICOLOR).
+  const t = archivo + " " + filas.slice(0, 4).map(f => f.map(cxT).join(" ")).join(" ") + " " + (filas.membrete || "");
   let mejor = "", n = 0;
-  for(const [mk, c] of cxMarcas()){
-    const k = plano(mk).trim(); if(k.length < 2) continue;
-    const re = new RegExp("[^a-z0-9]" + k.replace(/[.*+?^\${}()|[\\]\\\\]/g, "\\\\$&") + "[^a-z0-9]");
-    if(re.test(t) && c > n){ mejor = mk; n = c; }
-  }
+  for(const [mk, c] of cxMarcas()) if(c > n && cxNombraMarca(t, mk)){ mejor = mk; n = c; }
   return mejor;
 }
 
@@ -21892,7 +21996,8 @@ function cxRevisarProveedor(m){
   // es el 9771 de Punto). Si dos artículos tienen el mismo, no se usa.
   const nFab = s => cxT(s).toUpperCase().replace(/\\s+/g, "");
   // V.0.12.112: también sin la caja atrás ("ARA5 - 500" es el ARA5 de MALVAR).
-  const fabsDe = a => [...new Set([nFab(a.fab), cxFabSinCaja(a.fab)])].filter(Boolean);
+  // V.0.12.115: y con la marca adelante ("DOG54010" es el 54010 de DOGO).
+  const fabsDe = cxFabsDe;
   const porFab = new Map(), fabRep = new Set();
   for(const a of deMarca.values()) for(const k of fabsDe(a)){ if(porFab.has(k)) fabRep.add(k); else porFab.set(k, a); }
   // V.0.12.112: lo que se le compra al mismo proveedor pero es de otra marca
@@ -21914,7 +22019,7 @@ function cxRevisarProveedor(m){
   // V.0.12.114: los títulos repetidos que corren el precio (Klingspor).
   const L0 = cxReCabeceras(m.filas, col);
   let F = L0;
-  m.porDescr = null; m.porPrecio = null;
+  m.porDescr = null; m.porPrecio = null; m.porNumero = null; m.dtosComp = 0; m.dtosIg = 0;
   const conCodigos = L0.slice(col.fila).some(f => deMarca.has(cxT(f[col.cod]).toUpperCase()) || porFab.has(nFab(f[col.cod])) || provPorFab.has(nFab(f[col.cod])));
   if(regla && regla.cruzar && !conCodigos){ const x =cxCruzarPorDescr(L0, col, [...deMarca.values()], regla); F = x.filas; col = x.col; m.porDescr = x; }
   // V.0.12.112: sin códigos y sin regla propia (METALCOR), por el precio: el
@@ -21922,7 +22027,12 @@ function cxRevisarProveedor(m){
   else if(!conCodigos && !L0.slice(col.fila).some(f => cxT(f[col.cod]))){
     const x = cxCruzarPorPrecio(L0, col, [...deMarca.values()].concat(delProv)); F = x.filas; col = x.col; m.porPrecio = x;
   }
+  // V.0.12.115: con códigos, pero ninguno de los de Punto (TRICOLOR): el
+  // número del código de la lista en el nombre del artículo.
+  else if(!conCodigos){ const x = cxCruzarPorNumero(L0, col, [...deMarca.values()]); if(x.cruzados){ F = x.filas; m.porNumero = x; } }
   const descrIx = col.descr != null ? col.descr : cxAdivinarCols(F, col.fila).descr;
+  // V.0.12.115: las bonificaciones en fracción (PROTEC: 0,3 es 30 %).
+  const enFrac = col.descuentos.map(i => cxDtoEnFraccion(F, col.fila, i)), completar = [];
   const filas = F.slice(col.fila), cab = plano(cxT((F[col.fila - 1] || [])[col.cod]));
   const veces = new Map();
   for(const f of filas){ const c = cxT(f[col.cod]).toUpperCase(); if(c) veces.set(c, (veces.get(c) || 0) + 1); }
@@ -21949,7 +22059,7 @@ function cxRevisarProveedor(m){
     }
     const precio = cxN(f[col.precio]);
     if(precio == null || !(precio > 0)){ mal("en la lista no tiene precio"); continue; }
-    const ds = col.descuentos.map(i => cxN(f[i]));
+    const ds = col.descuentos.map((i, j) => { const v = cxN(f[i]); return v != null && enFrac[j] ? Math.round(v * 1e6) / 1e4 : v; });
     if(ds.some(v => v != null && (v < 0 || v >= 100))){ mal("un descuento de la lista está fuera de 0 a 99,99 %"); continue; }
     if(a.mon === "USD"){ mal("tiene el costo en dólares: cambialo en la ficha"); continue; }
     const p = productoDeGbp(a);
@@ -21987,14 +22097,24 @@ function cxRevisarProveedor(m){
     if(!cxIgual(lista, +a.lista, Math.max(0.05, Math.abs(+a.lista) * 0.0001))) r.d.lista = lista;
     if(fx !== 1 && r.d.lista !== undefined) r.avisos.push(regla.aviso);
     if(otra && r.d.lista !== undefined) r.avisos.push("es de la marca " + cxT(a.prov) + ": se le compra al mismo proveedor (" + provDe + ")");
+    if(m.porNumero && m.porNumero.de[a.cod] && r.d.lista !== undefined) r.avisos.push("en la lista es el código " + m.porNumero.de[a.cod] + ": lo encontré por el número del nombre");
     // V.0.11.283: sin columnas de descuento (la de TST no trae), cada
     // artículo se queda con los suyos. Antes se los sacaba.
     if(col.descuentos.length){
       const c = cxCad(ds), hoy = Array.isArray(a.dtos) ? cxCadenaDe(a).cadena : cxCad(p.seis);
-      if(!cxMismaCad(c, cxCad(hoy))) r.d.cadena = c;
+      m.dtosComp++;
+      if(!cxMismaCad(c, cxCad(hoy))) r.d.cadena = c; else m.dtosIg++;
     }
-    cxCompletar(r, m);
+    completar.push(r);
   }
+  // V.0.12.115: las bonificaciones que no coinciden con las de ningún artículo
+  // no son los descuentos de Conesa (PROTEC): no se usan, y cada artículo se
+  // queda con los suyos. Si las tildás, van.
+  if(cxDtosAjenos(m)){
+    m.dtosAjenos = m.col.descuentos.slice(); m.col.descuentos = [];
+    for(const r of completar) delete r.d.cadena;
+  }
+  for(const r of completar) cxCompletar(r, m);
   // V.0.11.287: los kits (código de fabricante "542-4 + 702-1B"): la lista
   // del proveedor es la suma de las piezas, cada una por unidad (si la lista
   // dice "x 12 Unidades", se divide).
@@ -22193,7 +22313,7 @@ async function cxLeer(file){
   }
   catch(e){ cxPintar(); toast("No pude leer " + file.name + ": " + (e && e.message ? e.message : (pdf ? "¿es un PDF?" : "¿es un Excel?"))); return; }
   m.filas = filas; m.archivo = file.name; m.tilde = {}; m.mk = {}; m.bolsaNo = {}; m.cajaNo = {}; m.resultado = null; m.hecho = false; m.avisado = false;
-  m.foto = fotoLeer(filas.foto); m.cambiaron = []; m.alertado = {};
+  m.foto = fotoLeer(filas.foto); m.cambiaron = []; m.alertado = {}; m.dtosAjenos = null; m.dtosTocados = false;
   m.colP = cxColsPunto(filas[0] || []);
   if(m.colP){ m.modo = "excel"; m.filtro = "cambia"; }
   else {
@@ -22286,6 +22406,12 @@ function cxResumenHtml(m){
       : 'no encontré ningún artículo por el precio (cada uno subió distinto). Bajá el Excel de la marca en Artículos, poné los precios nuevos y subilo.') +
       (x.dudosos.length ? ' <b>' + txt(x.dudosos.join(", ")) + '</b> ' + (x.dudosos.length === 1 ? 'encaja' : 'encajan') + ' en más de un precio: no se ' + (x.dudosos.length === 1 ? 'toca' : 'tocan') + '.' : '') + '</li>');
   }
+  // V.0.12.115: los códigos de la lista no son los de Punto (TRICOLOR).
+  if(m.porNumero) li.push('<li>Los códigos de la lista no son los de Punto: ' + n(m.porNumero.cruzados, "artículo se encontró", "artículos se encontraron") +
+    ' por el número que lleva en el nombre (' + txt(Object.entries(m.porNumero.de).slice(0, 6).map(([c, l]) => c + " es el " + l).join(", ")) + '). Fijate que sean los mismos.</li>');
+  // V.0.12.115: las bonificaciones que no son las de Conesa (PROTEC).
+  if(m.dtosAjenos && m.dtosAjenos.length && !m.col.descuentos.length)
+    li.push('<li>Los descuentos de la lista no coinciden con los de ningún artículo: cada uno se queda con los suyos y cambia solo el precio de lista.</li>');
   const prorr = (m.renglones || []).filter(r => r.estado === "cambia" && (r.avisos || []).some(t => /11 por cada 10/.test(t))).length;
   if(prorr) li.push('<li>' + n(prorr, "tanque va", "tanques van") + ' × 10 ÷ 11: vienen 11 por cada 10 (regla de ROTAR).</li>');
   if(s.cajas) li.push('<li>' + n(s.cajas, "viene", "vienen") + ' por caja en la lista y acá está por unidad: se divide por la cantidad de la caja.</li>');
@@ -22391,7 +22517,10 @@ function cxMapaHtml(){
     '</div><label style="font-size:12px;font-weight:600;color:var(--ink-2)">Descuentos (se aplican uno sobre otro, en este orden)</label>' +
     '<div class="cx-descs">' + Array.from({ length:nCols }, (_, i) => i).filter(i => i !== c.cod && i !== c.precio).map(i =>
       '<label><input type="checkbox" data-cx-d="' + i + '"' + (c.descuentos.indexOf(i) >= 0 ? ' checked' : '') + '>' + txt(nom(i)) + muestra(i) + '</label>').join("") + '</div>' +
-    (c.descuentos.length ? '' : '<p class="cx-nota">Sin columnas de descuento: cada artículo se queda con los descuentos que ya tiene.</p>') +
+    (c.descuentos.length ? '' : m.dtosAjenos && m.dtosAjenos.length
+      ? '<p class="cx-nota">' + txt(m.dtosAjenos.map(nom).join(" y ")) + (m.dtosAjenos.length > 1 ? ' traen descuentos que no coinciden' : ' trae descuentos que no coinciden') +
+        ' con los de ningún artículo de Punto: no los usé, y cada artículo se queda con los suyos. Si son los de ustedes, tildalos.</p>'
+      : '<p class="cx-nota">Sin columnas de descuento: cada artículo se queda con los descuentos que ya tiene.</p>') +
     (m.recordada ? '<p class="cx-nota">Usé las columnas que quedaron guardadas para ' + txt(m.marca) + '.</p>' : '');
 }
 function cxTablaHtml(){
@@ -22521,9 +22650,9 @@ function cxCambio(e){
   else if(t.id === "cxCod"){ c.cod = +t.value; c.descuentos = c.descuentos.filter(i => i !== c.cod); m.recordada = false; }
   else if(t.id === "cxPrecio"){ c.precio = +t.value; c.descuentos = c.descuentos.filter(i => i !== c.precio); m.recordada = false; }
   else if(t.id === "cxIva"){ c.conIva = t.value === "1"; m.recordada = false; }
-  else if(t.dataset.cxD){ const i = +t.dataset.cxD; c.descuentos = c.descuentos.filter(x => x !== i); if(t.checked) c.descuentos.push(i); c.descuentos.sort((x, y) => x - y); m.recordada = false; }
+  else if(t.dataset.cxD){ const i = +t.dataset.cxD; c.descuentos = c.descuentos.filter(x => x !== i); if(t.checked) c.descuentos.push(i); c.descuentos.sort((x, y) => x - y); m.recordada = false; m.dtosTocados = true; }
   else return;
-  m.tilde = {}; m.resultado = null;
+  m.tilde = {}; m.resultado = null; m.dtosAjenos = null;
   cxRevisar(); cxPintar();
 }
 function cxPintarPie(){

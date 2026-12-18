@@ -26,7 +26,7 @@ const AYUDAS = `
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const L: any = new Function(AYUDAS + trozo("listas-prov") +
-  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras };")();
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero };")();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
 
@@ -342,7 +342,7 @@ const X: any = new Function(
   trozo("xlsx") + "; return { filasXlsx };")();
 
 /** Un .xlsx de verdad (un zip sin comprimir), con las hojas que se le den. */
-function xlsx(hojas: { nombre: string; filas: (string | number)[][] }[]): ArrayBuffer {
+function xlsx(hojas: { nombre: string; filas: (string | number)[][] }[], extra: Record<string, string> = {}): ArrayBuffer {
   const cel = (v: string | number, ref: string) => typeof v === "number" ? `<c r="${ref}"><v>${v}</v></c>`
     : `<c r="${ref}" t="inlineStr"><is><t>${v.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</t></is></c>`;
   const hojaXml = (filas: (string | number)[][]) => "<worksheet><sheetData>" + filas.map((f, i) => `<row r="${i + 1}">` +
@@ -352,6 +352,7 @@ function xlsx(hojas: { nombre: string; filas: (string | number)[][] }[]): ArrayB
     "xl/_rels/workbook.xml.rels": "<Relationships>" + hojas.map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("") + "</Relationships>",
   };
   hojas.forEach((h, i) => { archivos[`xl/worksheets/sheet${i + 1}.xml`] = hojaXml(h.filas); });
+  Object.assign(archivos, extra);
   const partes: Buffer[] = [], central: Buffer[] = [];
   let pos = 0;
   for(const [nombre, texto] of Object.entries(archivos)){
@@ -430,4 +431,99 @@ test("si el título repetido no tiene el precio elegido, sigue la columna de ant
   ];
   const f = L.cxReCabeceras(filas, { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false });
   assert.deepEqual(f[3], [221, "Disco inventado 115", "", 2875], "eligieron «x 50 unidades» y ahí no hay: queda sin precio, como antes");
+});
+
+/* ------------------------------------------------ V.0.12.115: PROTEC y TRICOLOR
+   PROTEC manda una lista de muchas marcas con el código de la marca adelante
+   ("DOG54010" es el 54010 de DOGO) y sus bonificaciones en fracción (0,3 = 30 %),
+   que no son las de Conesa. Damián, 18/12/2026: "Sí, dejá los nuestros".
+   TRICOLOR solo dice quién es en el membrete (el mail y el Instagram). */
+
+test("el código del proveedor con la marca adelante: DOG54321 es el 54321 de DOGO", () => {
+  assert.deepEqual(L.cxFabsDe({ cod: "Q1", fab: "54321", prov: "DOGO" }), ["54321", "DOG54321"]);
+  assert.deepEqual(L.cxFabsDe({ cod: "Q2", fab: "DOG11111", prov: "DOGO" }), ["DOG11111"], "si ya la trae, no se repite");
+  assert.deepEqual(L.cxFabsDe({ cod: "Q3", fab: "70123", prov: "DELTA PLUS" }), ["70123", "DEL70123"]);
+  assert.deepEqual(L.cxFabsDe({ cod: "Q4", fab: "777", prov: "3M" }), ["777"], "una marca sin tres letras no lleva");
+  assert.deepEqual(L.cxFabsDe({ cod: "Q5", fab: "ARA5 - 500", prov: "MALVAR" }), ["ARA5-500", "ARA5"], "la caja atrás, como antes");
+  assert.deepEqual(L.cxFabsDe({ cod: "Q6", fab: "", prov: "DOGO" }), []);
+});
+
+test("la marca de una lista de muchas marcas: la de más códigos, con el prefijo", () => {
+  const arts = [
+    ...["54321", "54322", "54323", "54324"].map((f, i) => ({ cod: "D" + i, fab: f, prov: "DOGO" })),
+    { cod: "D9", fab: "DOG99999", prov: "DOGO" },
+    { cod: "L1", fab: "LAB00001", prov: "LABOR" },
+  ];
+  const filas = [["MARCA", "CÓDIGO", "PRECIO SIN IVA"], ["DOGO", "DOG54321", 10], ["DOGO", "DOG54322", 10], ["DOGO", "DOG54323", 10],
+    ["DOGO", "DOG54324", 10], ["DOGO", "DOG99999", 10], ["LABOR", "LAB00001", 10], ["BAHCO", "BAH00001", 10]];
+  assert.equal(L.cxMarcaPorCodigos(filas, { fila: 1, cod: 1 }, arts), "DOGO");
+});
+
+test("las bonificaciones en fracción (0,3 es 30 %)", () => {
+  const filas = [["CÓDIGO", "PRECIO", "BONIF. 1", "BONIF. 2", "DTO"], ["A", 10, 0.3, 0, 10], ["B", 10, 0.12, 0.4, 5], ["C", 10, "", 0, 0]];
+  assert.equal(L.cxDtoEnFraccion(filas, 1, 2), true);
+  assert.equal(L.cxDtoEnFraccion(filas, 1, 3), true);
+  assert.equal(L.cxDtoEnFraccion(filas, 1, 4), false, "10 y 5 son por ciento");
+  assert.equal(L.cxDtoEnFraccion([["C", "D"], ["A", 0], ["B", 0]], 1, 1), false, "todo en cero no dice nada");
+});
+
+test("los descuentos de la lista que no son los de ningún artículo no se usan (salvo que los elijas)", () => {
+  const m = { col: { descuentos: [11, 12] }, recordada: false, dtosTocados: false, dtosComp: 18, dtosIg: 0 };
+  assert.equal(L.cxDtosAjenos(m), true);
+  assert.equal(L.cxDtosAjenos({ ...m, dtosIg: 1 }), false, "si alguno coincide, son los de la lista de siempre");
+  assert.equal(L.cxDtosAjenos({ ...m, dtosComp: 2 }), false, "con dos no alcanza para saber");
+  assert.equal(L.cxDtosAjenos({ ...m, recordada: true }), false, "las columnas que quedaron guardadas mandan");
+  assert.equal(L.cxDtosAjenos({ ...m, dtosTocados: true }), false, "si los tildaste vos, van");
+  assert.equal(L.cxDtosAjenos({ ...m, col: { descuentos: [] } }), false);
+});
+
+test("la marca en el membrete: el mail, el Instagram o la página", () => {
+  const membrete = "ESPEJOS - BOTIQUINES Tel./Fax 1234-5678 e-mail: inventadoarg@gmail.com Instagram: @inventadoarg";
+  assert.equal(L.cxNombraMarca(membrete, "INVENTADO"), true);
+  assert.equal(L.cxNombraMarca("VENTAS@INVENTADOSASOCIADOS.COM - WWW.INVENTADOSASOCIADOS.COM", "INVENTADOS"), true);
+  assert.equal(L.cxNombraMarca("lista de INVENTADO 2026", "INVENTADO"), true, "la palabra sola, como siempre");
+  assert.equal(L.cxNombraMarca("plásticos inventados", "INVENTADO"), false, "otra palabra que empieza igual no es la marca");
+  assert.equal(L.cxNombraMarca("@dogoarg", "DOGO"), false, "con menos de cinco letras, solo la palabra entera");
+  assert.equal(L.cxNombraMarca("ventas@gmail.com", "GMAIL"), false, "el dominio del mail de cualquiera no es una marca");
+});
+
+test("el membrete dibujado del Excel viene con las filas", async () => {
+  const conDibujo = xlsx([{ nombre: "Lista", filas: [["COD.", "Descripción", "Precio de Lista"], ["Q1", "BOTIQUÍN INVENTADO", 1234.5]] }],
+    { "xl/drawings/drawing1.xml": "<xdr:wsDr><a:p><a:r><a:t>ESPEJOS Y BOTIQUINES</a:t></a:r></a:p><a:p><a:r><a:t>e-mail: inventadoarg@gmail.com</a:t></a:r></a:p></xdr:wsDr>" });
+  const f = await X.filasXlsx(conDibujo, true, L.cxHayCabecera);
+  assert.equal(f.membrete, "ESPEJOS Y BOTIQUINES e-mail: inventadoarg@gmail.com");
+  const sin = await X.filasXlsx(xlsx([CODIGOS]), true);
+  assert.equal(sin.membrete, "");
+});
+
+test("una lista de muchas marcas: si ninguna gana sola, el proveedor de más códigos", () => {
+  const arts = [
+    ...["54321", "54322", "54323", "54324", "54325"].map((f, i) => ({ cod: "D" + i, fab: f, prov: "DOGO", cat: "PROV UNO" })),
+    { cod: "L1", fab: "LAB00001", prov: "LABOR", cat: "PROV UNO" }, { cod: "L2", fab: "LAB00002", prov: "LABOR", cat: "PROV UNO" },
+    ...["BAH001", "BAH002", "BAH003"].map((f, i) => ({ cod: "B" + i, fab: f, prov: "BAHCO", cat: "PROV DOS" })),
+  ];
+  const cods = ["DOG54321", "DOG54322", "DOG54323", "DOG54324", "DOG54325", "LAB00001", "LAB00002", "BAH001", "BAH002", "BAH003"];
+  assert.equal(L.cxMarcaPorCodigos([["CÓDIGO", "PRECIO"], ...cods.map(c => [c, 10])], { fila: 1, cod: 0 }, arts), "DOGO");
+  // Con números sueltos, que pueden ser códigos de Conesa, el proveedor no decide.
+  const nums = [
+    ...["1001", "1002", "1003", "1004", "1005"].map(c => ({ cod: c, fab: "", prov: "MARCA X", cat: "PROV UNO" })),
+    ...["1006", "1007", "1008"].map(c => ({ cod: c, fab: "", prov: "MARCA Y", cat: "PROV UNO" })),
+    ...["1009", "1010", "1011"].map(c => ({ cod: c, fab: "", prov: "MARCA Z", cat: "PROV DOS" })),
+  ];
+  const filasN = [["CÓDIGO", "PRECIO"], ...nums.map(a => [a.cod, 10])];
+  assert.equal(L.cxMarcaPorCodigos(filasN, { fila: 1, cod: 0 }, nums), "");
+});
+
+test("cargados con el código de Conesa: el número del código de la lista en el nombre (TRICOLOR)", () => {
+  const filas = [["Descripción", "COD.", "Precio de Lista"], ["Botiquín uno", 381, 5003], ["Espejo dos", "711 c/r", 4007],
+    ["Espejo tres", "2057", 3011], ["Espejo cuatro", "2057 C", 3109], ["Repisa", "ESQ", 1013], ["Tornillo", "100", 17]];
+  const col = { fila: 1, cod: 1, precio: 2, descuentos: [] };
+  const arts = [{ cod: "Q1", tit: "BOT.381 INVENTADO 40X50", fab: "Q1" }, { cod: "Q2", tit: "ESPEJO 711 C/REPISA", fab: "Q2" },
+    { cod: "Q3", tit: "ESPEJO 2057 REDONDO" }, { cod: "Q4", tit: "PERCHA 100 MM" }, { cod: "Q5", tit: "TOALLERO 100 CM" }];
+  const x = L.cxCruzarPorNumero(filas, col, arts);
+  assert.deepEqual(x.filas.slice(1).map((f: any[]) => f[1]), ["Q1", "Q2", "2057", "2057 C", "ESQ", "100"],
+    "2057 está dos veces (2057 y 2057 C) y el 100 lo piden dos: no se tocan");
+  assert.deepEqual(x.de, { Q1: "381", Q2: "711 c/r" });
+  assert.equal(x.cruzados, 2);
+  assert.equal(filas[1][1], 381, "la lista que vino no se toca");
 });

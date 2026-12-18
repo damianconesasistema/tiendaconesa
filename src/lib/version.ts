@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.114";
+export const APP_VERSION = "V.0.12.115";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.115",
+    date: "2026-12-18",
+    changes: [
+      "Punto, lista del proveedor: lee sola la de PROTEC, que trae muchas marcas con el código de la marca adelante (DOG54010 es el 54010 de DOGO). Encuentra los artículos aunque en Punto el código de fabricante esté sin esas letras, y si ninguna marca gana sola, decide por el proveedor (así no se confunde con los BAHCO que se le compran a otro).",
+      "Punto, lista del proveedor: si las bonificaciones de la lista no coinciden con los descuentos de ningún artículo (las de PROTEC), no se usan: cada artículo se queda con los suyos y cambia solo el precio de lista. Lo avisa, y si las tildás van. Las bonificaciones escritas en fracción (0,3) se leen como 30 %.",
+      "Punto, lista del proveedor: la de TRICOLOR se reconoce por el membrete (el mail y el Instagram), y sus artículos, cargados con el código de Conesa, se encuentran por el número de la lista que llevan en el nombre (BOT.370 es el 370). El resumen dice cuál es cuál para revisarlo.",
+    ],
+  },
   {
     version: "V.0.12.114",
     date: "2026-12-18",
