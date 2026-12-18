@@ -18,10 +18,11 @@ function trozo(marca: string): string {
   // Adentro de la página las barras van dobles.
   return new Function("return `" + FUENTE.slice(a, b) + "`;")() as string;
 }
-const AYUDAS = `
+// aNum, el de la página (V.0.12.116: saca las letras, "5/32" da 532).
+const ANUM = (() => { const a = FUENTE.indexOf("const aNum  = v => {"), b = FUENTE.indexOf("\n};\n", a); assert.ok(a > 0 && b > a, "falta aNum en punto.ts"); return new Function("return `" + FUENTE.slice(a, b + 3) + "`;")() as string; })();
+const AYUDAS = ANUM + `
   const plano = s => String(s).toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
   const cxT = v => String(v == null ? "" : v).replace(/\\s+/g, " ").trim();
-  const aNum = s => +String(s).replace(/\\./g, "").replace(",", ".");
   const cxN = v => { if(typeof v === "number") return isFinite(v) ? v : null; const s = cxT(v).replace(/[%$]/g, "").trim(); if(!s || !/\\d/.test(s)) return null; const n = aNum(s); return isFinite(n) ? n : null; };
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

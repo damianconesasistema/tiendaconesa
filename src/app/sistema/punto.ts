@@ -21618,7 +21618,9 @@ function cxSinTitulos(filas, conocido){
   for(let j = 0; j < nCols; j++){
     if(j === cod || j === precio) continue;
     let s = 0, n = 0;
-    for(const x of datos){ const v = x.f[j]; if(typeof v === "string" && cxT(v) && cxN(v) == null){ s += cxT(v).length; n++; } }
+    // V.0.12.116: un texto con letras, aunque traiga medidas ("P/CAÑO 1/2"):
+    // cxN le saca las letras y lo leía como número.
+    for(const x of datos){ const v = x.f[j]; if(typeof v === "string" && /[a-zñáéíóú]{2}/i.test(v)){ s += cxT(v).length; n++; } }
     if(n * 2 >= datos.length && s / n > largo){ largo = s / n; descr = j; }
   }
   // Los datos arrancan en el primer renglón con código y precio, esté o no
