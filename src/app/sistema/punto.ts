@@ -21561,6 +21561,19 @@ function cxBolsaDeTit(tit, hoy, nueva){
   return mejor;
 }
 
+/** Si la lista trae el precio de la caja de nC (lo dice la descripción) y acá
+    se vende fraccionado: nC. 0 si no. Lo confirma el precio de hoy: dividido
+    queda más cerca que entero. V.0.12.113: o la caja se vende de a varios (la
+    de 20 en bolsas de 10, lo dice el nombre): ni entera ni por unidad se
+    parece al de hoy, pero dividida y por esos varios sí. */
+function cxCajaDeLista(nC, tit, hoy, lista){
+  if(!(nC >= 2) || !(hoy > 0) || !(lista > 0)) return 0;
+  const lejos = v => Math.abs(Math.log(hoy / v));
+  if(lejos(lista / nC) < lejos(lista)) return nC;
+  const k = cxBolsaDeTit(tit, hoy, lista / nC);
+  return k && lejos(lista / nC * k) < lejos(lista) ? nC : 0;
+}
+
 /** Una lista sin renglón de títulos: las columnas por lo que traen. El
     código es la que tiene más códigos de Punto (conocido(texto) da el
     artículo o null); el precio, la de números más parecidos al precio de hoy
@@ -21925,8 +21938,8 @@ function cxRevisarProveedor(m){
       // ("EXTRACTOR BAÑO (CP4) x 12 Unidades") y acá está por unidad. Solo si
       // el precio queda más cerca de N veces el de hoy que del de hoy.
       // V.0.12.112: también "(CAJA X 300)" y "(X 2000)" (MALVAR).
-      const nC = descrIx >= 0 ? cxCajaDeDescr(f[descrIx]) : 0, rr = lista / +a.lista;
-      if(nC >= 2 && rr > 0 && Math.abs(Math.log(rr / nC)) < Math.abs(Math.log(rr))){
+      const nC = cxCajaDeLista(descrIx >= 0 ? cxCajaDeDescr(f[descrIx]) : 0, a.tit, +a.lista, lista);
+      if(nC){
         r.caja = nC;
         if(!m.cajaNo[a.cod]) lista = lista / nC;
       }
@@ -22025,10 +22038,13 @@ function cxCompletar(r, m){
   if(sinD) r.deIgual = true;
   r.varCosto = r.p.costo > 0 ? (r.p2.costo / r.p.costo - 1) * 100 : 0;
   r.estado = "cambia";
-  if(r.bolsa) r.avisos.push(m.bolsaNo[r.a.cod] ? "la lista parece por unidad y acá está por bolsa de " + r.bolsa + ": la dejaste tal cual"
-    : "la lista viene por unidad y acá está por bolsa de " + r.bolsa + ": se multiplica por " + r.bolsa);
-  if(r.caja) r.avisos.push((m.cajaNo || {})[r.a.cod] ? "la lista trae la caja de " + r.caja + " y acá está por unidad: la dejaste tal cual"
-    : "la lista trae el precio de la caja de " + r.caja + " y acá está por unidad: se divide por " + r.caja);
+  // V.0.12.113: con la caja y la bolsa a la vez (la caja de 20 que acá se vende
+  // de a 10), primero la caja y después "acá se vende de a 10".
+  const ambas = r.caja && r.bolsa;
+  if(r.caja) r.avisos.push((m.cajaNo || {})[r.a.cod] ? "la lista trae la caja de " + r.caja + (ambas ? "" : " y acá está por unidad") + ": la dejaste tal cual"
+    : "la lista trae el precio de la caja de " + r.caja + (ambas ? "" : " y acá está por unidad") + ": se divide por " + r.caja);
+  if(r.bolsa) r.avisos.push(m.bolsaNo[r.a.cod] ? (ambas ? "acá se vende de a " + r.bolsa : "la lista parece por unidad y acá está por bolsa de " + r.bolsa) + ": la dejaste tal cual"
+    : (ambas ? "acá se vende de a " + r.bolsa : "la lista viene por unidad y acá está por bolsa de " + r.bolsa) + ": se multiplica por " + r.bolsa);
   r.salto = Math.abs(r.varCosto) > CX_SALTO;
   if(r.salto) r.avisos.push("el costo " + (r.varCosto > 0 ? "sube" : "baja") + " " + pTxt(Math.round(Math.abs(r.varCosto) * 10) / 10) + " %: fijate antes de aplicar");
   if(r.d.cadena && Array.isArray(r.a.dtos)){

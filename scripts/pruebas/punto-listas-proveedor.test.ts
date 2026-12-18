@@ -26,7 +26,7 @@ const AYUDAS = `
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const L: any = new Function(AYUDAS + trozo("listas-prov") +
-  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf };")();
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf };")();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
 
@@ -168,6 +168,29 @@ test("la bolsita de Conesa sale del nombre, si el precio lo confirma", () => {
   assert.equal(L.cxBolsaDeTit("PUERTA INVENTADA 1,45 X 0,46", 100, 104), 0);
   assert.equal(L.cxBolsaDeTit("ARANDELA INVENTADA X 10 UNID.", 80, 1.5), 0, "ni con 10 se acerca: no se adivina");
   assert.equal(L.cxBolsaDeTit("ARANDELA INVENTADA X 10 UNID.", 0, 6.5), 0);
+});
+
+/* V.0.12.113: Damián, 17/12/2026, "tenés que tener en cuenta que se fraccionan
+   las cajas" y "Enseñale": la caja también se vende de a varios. */
+test("la caja que acá se vende suelta, en bolsitas o de a varios", () => {
+  // Suelta: la caja de 20 a 21.000 y acá la grampa a 1.000 (sube 5 %).
+  assert.equal(L.cxCajaDeLista(20, "GRAMPA INVENTADA 1/2 X 8 QQ01", 1000, 21000), 20);
+  // La caja de 1000 y la bolsita de 10 (el tarugo): primero se divide y después se multiplica.
+  assert.equal(L.cxCajaDeLista(1000, "TARUGO INVENTADO N 6 X 10 UNID.", 50, 5200), 1000);
+  assert.equal(L.cxBolsaDeTit("TARUGO INVENTADO N 6 X 10 UNID.", 50, 5200 / 1000), 10);
+  // De a varios: la caja de 20 (sube 5 %) y acá se vende de a 10. Entera queda
+  // al doble y por unidad a la décima parte: ninguna de las dos sirve sola.
+  assert.equal(L.cxCajaDeLista(20, "GRAMPA INVENTADA 1/2 X 10 UNID.", 10000, 21000), 20);
+  assert.equal(L.cxBolsaDeTit("GRAMPA INVENTADA 1/2 X 10 UNID.", 10000, 21000 / 20), 10, "y después, por 10");
+  assert.equal(L.cxCajaDeLista(12, "CODO INVENTADO 1/2 X 6 UNID.", 600, 1260), 12, "la caja de 12, de a 6");
+  assert.equal(L.cxCajaDeLista(10, "GRAMPA INVENTADA 110 X 30 X 2 UNID.", 1600, 8400), 10, "la caja de 10, de a 2");
+});
+test("la caja entera, o un precio que no cierra, no se toca", () => {
+  assert.equal(L.cxCajaDeLista(20, "GRAMPA INVENTADA X 20 UNID.", 20000, 21000), 0, "acá se vende la caja entera");
+  assert.equal(L.cxCajaDeLista(20, "GRAMPA INVENTADA 110 X 10", 20000, 21000), 0, "el 10 es una medida");
+  assert.equal(L.cxCajaDeLista(20, "GRAMPA INVENTADA X 10 UNID.", 27000, 21000), 0, "de a 10 queda muy lejos del de hoy");
+  assert.equal(L.cxCajaDeLista(0, "GRAMPA INVENTADA X 10 UNID.", 10000, 21000), 0, "la descripción no dice caja");
+  assert.equal(L.cxCajaDeLista(20, "GRAMPA INVENTADA X 10 UNID.", 0, 21000), 0, "sin precio de hoy no se adivina");
 });
 
 /* ------------------------------------------------ la lista sin títulos */
