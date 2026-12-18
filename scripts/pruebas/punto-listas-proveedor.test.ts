@@ -527,3 +527,19 @@ test("cargados con el código de Conesa: el número del código de la lista en e
   assert.equal(x.cruzados, 2);
   assert.equal(filas[1][1], 381, "la lista que vino no se toca");
 });
+
+test("sin títulos: el código es la columna con más artículos distintos, no la cantidad que coincide con códigos cortos", () => {
+  // V.0.12.116: en Punto hay códigos de Conesa de dos o tres números ("10",
+  // "20"), y en la lista de MALVAR la cantidad mínima (10, 20, 50) se repite
+  // en cada renglón: por renglones ganaba esa columna y no se encontraba nada.
+  const cortos = ["10", "20", "50", "100"].map((c) => ({ cod: c, tit: "OTRO INVENTADO " + c, prov: "MARCA TRES", fab: "", lista: 999 }));
+  const todos = ARTS.concat(cortos);
+  const conocer2 = (v: unknown) => {
+    const k = String(v ?? "").trim().toUpperCase();
+    return todos.find((a) => a.cod === k || (a.fab && a.fab.replace(/\s+/g, "") === k) || (a.fab && L.cxFabSinCaja(a.fab) === k)) || null;
+  };
+  const relleno = Array.from({ length: 12 }, (_, i) => ["", "ZZ" + (10 + i), "NO CARGADO " + i, [10, 20, 50, 100][i % 4], 400 + i, ""]);
+  const c = L.cxSinTitulos(SIN_TITULOS.concat(relleno), conocer2);
+  assert.equal(c.cod, 1, "la cantidad (10, 20, 50, 100) no es el código");
+  assert.equal(c.precio, 4);
+});

@@ -21590,16 +21590,18 @@ function cxCajaDeLista(nC, tit, hoy, lista){
 
 /** Una lista sin renglón de títulos: las columnas por lo que traen. El
     código es la que tiene más códigos de Punto (conocido(texto) da el
-    artículo o null); el precio, la de números más parecidos al precio de hoy
+    artículo o null), contando artículos distintos (V.0.12.116: la cantidad
+    mínima de MALVAR, 10 o 20 en cada renglón, coincide con códigos cortos
+    de Conesa y por renglones ganaba); el precio, la de números más parecidos al precio de hoy
     de esos artículos; la descripción, la de textos más largos. null si no se
     puede. */
 function cxSinTitulos(filas, conocido){
   const F = (filas || []).slice(0, 5000), nCols = F.reduce((n, f) => Math.max(n, (f || []).length), 0);
   let cod = -1, nCod = 0;
   for(let j = 0; j < nCols; j++){
-    let n = 0;
-    for(const f of F){ const v = cxT((f || [])[j]); if(v && conocido(v)) n++; }
-    if(n > nCod){ nCod = n; cod = j; }
+    const vistos = new Set();
+    for(const f of F){ const v = cxT((f || [])[j]), a = v ? conocido(v) : null; if(a) vistos.add(a); }
+    if(vistos.size > nCod){ nCod = vistos.size; cod = j; }
   }
   if(nCod < 3) return null;
   const datos = [];

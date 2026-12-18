@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.115";
+export const APP_VERSION = "V.0.12.116";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.116",
+    date: "2026-12-18",
+    changes: [
+      "Punto, lista del proveedor: en la lista sin títulos (la de MALVAR), la columna del código es la que encuentra más artículos distintos. Antes ganaba la de la cantidad mínima (10, 20, 50), que coincide con códigos cortos de Conesa, y no se encontraba la marca.",
+    ],
+  },
   {
     version: "V.0.12.115",
     date: "2026-12-18",
