@@ -21884,6 +21884,12 @@ function cxCruzarPorNumero(filas, col, arts){
   });
   return { filas: out, de, cruzados: aCod.size };
 }
+/** V.0.12.118: las columnas recordadas de una lista, con la descripción
+    adivinada si no la tienen (hasta la V.0.12.117 el servidor no la guardaba,
+    y en la de MALVAR, sin títulos, sin ella las cajas no se dividían). */
+const cxConDescr = (guardada, g) => Object.assign({}, guardada,
+  guardada.descr == null && g && g.descr != null && g.descr >= 0 ? { descr: g.descr } : {});
+
 /* [listas-prov:fin] */
 /** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
 function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
@@ -22336,7 +22342,7 @@ async function cxLeer(file){
     m.marca = marca || cxMarcaPorPrecio(filas, g) || porNombre;
     const guardada = m.marca && CX.columnas[m.marca];
     m.col = guardada && guardada.fila >= 1 && guardada.fila <= filas.length &&
-      cxTitulos(filas, guardada.fila).join("|") === (guardada.titulos || []).join("|") ? Object.assign({}, guardada) : g;
+      cxTitulos(filas, guardada.fila).join("|") === (guardada.titulos || []).join("|") ? cxConDescr(guardada, g) : g;
     m.recordada = m.col === g ? false : true;
     m.filtro = "cambia";
   }

@@ -27,7 +27,7 @@ const AYUDAS = ANUM + `
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const L: any = new Function(AYUDAS + trozo("listas-prov") +
-  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero };")();
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero, cxConDescr };")();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
 
@@ -543,4 +543,13 @@ test("sin títulos: el código es la columna con más artículos distintos, no l
   const c = L.cxSinTitulos(SIN_TITULOS.concat(relleno), conocer2);
   assert.equal(c.cod, 1, "la cantidad (10, 20, 50, 100) no es el código");
   assert.equal(c.precio, 4);
+});
+
+test("columnas recordadas sin la descripción: se usa la adivinada", () => {
+  // V.0.12.118: las de MALVAR quedaron guardadas sin la descripción.
+  const guardada = { fila: 1, cod: 1, precio: 4, descuentos: [], conIva: false, titulos: ["", "ACOPLES INVENTADOS"] };
+  assert.equal(L.cxConDescr(guardada, { descr: 2 }).descr, 2);
+  assert.equal(L.cxConDescr(Object.assign({ descr: 3 }, guardada), { descr: 2 }).descr, 3, "la guardada gana");
+  assert.equal(L.cxConDescr(guardada, { descr: -1 }).descr, undefined, "si no se adivinó, como antes");
+  assert.equal(guardada.hasOwnProperty("descr"), false, "la guardada no se toca");
 });

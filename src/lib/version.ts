@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.117";
+export const APP_VERSION = "V.0.12.118";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.118",
+    date: "2026-12-18",
+    changes: [
+      "Punto, lista del proveedor: las columnas que se recuerdan de cada lista guardan también la de la descripción. En la de MALVAR, sin títulos, la segunda vez no se veía el (CAJA X 20) y las grampas y los tarugos volvían a salir multiplicados. Las que ya estaban guardadas sin ella la adivinan como la primera vez.",
+    ],
+  },
   {
     version: "V.0.12.117",
     date: "2026-12-18",

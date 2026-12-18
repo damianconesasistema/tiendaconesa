@@ -93,6 +93,15 @@ test("las columnas de la lista del proveedor", () => {
   assert.equal(limpiarColumnas({ fila: 1, cod: 2, precio: 2 }), null);
 });
 
+test("las columnas recordadas guardan la descripción (MALVAR, sin títulos: de ahí salen las cajas)", () => {
+  // V.0.12.118: no se guardaba, y la próxima vez la caja no se dividía.
+  const c = limpiarColumnas({ fila: 1, cod: 1, precio: 4, descr: 2, descuentos: [], conIva: false, titulos: ["", "ACOPLES INVENTADOS"] });
+  assert.equal(c?.descr, 2);
+  assert.equal(limpiarColumnas({ fila: 1, cod: 1, precio: 4, descr: 1 })?.descr, undefined, "la del código no es la descripción");
+  assert.equal(limpiarColumnas({ fila: 1, cod: 1, precio: 4, descr: -1 })?.descr, undefined);
+  assert.equal(limpiarColumnas({ fila: 1, cod: 1, precio: 4, descr: "2" })?.descr, undefined);
+});
+
 // V.0.11.282: cambios masivos desde Artículos (subrubro, flete, contado,
 // "se compra de a" y cómo se vende), con deshacer.
 test("los campos masivos se limpian: null o vacío lo saca", () => {

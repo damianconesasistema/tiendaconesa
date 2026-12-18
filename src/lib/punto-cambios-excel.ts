@@ -458,6 +458,9 @@ export type ColumnasProveedor = {
   conIva: boolean;
   /** Los titulos de esas columnas, para reconocer la misma lista la proxima. */
   titulos: string[];
+  /** V.0.12.118: la de la descripcion (de ahi sale la caja, "(CAJA X 20)").
+   *  En una lista sin titulos (MALVAR) no se puede volver a sacar del titulo. */
+  descr?: number;
 };
 
 export function limpiarColumnas(x: unknown): ColumnasProveedor | null {
@@ -472,7 +475,9 @@ export function limpiarColumnas(x: unknown): ColumnasProveedor | null {
     ? [...new Set(o.descuentos.map((v) => ent(v, 200)).filter((v): v is number => v != null && v !== cod && v !== precio))].slice(0, MAX_CADENA)
     : [];
   const titulos = Array.isArray(o.titulos) ? o.titulos.slice(0, 60).map((t) => texto(t, 60)) : [];
-  return { fila, cod, precio, descuentos, conIva: o.conIva === true, titulos };
+  const descr = ent(o.descr, 200);
+  return { fila, cod, precio, descuentos, conIva: o.conIva === true, titulos,
+    ...(descr != null && descr !== cod && descr !== precio ? { descr } : {}) };
 }
 
 /** Si la lista parece estar por unidad y el articulo por bolsa (o caja) de
