@@ -26,7 +26,7 @@ const AYUDAS = `
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const L: any = new Function(AYUDAS + trozo("listas-prov") +
-  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf };")();
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras };")();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
 
@@ -328,4 +328,106 @@ test("si cada uno sube distinto no se adivina nada", () => {
   const x = L.cxCruzarPorPrecio(f, { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false }, arts);
   assert.equal(x.cruzados, 0);
   assert.equal(x.aumento, null);
+});
+
+/* ------------------------------------------------ V.0.12.114: más listas de proveedores
+   Damián, 18/12/2026: "aprende a leer las listas de precios de esos proveedores
+   asi cuando se suban desde el punto ya queden". Datos inventados. */
+
+// La lectura del .xlsx, con lo mínimo de afuera.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const X: any = new Function(
+  "const desescapar = t => String(t).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;/g, \"'\").replace(/&amp;/g, '&');" +
+  "const arreglarRotos = f => f; const FOTO_HOJA = 'foto-de-prueba';" +
+  trozo("xlsx") + "; return { filasXlsx };")();
+
+/** Un .xlsx de verdad (un zip sin comprimir), con las hojas que se le den. */
+function xlsx(hojas: { nombre: string; filas: (string | number)[][] }[]): ArrayBuffer {
+  const cel = (v: string | number, ref: string) => typeof v === "number" ? `<c r="${ref}"><v>${v}</v></c>`
+    : `<c r="${ref}" t="inlineStr"><is><t>${v.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</t></is></c>`;
+  const hojaXml = (filas: (string | number)[][]) => "<worksheet><sheetData>" + filas.map((f, i) => `<row r="${i + 1}">` +
+    f.map((v, j) => v === "" ? "" : cel(v, String.fromCharCode(65 + j) + (i + 1))).join("") + "</row>").join("") + "</sheetData></worksheet>";
+  const archivos: Record<string, string> = {
+    "xl/workbook.xml": "<workbook><sheets>" + hojas.map((h, i) => `<sheet name="${h.nombre}" sheetId="${9 - i}" r:id="rId${i + 1}"/>`).join("") + "</sheets></workbook>",
+    "xl/_rels/workbook.xml.rels": "<Relationships>" + hojas.map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("") + "</Relationships>",
+  };
+  hojas.forEach((h, i) => { archivos[`xl/worksheets/sheet${i + 1}.xml`] = hojaXml(h.filas); });
+  const partes: Buffer[] = [], central: Buffer[] = [];
+  let pos = 0;
+  for(const [nombre, texto] of Object.entries(archivos)){
+    const n = Buffer.from(nombre), d = Buffer.from(texto, "utf8");
+    const loc = Buffer.alloc(30), cen = Buffer.alloc(46);
+    loc.writeUInt32LE(0x04034b50, 0); loc.writeUInt32LE(d.length, 18); loc.writeUInt32LE(d.length, 22); loc.writeUInt16LE(n.length, 26);
+    cen.writeUInt32LE(0x02014b50, 0); cen.writeUInt32LE(d.length, 20); cen.writeUInt32LE(d.length, 24); cen.writeUInt16LE(n.length, 28); cen.writeUInt32LE(pos, 42);
+    partes.push(loc, n, d); central.push(cen, n); pos += 30 + n.length + d.length;
+  }
+  const c = Buffer.concat(central), fin = Buffer.alloc(22), k = Object.keys(archivos).length;
+  fin.writeUInt32LE(0x06054b50, 0); fin.writeUInt16LE(k, 8); fin.writeUInt16LE(k, 10); fin.writeUInt32LE(c.length, 12); fin.writeUInt32LE(pos, 16);
+  const b = Buffer.concat([...partes, c, fin]);
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer;
+}
+
+// Como la de la tornería: primero la versión vieja, en grilla y sin códigos;
+// después la de códigos, con el membrete arriba.
+const GRILLA = { nombre: "VERSION VIEJA", filas: [
+  ["Vig. desde", 46371, "", "TORNERÍA", "", "BONIFICACION", "", 0.25],
+  ["Buje inventado", "", "", "", "", "", "3/4 x 1/2---", 3171],
+  ["1/4 x 1/8---", 1117, "", "1/2 x 1/8---", 1733, "", "3/4 x 3/8---", 3171],
+  ["Codo inventado ---", 1453, "", "1/2 x 1/4---", 1700, "", "Lista de mayo", 4239],
+] };
+const CODIGOS = { nombre: "LISTA CON CODIGOS", filas: [
+  ["Vig. desde", "TORNERÍA", "BONIFICACION", "", 0.25],
+  ["Precios mas IVA, sujeto a cambios"],
+  ["COD_ARTIC", "DESCRIP", "PRECIO"],
+  ["QQ12", "ABRAZADERA INVENTADA 1/2", 1313],
+  ["QQ34", "ABRAZADERA INVENTADA 3/4", 1357],
+] };
+
+test("con varias hojas, la de la lista: la primera que tiene títulos de código y precio", async () => {
+  const con = await X.filasXlsx(xlsx([GRILLA, CODIGOS]), true, L.cxHayCabecera);
+  assert.deepEqual(con[2], ["COD_ARTIC", "DESCRIP", "PRECIO"]);
+  assert.deepEqual(con[3], ["QQ12", "ABRAZADERA INVENTADA 1/2", 1313]);
+  const sin = await X.filasXlsx(xlsx([GRILLA, CODIGOS]), true);
+  assert.equal(sin[0][0], "Vig. desde", "sin elegir, la primera hoja, como siempre");
+  assert.equal(sin[1][0], "Buje inventado");
+  const ninguna = await X.filasXlsx(xlsx([GRILLA, { nombre: "OTRA", filas: [["nada"], ["que ver"]] }]), true, L.cxHayCabecera);
+  assert.equal(ninguna[1][0], "Buje inventado", "si ninguna es una lista, la primera");
+});
+
+test("la grilla sin códigos no es una lista (un «Codo» no es el título Código)", () => {
+  assert.equal(L.cxHayCabecera(GRILLA.filas), false);
+  assert.equal(L.cxHayCabecera(CODIGOS.filas), true);
+});
+
+test("los títulos repetidos que corren el precio de columna (la de Klingspor)", () => {
+  const filas = [
+    ["LIJAS INVENTADAS"],
+    ["Código", "Descripción", "Precio unitario", "Precio unitario x 50 unidades"],
+    [111, "Lija inventada grano 80", 512, 486.4],
+    ["Lija para madera"],
+    ["Código", "Descripción", "Precio unitario", "Precio unitario x 50 unidades"],
+    [112, "Lija inventada grano 120", 533, 506.35],
+    ["DISCOS INVENTADOS"],
+    ["Código", "Descripción", "", "Precio unitario"],
+    [221, "Disco inventado 115", "", 2875],
+    [222, "Disco inventado 180", "", 4410],
+  ];
+  const col = { fila: 2, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false };
+  const f = L.cxReCabeceras(filas, col);
+  assert.deepEqual(f.slice(2).filter((x: (string | number)[]) => typeof x[0] === "number").map((x: (string | number)[]) => [x[0], x[2]]),
+    [[111, 512], [112, 533], [221, 2875], [222, 4410]]);
+  assert.deepEqual(filas[8], [221, "Disco inventado 115", "", 2875], "la lista que vino no se toca");
+  const parte = filas.slice(0, 6);
+  assert.equal(L.cxReCabeceras(parte, col), parte, "si el precio no se corre, quedan las mismas filas");
+});
+
+test("si el título repetido no tiene el precio elegido, sigue la columna de antes", () => {
+  const filas = [
+    ["Código", "Descripción", "Precio unitario x 50 unidades", "Precio unitario"],
+    [111, "Lija inventada grano 80", 486.4, 512],
+    ["Código", "Descripción", "", "Precio unitario"],
+    [221, "Disco inventado 115", "", 2875],
+  ];
+  const f = L.cxReCabeceras(filas, { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: false });
+  assert.deepEqual(f[3], [221, "Disco inventado 115", "", 2875], "eligieron «x 50 unidades» y ahí no hay: queda sin precio, como antes");
 });

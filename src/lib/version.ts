@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.113";
+export const APP_VERSION = "V.0.12.114";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.114",
+    date: "2026-12-18",
+    changes: [
+      "Punto, lista del proveedor: si el Excel trae varias hojas, toma la que tiene la lista con códigos y precios (la de la Tornería Franco trae primero la versión vieja, en grilla y sin códigos).",
+      "Punto, lista del proveedor: si la lista repite los títulos en cada familia y en alguna el precio está en otra columna (la de Klingspor de SyR, en los discos y las esponjas), lo sigue. Antes esos salían sin precio.",
+    ],
+  },
   {
     version: "V.0.12.113",
     date: "2026-12-17",

@@ -9677,7 +9677,7 @@ function filasCSV(txt){
   return arreglarRotos(filas.filter(x => x.some(c => String(c).trim())));
 }
 
-/** Un .xlsx es un zip. Esto lo abre sin ninguna librería. */
+/* [xlsx:ini] Un .xlsx es un zip. Esto lo abre sin ninguna librería. */
 async function desinflar(trozo, metodo){
   if(metodo === 0) return trozo;
   const flujo = new Blob([trozo]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -9710,7 +9710,11 @@ async function abrirZip(buf){
 }
 const letraACol = r => { let n = 0; for(const c of r) n = n*26 + (c.charCodeAt(0)-64); return n-1; };
 
-async function filasXlsx(buf, tipado){
+/** V.0.12.114: con "elegir" (filas => sí o no), de las hojas del libro la
+    primera que sirve (la lista de Franco trae primero la versión vieja, en
+    grilla y sin códigos, y después "LISTA CON CODIGOS"). Sin elegir, o si
+    ninguna sirve, la primera, como siempre. */
+async function filasXlsx(buf, tipado, elegir){
   const zip = await abrirZip(buf);
   // GBP escribe las etiquetas con prefijo (<x:row>, <x:c>, <x:t>) y no se
   // leia ningun renglon: "Ese Excel está vacío". Se le saca el prefijo a la
@@ -9739,8 +9743,8 @@ async function filasXlsx(buf, tipado){
   };
   const etiquetas = (libro.match(/<sheet\\b[^>]*>/g) || []).map(t => ({ nombre: (t.match(/\\bname="([^"]*)"/) || [])[1] || "", rid: (t.match(/\\br:id="([^"]+)"/) || [])[1] }));
   // V.0.12.90: la hoja oculta con cómo estaba cada artículo no es la de los datos.
-  const etFoto = etiquetas.find(t => t.nombre === FOTO_HOJA), etDatos = etiquetas.find(t => t.rid && t !== etFoto);
-  if(etDatos){ const n = rutaDe(etDatos.rid); if(n) hojas = [n]; }
+  const etFoto = etiquetas.find(t => t.nombre === FOTO_HOJA);
+  hojas = etiquetas.filter(t => t.rid && t !== etFoto).map(t => rutaDe(t.rid)).filter(Boolean);
   if(!hojas.length) hojas = Object.keys(zip).filter(n=>/^xl\\/worksheets\\/[^\\/]+\\.xml$/.test(n))
     .sort((x, y) => x.localeCompare(y, "en", { numeric: true }));
   if(!hojas.length) throw new Error("Ese Excel no tiene ninguna hoja.");
@@ -9772,13 +9776,17 @@ async function filasXlsx(buf, tipado){
   }
   return filas;
   };
-  const filas = leerHoja(await texto(hojas[0]));
+  const llenas = filas => filas.filter(x => x.some(c => String(c).trim()));
+  let filas = leerHoja(await texto(hojas[0]));
+  if(elegir && hojas.length > 1 && !elegir(llenas(filas)))
+    for(const h of hojas.slice(1)){ const otra = leerHoja(await texto(h)); if(elegir(llenas(otra))){ filas = otra; break; } }
   if(!filas.length) throw new Error("Ese Excel está vacío.");
-  const salen = arreglarRotos(filas.filter(x => x.some(c => String(c).trim())));
+  const salen = arreglarRotos(llenas(filas));
   const rutaFoto = tipado && etFoto ? rutaDe(etFoto.rid) : "";
   if(rutaFoto) salen.foto = leerHoja(await texto(rutaFoto));
   return salen;
 }
+/* [xlsx:fin] */
 
 /* [xls:ini] V.0.12.112 (Damián, 17/12/2026: la lista de MALVAR viene en .xls,
    el Excel viejo, y había que abrirla y guardarla como .xlsx). Un .xls es un
@@ -21734,6 +21742,37 @@ function renglonesPdf(filas){
   if(out.length - 1 < 4 || conCodigo * 10 >= (out.length - 1) * 3) return [];
   return out;
 }
+/** El renglón de los títulos de una lista: tres o más, uno es el código y
+    otro el precio. V.0.12.114: "Codo …" (la grilla de Franco) no es Código. */
+function cxEsCabecera(f){
+  const h = (f || []).map(c => plano(cxT(c)));
+  return h.filter(Boolean).length >= 3 && h.some(x => /^cod(?!o)|codigo|sku|^articulo$/.test(x)) && h.some(x => /precio|lista|costo|neto|distribuidor/.test(x));
+}
+/** Hay un renglón que parece el encabezado de una lista (código y precio).
+    Un PDF con texto pero sin eso es un catálogo armado a mano: a la IA. */
+function cxHayCabecera(filas){
+  for(let i = 0; i < Math.min(40, (filas || []).length); i++) if(cxEsCabecera(filas[i])) return true;
+  return false;
+}
+
+/** V.0.12.114 (la lista Klingspor de SyR): los títulos se repiten en cada
+    familia y en algunas el precio está en otra columna ("Código | Descripción
+    | | Precio unitario"). Desde cada título repetido, el precio sale de la
+    columna que se llama igual que la elegida, y se pasa a la elegida. Devuelve
+    otras filas (la lista que vino no se toca); si nada se corre, las mismas. */
+function cxReCabeceras(filas, col){
+  const cab = (filas || [])[col.fila - 1] || [], tCod = plano(cxT(cab[col.cod])), tPre = plano(cxT(cab[col.precio]));
+  if(!tCod || !tPre) return filas;
+  let p = col.precio, out = null;
+  for(let i = col.fila; i < filas.length; i++){
+    const f = filas[i] || [];
+    if(plano(cxT(f[col.cod])) === tCod){ const j = f.findIndex(c => plano(cxT(c)) === tPre); p = j >= 0 ? j : col.precio; continue; }
+    if(p === col.precio) continue;
+    if(!out) out = filas.slice();
+    const g = f.slice(); g[col.precio] = f[p]; out[i] = g;
+  }
+  return out || filas;
+}
 /* [listas-prov:fin] */
 /** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
 function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
@@ -21799,21 +21838,9 @@ function cxMarcaPorPrecio(filas, col){
   }
   return mejor;
 }
-/** Hay un renglón que parece el encabezado de una lista (código y precio).
-    Un PDF con texto pero sin eso es un catálogo armado a mano: a la IA. */
-function cxHayCabecera(filas){
-  for(let i = 0; i < Math.min(40, (filas || []).length); i++){
-    const h = (filas[i] || []).map(c => plano(cxT(c)));
-    if(h.filter(Boolean).length >= 3 && h.some(x => /^cod|codigo|sku|^articulo$/.test(x)) && h.some(x => /precio|lista|costo|neto|distribuidor/.test(x))) return true;
-  }
-  return false;
-}
 function cxAdivinar(filas){
   let fila = 0;
-  for(let i = 0; i < Math.min(40, filas.length); i++){
-    const h = (filas[i] || []).map(c => plano(cxT(c)));
-    if(h.filter(Boolean).length >= 3 && h.some(x => /^cod|codigo|sku|^articulo$/.test(x)) && h.some(x => /precio|lista|costo|neto|distribuidor/.test(x))){ fila = i + 1; break; }
-  }
+  for(let i = 0; i < Math.min(40, filas.length); i++) if(cxEsCabecera(filas[i])){ fila = i + 1; break; }
   // V.0.12.112: sin renglón de títulos (MALVAR), las columnas por lo que traen.
   if(!fila){ const s = cxSinTitulos(filas, cxConocido()); if(s) return s; }
   if(!fila) fila = 1;
@@ -21884,14 +21911,16 @@ function cxRevisarProveedor(m){
   // V.0.12.83: la marca con una regla propia (CX_REGLAS). Si su lista no trae
   // códigos, cada artículo de Punto se busca en la lista por la descripción.
   const regla = CX_REGLAS[mk] || null;
-  let F = m.filas;
+  // V.0.12.114: los títulos repetidos que corren el precio (Klingspor).
+  const L0 = cxReCabeceras(m.filas, col);
+  let F = L0;
   m.porDescr = null; m.porPrecio = null;
-  const conCodigos = m.filas.slice(col.fila).some(f => deMarca.has(cxT(f[col.cod]).toUpperCase()) || porFab.has(nFab(f[col.cod])) || provPorFab.has(nFab(f[col.cod])));
-  if(regla && regla.cruzar && !conCodigos){ const x =cxCruzarPorDescr(m.filas, col, [...deMarca.values()], regla); F = x.filas; col = x.col; m.porDescr = x; }
+  const conCodigos = L0.slice(col.fila).some(f => deMarca.has(cxT(f[col.cod]).toUpperCase()) || porFab.has(nFab(f[col.cod])) || provPorFab.has(nFab(f[col.cod])));
+  if(regla && regla.cruzar && !conCodigos){ const x =cxCruzarPorDescr(L0, col, [...deMarca.values()], regla); F = x.filas; col = x.col; m.porDescr = x; }
   // V.0.12.112: sin códigos y sin regla propia (METALCOR), por el precio: el
   // proveedor subió todo lo mismo.
-  else if(!conCodigos && !m.filas.slice(col.fila).some(f => cxT(f[col.cod]))){
-    const x = cxCruzarPorPrecio(m.filas, col, [...deMarca.values()].concat(delProv)); F = x.filas; col = x.col; m.porPrecio = x;
+  else if(!conCodigos && !L0.slice(col.fila).some(f => cxT(f[col.cod]))){
+    const x = cxCruzarPorPrecio(L0, col, [...deMarca.values()].concat(delProv)); F = x.filas; col = x.col; m.porPrecio = x;
   }
   const descrIx = col.descr != null ? col.descr : cxAdivinarCols(F, col.fila).descr;
   const filas = F.slice(col.fila), cab = plano(cxT((F[col.fila - 1] || [])[col.cod]));
@@ -22159,7 +22188,8 @@ async function cxLeer(file){
       }
       if(!filas || filas.length < 2) throw new Error("no encontré ninguna lista de precios adentro. Si es un catálogo largo, mandá solo las hojas con los precios.");
     } else if(xls) filas = arreglarRotos(filasXls(await file.arrayBuffer()));
-    else filas = await filasXlsx(await file.arrayBuffer(), true);
+    // V.0.12.114: de las hojas, la que tiene los títulos de una lista (Franco).
+    else filas = await filasXlsx(await file.arrayBuffer(), true, cxHayCabecera);
   }
   catch(e){ cxPintar(); toast("No pude leer " + file.name + ": " + (e && e.message ? e.message : (pdf ? "¿es un PDF?" : "¿es un Excel?"))); return; }
   m.filas = filas; m.archivo = file.name; m.tilde = {}; m.mk = {}; m.bolsaNo = {}; m.cajaNo = {}; m.resultado = null; m.hecho = false; m.avisado = false;
