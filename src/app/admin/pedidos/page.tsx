@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ShoppingBag, Check, Ban, Clock } from "lucide-react";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { ArticulosDelPedido } from "@/components/admin/ArticulosDelPedido";
 import { prisma } from "@/lib/db";
 import { formatPrice, fechaHoraPedido } from "@/lib/order";
 import { letraComprobante, numeroFormateado } from "@/lib/afip/factura";
@@ -43,7 +44,10 @@ export default async function PedidosAdmin({
     where,
     orderBy: { createdAt: "desc" },
     take: 100,
-    include: { customer: true, items: true },
+    include: {
+      customer: true,
+      items: { include: { product: { select: { sku: true, itemId: true } } } },
+    },
   });
 
   const counts = await prisma.order.groupBy({
@@ -121,13 +125,9 @@ export default async function PedidosAdmin({
                       {o.customer.firstName} {o.customer.lastName}
                     </div>
                     <div className="text-xs text-[var(--muted)]">{o.customer.phone}</div>
-                    <ul className="mt-1 space-y-0.5 text-xs">
-                      {o.items.map((it) => (
-                        <li key={it.id}>
-                          <span className="font-semibold">{it.qty} ×</span> {it.title}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="mt-1">
+                      <ArticulosDelPedido items={o.items} />
+                    </div>
                   </td>
                   <td className="px-4 py-3 hidden md:table-cell text-xs">
                     {o.shipping === "retiro" ? (

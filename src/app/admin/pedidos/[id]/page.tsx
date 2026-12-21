@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { SkuDelArticulo } from "@/components/admin/ArticulosDelPedido";
 import { prisma } from "@/lib/db";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
 import { EstadoDelPedido } from "@/components/admin/EstadoDelPedido";
@@ -174,6 +175,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
               <div key={it.id} className="flex items-start justify-between gap-4 py-3">
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 text-sm font-medium">{it.title}</div>
+                  <SkuDelArticulo product={it.product} />
                   <div className="mt-0.5 text-xs text-[var(--muted)]">
                     {it.qty} × {formatPrice(it.price)}
                   </div>

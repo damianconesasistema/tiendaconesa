@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.119";
+export const APP_VERSION = "V.0.12.120";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.120",
+    date: "2026-12-21",
+    changes: [
+      "Pedidos de la tienda: debajo de cada artículo se ve su SKU, en el inicio del panel, en la lista de pedidos y adentro de cada pedido. Con un clic queda seleccionado solo el código, para copiarlo. Si el artículo no tiene SKU cargado, sale el código de la tienda, igual que en la factura y en el mail de venta.",
+    ],
+  },
   {
     version: "V.0.12.119",
     date: "2026-12-20",

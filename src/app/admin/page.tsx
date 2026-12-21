@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { ArticulosDelPedido } from "@/components/admin/ArticulosDelPedido";
 import { prisma } from "@/lib/db";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
 import { nombreMedioDePago } from "@/lib/mp-detalle";
@@ -68,7 +69,7 @@ export default async function AdminDashboard() {
     take: 5,
     include: {
       customer: true,
-      items: true,
+      items: { include: { product: { select: { sku: true, itemId: true } } } },
     },
   });
 
@@ -199,13 +200,7 @@ export default async function AdminDashboard() {
                         18/11/2026: "agrega tambien el producto que compro, si
                         es mas de uno deberias detallarlo por linea"). */}
                     <td className="px-5 py-3">
-                      <ul className="space-y-0.5 text-xs">
-                        {o.items.map((it) => (
-                          <li key={it.id}>
-                            <span className="font-semibold">{it.qty} ×</span> {it.title}
-                          </li>
-                        ))}
-                      </ul>
+                      <ArticulosDelPedido items={o.items} />
                     </td>
                     <td className="px-5 py-3 font-semibold">{formatPrice(o.total)}</td>
                     <td className="px-5 py-3 text-xs">{nombreMedioDePago(o.paymentMethod)}</td>
