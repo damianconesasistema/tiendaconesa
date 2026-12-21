@@ -115,6 +115,19 @@ export function nombreMedioDePago(paymentMethod: string | null): string {
   return paymentMethod;
 }
 
+/** Por qué hay que revisar un pago que MercadoPago aprobó, o null si está bien.
+ *  El aviso de pago lo deja en mpStatusDetail como "REVISAR: ..." cuando no
+ *  entró el total o se pagó en más cuotas (problemaDelPagoMp). Los montos van
+ *  con puntos de miles. */
+export function motivoDeRevision(status: string | null, detalle: string | null): string | null {
+  const m = status === "approved" ? /^REVISAR:\s*(.+)$/.exec(detalle ?? "") : null;
+  if (!m) return null;
+  return m[1].replace(
+    /\$(\d+(?:\.\d+)?)/g,
+    (_, n: string) => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }),
+  );
+}
+
 /** Cómo se ve el estado de MercadoPago en castellano. */
 export function estadoPago(status: string | null): {
   texto: string;

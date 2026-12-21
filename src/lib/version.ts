@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.122";
+export const APP_VERSION = "V.0.12.123";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.123",
+    date: "2026-12-21",
+    changes: [
+      "Pedidos de la tienda: si Mercado Pago aprueba un pago pero entró menos plata que el total, o en más cuotas de las que eligió el cliente, el pedido dice «Aprobado · a revisar» en amarillo y muestra el motivo. Antes se veía «Aprobado» en verde y el motivo quedaba guardado sin mostrarse. El control ya existía y no cambió: esos pedidos no se dan por pagados solos.",
+    ],
+  },
   {
     version: "V.0.12.122",
     date: "2026-12-21",

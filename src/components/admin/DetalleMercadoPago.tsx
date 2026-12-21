@@ -1,5 +1,5 @@
 import { formatPrice } from "@/lib/order";
-import { estadoPago, leerDetallePago } from "@/lib/mp-detalle";
+import { estadoPago, leerDetallePago, motivoDeRevision } from "@/lib/mp-detalle";
 
 // Ficha del pago de MercadoPago dentro del detalle del pedido.
 //
@@ -30,7 +30,11 @@ const TIPOS: Record<string, string> = {
 };
 
 export function DetalleMercadoPago({ order }: { order: OrderPago }) {
-  const estado = estadoPago(order.mpStatus);
+  // Aprobado por MercadoPago pero no entró como corresponde: no va en verde.
+  const revisar = motivoDeRevision(order.mpStatus, order.mpStatusDetail);
+  const estado = revisar
+    ? { texto: "Aprobado · a revisar", tono: "espera" as const }
+    : estadoPago(order.mpStatus);
   const d = leerDetallePago(order.mpRawResponse);
 
   return (
@@ -51,12 +55,17 @@ export function DetalleMercadoPago({ order }: { order: OrderPago }) {
         >
           {estado.texto}
         </span>
-        {order.mpStatusDetail && estado.tono !== "ok" && (
+        {order.mpStatusDetail && !revisar && estado.tono !== "ok" && (
           <span className="ml-2 text-xs text-[var(--muted)]">
             {order.mpStatusDetail}
           </span>
         )}
       </div>
+      {revisar && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <strong>Revisar antes de entregar:</strong> {revisar}.
+        </div>
+      )}
 
       {d && (
         <dl className="space-y-1 text-xs text-[var(--muted)]">
