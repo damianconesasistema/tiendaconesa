@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.121";
+export const APP_VERSION = "V.0.12.122";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.122",
+    date: "2026-12-21",
+    changes: [
+      "Pedidos de la tienda: botón «Hoja de preparación». Abre un PDF para imprimir o guardar, con un casillero por cosa a buscar, la cantidad, el SKU y el código de fábrica. Los combos salen abiertos en sus piezas, con el nombre que tienen en Punto; si una pieza no está en Punto con ese código, lo dice. Arriba avisa si el pedido está pago, sin pago confirmado o cancelado. Lleva los datos de entrega y lugar para firmar quién lo preparó y quién lo controló. No lleva precios.",
+    ],
+  },
   {
     version: "V.0.12.121",
     date: "2026-12-21",

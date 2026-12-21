@@ -13,6 +13,7 @@ import {
   XCircle,
   Clock,
   Tag,
+  ClipboardList,
 } from "lucide-react";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -132,6 +133,17 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
             reference: order.reference,
           }}
         />
+        {/* La hoja para juntar la mercaderia: SKU, cantidades y los combos
+            abiertos en sus piezas (Damian, 21/12/2026). */}
+        <a
+          href={`/api/admin/pedidos/${order.id}/preparacion`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-foreground transition-colors hover:border-[var(--brand-black)]"
+        >
+          <ClipboardList className="h-4 w-4" />
+          Hoja de preparación
+        </a>
         <a
           href={`/api/admin/pedidos/${order.id}/etiqueta`}
           target="_blank"
