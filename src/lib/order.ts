@@ -107,14 +107,6 @@ export function whatsappOrderLink(message: string, phoneDigits: string): string 
   return `https://wa.me/${phoneDigits}?text=${encoded}`;
 }
 
-/** El SKU con el que se muestra un articulo en los pedidos. Si no tiene uno
- *  cargado, el codigo de la tienda: igual que la factura y el mail de venta. */
-export function skuDelArticulo(
-  product: { sku: string | null; itemId: string } | null,
-): string {
-  return product?.sku?.trim() || product?.itemId || "-";
-}
-
 /** Fecha y hora de un pedido, en hora argentina ("18/11/2026 15:42"). Con la
  *  zona puesta a proposito: el servidor esta en otra (UTC) y sin esto la hora
  *  salia tres horas corrida. Damian, 18/11/2026: "al pedido le falta la fecha

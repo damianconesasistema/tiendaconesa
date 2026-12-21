@@ -1,4 +1,4 @@
-import { skuDelArticulo } from "@/lib/order";
+import { skuParaMostrar } from "@/lib/sku";
 
 type Renglon = {
   id: string;
@@ -28,7 +28,7 @@ export function ArticulosDelPedido({ items }: { items: Renglon[] }) {
 export function SkuDelArticulo({ product }: { product: Renglon["product"] }) {
   return (
     <span className="block text-[11px] text-[var(--muted)]">
-      SKU <span className="select-all font-semibold text-foreground">{skuDelArticulo(product)}</span>
+      SKU <span className="select-all font-semibold text-foreground">{skuParaMostrar(product)}</span>
     </span>
   );
 }

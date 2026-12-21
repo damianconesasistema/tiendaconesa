@@ -1,6 +1,7 @@
 "use client";
 
 import { nombreRubro, SIN_EXTRAS, type RubrosExtra } from "@/lib/rubros";
+import { repiteElCodigo } from "@/lib/sku";
 import { rutaAdminProducto, rutaProducto } from "@/lib/rutas-producto";
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -64,16 +65,6 @@ type Product = {
   locked: boolean;
   views: number;
 };
-
-/** Si el SKU dice lo mismo que el codigo del articulo, con o sin la marca
- *  adelante y con otros separadores: "TST-10633" y "10633", o
- *  "COMBO-PRIN-3440-3443-3442" y "3440+3443+3442". Solo letras y numeros. */
-function repiteElCodigo(sku: string, itemId: string): boolean {
-  const solo = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const a = solo(sku);
-  const b = solo(itemId);
-  return b !== "" && a.endsWith(b);
-}
 
 export function ProductsTable({
   products,
