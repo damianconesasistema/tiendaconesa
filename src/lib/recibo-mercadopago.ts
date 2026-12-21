@@ -16,6 +16,8 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 // formulario pide "letra mayuscula de imprenta". La firma queda en blanco:
 // la pone el que retira, delante del vendedor, que corrobora el DNI.
 
+export type ArticuloRecibo = { qty: number; title: string; sku?: string | null };
+
 export type DatosRecibo = {
   /** Los datos de quien recibe: es lo que pide el formulario. */
   nombre: string;
@@ -23,7 +25,7 @@ export type DatosRecibo = {
   telefono: string;
   /** "RETIRA EN EL LOCAL: ..." */
   direccion: string;
-  articulos: { qty: number; title: string }[];
+  articulos: ArticuloRecibo[];
   numeroOperacion: string;
   apodoComprador: string;
   apodoVendedor: string;
@@ -46,9 +48,44 @@ const POS = {
   apodoComprador: { x: 160, y: 270, ancho: 370 },
   apodoVendedor: { x: 154, y: 241, ancho: 376 },
   lugarFecha: { x: 141, y: 214, ancho: 389 },
+  // El hueco del formulario entre "Lugar y fecha" y la firma.
+  detalle: { x: 84, y: 199, ancho: 266 },
 } as const;
 
 const TINTA = rgb(0.07, 0.07, 0.25);
+
+/** Los renglones que entran en ese hueco sin pisar la linea de abajo. */
+const RENGLONES = 8;
+
+/** Lo que se escribe de los articulos. Uno solo entra en su casillero. Si son
+ *  mas, el casillero dice cuantos y la lista entera va al lado de la firma:
+ *  antes decia "4 UNIDADES: COMBO..." y cortaba, y quien firmaba parecia
+ *  recibir cuatro combos (Damian, 21/12/2026). Si no entran todos, el ultimo
+ *  renglon dice cuantos faltan y sus codigos. */
+export function articulosDelRecibo(articulos: readonly ArticuloRecibo[]): { casillero: string; detalle: string[] } {
+  const nombre = (a: ArticuloRecibo) => (a.sku ? `${a.sku} · ${a.title}` : a.title);
+  if (articulos.length <= 1) {
+    const a = articulos[0];
+    return { casillero: a ? `${a.qty > 1 ? `${a.qty} × ` : ""}${nombre(a)}` : "", detalle: [] };
+  }
+  const unidades = articulos.reduce((s, a) => s + a.qty, 0);
+  const enTotal = unidades === articulos.length ? "" : ` (${unidades} unidades)`;
+  const entran = articulos.length <= RENGLONES ? articulos.length : RENGLONES - 1;
+  const detalle = articulos.slice(0, entran).map((a) => `${a.qty} × ${nombre(a)}`);
+  const resto = articulos.slice(entran);
+  if (resto.length)
+    detalle.push(
+      `Y ${resto.length} artículos más: ${resto.map((a) => `${a.qty > 1 ? `${a.qty} × ` : ""}${a.sku || a.title}`).join(", ")}`,
+    );
+  return { casillero: `${articulos.length} artículos${enTotal}. Detalle abajo`, detalle };
+}
+
+/** La letra del PDF no tiene todos los simbolos: uno que no conoce ("→")
+ *  cortaba el recibo entero. Se sacan. */
+function imprimible(font: PDFFont, texto: string): string {
+  const tiene = new Set(font.getCharacterSet());
+  return [...texto].filter((c) => /\s/.test(c) || tiene.has(c.codePointAt(0) ?? 0)).join("");
+}
 
 /** Achica la letra hasta que entre en el ancho, y si ni asi entra, corta. */
 function escribir(
@@ -59,7 +96,7 @@ function escribir(
   tam = 11,
   minimo = 7,
 ) {
-  let t = texto.toUpperCase().replace(/\s+/g, " ").trim();
+  let t = imprimible(font, texto.toUpperCase()).replace(/\s+/g, " ").trim();
   if (!t) return;
   let s = tam;
   while (s > minimo && font.widthOfTextAtSize(t, s) > p.ancho) s -= 0.5;
@@ -71,7 +108,7 @@ function escribir(
 function renglones(font: PDFFont, texto: string, ancho: number, tam: number): string[] {
   const salida: string[] = [];
   let linea = "";
-  for (const palabra of texto.toUpperCase().split(/\s+/).filter(Boolean)) {
+  for (const palabra of imprimible(font, texto.toUpperCase()).split(/\s+/).filter(Boolean)) {
     const prueba = linea ? `${linea} ${palabra}` : palabra;
     if (font.widthOfTextAtSize(prueba, tam) <= ancho) linea = prueba;
     else {
@@ -93,14 +130,11 @@ export async function llenarReciboMP(plantilla: Uint8Array, d: DatosRecibo): Pro
   escribir(page, font, d.telefono, POS.telefono);
   escribir(page, font, d.direccion, POS.direccion, 9, 6.5);
 
-  // El articulo va en dos renglones como mucho: es una caja chica y un
-  // tercero pisa la linea de abajo. Si no entra todo, termina en "…": el
-  // numero de pedido, que va en "Numero de operacion", lo completa.
-  const unidades = d.articulos.reduce((s, a) => s + a.qty, 0);
-  const lista = d.articulos.map((a) => `${a.qty > 1 ? `${a.qty}× ` : ""}${a.title}`).join(" · ");
-  const texto = d.articulos.length > 1 ? `${unidades} unidades: ${lista}` : lista;
+  // El casillero va en dos renglones como mucho: es una caja chica y un
+  // tercero pisa la linea de abajo. Si no entra todo, termina en "…".
+  const { casillero, detalle } = articulosDelRecibo(d.articulos);
   const tam = 7.5;
-  const lineas = renglones(font, texto, POS.articulo.ancho, tam);
+  const lineas = renglones(font, casillero, POS.articulo.ancho, tam);
   const muestra = lineas.slice(0, 2);
   if (lineas.length > 2) {
     let ult = muestra[1];
@@ -132,6 +166,19 @@ export async function llenarReciboMP(plantilla: Uint8Array, d: DatosRecibo): Pro
     POS.lugarFecha,
     10,
   );
+  if (detalle.length) {
+    const { x, y, ancho } = POS.detalle;
+    const poner = (l: string, i: number, sangria = 0) =>
+      escribir(page, font, l, { x: x + sangria, y: y - i * 7.6, ancho: ancho - sangria }, 7, 5.5);
+    poner("Artículos que recibe:", 0);
+    // Con pocos articulos hay lugar para el nombre entero, en mas de un
+    // renglon. Si asi no entran, uno por renglon y se achica o se corta.
+    const enteros = detalle.flatMap((l) =>
+      renglones(font, l, ancho - 10, 7).map((texto, k) => ({ texto, sangria: k ? 10 : 0 })),
+    );
+    if (enteros.length <= RENGLONES) enteros.forEach((r, i) => poner(r.texto, i + 1, r.sangria));
+    else detalle.forEach((l, i) => poner(l, i + 1));
+  }
 
   return Buffer.from(await doc.save());
 }

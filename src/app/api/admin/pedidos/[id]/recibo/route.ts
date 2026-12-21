@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { business } from "@/lib/business";
 import { llenarReciboMP } from "@/lib/recibo-mercadopago";
 import { quienRecibe } from "@/lib/quien-recibe";
+import { skuParaMostrar } from "@/lib/sku";
 
 // El "Recibo de entrega de producto" de MercadoPago, completado con los datos
 // del pedido, para imprimir y hacer firmar a quien lo recibe, en el local o en
@@ -22,7 +23,7 @@ export async function GET(
   const { id } = await params;
   const order = await prisma.order.findUnique({
     where: { id },
-    include: { customer: true, items: true, branch: true },
+    include: { customer: true, items: { include: { product: { select: { sku: true, itemId: true } } } }, branch: true },
   });
   if (!order)
     return NextResponse.json({ error: "Pedido inexistente" }, { status: 404 });
@@ -61,7 +62,11 @@ export async function GET(
           ]
             .filter(Boolean)
             .join(", "),
-    articulos: order.items.map((i) => ({ qty: i.qty, title: i.title })),
+    articulos: order.items.map((i) => ({
+      qty: i.qty,
+      title: i.title,
+      sku: i.product ? skuParaMostrar(i.product) : null,
+    })),
     // El numero de la operacion en MercadoPago es lo que ellos buscan en un
     // contracargo. Si no se pago por MercadoPago, queda el numero de pedido.
     numeroOperacion: order.mpPaymentId
