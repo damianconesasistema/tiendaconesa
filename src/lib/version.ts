@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.124";
+export const APP_VERSION = "V.0.12.125";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.125",
+    date: "2026-12-21",
+    changes: [
+      "Pedidos de la tienda: cada uno se compara con la cuenta de Mercado Pago del local al abrir Pedidos, la ficha o el inicio, y dice Pagado, Sin pagar, En proceso, Rechazado, Devuelto o A revisar. En la ficha sale el número de operación y el monto. Si no se pudo consultar, dice «Sin verificar». Vale para los pedidos con Mercado Pago de los últimos 90 días.",
+      "Si Mercado Pago cobró un pedido y el aviso no llegó, el pedido se confirma solo al consultarlo. A Mercado Pago solo se le consulta: no se cobra ni se devuelve nada desde acá.",
+      "Ventas del mes: ya no suma las compras de Mercado Pago que quedaron sin pagar.",
+      "Ficha del pedido: la hora de «Acreditado» salía tres horas adelantada.",
+    ],
+  },
   {
     version: "V.0.12.124",
     date: "2026-12-21",

@@ -6,6 +6,8 @@ import { ShoppingBag, Check, Ban, Clock } from "lucide-react";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ArticulosDelPedido } from "@/components/admin/ArticulosDelPedido";
+import { EtiquetaMp } from "@/components/admin/ControlMp";
+import { controlarConMercadoPago } from "@/lib/mp-control";
 import { prisma } from "@/lib/db";
 import { formatPrice, fechaHoraPedido } from "@/lib/order";
 import { letraComprobante, numeroFormateado } from "@/lib/afip/factura";
@@ -40,6 +42,9 @@ export default async function PedidosAdmin({
   const status = sp.status || "";
 
   const where = status ? { status } : {};
+  // Antes de leerlos: si entro un pago que la tienda no sabia, queda guardado
+  // y el pedido ya se lee confirmado.
+  const mp = await controlarConMercadoPago(where);
   const orders = await prisma.order.findMany({
     where,
     orderBy: { createdAt: "desc" },
@@ -136,7 +141,10 @@ export default async function PedidosAdmin({
                       <span>Envío a {o.locality}</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 hidden md:table-cell text-xs">{nombreMedioDePago(o.paymentMethod)}</td>
+                  <td className="px-4 py-3 hidden md:table-cell text-xs">
+                    <div>{nombreMedioDePago(o.paymentMethod)}</div>
+                    <EtiquetaMp control={mp.get(o.id)} />
+                  </td>
                   <td className="px-4 py-3 text-right font-display font-black">
                     {formatPrice(o.total)}
                   </td>

@@ -30,6 +30,7 @@
 // efectivo, etc. Los datos de pago nunca pasan por nuestro server.
 
 import { MercadoPagoConfig, Preference, Payment } from "mercadopago";
+import type { PagoMp } from "@/lib/mp-detalle";
 
 /** Como se llama la variable de esta sucursal.
  *
@@ -222,6 +223,32 @@ export async function getPayment(
     };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
+  }
+}
+
+/** Los pagos que tiene la cuenta del local para un pedido, con el numero que
+ *  le pusimos al crear el cobro. Solo lee. null si no se pudo preguntar, que
+ *  no es lo mismo que no tener ninguno. */
+export async function buscarPagosDelPedido(numero: number, sucursal: string | null): Promise<PagoMp[] | null> {
+  const token = mpToken(sucursal);
+  if (!token) return null;
+  const qs = new URLSearchParams({
+    external_reference: String(numero),
+    sort: "date_created",
+    criteria: "desc",
+    limit: "30",
+  });
+  try {
+    const r = await fetch(`https://api.mercadopago.com/v1/payments/search?${qs}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(6_000),
+      cache: "no-store",
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { results?: PagoMp[] };
+    return Array.isArray(j.results) ? j.results : null;
+  } catch {
+    return null;
   }
 }
 

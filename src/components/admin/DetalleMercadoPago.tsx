@@ -101,6 +101,7 @@ export function DetalleMercadoPago({ order }: { order: OrderPago }) {
               v={d.aprobadoEl.toLocaleString("es-AR", {
                 dateStyle: "short",
                 timeStyle: "short",
+                timeZone: "America/Argentina/Buenos_Aires",
               })}
             />
           )}

@@ -2,7 +2,7 @@
 // V.0.11.303: el pago de MercadoPago tiene que respetar el plan del pedido.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { esPedidoParaMp, motivoDeRevision, problemaDelPagoMp } from "../../src/lib/mp-detalle.ts";
+import { controlarPago, esPedidoParaMp, estadoAlPagar, motivoDeRevision, problemaDelPagoMp, type PagoMp } from "../../src/lib/mp-detalle.ts";
 
 test("solo los pedidos hechos para MercadoPago arman un pago", () => {
   assert.equal(esPedidoParaMp("mp_1pago"), true);
@@ -55,4 +55,60 @@ test("un pago aprobado sin problemas, o uno que no se aprobó, no lleva motivo",
   assert.equal(motivoDeRevision("approved", "accredited"), null);
   assert.equal(motivoDeRevision("approved", null), null);
   assert.equal(motivoDeRevision("rejected", "cc_rejected_other_reason"), null);
+});
+
+// V.0.12.125: cada pedido se compara con lo que dice Mercado Pago (Damian,
+// 21/12/2026: "siempre chequea contra mercadopago"). Todo inventado.
+const pedido = { number: 90, total: 100000, paymentMethod: "mp_cuotas_6", createdAt: new Date("2026-12-21T13:00:00Z") };
+const pago = (x: Partial<PagoMp> = {}): PagoMp => ({
+  id: 1, status: "approved", external_reference: "90", transaction_amount: 100000, installments: 6,
+  date_created: "2026-12-21T13:05:00Z", ...x,
+});
+
+test("sin ningun pago en Mercado Pago: sin pagar", () => {
+  const c = controlarPago([], pedido);
+  assert.equal(c.estado, "sin_pago");
+  assert.equal(c.id, null);
+});
+
+test("un pago aprobado por el total: pagado, con su operacion y su monto", () => {
+  const c = controlarPago([pago({ id: 777 })], pedido);
+  assert.deepEqual([c.estado, c.id, c.monto], ["pagado", "777", 100000]);
+});
+
+test("primero lo rechazaron y despues pago: vale el aprobado, venga en el orden que venga", () => {
+  const r = pago({ id: 1, status: "rejected" });
+  const a = pago({ id: 2, date_created: "2026-12-21T13:09:00Z" });
+  assert.equal(controlarPago([r, a], pedido).id, "2");
+  assert.equal(controlarPago([a, r], pedido).estado, "pagado");
+});
+
+test("aprobado por menos plata, en mas cuotas o cobrado dos veces: a revisar", () => {
+  assert.equal(controlarPago([pago({ transaction_amount: 50000 })], pedido).estado, "revisar");
+  assert.equal(controlarPago([pago({ installments: 12 })], pedido).estado, "revisar");
+  const dos = controlarPago([pago({ id: 1 }), pago({ id: 2 })], pedido);
+  assert.equal(dos.estado, "revisar");
+  assert.match(dos.texto, /2 pagos aprobados/);
+});
+
+test("en proceso, rechazado y devuelto no son un pago", () => {
+  assert.equal(controlarPago([pago({ status: "in_process" })], pedido).estado, "espera");
+  assert.equal(controlarPago([pago({ status: "pending" })], pedido).estado, "espera");
+  assert.equal(controlarPago([pago({ status: "rejected" })], pedido).estado, "rechazado");
+  assert.equal(controlarPago([pago({ status: "refunded" })], pedido).estado, "devuelto");
+  assert.equal(controlarPago([pago({ status: "charged_back" })], pedido).estado, "devuelto");
+});
+
+test("no toma pagos de otro pedido, ni de uno viejo que tuvo el mismo numero", () => {
+  assert.equal(controlarPago([pago({ external_reference: "9" })], pedido).estado, "sin_pago");
+  assert.equal(controlarPago([pago({ external_reference: null })], pedido).estado, "sin_pago");
+  assert.equal(controlarPago([pago({ date_created: "2026-10-01T10:00:00Z" })], pedido).estado, "sin_pago");
+});
+
+test("al entrar el pago se confirma, pero no vuelve atras uno que ya se esta preparando", () => {
+  assert.equal(estadoAlPagar("pendiente"), "confirmado");
+  // Cancelado y pago igual (con el link viejo): hay plata, hay que mirarlo.
+  assert.equal(estadoAlPagar("cancelado"), "confirmado");
+  assert.equal(estadoAlPagar("en_preparacion"), "en_preparacion");
+  assert.equal(estadoAlPagar("en_entrega"), "en_entrega");
 });

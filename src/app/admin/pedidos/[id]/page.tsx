@@ -26,6 +26,8 @@ import { leerAvisos } from "@/lib/transportes";
 import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { FacturarButton } from "@/components/admin/FacturarButton";
 import { DetalleMercadoPago } from "@/components/admin/DetalleMercadoPago";
+import { CajaMp } from "@/components/admin/ControlMp";
+import { controlarConMercadoPago } from "@/lib/mp-control";
 import { EditarDatosButton } from "@/components/admin/EditarDatosButton";
 import { nombreMedioDePago } from "@/lib/mp-detalle";
 import { numeroFormateado } from "@/lib/afip/factura";
@@ -45,6 +47,8 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
   if (!session) redirect("/admin/login");
 
   const { id } = await params;
+  // Primero Mercado Pago, despues el pedido: asi se lee con lo ultimo.
+  const mp = (await controlarConMercadoPago({ id })).get(id);
   const order = await prisma.order.findUnique({
     where: { id },
     include: {
@@ -360,6 +364,8 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                 {nombreMedioDePago(order.paymentMethod)}
               </InfoRow>
 
+              <CajaMp control={mp} />
+
               {/* MercadoPago: todo lo que haga falta para controlar la venta
                   sin tener que entrar al panel de MercadoPago. */}
               {order.mpPaymentId && <DetalleMercadoPago order={order} />}
@@ -398,7 +404,9 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                 <div className="text-[var(--muted)]">
                   {order.paidAt
                     ? `Pago confirmado el ${fechaHoraPedido(order.paidAt)}`
-                    : "Pago pendiente de confirmación manual."}
+                    : mp
+                      ? "Se confirma solo cuando Mercado Pago lo aprueba."
+                      : "Pago pendiente de confirmación manual."}
                 </div>
               )}
             </div>

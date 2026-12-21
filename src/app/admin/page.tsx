@@ -12,6 +12,8 @@ import {
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ArticulosDelPedido } from "@/components/admin/ArticulosDelPedido";
+import { EtiquetaMp } from "@/components/admin/ControlMp";
+import { controlarConMercadoPago } from "@/lib/mp-control";
 import { prisma } from "@/lib/db";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
 import { nombreMedioDePago } from "@/lib/mp-detalle";
@@ -35,6 +37,8 @@ export default async function AdminDashboard() {
   // actualiza?".
   const suc = await sucursalDelPanel().catch(() => null);
   const delLocal = suc ? { branchId: suc.id } : null;
+  // Antes de contar: los pedidos, al dia con Mercado Pago.
+  const mp = await controlarConMercadoPago({});
   const [totalProducts, activeProducts, lowStock, totalOrders, pendingOrders, customers] =
     await Promise.all([
       delLocal ? prisma.branchProduct.count({ where: delLocal }) : prisma.product.count(),
@@ -49,7 +53,9 @@ export default async function AdminDashboard() {
       prisma.customer.count(),
     ]);
 
-  // Ventas del mes (orders con status != pendiente/cancelado, del mes actual)
+  // Ventas del mes: sin los cancelados ni las compras de Mercado Pago que no
+  // se pagaron. El pedido se guarda antes de pagar: un intento abandonado se
+  // sumaba como venta (Damian, 21/12/2026).
   const firstDayOfMonth = new Date();
   firstDayOfMonth.setDate(1);
   firstDayOfMonth.setHours(0, 0, 0, 0);
@@ -58,6 +64,11 @@ export default async function AdminDashboard() {
     where: {
       createdAt: { gte: firstDayOfMonth },
       status: { notIn: ["cancelado"] },
+      OR: [
+        { paymentMethod: null },
+        { NOT: { paymentMethod: { startsWith: "mp_" } } },
+        { paidAt: { not: null } },
+      ],
     },
     select: { total: true },
   });
@@ -203,7 +214,10 @@ export default async function AdminDashboard() {
                       <ArticulosDelPedido items={o.items} />
                     </td>
                     <td className="px-5 py-3 font-semibold">{formatPrice(o.total)}</td>
-                    <td className="px-5 py-3 text-xs">{nombreMedioDePago(o.paymentMethod)}</td>
+                    <td className="px-5 py-3 text-xs">
+                      <div>{nombreMedioDePago(o.paymentMethod)}</div>
+                      <EtiquetaMp control={mp.get(o.id)} />
+                    </td>
                     <td className="px-5 py-3">
                       <StatusBadge status={o.status} />
                     </td>

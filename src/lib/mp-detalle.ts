@@ -101,6 +101,83 @@ export function problemaDelPagoMp(raw: unknown, total: number, medio: string | n
   return null;
 }
 
+/** Lo que hace falta de un pago, como lo da la busqueda de Mercado Pago. */
+export type PagoMp = {
+  id: number | string;
+  status: string;
+  external_reference?: string | null;
+  transaction_amount?: number;
+  coupon_amount?: number;
+  installments?: number;
+  date_created?: string;
+};
+
+export type ControlMp = {
+  estado: "pagado" | "revisar" | "espera" | "rechazado" | "devuelto" | "sin_pago" | "sin_respuesta";
+  texto: string;
+  /** La operacion, para buscarla en Mercado Pago. */
+  id: string | null;
+  monto: number | null;
+  mpStatus: string | null;
+};
+
+/** Que dice Mercado Pago de un pedido, mirando todos sus pagos. Un cliente
+ *  puede probar varias veces: vale el aprobado, aunque despues haya otro
+ *  rechazado. */
+export function controlarPago(
+  pagos: readonly PagoMp[],
+  o: { number: number; total: number; paymentMethod: string | null; createdAt: Date },
+): ControlMp {
+  // El numero de un pedido borrado se vuelve a usar: un pago de antes de que
+  // existiera este pedido no es suyo (con 10 minutos de margen por el reloj).
+  const desde = o.createdAt.getTime() - 10 * 60_000;
+  const suyos = pagos
+    .filter((p) => p.external_reference === String(o.number) && Date.parse(p.date_created ?? "") >= desde)
+    .sort((a, b) => Date.parse(b.date_created ?? "") - Date.parse(a.date_created ?? ""));
+  const con = (...estados: string[]) => suyos.filter((p) => estados.includes(p.status));
+  const arma = (estado: ControlMp["estado"], texto: string, p?: PagoMp): ControlMp => ({
+    estado,
+    texto,
+    id: p ? String(p.id) : null,
+    monto: p?.transaction_amount ?? null,
+    mpStatus: p?.status ?? null,
+  });
+
+  const aprobados = con("approved");
+  if (aprobados.length > 1)
+    return arma(
+      "revisar",
+      `Mercado Pago tiene ${aprobados.length} pagos aprobados de este pedido (operaciones ${aprobados.map((p) => p.id).join(" y ")}): puede haber pagado dos veces.`,
+      aprobados[0],
+    );
+  if (aprobados.length === 1) {
+    const problema = problemaDelPagoMp(aprobados[0], o.total, o.paymentMethod);
+    return problema
+      ? arma("revisar", `Mercado Pago lo aprobó, pero ${conPuntos(problema)}.`, aprobados[0])
+      : arma("pagado", "Mercado Pago confirma el pago.", aprobados[0]);
+  }
+  const devuelto = con("refunded", "charged_back")[0];
+  if (devuelto) return arma("devuelto", "Mercado Pago devolvió este pago. No lo prepares.", devuelto);
+  const espera = con("pending", "in_process", "authorized", "in_mediation")[0];
+  if (espera) return arma("espera", "Mercado Pago todavía está procesando el pago. No lo prepares todavía.", espera);
+  if (suyos[0]) return arma("rechazado", "Mercado Pago rechazó el pago. No lo prepares.", suyos[0]);
+  return arma("sin_pago", "Mercado Pago no tiene ningún pago de este pedido. No lo prepares.");
+}
+
+/** El estado del pedido cuando entra el pago. Uno que ya se esta preparando o
+ *  salio no vuelve atras. Uno cancelado si se reabre: entro plata. */
+export function estadoAlPagar(status: string): string {
+  return status === "pendiente" || status === "cancelado" ? "confirmado" : status;
+}
+
+/** Los montos de un motivo, con puntos de miles. */
+function conPuntos(motivo: string): string {
+  return motivo.replace(
+    /\$(\d+(?:\.\d+)?)/g,
+    (_, n: string) => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }),
+  );
+}
+
 /** Texto legible del medio de pago guardado en Order.paymentMethod. */
 export function nombreMedioDePago(paymentMethod: string | null): string {
   if (!paymentMethod) return "A coordinar";
@@ -121,11 +198,7 @@ export function nombreMedioDePago(paymentMethod: string | null): string {
  *  con puntos de miles. */
 export function motivoDeRevision(status: string | null, detalle: string | null): string | null {
   const m = status === "approved" ? /^REVISAR:\s*(.+)$/.exec(detalle ?? "") : null;
-  if (!m) return null;
-  return m[1].replace(
-    /\$(\d+(?:\.\d+)?)/g,
-    (_, n: string) => "$" + Number(n).toLocaleString("es-AR", { maximumFractionDigits: 2 }),
-  );
+  return m ? conPuntos(m[1]) : null;
 }
 
 /** Cómo se ve el estado de MercadoPago en castellano. */
