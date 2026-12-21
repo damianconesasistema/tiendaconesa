@@ -5,10 +5,11 @@ import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { business } from "@/lib/business";
 import { llenarReciboMP } from "@/lib/recibo-mercadopago";
+import { quienRecibe } from "@/lib/quien-recibe";
 
 // El "Recibo de entrega de producto" de MercadoPago, completado con los datos
-// del pedido, para imprimir y hacer firmar cuando el cliente retira en el
-// local. Ver src/lib/recibo-mercadopago.ts.
+// del pedido, para imprimir y hacer firmar a quien lo recibe, en el local o en
+// la puerta. Ver src/lib/recibo-mercadopago.ts.
 
 export async function GET(
   _req: NextRequest,
@@ -43,12 +44,14 @@ export async function GET(
     ? [b.address, b.city].filter(Boolean).join(", ")
     : `${business.address.street}, ${business.address.city}`;
 
+  const retira = order.shipping === "retiro";
+  const recibe = quienRecibe(order);
   const pdf = await llenarReciboMP(plantilla, {
-    nombre: `${order.customer.firstName} ${order.customer.lastName}`.trim(),
-    dni: order.customer.dni || null,
-    telefono: order.customer.phone,
+    nombre: recibe.nombre,
+    dni: recibe.dni || null,
+    telefono: recibe.telefono,
     direccion:
-      order.shipping === "retiro"
+      retira
         ? `Retira en el local: ${direccionLocal}`
         : [
             [order.street, order.streetNumber].filter(Boolean).join(" "),
@@ -66,9 +69,10 @@ export async function GET(
       : `Pedido #${order.number}`,
     apodoComprador: order.customer.email,
     apodoVendedor: b ? `${b.razonSocial || business.name} · ${b.name}` : business.name,
-    lugar: b?.city || business.address.city,
-    // La fecha de hoy: se imprime en el momento en que el cliente retira.
-    fecha: new Date(),
+    lugar: (!retira && order.locality) || b?.city || business.address.city,
+    // Si retira se imprime en el momento: va la de hoy. En un envio la pone
+    // quien firma.
+    fecha: retira ? new Date() : null,
   });
 
   return new NextResponse(new Uint8Array(pdf), {

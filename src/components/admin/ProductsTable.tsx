@@ -1,7 +1,7 @@
 "use client";
 
 import { nombreRubro, SIN_EXTRAS, type RubrosExtra } from "@/lib/rubros";
-import { repiteElCodigo } from "@/lib/sku";
+import { skuEnProductos } from "@/lib/sku";
 import { rutaAdminProducto, rutaProducto } from "@/lib/rutas-producto";
 import { useState, useTransition } from "react";
 import Link from "next/link";
@@ -614,11 +614,7 @@ export function ProductsTable({
                               0207/C3-CR"). El SKU solo se muestra aparte si
                               de verdad es otro codigo. */}
                           <span className="font-bold">
-                            SKU{" "}
-                            {p.sku && !repiteElCodigo(p.sku, p.itemId)
-                              ? `${p.sku} · `
-                              : ""}
-                            {p.itemId}
+                            SKU {skuEnProductos(p)}
                           </span>
                           {hasSale && (
                             <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[var(--brand-red)] px-1.5 py-0.5 text-[9px] font-black uppercase text-white">

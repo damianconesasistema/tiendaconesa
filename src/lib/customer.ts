@@ -23,6 +23,11 @@ export type Customer = {
   piso: string;
   reference: string;
   notes: string;
+  /** Si lo recibe (o lo retira) otra persona, y sus datos. */
+  recibeOtro: boolean;
+  recibeNombre: string;
+  recibeDni: string;
+  recibeTelefono: string;
 };
 
 export const emptyCustomer: Customer = {
@@ -41,6 +46,10 @@ export const emptyCustomer: Customer = {
   piso: "",
   reference: "",
   notes: "",
+  recibeOtro: false,
+  recibeNombre: "",
+  recibeDni: "",
+  recibeTelefono: "",
 };
 
 const STORAGE_KEY = "conesa.customer.v1";

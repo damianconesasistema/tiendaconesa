@@ -92,6 +92,14 @@ export function buildOrderMessage(
     );
     if (c.reference) lines.push(`• Referencia: ${c.reference}`);
   }
+  // Quien lo recibe, si no es quien compra.
+  if (c.recibeOtro) {
+    lines.push("");
+    lines.push(c.shipping === "retiro" ? "*Lo retira:*" : "*Lo recibe:*");
+    lines.push(`• Nombre: ${c.recibeNombre}`);
+    lines.push(`• DNI: ${c.recibeDni}`);
+    lines.push(`• Teléfono: ${c.recibeTelefono}`);
+  }
 
   if (c.notes) {
     lines.push("");

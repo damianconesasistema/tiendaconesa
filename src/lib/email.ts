@@ -208,6 +208,8 @@ export async function mailVentaInterna(opts: {
     email: string;
     telefono: string;
   };
+  /** Quien recibe o retira: puede no ser quien compra. */
+  recibe: { nombre: string; dni: string; telefono: string };
   envio: {
     retira: boolean;
     /** El envio no se cobra (compra desde el tope, dentro del mapa). */
@@ -237,6 +239,7 @@ export async function mailVentaInterna(opts: {
         ? `${formatPrice(opts.costoEnvio)}, cobrado con el pedido`
         : "A coordinar con el cliente";
   const nombreCompleto = `${c.nombre} ${c.apellido}`.trim();
+  const quien = [opts.recibe.nombre, `DNI ${opts.recibe.dni || "-"}`, `Tel ${opts.recibe.telefono || "-"}`];
 
   const fila = (etiqueta: string, valor: string) =>
     `<tr>
@@ -270,6 +273,7 @@ export async function mailVentaInterna(opts: {
     <h2 style="margin:0 0 8px;font-size:16px">Entrega y pago</h2>
     <table style="width:100%;border-collapse:collapse;margin:0 0 20px">
       ${fila("Entrega", domicilio)}
+      ${fila(e.retira ? "Retira" : "Recibe", quien.map(esc).join("<br>"))}
       ${cobroEnvio ? fila("Envío", cobroEnvio) : ""}
       ${e.referencia ? fila("Referencia", e.referencia) : ""}
       ${e.notas ? fila("Aclaraciones", e.notas) : ""}
@@ -298,7 +302,8 @@ Tel: ${c.telefono}
 Mail: ${c.email}
 
 ENTREGA
-${domicilio}${cobroEnvio ? `
+${domicilio}
+${e.retira ? "Retira" : "Recibe"}: ${quien.join(" - ")}${cobroEnvio ? `
 Envio: ${cobroEnvio}` : ""}${e.referencia ? `
 Referencia: ${e.referencia}` : ""}${e.notas ? `
 Aclaraciones: ${e.notas}` : ""}

@@ -19,6 +19,9 @@ type Datos = {
   street: string | null;
   streetNumber: string | null;
   reference: string | null;
+  recibeNombre: string | null;
+  recibeDni: string | null;
+  recibeTelefono: string | null;
 };
 
 export function EditarDatosButton({
@@ -41,6 +44,9 @@ export function EditarDatosButton({
     street: datos.street ?? "",
     streetNumber: datos.streetNumber ?? "",
     reference: datos.reference ?? "",
+    recibeNombre: datos.recibeNombre ?? "",
+    recibeDni: datos.recibeDni ?? "",
+    recibeTelefono: datos.recibeTelefono ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [pendiente, startTransition] = useTransition();
@@ -97,6 +103,18 @@ export function EditarDatosButton({
               <Campo label="Número" value={form.streetNumber} onChange={set("streetNumber")} />
               <Campo label="Localidad" value={form.locality} onChange={set("locality")} />
               <Campo label="Referencia" value={form.reference} onChange={set("reference")} />
+            </div>
+
+            <h3 className="mt-5 text-sm font-bold">Si lo recibe o lo retira otra persona</h3>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Dejalo vacío si es quien compró.
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <Campo label="Nombre y apellido" value={form.recibeNombre} onChange={set("recibeNombre")} />
+              </div>
+              <Campo label="DNI de quien recibe" value={form.recibeDni} onChange={set("recibeDni")} />
+              <Campo label="Teléfono de quien recibe" value={form.recibeTelefono} onChange={set("recibeTelefono")} />
             </div>
 
             {error && (

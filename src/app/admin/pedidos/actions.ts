@@ -5,6 +5,7 @@ import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
+import { datosDeQuienRecibe, revisarQuienRecibe } from "@/lib/quien-recibe";
 
 const VALID_STATUSES = [
   "pendiente",
@@ -198,6 +199,10 @@ async function actualizarDatosPedido__(
     street?: string;
     streetNumber?: string;
     reference?: string;
+    /** Si recibe otra persona. Los tres vacios: recibe quien compra. */
+    recibeNombre?: string;
+    recibeDni?: string;
+    recibeTelefono?: string;
   },
 ): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
@@ -213,6 +218,15 @@ async function actualizarDatosPedido__(
 
   const email = datos.email.trim().toLowerCase();
   if (email && !email.includes("@")) return { error: "El mail no es válido" };
+
+  const otra = {
+    nombre: datos.recibeNombre ?? "",
+    dni: datos.recibeDni ?? "",
+    telefono: datos.recibeTelefono ?? "",
+  };
+  const hayOtra = Object.values(otra).some((v) => v.trim());
+  const falta = hayOtra ? Object.values(revisarQuienRecibe(otra)) : [];
+  if (falta.length) return { error: `De quien recibe falta o está mal: ${falta.join(", ")}.` };
 
   try {
     const order = await prisma.order.findUnique({
@@ -239,6 +253,7 @@ async function actualizarDatosPedido__(
           street: datos.street?.trim() || null,
           streetNumber: datos.streetNumber?.trim() || null,
           reference: datos.reference?.trim() || null,
+          ...datosDeQuienRecibe(hayOtra ? otra : null),
         },
       }),
     ]);

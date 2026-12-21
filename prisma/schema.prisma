@@ -135,6 +135,11 @@ model Order {
   floor        String?
   reference    String?
   notes        String?
+  // Quien recibe o retira, si no es quien compra. Vacio = quien compra
+  // (src/lib/quien-recibe.ts, migracion 83).
+  recibeNombre   String?
+  recibeDni      String?
+  recibeTelefono String?
   // La zona del mapa de Mercado Envios Flex que eligio el cliente
   // ("La Matanza", "CABA"). Buenos Aires solo envia dentro de ese mapa
   // (src/lib/zona-envio.ts); va en la etiqueta para el repartidor.

@@ -5,6 +5,7 @@ import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { business } from "@/lib/business";
 import { dibujarEtiqueta } from "@/lib/etiqueta-envio";
+import { quienRecibe } from "@/lib/quien-recibe";
 
 // Etiqueta de envío, 10x15 cm. El dibujo esta en src/lib/etiqueta-envio.ts;
 // aca solo se juntan los datos del pedido.
@@ -50,17 +51,15 @@ export async function GET(
     telefono: b ? b.phone || b.whatsapp || null : business.phone.display,
   };
 
+  const recibe = quienRecibe(order);
   const pdf = await dibujarEtiqueta({
     numero: order.number,
     fecha: order.createdAt,
     retira: order.shipping === "retiro",
     envioGratis: order.envioGratis,
     costoEnvio: order.shippingCost,
-    destinatario: {
-      nombre: `${order.customer.firstName} ${order.customer.lastName}`.trim(),
-      telefono: order.customer.phone,
-      dni: order.customer.dni || null,
-    },
+    destinatario: { nombre: recibe.nombre, telefono: recibe.telefono, dni: recibe.dni || null },
+    compro: recibe.esOtro ? `${order.customer.firstName} ${order.customer.lastName}`.trim() : null,
     domicilio: {
       calle: order.street,
       numero: order.streetNumber,

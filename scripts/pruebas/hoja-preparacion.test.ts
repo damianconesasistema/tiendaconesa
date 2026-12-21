@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { avisoDePago, renglonesParaPreparar } from "../../src/lib/hoja-preparacion-reglas.ts";
-import { skuParaMostrar } from "../../src/lib/sku.ts";
+import { piezasParaBuscar, skuParaMostrar } from "../../src/lib/sku.ts";
 
 const punto = new Map([
   ["90001", { tit: "DEPOSITO DE PRUEBA", fab: "D-1" }],
@@ -13,7 +13,7 @@ const punto = new Map([
 ]);
 const item = (qty: number, title: string, p: { sku?: string | null; itemId: string; codigoSistema?: string | null }) => {
   const product = { sku: null, codigoSistema: null, ...p };
-  return { qty, title, sku: skuParaMostrar(product), product };
+  return { qty, title, sku: skuParaMostrar(product), piezas: piezasParaBuscar(product), product };
 };
 
 test("un articulo suelto lleva cantidad, SKU, titulo y el codigo de fabrica de Punto", () => {
@@ -28,6 +28,12 @@ test("el combo se abre en sus piezas, por la cantidad vendida", () => {
     { cant: 2, cod: "90001", titulo: "DEPOSITO DE PRUEBA", fab: "D-1" },
     { cant: 2, cod: "90002", titulo: "INODORO DE PRUEBA", fab: "I-1" },
   ]);
+});
+
+test("el combo con los codigos corregidos en el SKU se abre con esos", () => {
+  const [r] = renglonesParaPreparar([item(1, "Combo", { sku: "90001+90010", itemId: "90001+77777" })], punto);
+  assert.equal(r.sku, "90001 + 90010");
+  assert.deepEqual(r.piezas.map((p) => [p.cod, p.titulo]), [["90001", "DEPOSITO DE PRUEBA"], ["90010", "CANILLA DE PRUEBA"]]);
 });
 
 test("una pieza que no esta en Punto se avisa, no se calla", () => {

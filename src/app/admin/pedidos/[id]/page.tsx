@@ -14,6 +14,7 @@ import {
   Clock,
   Tag,
   ClipboardList,
+  PenLine,
 } from "lucide-react";
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
@@ -28,6 +29,7 @@ import { DetalleMercadoPago } from "@/components/admin/DetalleMercadoPago";
 import { EditarDatosButton } from "@/components/admin/EditarDatosButton";
 import { nombreMedioDePago } from "@/lib/mp-detalle";
 import { numeroFormateado } from "@/lib/afip/factura";
+import { quienRecibe } from "@/lib/quien-recibe";
 
 export const metadata: Metadata = {
   title: "Pedido · Panel Admin",
@@ -53,6 +55,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
     },
   });
   if (!order) notFound();
+  const recibe = quienRecibe(order);
 
   return (
     <AdminShell username={session.username} active="pedidos">
@@ -131,6 +134,9 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
             street: order.street,
             streetNumber: order.streetNumber,
             reference: order.reference,
+            recibeNombre: order.recibeNombre,
+            recibeDni: order.recibeDni,
+            recibeTelefono: order.recibeTelefono,
           }}
         />
         {/* La hoja para juntar la mercaderia: SKU, cantidades y los combos
@@ -153,19 +159,18 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
           <Tag className="h-4 w-4" />
           Etiqueta
         </a>
-        {/* El recibo de MercadoPago para que firme el que retira: es la
-            prueba si despues desconoce el pago con la tarjeta. */}
-        {order.shipping === "retiro" && (
-          <a
-            href={`/api/admin/pedidos/${order.id}/recibo`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-foreground transition-colors hover:border-[var(--brand-black)]"
-          >
-            <Tag className="h-4 w-4" />
-            Recibo de retiro
-          </a>
-        )}
+        {/* El recibo de MercadoPago para que firme quien recibe, en el local
+            o en la puerta: es la prueba si despues desconocen el pago con la
+            tarjeta. Hasta el 21/12/2026 salia solo si retiraba. */}
+        <a
+          href={`/api/admin/pedidos/${order.id}/recibo`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-bold text-foreground transition-colors hover:border-[var(--brand-black)]"
+        >
+          <PenLine className="h-4 w-4" />
+          Recibo para firmar
+        </a>
         <div className="ml-auto">
           <DeleteOrderButton
             orderId={order.id}
@@ -316,6 +321,33 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                 </InfoRow>
               </div>
             )}
+          </section>
+
+          {/* Quien lo recibe o lo retira: puede no ser quien compra. */}
+          <section className="rounded-2xl border border-[var(--border)] bg-white p-6 shadow-sm">
+            <h2 className="font-display text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+              {order.shipping === "retiro" ? "Quién retira" : "Quién recibe"}
+            </h2>
+            <div className="mt-3 space-y-2 text-sm">
+              <InfoRow icon={User}>
+                {recibe.nombre}
+                {recibe.esOtro && (
+                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+                    No es quien compró
+                  </span>
+                )}
+              </InfoRow>
+              <InfoRow icon={FileText}>DNI {recibe.dni || "sin cargar"}</InfoRow>
+              <InfoRow icon={Phone}>
+                {recibe.telefono ? (
+                  <a href={`tel:${recibe.telefono}`} className="hover:text-[var(--brand-red)]">
+                    {recibe.telefono}
+                  </a>
+                ) : (
+                  "Teléfono sin cargar"
+                )}
+              </InfoRow>
+            </div>
           </section>
 
           {/* Pago */}

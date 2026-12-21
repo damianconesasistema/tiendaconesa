@@ -16,6 +16,7 @@ import {
 import { useCart, useCompraDirecta, lineaDe } from "@/lib/cart";
 import { gaArrancarCheckout } from "@/lib/ga";
 import { useCustomer, emptyCustomer } from "@/lib/customer";
+import { revisarQuienRecibe } from "@/lib/quien-recibe";
 import { localidadesPorZona } from "@/lib/traslasierra";
 import {
   envioDe,
@@ -210,6 +211,16 @@ export function CheckoutPage({
       if (!customer.streetNumber.trim()) e.streetNumber = "Requerido";
       if (enMapa && !customer.piso.trim()) e.piso = "Si es casa, poné Casa";
       if (!customer.reference.trim()) e.reference = "Requerido";
+    }
+    if (customer.recibeOtro) {
+      const r = revisarQuienRecibe({
+        nombre: customer.recibeNombre,
+        dni: customer.recibeDni,
+        telefono: customer.recibeTelefono,
+      });
+      if (r.nombre) e.recibeNombre = r.nombre;
+      if (r.dni) e.recibeDni = r.dni;
+      if (r.telefono) e.recibeTelefono = r.telefono;
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -659,6 +670,62 @@ export function CheckoutPage({
                   />
                 </div>
               )}
+
+              {/* Quien lo recibe. Casi siempre es quien compra; si no, hacen
+                  falta sus datos para entregarlo (Damian, 21/12/2026). */}
+              <fieldset className="mt-6">
+                <legend className="font-display text-xs font-bold uppercase tracking-wider text-[var(--muted)]">
+                  {customer.shipping === "retiro" ? "¿Quién lo retira?" : "¿Quién lo recibe?"}
+                </legend>
+                <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+                  {[
+                    { otro: false, texto: "Yo" },
+                    { otro: true, texto: "Otra persona" },
+                  ].map((o) => (
+                    <label key={o.texto} className="flex cursor-pointer items-center gap-2 py-1 text-sm">
+                      <input
+                        type="radio"
+                        name="quien-recibe"
+                        checked={customer.recibeOtro === o.otro}
+                        onChange={() => setCustomer({ ...customer, recibeOtro: o.otro })}
+                        className="h-4 w-4 accent-[var(--brand-red)]"
+                      />
+                      {o.texto}
+                    </label>
+                  ))}
+                </div>
+                {customer.recibeOtro && (
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <Field
+                        label="Nombre y apellido"
+                        value={customer.recibeNombre}
+                        onChange={(v) => setCustomer({ ...customer, recibeNombre: v })}
+                        error={errors.recibeNombre}
+                        autoComplete="off"
+                      />
+                    </div>
+                    <Field
+                      label="DNI"
+                      value={customer.recibeDni}
+                      onChange={(v) => setCustomer({ ...customer, recibeDni: v })}
+                      error={errors.recibeDni}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="Sin puntos. Ej: 30123456"
+                    />
+                    <Field
+                      label="Teléfono"
+                      value={customer.recibeTelefono}
+                      onChange={(v) => setCustomer({ ...customer, recibeTelefono: v })}
+                      error={errors.recibeTelefono}
+                      inputMode="tel"
+                      autoComplete="off"
+                      placeholder="Ej: 3544 55 1234"
+                    />
+                  </div>
+                )}
+              </fieldset>
             </section>
 
             {/* NOTAS */}

@@ -12,6 +12,8 @@ export type ItemDelPedido = {
   title: string;
   /** El que se muestra en el panel (skuParaMostrar, en sku.ts). */
   sku: string;
+  /** Las piezas, si es un combo de la web (piezasParaBuscar, en sku.ts). */
+  piezas: string[] | null;
   product: { sku: string | null; itemId: string; codigoSistema: string | null } | null;
 };
 /** titulo null: ese codigo no esta en Punto. */
@@ -43,8 +45,8 @@ export function renglonesParaPreparar(
     const p = it.product;
     const art = p ? enPunto(p, punto) : null;
     const partes: { cod: string; cant: number }[] =
-      p && p.itemId.includes("+")
-        ? p.itemId.split("+").map((c) => ({ cod: c.trim(), cant: 1 })).filter((x) => x.cod)
+      it.piezas
+        ? it.piezas.map((cod) => ({ cod, cant: 1 }))
         : (art?.combo?.piezas ?? []).map((x) => ({ cod: String(x.cod), cant: Number(x.cant) || 1 }));
     const juntas = new Map<string, number>();
     for (const x of partes) juntas.set(x.cod, (juntas.get(x.cod) ?? 0) + x.cant);

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.123";
+export const APP_VERSION = "V.0.12.124";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.124",
+    date: "2026-12-21",
+    changes: [
+      "Pedidos de la tienda: ahora figura quién recibe o retira, con nombre completo, DNI y teléfono. Al comprar se elige «Yo» u «Otra persona», y si es otra se piden sus tres datos. Sale en la ficha del pedido, la hoja de preparación, la etiqueta, el recibo para firmar y el mail de aviso de venta. En un pedido ya hecho se carga desde Editar datos. La factura sigue a nombre de quien compra.",
+      "El recibo de Mercado Pago, completo y listo para que lo firme quien recibe, está en todos los pedidos con el botón «Recibo para firmar». Antes salía solo si retiraban en el local. En los envíos la fecha queda en blanco, para escribirla al entregar.",
+      "Combos Onix: el SKU de las piezas pasa a los códigos que existen en Punto (asiento P06-004, bidet de 3 agujeros P06-034, bidet de 1 agujero P06-033). No cambian el precio ni el link del combo.",
+    ],
+  },
   {
     version: "V.0.12.123",
     date: "2026-12-21",

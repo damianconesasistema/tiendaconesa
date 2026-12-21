@@ -5,7 +5,8 @@ import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { business } from "@/lib/business";
 import { fechaHoraPedido } from "@/lib/order";
-import { skuParaMostrar } from "@/lib/sku";
+import { piezasParaBuscar, skuParaMostrar } from "@/lib/sku";
+import { quienRecibe } from "@/lib/quien-recibe";
 import { leerArticulos } from "@/lib/punto-articulos";
 import { dibujarHojaPreparacion } from "@/lib/hoja-preparacion";
 import { avisoDePago, renglonesParaPreparar } from "@/lib/hoja-preparacion-reglas";
@@ -71,20 +72,26 @@ export async function GET(
           ].filter(Boolean),
         };
 
+  const recibe = quienRecibe(order);
   const pdf = await dibujarHojaPreparacion({
     numero: order.number,
     fecha: fechaHoraPedido(order.createdAt),
     sucursal: b?.name ?? null,
     pago: avisoDePago(order),
-    cliente: {
-      nombre: `${order.customer.firstName} ${order.customer.lastName}`.trim(),
-      telefono: order.customer.phone,
-      dni: order.customer.dni || null,
-    },
+    recibe: { titulo: order.shipping === "retiro" ? "Retira" : "Recibe", ...recibe },
+    compro: recibe.esOtro
+      ? `${order.customer.firstName} ${order.customer.lastName}`.trim() + ` · Tel: ${order.customer.phone}`
+      : null,
     entrega,
     notas: order.notes,
     renglones: renglonesParaPreparar(
-      order.items.map((i) => ({ qty: i.qty, title: i.title, sku: skuParaMostrar(i.product), product: i.product })),
+      order.items.map((i) => ({
+        qty: i.qty,
+        title: i.title,
+        sku: skuParaMostrar(i.product),
+        piezas: i.product ? piezasParaBuscar(i.product) : null,
+        product: i.product,
+      })),
       punto,
     ),
     logo,

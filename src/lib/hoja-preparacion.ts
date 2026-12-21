@@ -14,7 +14,10 @@ export type DatosHoja = {
   fecha: string;
   sucursal: string | null;
   pago: { tono: "ok" | "ojo" | "mal"; texto: string };
-  cliente: { nombre: string; telefono: string; dni?: string | null };
+  /** Quien recibe o retira, con sus datos completos. */
+  recibe: { titulo: string; nombre: string; dni: string; telefono: string };
+  /** Quien compro, solo si es otra persona: "Nombre · Tel: ...". */
+  compro?: string | null;
   /** "Retira en el local" o "Envío a domicilio", y los renglones de abajo. */
   entrega: { titulo: string; detalle: string[] };
   notas?: string | null;
@@ -89,7 +92,7 @@ export function dibujarHojaPreparacion(d: DatosHoja): Promise<Buffer> {
   doc.font("Helvetica-Bold").fontSize(11).fillColor("#FFFFFF").text(d.pago.texto, M, y + 7, { width: util, align: "center" });
   y += 36;
 
-  // --- Cliente y entrega, en dos columnas.
+  // --- Quien lo recibe y donde, en dos columnas.
   const mitad = (util - 20) / 2;
   const bloque = (x: number, titulo: string, fuerte: string, resto: string[]) => {
     doc.font("Helvetica").fontSize(8).fillColor(GRIS).text(titulo, x, y, { width: mitad });
@@ -98,9 +101,10 @@ export function dibujarHojaPreparacion(d: DatosHoja): Promise<Buffer> {
     for (const t of resto) doc.text(t, x, doc.y + 1, { width: mitad });
     return doc.y;
   };
-  const y1 = bloque(M, "CLIENTE", d.cliente.nombre, [
-    `Tel: ${d.cliente.telefono}`,
-    ...(d.cliente.dni ? [`DNI: ${d.cliente.dni}`] : []),
+  const y1 = bloque(M, d.recibe.titulo.toUpperCase(), d.recibe.nombre, [
+    `DNI: ${d.recibe.dni || "falta"}`,
+    `Tel: ${d.recibe.telefono || "falta"}`,
+    ...(d.compro ? [`Compró: ${d.compro}`] : []),
   ]);
   const y2 = bloque(M + mitad + 20, "ENTREGA", d.entrega.titulo, d.entrega.detalle);
   y = Math.max(y1, y2) + 12;

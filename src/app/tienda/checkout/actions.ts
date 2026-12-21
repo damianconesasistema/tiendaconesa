@@ -20,6 +20,7 @@ import { codigoDeAhora } from "@/lib/codigo-viejo";
 import { opcionValida } from "@/lib/etiquetas";
 import { sucursalQueVende, hayTiendaAbierta } from "@/lib/sucursal";
 import { articulosParaVender } from "@/lib/catalogo";
+import { datosDeQuienRecibe, quienRecibe, revisarQuienRecibe } from "@/lib/quien-recibe";
 
 type Result =
   | { ok: true; orderId: string; orderNumber: number }
@@ -64,6 +65,20 @@ export async function createOrder(
   // el mismo camino que ya usaba el que lo escribia, no cambia nada en ARCA.
   if (!/^\d{7,8}$/.test(String(customer.dni ?? "").replace(/\D/g, "")))
     return { ok: false, error: "Falta el DNI (7 u 8 números)." };
+  // Si lo recibe otra persona, van sus tres datos.
+  const otraPersona = customer.recibeOtro
+    ? {
+        nombre: String(customer.recibeNombre ?? ""),
+        dni: String(customer.recibeDni ?? ""),
+        telefono: String(customer.recibeTelefono ?? ""),
+      }
+    : null;
+  if (otraPersona && Object.keys(revisarQuienRecibe(otraPersona)).length > 0)
+    return {
+      ok: false,
+      error: `Faltan datos de quien ${customer.shipping === "retiro" ? "retira" : "recibe"} el pedido: nombre y apellido, DNI y teléfono.`,
+    };
+  const recibe = datosDeQuienRecibe(otraPersona);
   if (customer.shipping === "envio") {
     if (enMapa && !String(customer.piso ?? "").trim())
       return { ok: false, error: "Falta el piso / depto (si es casa, poné Casa)." };
@@ -231,6 +246,7 @@ export async function createOrder(
         envioGratis,
         reference: customer.reference || null,
         notes: customer.notes || null,
+        ...recibe,
         // Guardar el metodo REAL. Antes caia todo lo que no fuera "tarjeta"
         // en "whatsapp", asi que un pedido de MercadoPago quedaba registrado
         // como coordinado por WhatsApp.
@@ -337,6 +353,7 @@ export async function createOrder(
             email: customer.email.trim().toLowerCase(),
             telefono: customer.phone.trim(),
           },
+          recibe: quienRecibe({ ...recibe, customer }),
           envio: {
             retira: customer.shipping === "retiro",
             gratis: envioGratis,

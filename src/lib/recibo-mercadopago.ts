@@ -1,7 +1,9 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 
 // El "Recibo de entrega de producto" de MercadoPago, completado con los datos
-// del pedido, para imprimir cuando el cliente RETIRA en el local.
+// del pedido, para que lo firme quien recibe: el que retira en el local o el
+// que abre la puerta en un envio (Damian, 21/12/2026: "completado para que
+// firme el cliente", "o quien recibe en este caso").
 //
 // Es la prueba que pide MercadoPago si el titular de la tarjeta desconoce el
 // pago (contracargo): "MercadoPago presentara este documento". Damian lo pidio
@@ -15,6 +17,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 // la pone el que retira, delante del vendedor, que corrobora el DNI.
 
 export type DatosRecibo = {
+  /** Los datos de quien recibe: es lo que pide el formulario. */
   nombre: string;
   dni: string | null;
   telefono: string;
@@ -25,7 +28,9 @@ export type DatosRecibo = {
   apodoComprador: string;
   apodoVendedor: string;
   lugar: string;
-  fecha: Date;
+  /** null: se deja la raya para escribirla a mano. En un envio se imprime
+   *  antes de saber que dia se entrega. */
+  fecha: Date | null;
 };
 
 // Donde va cada dato, en puntos desde abajo a la izquierda (hoja carta,
@@ -119,7 +124,11 @@ export async function llenarReciboMP(plantilla: Uint8Array, d: DatosRecibo): Pro
   escribir(
     page,
     font,
-    `${d.lugar}, ${d.fecha.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })}`,
+    `${d.lugar}, ${
+      d.fecha
+        ? d.fecha.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })
+        : "____ / ____ / ________"
+    }`,
     POS.lugarFecha,
     10,
   );
