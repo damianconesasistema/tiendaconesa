@@ -27,7 +27,7 @@ const AYUDAS = ANUM + `
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const L: any = new Function(AYUDAS + trozo("listas-prov") +
-  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero, cxConDescr };")();
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero, cxConDescr, codigosPdf, cxIndiceFab, cxArtsDeCodigo };")();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
 
@@ -552,4 +552,58 @@ test("columnas recordadas sin la descripción: se usa la adivinada", () => {
   assert.equal(L.cxConDescr(Object.assign({ descr: 3 }, guardada), { descr: 2 }).descr, 3, "la guardada gana");
   assert.equal(L.cxConDescr(guardada, { descr: -1 }).descr, undefined, "si no se adivinó, como antes");
   assert.equal(guardada.hasOwnProperty("descr"), false, "la guardada no se toca");
+});
+
+/* V.0.12.119: RedEco y Koden mandan PDF con un renglón por artículo: el
+   código, la medida, el embalaje y el precio unitario al final. El texto del
+   PDF no trae las celdas vacías y los títulos vienen partidos en tres
+   renglones: no hay fila de títulos y la grilla perdía los códigos. */
+const RENGLONES_PDF = [
+  ["LISTA DE PRECIOS"], ["Revisión Nº 9 / Diciembre 2026"], ["VE-X01-R1 - Rev 2"], ["CAÑOS INVENTADOS"],
+  ["Embalaje", "Precio"], ["Descripción", "Vista", "Código Unidad", "Ø"], ["Bolsa", "Bolsón", "Unitario"],
+  ["QX12320", "32", "10", "1.111,11"],
+  ["Caño inventado"],
+  ["QX12400", "40", "5", "12.345,67"],
+  ["Flexible inventado", "QF12500", "M 1/2\" - H 1/2\"", "50 cm", "10", "50", "2.222,22"],
+  ["QX1100", "1\"", "10 m", "10", "100", "333,33"],
+  ["CODOS INVENTADOS"],
+  ["QC20000", "20", "25", "300", "444,44"],
+  ["PLAZO DE ENTREGA MÁXIMO: 5 DÍAS HÁBILES"], ["Página 2 de 2"],
+];
+
+test("PDF con un renglón por artículo (RedEco, Koden): código, descripción y el precio del final", () => {
+  const t = L.codigosPdf(RENGLONES_PDF);
+  assert.deepEqual(t[0], ["Código", "Descripción", "Precio"]);
+  assert.deepEqual(t.slice(1).map((f: unknown[]) => [f[0], f[2]]),
+    [["QX12320", 1111.11], ["QX12400", 12345.67], ["QF12500", 2222.22], ["QX1100", 333.33], ["QC20000", 444.44]],
+    "el precio es el del final (no el embalaje ni la medida), con la coma decimal");
+  assert.match(t[3][1], /CAÑOS INVENTADOS.*Flexible inventado.*1\/2/, "la sección, lo de adelante del código y la medida");
+  assert.match(t[5][1], /^CODOS INVENTADOS/, "cada uno con su sección");
+  assert.equal(L.cxHayCabecera(t), true, "queda con fila de títulos");
+});
+
+test("PDF sin códigos (METALCOR) o con pocos: el lector por renglones no se mete", () => {
+  assert.deepEqual(L.codigosPdf([["PUERTAS INVENTADAS"], ["15 X 15", "$ 1000.00"], ["20 X 20", "$ 1100.00"]]), []);
+  assert.deepEqual(L.codigosPdf(RENGLONES_PDF.slice(0, 10)), [], "con dos artículos no alcanza");
+});
+
+/* V.0.12.119: dos artículos de Punto con el mismo código de fabricante
+   (REDECO tiene el TR63400 dos veces). Antes ese código de la lista salía
+   como «no cargado»; ahora van los dos, para revisar. */
+test("el código de fabricante que tienen dos artículos: van los dos (antes salía «no cargado»)", () => {
+  const uno = { cod: "9001", prov: "MARCA INVENTADA", fab: "QT6340 0" };
+  const dos = { cod: "9002", prov: "MARCA INVENTADA", fab: "QT63400" };
+  const solo = { cod: "9003", prov: "MARCA INVENTADA", fab: "QC20000" };
+  const deMarca = new Map([uno, dos, solo].map(a => [a.cod, a]));
+  const porFab = L.cxIndiceFab(deMarca.values(), L.cxFabsDe);
+  assert.deepEqual(L.cxArtsDeCodigo("QT63400", deMarca, porFab), { arts: [uno, dos], porFab: "QT63400" });
+  assert.deepEqual(L.cxArtsDeCodigo("qc 20000", deMarca, porFab), { arts: [solo], porFab: "qc 20000" }, "el de uno solo, como antes");
+  assert.deepEqual(L.cxArtsDeCodigo("9003", deMarca, porFab), { arts: [solo], porFab: "" }, "el código de Punto primero");
+  assert.deepEqual(L.cxArtsDeCodigo("QX99999", deMarca, porFab), { arts: [], porFab: "" });
+});
+
+test("PDF con dos precios por renglón (lista y con IVA): el lector por renglones no elige, sigue como antes", () => {
+  const dos = [["QX12320", "32", "1.000,00", "1.210,00"], ["QX12400", "40", "2.000,00", "2.420,00"], ["QX12500", "50", "3.000,00", "3.630,00"],
+    ["QX12630", "63", "4.000,00", "4.840,00"], ["QX12750", "75", "5.000,00", "6.050,00"], ["QX20200", "20", "6.000,00", "7.260,00"]];
+  assert.deepEqual(L.codigosPdf(dos), []);
 });

@@ -21726,6 +21726,31 @@ function cxCruzarPorPrecio(filas, col, arts){
   return { filas: salida, col: { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: !!col.conIva }, dudosos, cruzados, aumento };
 }
 
+/** V.0.12.119: una lista en PDF con un renglón por artículo, el código y el
+    precio unitario al final (RedEco, Koden: "QX20200 20 20 1.234,56"). El
+    texto del PDF no trae las celdas vacías y los títulos vienen partidos en
+    tres renglones ("Embalaje Precio" / "Descripción Vista Código" / "Bolsa
+    Bolsón Unitario"): no hay fila de títulos, y la grilla perdía los códigos.
+    Se arma Código, Descripción (la sección, lo de adelante del código y la
+    medida) y Precio. [] si no hay al menos 5 renglones así. */
+function codigosPdf(filas){
+  const esCod = s => { const t = cxT(s).toUpperCase();
+    return t.length >= 4 && t.length <= 24 && /^[A-Z][A-Z0-9./-]*$/.test(t) &&
+      (t.match(/[A-Z]/g) || []).length >= 2 && (t.match(/\\d/g) || []).length >= 2; };
+  const esPre = s => /^\\$?\\s*\\d{1,3}(\\.\\d{3})*,\\d{2}$/.test(cxT(s));
+  const out = [["Código", "Descripción", "Precio"]];
+  let seccion = "";
+  for(const f of filas || []){
+    const c = (f || []).map(cxT).filter(Boolean), i = c.findIndex(esCod), p = c.length - 1;
+    // Un solo precio en el renglón: con dos (lista y con IVA) no se elige acá.
+    if(i >= 0 && p > i && esPre(c[p]) && !c.slice(i + 1, p).some(esPre)){
+      const medida = c.slice(i + 1, p).filter(x => /[a-z"”]/i.test(x) && !/^\\d+\\s*\\(/.test(x));
+      out.push([c[i].toUpperCase(), [seccion].concat(c.slice(0, i), medida).filter(Boolean).join(" "), aNum(c[p])]);
+    } else if(c.length === 1 && /[A-ZÁÉÍÓÚÑ]{3}/.test(c[0]) && c[0] === c[0].toUpperCase() && !/\\d/.test(c[0])) seccion = c[0];
+  }
+  return out.length > 5 ? out : [];
+}
+
 /** Una lista en PDF sin códigos, por secciones (METALCOR). Cada precio ("$
     9876.54", "$ 1.234,56", "$4321.00neto") sale con su sección, el
     subtítulo ("ACERO INOXIDABLE", "PESADAS") y lo que dice su renglón; igual
@@ -21890,6 +21915,26 @@ function cxCruzarPorNumero(filas, col, arts){
 const cxConDescr = (guardada, g) => Object.assign({}, guardada,
   guardada.descr == null && g && g.descr != null && g.descr >= 0 ? { descr: g.descr } : {});
 
+/** V.0.12.119: los artículos de cada código de fabricante, todos (no solo el
+    primero): REDECO tiene el TR63400 en dos artículos. */
+function cxIndiceFab(arts, fabsDe){
+  const idx = new Map();
+  for(const a of arts) for(const k of fabsDe(a)){
+    if(!idx.has(k)) idx.set(k, []);
+    if(!idx.get(k).includes(a)) idx.get(k).push(a);
+  }
+  return idx;
+}
+/** Los artículos de Punto de un código de la lista: el del código de Punto
+    o los del código de fabricante. Si ese lo tienen varios van todos, para
+    revisar; antes el código salía como "no cargado". porFab es el código de
+    la lista cuando se encontró por el de fabricante. */
+function cxArtsDeCodigo(codX, deMarca, idx){
+  const a = deMarca.get(cxT(codX).toUpperCase());
+  if(a) return { arts: [a], porFab: "" };
+  const xs = idx.get(cxT(codX).toUpperCase().replace(/\\s+/g, "")) || [];
+  return { arts: xs.slice(), porFab: xs.length ? codX : "" };
+}
 /* [listas-prov:fin] */
 /** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
 function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
@@ -22008,8 +22053,7 @@ function cxRevisarProveedor(m){
   // V.0.12.112: también sin la caja atrás ("ARA5 - 500" es el ARA5 de MALVAR).
   // V.0.12.115: y con la marca adelante ("DOG54010" es el 54010 de DOGO).
   const fabsDe = cxFabsDe;
-  const porFab = new Map(), fabRep = new Set();
-  for(const a of deMarca.values()) for(const k of fabsDe(a)){ if(porFab.has(k)) fabRep.add(k); else porFab.set(k, a); }
+  const porFab = cxIndiceFab(deMarca.values(), fabsDe);
   // V.0.12.112: lo que se le compra al mismo proveedor pero es de otra marca
   // (a MALVAR SRL se le compran filtros MGA y válvulas PIAZZA): se encuentra
   // por el código de fabricante. Si no está en la lista, no se avisa.
@@ -22046,20 +22090,26 @@ function cxRevisarProveedor(m){
   const filas = F.slice(col.fila), cab = plano(cxT((F[col.fila - 1] || [])[col.cod]));
   const veces = new Map();
   for(const f of filas){ const c = cxT(f[col.cod]).toUpperCase(); if(c) veces.set(c, (veces.get(c) || 0) + 1); }
-  const vistos = new Set();
+  const vistos = new Set(), tareas = [];
   for(const f of filas){
     const codX = cxT(f[col.cod]); if(!codX || plano(codX) === cab) continue;
     const key = codX.toUpperCase();
-    let a = deMarca.get(key), porFabDe = "", otra = false;
-    if(!a){ const k2 = nFab(codX); if(porFab.has(k2) && !fabRep.has(k2)){ a = porFab.get(k2); porFabDe = codX; } }
+    // V.0.12.119: si el código de fabricante lo tienen varios, van todos.
+    const ya = cxArtsDeCodigo(codX, deMarca, porFab);
+    let a = ya.arts[0], porFabDe = ya.porFab, otra = false;
+    const rep = ya.arts.length > 1 ? ya.arts : null;
     if(!a && m.porPrecio && provPorCod.has(key)){ a = provPorCod.get(key); otra = true; }
     if(!a){ const k3 = nFab(codX); if(provPorFab.has(k3) && !provRep.has(k3)){ a = provPorFab.get(k3); porFabDe = codX; otra = true; } }
     // V.0.12.01: un renglón sin precio y que no está cargado es un título
     // de la lista ("REPUESTOS BOSCA"), no un código que falta.
     if(!a){ if(cxN(f[col.precio]) != null) out.push({ cod: codX, tit: descrIx >= 0 ? cxT(f[descrIx]).slice(0, 80) : "", estado:"nocargado" }); continue; }
+    for(const x of rep || [a]) tareas.push({ f, key, a: x, porFabDe, otra, rep });
+  }
+  for(const { f, key, a, porFabDe, otra, rep } of tareas){
     if(vistos.has(a.cod)) continue;
     vistos.add(a.cod);
     const r = { cod: a.cod, a, tit: a.tit, estado:"igual", avisos:[], d:{}, porFab: porFabDe };
+    if(rep) r.repetido = rep.map(x => x.cod);
     out.push(r);
     const mal = t => { r.estado = "error"; r.avisos.push(t); };
     if(veces.get(key) > 1){
@@ -22107,6 +22157,7 @@ function cxRevisarProveedor(m){
     if(!cxIgual(lista, +a.lista, Math.max(0.05, Math.abs(+a.lista) * 0.0001))) r.d.lista = lista;
     if(fx !== 1 && r.d.lista !== undefined) r.avisos.push(regla.aviso);
     if(otra && r.d.lista !== undefined) r.avisos.push("es de la marca " + cxT(a.prov) + ": se le compra al mismo proveedor (" + provDe + ")");
+    if(rep && r.d.lista !== undefined) r.avisos.push("el código " + porFabDe + " lo tienen " + rep.length + " artículos (" + rep.map(x => x.cod).join(", ") + "): fijate que sean el mismo");
     if(m.porNumero && m.porNumero.de[a.cod] && r.d.lista !== undefined) r.avisos.push("en la lista es el código " + m.porNumero.de[a.cod] + ": lo encontré por el número del nombre");
     // V.0.11.283: sin columnas de descuento (la de TST no trae), cada
     // artículo se queda con los suyos. Antes se los sacaba.
@@ -22213,7 +22264,7 @@ function cxCompletar(r, m){
   // V.0.12.90: tampoco va tildado lo que también cambió en Punto ni lo de un
   // Excel viejo. Si el aviso aparece después (otro lo cambió mientras
   // revisabas), se destilda una vez.
-  const ojo = r.salto || r.choque || r.viejo, yaAvisado = (m.alertado = m.alertado || {})[r.a.cod];
+  const ojo = r.salto || r.choque || r.viejo || !!r.repetido, yaAvisado = (m.alertado = m.alertado || {})[r.a.cod];
   if(!(r.a.cod in m.tilde) || (ojo && !yaAvisado)) m.tilde[r.a.cod] = !ojo;
   if(ojo) m.alertado[r.a.cod] = true;
 }
@@ -22308,6 +22359,8 @@ async function cxLeer(file){
     if(pdf){
       const buf = await file.arrayBuffer();
       filas = await filasPdf(buf);
+      // V.0.12.119: un renglón por artículo con el código y el precio al final (RedEco, Koden).
+      if(!cxHayCabecera(filas)){ const c = codigosPdf(filas); if(c.length) filas = c; }
       // V.0.12.84: una grilla sin códigos (ROTAR) se lee acá, sin IA.
       if(!cxHayCabecera(filas)){ const g = await grillaPdf(buf); if(g.length) filas = g; }
       // V.0.12.112: una lista por secciones y sin códigos (METALCOR), también sin IA.

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.118";
+export const APP_VERSION = "V.0.12.119";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.119",
+    date: "2026-12-20",
+    changes: [
+      "Punto, lista del proveedor: lee los PDF de RedEco (Termofusión y Pneumatic) y de Koden sin IA. Traen un renglón por artículo con el código y el precio unitario al final, y los títulos partidos en tres renglones; antes no se encontraba la fila de títulos. Se arma Código, Descripción (la sección y la medida) y Precio. Si un renglón trae dos precios (lista y con IVA) no se elige: sigue como antes.",
+      "Punto, lista del proveedor: un código de fabricante que tienen dos artículos (el TR63400 de REDECO) ya no sale como «no cargado»: van los dos, sin tildar y con aviso si cambian, para que veas que sean el mismo.",
+    ],
+  },
   {
     version: "V.0.12.118",
     date: "2026-12-18",
