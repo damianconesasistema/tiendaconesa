@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.129";
+export const APP_VERSION = "V.0.12.130";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.130",
+    date: "2026-12-22",
+    changes: [
+      "Compra con envío: se pide el horario en que lo pueden recibir (obligatorio), y en «¿Quién lo recibe?» se ve con qué nombre y DNI sale si lo recibe quien compra. Si lo recibe otra persona, como antes: nombre completo, DNI y teléfono.",
+      "El horario sale en el pedido del panel (y se puede corregir en Editar datos), en la hoja de preparación, en la etiqueta del envío, en el mail de la venta y en el WhatsApp del pedido. Los pedidos de antes dicen «Horario: sin cargar».",
+    ],
+  },
   {
     version: "V.0.12.129",
     date: "2026-12-22",

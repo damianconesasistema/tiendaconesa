@@ -143,6 +143,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
             recibeNombre: order.recibeNombre,
             recibeDni: order.recibeDni,
             recibeTelefono: order.recibeTelefono,
+            recibeHorario: order.recibeHorario,
           }}
         />
         {/* La hoja para juntar la mercaderia: SKU, cantidades y los combos
@@ -353,6 +354,9 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                   "Teléfono sin cargar"
                 )}
               </InfoRow>
+              {order.shipping !== "retiro" && (
+                <InfoRow icon={Clock}>Horario: {recibe.horario || "sin cargar"}</InfoRow>
+              )}
             </div>
           </section>
 

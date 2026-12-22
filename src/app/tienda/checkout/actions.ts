@@ -20,7 +20,13 @@ import { codigoDeAhora } from "@/lib/codigo-viejo";
 import { opcionValida } from "@/lib/etiquetas";
 import { sucursalQueVende, hayTiendaAbierta } from "@/lib/sucursal";
 import { articulosParaVender } from "@/lib/catalogo";
-import { datosDeQuienRecibe, quienRecibe, revisarQuienRecibe } from "@/lib/quien-recibe";
+import {
+  datosDeQuienRecibe,
+  limpiarHorario,
+  quienRecibe,
+  revisarHorario,
+  revisarQuienRecibe,
+} from "@/lib/quien-recibe";
 
 type Result =
   | { ok: true; orderId: string; orderNumber: number }
@@ -79,6 +85,12 @@ export async function createOrder(
       error: `Faltan datos de quien ${customer.shipping === "retiro" ? "retira" : "recibe"} el pedido: nombre y apellido, DNI y teléfono.`,
     };
   const recibe = datosDeQuienRecibe(otraPersona);
+  // En los envios, en que horario lo pueden recibir (Damian, 22/12/2026:
+  // "necesito que diga quien recibe, nombre completo DNI y horario").
+  const recibeHorario =
+    customer.shipping === "envio" ? limpiarHorario(customer.recibeHorario) : null;
+  if (customer.shipping === "envio" && revisarHorario(recibeHorario ?? ""))
+    return { ok: false, error: "Falta el horario en que pueden recibir el envío." };
   if (customer.shipping === "envio") {
     if (enMapa && !String(customer.piso ?? "").trim())
       return { ok: false, error: "Falta el piso / depto (si es casa, poné Casa)." };
@@ -247,6 +259,7 @@ export async function createOrder(
         reference: customer.reference || null,
         notes: customer.notes || null,
         ...recibe,
+        recibeHorario,
         // Guardar el metodo REAL. Antes caia todo lo que no fuera "tarjeta"
         // en "whatsapp", asi que un pedido de MercadoPago quedaba registrado
         // como coordinado por WhatsApp.
@@ -353,7 +366,7 @@ export async function createOrder(
             email: customer.email.trim().toLowerCase(),
             telefono: customer.phone.trim(),
           },
-          recibe: quienRecibe({ ...recibe, customer }),
+          recibe: quienRecibe({ ...recibe, recibeHorario, customer }),
           envio: {
             retira: customer.shipping === "retiro",
             gratis: envioGratis,

@@ -22,6 +22,7 @@ type Datos = {
   recibeNombre: string | null;
   recibeDni: string | null;
   recibeTelefono: string | null;
+  recibeHorario: string | null;
 };
 
 export function EditarDatosButton({
@@ -47,6 +48,7 @@ export function EditarDatosButton({
     recibeNombre: datos.recibeNombre ?? "",
     recibeDni: datos.recibeDni ?? "",
     recibeTelefono: datos.recibeTelefono ?? "",
+    recibeHorario: datos.recibeHorario ?? "",
   });
   const [error, setError] = useState<string | null>(null);
   const [pendiente, startTransition] = useTransition();
@@ -103,6 +105,9 @@ export function EditarDatosButton({
               <Campo label="Número" value={form.streetNumber} onChange={set("streetNumber")} />
               <Campo label="Localidad" value={form.locality} onChange={set("locality")} />
               <Campo label="Referencia" value={form.reference} onChange={set("reference")} />
+              <div className="sm:col-span-2">
+                <Campo label="Horario para recibir el envío" value={form.recibeHorario} onChange={set("recibeHorario")} />
+              </div>
             </div>
 
             <h3 className="mt-5 text-sm font-bold">Si lo recibe o lo retira otra persona</h3>

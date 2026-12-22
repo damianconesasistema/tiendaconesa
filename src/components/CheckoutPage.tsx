@@ -16,7 +16,7 @@ import {
 import { useCart, useCompraDirecta, lineaDe } from "@/lib/cart";
 import { gaArrancarCheckout } from "@/lib/ga";
 import { useCustomer, emptyCustomer } from "@/lib/customer";
-import { revisarQuienRecibe } from "@/lib/quien-recibe";
+import { revisarHorario, revisarQuienRecibe } from "@/lib/quien-recibe";
 import { localidadesPorZona } from "@/lib/traslasierra";
 import {
   envioDe,
@@ -221,6 +221,11 @@ export function CheckoutPage({
       if (r.nombre) e.recibeNombre = r.nombre;
       if (r.dni) e.recibeDni = r.dni;
       if (r.telefono) e.recibeTelefono = r.telefono;
+    }
+    // En los envios, en que horario lo pueden recibir (Damian, 22/12/2026).
+    if (customer.shipping === "envio") {
+      const h = revisarHorario(customer.recibeHorario);
+      if (h) e.recibeHorario = h;
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -722,6 +727,30 @@ export function CheckoutPage({
                       inputMode="tel"
                       autoComplete="off"
                       placeholder="Ej: 3544 55 1234"
+                    />
+                  </div>
+                )}
+                {/* Damian, 22/12/2026: "necesito que diga quien recibe, nombre
+                    completo DNI y horario". Si lo recibe quien compra, se
+                    muestra con que datos; y en los envios, el horario. */}
+                {!customer.recibeOtro && (
+                  <p className="mt-2 text-sm text-[var(--muted)]">
+                    {customer.shipping === "retiro" ? "Lo retirás vos" : "Lo recibís vos"}
+                    {`${customer.firstName} ${customer.lastName}`.trim()
+                      ? `: ${`${customer.firstName} ${customer.lastName}`.trim()}`
+                      : ""}
+                    {customer.dni.trim() ? ` · DNI ${customer.dni.trim()}` : ""}.
+                  </p>
+                )}
+                {customer.shipping === "envio" && (
+                  <div className="mt-4">
+                    <Field
+                      label="Horario para recibirlo"
+                      value={customer.recibeHorario}
+                      onChange={(v) => setCustomer({ ...customer, recibeHorario: v })}
+                      error={errors.recibeHorario}
+                      autoComplete="off"
+                      placeholder="Ej: de lunes a viernes de 9 a 18 h"
                     />
                   </div>
                 )}

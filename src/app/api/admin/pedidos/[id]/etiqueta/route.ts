@@ -58,7 +58,7 @@ export async function GET(
     retira: order.shipping === "retiro",
     envioGratis: order.envioGratis,
     costoEnvio: order.shippingCost,
-    destinatario: { nombre: recibe.nombre, telefono: recibe.telefono, dni: recibe.dni || null },
+    destinatario: { nombre: recibe.nombre, telefono: recibe.telefono, dni: recibe.dni || null, horario: recibe.horario || null },
     compro: recibe.esOtro ? `${order.customer.firstName} ${order.customer.lastName}`.trim() : null,
     domicilio: {
       calle: order.street,

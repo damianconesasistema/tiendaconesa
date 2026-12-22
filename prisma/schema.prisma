@@ -140,6 +140,8 @@ model Order {
   recibeNombre   String?
   recibeDni      String?
   recibeTelefono String?
+  // En que horario pueden recibir el envio (migracion 84).
+  recibeHorario  String?
   // La zona del mapa de Mercado Envios Flex que eligio el cliente
   // ("La Matanza", "CABA"). Buenos Aires solo envia dentro de ese mapa
   // (src/lib/zona-envio.ts); va en la etiqueta para el repartidor.

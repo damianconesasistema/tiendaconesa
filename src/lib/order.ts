@@ -91,6 +91,7 @@ export function buildOrderMessage(
       `• Dirección: ${c.street} ${c.streetNumber}${c.piso?.trim() ? `, ${c.piso.trim()}` : ""}`,
     );
     if (c.reference) lines.push(`• Referencia: ${c.reference}`);
+    if (c.recibeHorario?.trim()) lines.push(`• Horario para recibir: ${c.recibeHorario.trim()}`);
   }
   // Quien lo recibe, si no es quien compra.
   if (c.recibeOtro) {

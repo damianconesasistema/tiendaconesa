@@ -14,13 +14,17 @@ export function quienRecibe(o: {
   recibeNombre: string | null;
   recibeDni: string | null;
   recibeTelefono: string | null;
+  /** V.0.12.130: el horario para recibir el envio ("" en los de antes). */
+  recibeHorario?: string | null;
   customer: { firstName: string; lastName: string; dni: string | null; phone: string };
-}): QuienRecibe & { esOtro: boolean } {
+}): QuienRecibe & { horario: string; esOtro: boolean } {
+  const horario = o.recibeHorario?.trim() ?? "";
   if (o.recibeNombre?.trim())
     return {
       nombre: o.recibeNombre.trim(),
       dni: o.recibeDni ?? "",
       telefono: o.recibeTelefono ?? "",
+      horario,
       esOtro: true,
     };
   const c = o.customer;
@@ -28,8 +32,26 @@ export function quienRecibe(o: {
     nombre: [c.firstName, c.lastName].map((x) => x.trim()).filter(Boolean).join(" "),
     dni: c.dni ?? "",
     telefono: c.phone,
+    horario,
     esOtro: false,
   };
+}
+
+/* V.0.12.130 (Damian, 22/12/2026: "necesito que diga quien recibe, nombre
+   completo DNI y horario"): en los envios, en que horario hay alguien para
+   recibirlo. Lo escribe el cliente como quiera ("tarde", "de 9 a 13", "lunes
+   a viernes despues de las 16"). */
+
+/** Lo que falta del horario. Sin error: undefined. */
+export function revisarHorario(s: string): string | undefined {
+  return /[\p{L}\p{N}]/u.test(s ?? "") ? undefined : "Decinos en qué horario lo pueden recibir";
+}
+
+/** El horario para guardar: sin etiquetas ni espacios de mas, hasta 120
+ *  letras. null si no hay. */
+export function limpiarHorario(s: unknown): string | null {
+  const t = String(s ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+  return t || null;
 }
 
 /** Lo que falta o esta mal de la otra persona, por campo. Sin errores: {}. */

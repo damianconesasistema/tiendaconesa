@@ -5,7 +5,7 @@ import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
-import { datosDeQuienRecibe, revisarQuienRecibe } from "@/lib/quien-recibe";
+import { datosDeQuienRecibe, limpiarHorario, revisarQuienRecibe } from "@/lib/quien-recibe";
 
 const VALID_STATUSES = [
   "pendiente",
@@ -203,6 +203,8 @@ async function actualizarDatosPedido__(
     recibeNombre?: string;
     recibeDni?: string;
     recibeTelefono?: string;
+    /** En que horario pueden recibir el envio. */
+    recibeHorario?: string;
   },
 ): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
@@ -254,6 +256,7 @@ async function actualizarDatosPedido__(
           streetNumber: datos.streetNumber?.trim() || null,
           reference: datos.reference?.trim() || null,
           ...datosDeQuienRecibe(hayOtra ? otra : null),
+          ...(datos.recibeHorario !== undefined ? { recibeHorario: limpiarHorario(datos.recibeHorario) } : {}),
         },
       }),
     ]);

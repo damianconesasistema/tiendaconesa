@@ -15,7 +15,7 @@ export type DatosHoja = {
   sucursal: string | null;
   pago: { tono: "ok" | "ojo" | "mal"; texto: string };
   /** Quien recibe o retira, con sus datos completos. */
-  recibe: { titulo: string; nombre: string; dni: string; telefono: string };
+  recibe: { titulo: string; nombre: string; dni: string; telefono: string; horario?: string };
   /** Quien compro, solo si es otra persona: "Nombre · Tel: ...". */
   compro?: string | null;
   /** "Retira en el local" o "Envío a domicilio", y los renglones de abajo. */
@@ -104,6 +104,7 @@ export function dibujarHojaPreparacion(d: DatosHoja): Promise<Buffer> {
   const y1 = bloque(M, d.recibe.titulo.toUpperCase(), d.recibe.nombre, [
     `DNI: ${d.recibe.dni || "falta"}`,
     `Tel: ${d.recibe.telefono || "falta"}`,
+    ...(d.recibe.horario ? [`Horario: ${d.recibe.horario}`] : []),
     ...(d.compro ? [`Compró: ${d.compro}`] : []),
   ]);
   const y2 = bloque(M + mitad + 20, "ENTREGA", d.entrega.titulo, d.entrega.detalle);

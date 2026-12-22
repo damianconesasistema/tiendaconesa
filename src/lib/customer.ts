@@ -28,6 +28,8 @@ export type Customer = {
   recibeNombre: string;
   recibeDni: string;
   recibeTelefono: string;
+  /** En que horario lo pueden recibir (solo en los envios). */
+  recibeHorario: string;
 };
 
 export const emptyCustomer: Customer = {
@@ -50,6 +52,7 @@ export const emptyCustomer: Customer = {
   recibeNombre: "",
   recibeDni: "",
   recibeTelefono: "",
+  recibeHorario: "",
 };
 
 const STORAGE_KEY = "conesa.customer.v1";

@@ -22,7 +22,7 @@ export type DatosEtiqueta = {
    *  (los pedidos de antes del 16/11/2026). */
   costoEnvio?: number;
   /** Quien lo recibe o lo retira. */
-  destinatario: { nombre: string; telefono: string; dni?: string | null };
+  destinatario: { nombre: string; telefono: string; dni?: string | null; horario?: string | null };
   /** Quien compro, solo si es otra persona. */
   compro?: string | null;
   domicilio: {
@@ -167,6 +167,8 @@ export function dibujarEtiqueta(d: DatosEtiqueta): Promise<Buffer> {
     .text(`Tel: ${d.destinatario.telefono}`, { width: util, continued: !!d.destinatario.dni });
   if (d.destinatario.dni)
     doc.font("Helvetica").fontSize(10).text(`     DNI: ${d.destinatario.dni}`);
+  if (d.destinatario.horario && !d.retira)
+    doc.font("Helvetica-Bold").fontSize(10).fillColor(NEGRO).text(`Horario: ${d.destinatario.horario}`, M, doc.y + 1, { width: util });
   if (d.compro)
     doc.font("Helvetica").fontSize(8).fillColor(GRIS).text(`Compró: ${d.compro}`, M, doc.y + 1, { width: util });
 

@@ -210,7 +210,7 @@ export async function mailVentaInterna(opts: {
     telefono: string;
   };
   /** Quien recibe o retira: puede no ser quien compra. */
-  recibe: { nombre: string; dni: string; telefono: string };
+  recibe: { nombre: string; dni: string; telefono: string; horario?: string };
   envio: {
     retira: boolean;
     /** El envio no se cobra (compra desde el tope, dentro del mapa). */
@@ -279,6 +279,7 @@ export async function mailVentaInterna(opts: {
     <table style="width:100%;border-collapse:collapse;margin:0 0 20px">
       ${fila("Entrega", domicilio)}
       ${fila(e.retira ? "Retira" : "Recibe", quien.map(esc).join("<br>"))}
+      ${!e.retira ? fila("Horario", esc(opts.recibe.horario || "-")) : ""}
       ${cobroEnvio ? fila("Envío", cobroEnvio) : ""}
       ${e.referencia ? fila("Referencia", e.referencia) : ""}
       ${e.notas ? fila("Aclaraciones", e.notas) : ""}
@@ -308,7 +309,8 @@ Mail: ${c.email}
 
 ENTREGA
 ${domicilio}
-${e.retira ? "Retira" : "Recibe"}: ${quien.join(" - ")}${cobroEnvio ? `
+${e.retira ? "Retira" : "Recibe"}: ${quien.join(" - ")}${!e.retira ? `
+Horario: ${opts.recibe.horario || "-"}` : ""}${cobroEnvio ? `
 Envio: ${cobroEnvio}` : ""}${e.referencia ? `
 Referencia: ${e.referencia}` : ""}${e.notas ? `
 Aclaraciones: ${e.notas}` : ""}
