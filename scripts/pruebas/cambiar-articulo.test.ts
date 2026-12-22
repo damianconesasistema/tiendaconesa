@@ -8,11 +8,13 @@ import assert from "node:assert/strict";
 import {
   diferenciaPorCambios,
   leerCambios,
+  limpiarArticuloAMano,
   revisarCambio,
   sumarCambio,
   totalesConCambio,
   type CambioDeArticulo,
 } from "../../src/lib/cambiar-articulo.ts";
+import { skuDelRenglon } from "../../src/lib/sku.ts";
 
 const cambio = (precioAntes: number, precioAhora: number, el = "2026-12-22T14:00:00.000Z"): CambioDeArticulo => ({
   antes: { titulo: "GRIFO INVENTADO A", sku: "QQ1", precio: precioAntes },
@@ -67,4 +69,26 @@ test("cuánto se movió el total por los cambios de precio (para avisar que no c
   ];
   assert.equal(diferenciaPorCambios(items), 2 * 100 - 50);
   assert.equal(diferenciaPorCambios([{ qty: 1, cambios: sumarCambio(null, cambio(1000, 1000)) }]), 0, "con el precio pagado, nada");
+});
+
+// "que se pueda elegir de los articulos publicados o yo editarlo a mano".
+test("un artículo escrito a mano: el nombre es obligatorio y el código no", () => {
+  assert.deepEqual(limpiarArticuloAMano({ titulo: "  Grifo   inventado  <b>x</b> ", sku: " QQ-9 " }), {
+    titulo: "Grifo inventado bx/b",
+    sku: "QQ-9",
+  });
+  assert.deepEqual(limpiarArticuloAMano({ titulo: "Grifo inventado", sku: "" }), { titulo: "Grifo inventado", sku: "" });
+  assert.ok("error" in limpiarArticuloAMano({ titulo: "", sku: "QQ-9" }));
+  assert.ok("error" in limpiarArticuloAMano({ titulo: " - ", sku: "" }));
+  assert.ok("error" in limpiarArticuloAMano({ titulo: null, sku: undefined }));
+  const largo = limpiarArticuloAMano({ titulo: "a".repeat(500), sku: "b".repeat(500) });
+  assert.ok(!("error" in largo) && largo.titulo.length <= 200 && largo.sku.length <= 60);
+});
+
+test("el SKU de un renglón escrito a mano es el que se escribió, no el de la ficha", () => {
+  const ficha = { sku: "QQ1", itemId: "QQ1" };
+  assert.equal(skuDelRenglon({ skuManual: "QQ-9", product: ficha }), "QQ-9");
+  assert.equal(skuDelRenglon({ skuManual: "", product: ficha }), "sin código");
+  assert.equal(skuDelRenglon({ skuManual: null, product: ficha }), "QQ1");
+  assert.equal(skuDelRenglon({ product: ficha }), "QQ1");
 });

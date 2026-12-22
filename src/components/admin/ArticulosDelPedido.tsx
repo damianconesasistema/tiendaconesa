@@ -1,9 +1,10 @@
-import { skuParaMostrar } from "@/lib/sku";
+import { skuDelRenglon } from "@/lib/sku";
 
 type Renglon = {
   id: string;
   qty: number;
   title: string;
+  skuManual?: string | null;
   product: { sku: string | null; itemId: string } | null;
 };
 
@@ -16,7 +17,7 @@ export function ArticulosDelPedido({ items }: { items: Renglon[] }) {
       {items.map((it) => (
         <li key={it.id}>
           <span className="font-semibold">{it.qty} ×</span> {it.title}
-          <SkuDelArticulo product={it.product} />
+          <SkuDelArticulo product={it.product} skuManual={it.skuManual} />
         </li>
       ))}
     </ul>
@@ -25,10 +26,10 @@ export function ArticulosDelPedido({ items }: { items: Renglon[] }) {
 
 /** "SKU 1234", en su renglon. Con un clic queda seleccionado solo el codigo,
  *  para copiarlo y buscarlo en Punto. */
-export function SkuDelArticulo({ product }: { product: Renglon["product"] }) {
+export function SkuDelArticulo({ product, skuManual }: { product: Renglon["product"]; skuManual?: string | null }) {
   return (
     <span className="block text-[11px] text-[var(--muted)]">
-      SKU <span className="select-all font-semibold text-foreground">{skuParaMostrar(product)}</span>
+      SKU <span className="select-all font-semibold text-foreground">{skuDelRenglon({ product, skuManual })}</span>
     </span>
   );
 }

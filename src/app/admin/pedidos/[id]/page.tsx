@@ -21,7 +21,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { SkuDelArticulo } from "@/components/admin/ArticulosDelPedido";
 import { CambiarArticuloButton } from "@/components/admin/CambiarArticuloButton";
 import { diferenciaPorCambios, leerCambios } from "@/lib/cambiar-articulo";
-import { skuParaMostrar } from "@/lib/sku";
+import { skuDelRenglon } from "@/lib/sku";
 import { prisma } from "@/lib/db";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
 import { EstadoDelPedido } from "@/components/admin/EstadoDelPedido";
@@ -209,7 +209,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
               <div key={it.id} className="flex items-start justify-between gap-4 py-3">
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 text-sm font-medium">{it.title}</div>
-                  <SkuDelArticulo product={it.product} />
+                  <SkuDelArticulo product={it.product} skuManual={it.skuManual} />
                   <div className="mt-0.5 text-xs text-[var(--muted)]">
                     {it.qty} × {formatPrice(it.price)}
                   </div>
@@ -224,7 +224,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                     <CambiarArticuloButton
                       orderId={order.id}
                       total={order.total}
-                      item={{ id: it.id, title: it.title, sku: skuParaMostrar(it.product), price: it.price, qty: it.qty }}
+                      item={{ id: it.id, title: it.title, sku: skuDelRenglon(it), price: it.price, qty: it.qty }}
                     />
                   )}
                 </div>

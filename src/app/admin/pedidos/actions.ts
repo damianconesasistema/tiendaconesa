@@ -6,8 +6,8 @@ import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
 import { datosDeQuienRecibe, limpiarHorario, revisarQuienRecibe } from "@/lib/quien-recibe";
-import { revisarCambio, sumarCambio, totalesConCambio } from "@/lib/cambiar-articulo";
-import { skuParaMostrar } from "@/lib/sku";
+import { limpiarArticuloAMano, revisarCambio, sumarCambio, totalesConCambio } from "@/lib/cambiar-articulo";
+import { skuDelRenglon, skuParaMostrar } from "@/lib/sku";
 
 const VALID_STATUSES = [
   "pendiente",
@@ -297,7 +297,9 @@ async function buscarArticulosParaCambio__(
         ],
       })),
     },
-    orderBy: { title: "asc" },
+    // Los publicados primero ("que se pueda elegir de los articulos
+    // publicados"); los pausados despues, marcados.
+    orderBy: [{ active: "desc" }, { title: "asc" }],
     take: 15,
     select: { id: true, title: true, sku: true, itemId: true, active: true },
   });
@@ -307,7 +309,7 @@ async function buscarArticulosParaCambio__(
 async function cambiarArticuloPedido__(
   orderId: string,
   itemId: string,
-  productId: string,
+  nuevo: { productId: string } | { titulo: string; sku: string },
   precio: number,
 ): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
@@ -323,14 +325,29 @@ async function cambiarArticuloPedido__(
     if (no) return { error: no };
     const it = order.items.find((i) => i.id === itemId);
     if (!it) return { error: "Ese renglón no es de este pedido" };
-    const nuevo = await prisma.product.findUnique({ where: { id: productId } });
-    if (!nuevo) return { error: "El artículo nuevo no existe" };
-    if (nuevo.id === it.productId && precio === it.price)
+    // De la tienda: el renglon pasa a la ficha nueva. A mano: sigue en la
+    // ficha de antes (no hay otra) y se ve el nombre y el codigo escritos.
+    let ahora: { productId: string; title: string; skuManual: string | null; sku: string };
+    if ("productId" in nuevo) {
+      const p = await prisma.product.findUnique({ where: { id: nuevo.productId } });
+      if (!p) return { error: "El artículo nuevo no existe" };
+      ahora = { productId: p.id, title: p.title, skuManual: null, sku: skuParaMostrar(p) };
+    } else {
+      const m = limpiarArticuloAMano(nuevo);
+      if ("error" in m) return { error: m.error };
+      ahora = { productId: it.productId, title: m.titulo, skuManual: m.sku, sku: m.sku || "sin código" };
+    }
+    if (
+      ahora.productId === it.productId &&
+      ahora.title === it.title &&
+      ahora.skuManual === it.skuManual &&
+      precio === it.price
+    )
       return { error: "Es el mismo artículo con el mismo precio: no cambia nada." };
 
     const cambios = sumarCambio(it.cambios, {
-      antes: { titulo: it.title, sku: skuParaMostrar(it.product), precio: it.price },
-      ahora: { titulo: nuevo.title, sku: skuParaMostrar(nuevo), precio },
+      antes: { titulo: it.title, sku: skuDelRenglon(it), precio: it.price },
+      ahora: { titulo: ahora.title, sku: ahora.sku, precio },
       por: session.username,
       el: new Date().toISOString(),
     });
@@ -338,7 +355,7 @@ async function cambiarArticuloPedido__(
     await prisma.$transaction([
       prisma.orderItem.update({
         where: { id: itemId },
-        data: { productId: nuevo.id, title: nuevo.title, price: precio, cambios },
+        data: { productId: ahora.productId, title: ahora.title, skuManual: ahora.skuManual, price: precio, cambios },
       }),
       ...(t.subtotal !== order.subtotal || t.total !== order.total
         ? [prisma.order.update({ where: { id: orderId }, data: { subtotal: t.subtotal, total: t.total } })]

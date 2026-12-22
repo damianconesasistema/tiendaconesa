@@ -5,7 +5,7 @@ import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { business } from "@/lib/business";
 import { fechaHoraPedido } from "@/lib/order";
-import { piezasParaBuscar, skuParaMostrar } from "@/lib/sku";
+import { piezasParaBuscar, skuDelRenglon } from "@/lib/sku";
 import { quienRecibe } from "@/lib/quien-recibe";
 import { leerArticulos } from "@/lib/punto-articulos";
 import { dibujarHojaPreparacion } from "@/lib/hoja-preparacion";
@@ -88,9 +88,11 @@ export async function GET(
       order.items.map((i) => ({
         qty: i.qty,
         title: i.title,
-        sku: skuParaMostrar(i.product),
-        piezas: i.product ? piezasParaBuscar(i.product) : null,
-        product: i.product,
+        sku: skuDelRenglon(i),
+        // Escrito a mano al cambiarlo: la ficha es la del articulo de antes,
+        // asi que no se buscan sus piezas ni su codigo de fabricante.
+        piezas: i.product && i.skuManual == null ? piezasParaBuscar(i.product) : null,
+        product: i.skuManual == null ? i.product : null,
       })),
       punto,
     ),

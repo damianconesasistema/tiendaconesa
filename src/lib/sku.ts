@@ -47,3 +47,14 @@ export function skuParaMostrar(
   if (/^MAN-/i.test(product.itemId)) return sku;
   return `${sku} · ${codigo}`;
 }
+
+/** El SKU de un renglon de un pedido. Si el articulo se escribio a mano al
+ *  cambiarlo (src/lib/cambiar-articulo.ts), va el codigo que se escribio y no
+ *  el de la ficha, que es la del articulo de antes. */
+export function skuDelRenglon(it: {
+  skuManual?: string | null;
+  product: { sku: string | null; itemId: string } | null;
+}): string {
+  if (it.skuManual != null) return it.skuManual.trim() || "sin código";
+  return skuParaMostrar(it.product);
+}

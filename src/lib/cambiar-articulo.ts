@@ -69,3 +69,15 @@ export function diferenciaPorCambios(items: { qty: number; cambios: string | nul
     0,
   );
 }
+
+const limpio = (x: unknown, max: number) =>
+  String(x ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** Un articulo escrito a mano, cuando el que se entrega no esta en la tienda
+ *  (Damian, 22/12/2026: "o yo editarlo a mano"). El nombre es obligatorio;
+ *  el codigo no. */
+export function limpiarArticuloAMano(x: { titulo: unknown; sku: unknown }): { titulo: string; sku: string } | { error: string } {
+  const titulo = limpio(x.titulo, 200);
+  if (!/[\p{L}\p{N}]/u.test(titulo)) return { error: "Escribí el nombre del artículo." };
+  return { titulo, sku: limpio(x.sku, 60) };
+}

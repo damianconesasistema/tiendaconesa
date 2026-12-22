@@ -243,6 +243,9 @@ model OrderItem {
   // Los cambios de articulo de este renglon: que habia antes, quien y cuando
   // (JSON, src/lib/cambiar-articulo.ts, migracion 85).
   cambios   String?
+  // Si el articulo se escribio a mano al cambiarlo: su codigo ("" = sin
+  // codigo). null = es el de la ficha (migracion 86).
+  skuManual String?
 
   @@index([orderId])
 }

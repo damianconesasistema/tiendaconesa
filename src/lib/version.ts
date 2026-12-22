@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.131";
+export const APP_VERSION = "V.0.12.132";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.132",
+    date: "2026-12-22",
+    changes: [
+      "«Cambiar artículo» tiene dos formas: elegirlo de la tienda (salen primero los publicados; los pausados aparecen marcados) o escribirlo a mano, con nombre y código, para cuando lo que se entrega no está en la tienda.",
+      "Un artículo escrito a mano sale con su nombre y su código en el pedido, la lista de pedidos, la hoja de preparación, el recibo para firmar y la factura. El precio sigue viniendo con el que pagó el cliente.",
+    ],
+  },
   {
     version: "V.0.12.131",
     date: "2026-12-22",
