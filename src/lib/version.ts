@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.127";
+export const APP_VERSION = "V.0.12.128";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.128",
+    date: "2026-12-22",
+    changes: [
+      "Proveedores → Lista de precios del proveedor lee el Excel de pedido de El Rápido: toma el código del producto (CODIGOPRODUCTO), no el del cliente, y la descripción. Antes salían los 30 artículos como «no cargados» y la lista como si fuera de la marca CONESA.",
+      "Los artículos que en Punto están por bolsa con un descuento que la divide (la viruta: lista de 10 con 90 %) ya no salen como que bajan 90 % cuando el proveedor manda el precio por unidad: se multiplica por la bolsa, como con las otras bolsas.",
+    ],
+  },
   {
     version: "V.0.12.127",
     date: "2026-12-22",

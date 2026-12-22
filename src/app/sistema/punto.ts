@@ -21935,6 +21935,53 @@ function cxArtsDeCodigo(codX, deMarca, idx){
   const xs = idx.get(cxT(codX).toUpperCase().replace(/\\s+/g, "")) || [];
   return { arts: xs.slice(), porFab: xs.length ? codX : "" };
 }
+/** Las columnas de una lista con renglón de títulos: código, precio,
+    descuentos y descripción. */
+function cxAdivinarCols(filas, fila){
+  const h = (filas[fila - 1] || []).map(c => plano(cxT(c)));
+  // V.0.12.128: el código del artículo, no el del cliente ni el del vendedor
+  // (el pedido de El Rápido trae CODIGOCLIENTE antes que CODIGOPRODUCTO). Si
+  // no hay otro, el que haya, como antes.
+  const esCod = x => /^cod|codigo|sku/.test(x);
+  let cod = h.findIndex(x => esCod(x) && !/cliente|vendedor/.test(x));
+  if(cod < 0) cod = h.findIndex(esCod);
+  // V.0.11.283: "NETO S/IVA" (TST) también es el precio de lista.
+  // V.0.12.01: BOSCA trae "Distribuidor sin IVA", "Distribuidor con IVA" y
+  // "Precio WEB" (el de venta al público, con IVA). La lista es la del
+  // distribuidor sin IVA: primero se busca una que no sea de venta al público
+  // ni con IVA; si no hay, como antes.
+  const esPrecio = x => /precio|lista|costo|neto|distribuidor/.test(x) && !/desc|bonif|dto/.test(x);
+  const alPublico = x => /\\bweb\\b|pvp|publico|sugerido|mostrador/.test(x);
+  const conIvaT = x => /c\\/ ?iva|con iva/.test(x);
+  let precio = h.findIndex(x => esPrecio(x) && !alPublico(x) && !conIvaT(x));
+  if(precio < 0) precio = h.findIndex(x => esPrecio(x) && !alPublico(x));
+  if(precio < 0) precio = h.findIndex(esPrecio);
+  const descuentos = h.map((x, i) => /bonif|dto|descuento|^desc\\b/.test(x) && !/descrip/.test(x) ? i : -1)
+    .filter(i => i >= 0 && i !== cod && i !== precio);
+  // La descripción, para ver si el precio es de una caja ("x 12 Unidades").
+  // V.0.12.128: primero la que se llama descripción ("CODIGOPRODUCTO" no es).
+  const libre = i => i !== cod && i !== precio;
+  let descr = h.findIndex((x, i) => libre(i) && /descrip/.test(x));
+  if(descr < 0) descr = h.findIndex((x, i) => libre(i) && /producto|articulo|detalle/.test(x) && !esCod(x));
+  return { cod: cod >= 0 ? cod : 0, precio: precio >= 0 ? precio : (cod === 1 ? 2 : 1), descuentos,
+    conIva: precio >= 0 ? conIvaT(h[precio]) : false, descr };
+}
+/** V.0.12.128 (la VIRUTA de El Rápido): en Punto hay artículos con la lista
+    de la bolsa y un descuento que la divide (90 % = 1/10, 95 % = 1/20). Si la
+    lista del proveedor viene por unidad, queda unas N veces más barata que la
+    de hoy: N, si el precio de hoy lo confirma (como cxBolsaDeTit). 0 si no. */
+function cxBolsaDeDto(dtos, hoy, nueva){
+  if(!(hoy > 0) || !(nueva > 0)) return 0;
+  const lejos = k => Math.abs(Math.log(hoy / (nueva * k)));
+  let mejor = 0;
+  for(const d of Array.isArray(dtos) ? dtos : []){
+    if(!(+d >= 50 && +d < 100)) continue;
+    const x = 100 / (100 - +d), n = Math.round(x);
+    if(n < 2 || Math.abs(x - n) > 0.01) continue;
+    if(lejos(n) < lejos(1) && lejos(n) < Math.log(1.65) && (!mejor || lejos(n) < lejos(mejor))) mejor = n;
+  }
+  return mejor;
+}
 /* [listas-prov:fin] */
 /** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
 function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
@@ -22007,27 +22054,6 @@ function cxAdivinar(filas){
   if(!fila){ const s = cxSinTitulos(filas, cxConocido()); if(s) return s; }
   if(!fila) fila = 1;
   return Object.assign({ fila }, cxAdivinarCols(filas, fila));
-}
-function cxAdivinarCols(filas, fila){
-  const h = (filas[fila - 1] || []).map(c => plano(cxT(c)));
-  const cod = h.findIndex(x => /^cod|codigo|sku/.test(x));
-  // V.0.11.283: "NETO S/IVA" (TST) también es el precio de lista.
-  // V.0.12.01: BOSCA trae "Distribuidor sin IVA", "Distribuidor con IVA" y
-  // "Precio WEB" (el de venta al público, con IVA). La lista es la del
-  // distribuidor sin IVA: primero se busca una que no sea de venta al público
-  // ni con IVA; si no hay, como antes.
-  const esPrecio = x => /precio|lista|costo|neto|distribuidor/.test(x) && !/desc|bonif|dto/.test(x);
-  const alPublico = x => /\\bweb\\b|pvp|publico|sugerido|mostrador/.test(x);
-  const conIvaT = x => /c\\/ ?iva|con iva/.test(x);
-  let precio = h.findIndex(x => esPrecio(x) && !alPublico(x) && !conIvaT(x));
-  if(precio < 0) precio = h.findIndex(x => esPrecio(x) && !alPublico(x));
-  if(precio < 0) precio = h.findIndex(esPrecio);
-  const descuentos = h.map((x, i) => /bonif|dto|descuento|^desc\\b/.test(x) && !/descrip/.test(x) ? i : -1)
-    .filter(i => i >= 0 && i !== cod && i !== precio);
-  // La descripción, para ver si el precio es de una caja ("x 12 Unidades").
-  const descr = h.findIndex((x, i) => i !== cod && i !== precio && /descrip|producto|articulo|detalle/.test(x));
-  return { cod: cod >= 0 ? cod : 0, precio: precio >= 0 ? precio : (cod === 1 ? 2 : 1), descuentos,
-    conIva: precio >= 0 ? conIvaT(h[precio]) : false, descr };
 }
 const cxTitulos = (filas, fila) => (filas[fila - 1] || []).map(c => cxT(c).slice(0, 60));
 /** La marca de la lista: la que aparece en el nombre del archivo o en los
@@ -22128,7 +22154,9 @@ function cxRevisarProveedor(m){
     // ("X 10 UNID.") y recién después la cuenta exacta. Con MALVAR, un
     // tornillo "X 10 UNID." que subió 11 % daba justo 9 veces el de hoy.
     const nCod = cxBolsaCod(a.cod);
-    const bolsa = (nCod >= 2 && cxPareceBolsa(+a.lista, lista, nCod)) || cxBolsaDeTit(a.tit, +a.lista, lista) || cxPareceBolsa(+a.lista, lista, 0);
+    // V.0.12.128: y la bolsa que en Punto se hace con un descuento (la VIRUTA de El Rápido: 90 %).
+    const bolsa = (nCod >= 2 && cxPareceBolsa(+a.lista, lista, nCod)) || cxBolsaDeTit(a.tit, +a.lista, lista) || cxPareceBolsa(+a.lista, lista, 0) ||
+      cxBolsaDeDto(a.dtos, +a.lista, lista);
     if(bolsa){
       r.bolsa = bolsa;
       if(!m.bolsaNo[a.cod]) lista = lista * bolsa;

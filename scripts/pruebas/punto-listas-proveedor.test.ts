@@ -27,7 +27,7 @@ const AYUDAS = ANUM + `
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const L: any = new Function(AYUDAS + trozo("listas-prov") +
-  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero, cxConDescr, codigosPdf, cxIndiceFab, cxArtsDeCodigo };")();
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero, cxConDescr, codigosPdf, cxIndiceFab, cxArtsDeCodigo, cxAdivinarCols, cxBolsaDeDto };")();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
 
@@ -606,4 +606,43 @@ test("PDF con dos precios por renglón (lista y con IVA): el lector por renglone
   const dos = [["QX12320", "32", "1.000,00", "1.210,00"], ["QX12400", "40", "2.000,00", "2.420,00"], ["QX12500", "50", "3.000,00", "3.630,00"],
     ["QX12630", "63", "4.000,00", "4.840,00"], ["QX12750", "75", "5.000,00", "6.050,00"], ["QX20200", "20", "6.000,00", "7.260,00"]];
   assert.deepEqual(L.codigosPdf(dos), []);
+});
+
+/* V.0.12.128: Damián, 22/12/2026, con el pedido de DISTRIBUIDORA EL RAPIDO
+   ("aca tenes la lista nueva del rapido para que trates de entenderla y
+   leerla"). Es el Excel de una nota de pedido: NUMERO, CODIGOCLIENTE,
+   NOMBRECLIENTE, CODIGOPRODUCTO, DESCRIPCION, CANTIDAD, PRECIO… Punto tomaba
+   el código del cliente como el del artículo (y la marca salía del nombre del
+   cliente) y el código del producto como la descripción. */
+test("el pedido de El Rápido: el código es el del producto, no el del cliente", () => {
+  const filas = [["NUMERO", "CODIGOCLIENTE", "NOMBRECLIENTE", "CODIGOPRODUCTO", "DESCRIPCION", "CANTIDAD", "PRECIO", "LISTAPRECIO", "MONEDA"],
+    [11111, 11111, "Cliente Inventado srl", "QQAB9", "ABRAZADERA INVENTADA  U.", 30, 1000.5, 2, "PESOS"]];
+  const c = L.cxAdivinarCols(filas, 1);
+  assert.equal(c.cod, 3, "CODIGOPRODUCTO");
+  assert.equal(c.descr, 4, "DESCRIPCION, no CODIGOPRODUCTO");
+  assert.equal(c.precio, 6, "PRECIO, no LISTAPRECIO (el número de la lista)");
+  assert.equal(c.conIva, false);
+});
+test("las listas de siempre: código y precio como antes; la descripción, la que se llama así", () => {
+  const de = (h: string[]) => { const c = L.cxAdivinarCols([h, []], 1); return [c.cod, c.precio, c.descr]; };
+  assert.deepEqual(de(["Código", "Descripción", "Precio"]), [0, 2, 1]);
+  assert.deepEqual(de(["Artículo", "Descripción", "Lista"]), [0, 2, 1], "sin título de código, la primera (antes la descripción salía «Artículo», el código)");
+  assert.deepEqual(de(["Código", "Producto", "Neto s/IVA"]), [0, 2, 1]);
+  assert.deepEqual(de(["Cód. Cliente", "Detalle", "Precio"]), [0, 2, 1], "si no hay otro código, el que haya");
+  assert.deepEqual(de(["Rubro", "Código", "Descripción", "Distribuidor sin IVA", "Distribuidor con IVA", "Precio WEB"]), [1, 3, 2]);
+});
+
+/* El mismo pedido: en Punto la VIRUTA tiene la lista de la bolsa de 10 y un
+   90 % de descuento que la deja por unidad; el pedido la trae por unidad.
+   Sin esto salía "baja 89,6 %" y, tildada, el costo quedaba diez veces más
+   bajo. */
+test("la bolsa que en Punto se hace con un descuento (90 % = 1/10)", () => {
+  assert.equal(L.cxBolsaDeDto([25, 90], 20000, 2080), 10, "subió 4 % por unidad");
+  assert.equal(L.cxBolsaDeDto([25, 95], 20000, 1040), 20, "95 % es 1/20");
+  assert.equal(L.cxBolsaDeDto([90], 20000, 20800), 0, "la lista ya viene por bolsa: nada");
+  assert.equal(L.cxBolsaDeDto([25], 20000, 2080), 0, "sin un descuento que divida, nada (lo ve el salto)");
+  assert.equal(L.cxBolsaDeDto([33], 20000, 2080), 0, "33 % no es una división");
+  assert.equal(L.cxBolsaDeDto([90], 20000, 600), 0, "de a 10 queda muy lejos del de hoy");
+  assert.equal(L.cxBolsaDeDto([90], 0, 2080), 0, "sin precio de hoy no se adivina");
+  assert.equal(L.cxBolsaDeDto(undefined, 20000, 2080), 0);
 });
