@@ -2,7 +2,8 @@
 // de exportar el detalle de la venta para prepararlo"). Todo inventado.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { avisoDePago, renglonesParaPreparar } from "../../src/lib/hoja-preparacion-reglas.ts";
+import { avisoDePago, datosDeLaVenta, renglonesParaPreparar } from "../../src/lib/hoja-preparacion-reglas.ts";
+import { fechaHoraPedido } from "../../src/lib/order.ts";
 import { piezasParaBuscar, skuParaMostrar } from "../../src/lib/sku.ts";
 
 const punto = new Map([
@@ -18,7 +19,7 @@ const item = (qty: number, title: string, p: { sku?: string | null; itemId: stri
 
 test("un articulo suelto lleva cantidad, SKU, titulo y el codigo de fabrica de Punto", () => {
   const [r] = renglonesParaPreparar([item(3, "Canilla web", { sku: "90010", itemId: "MAN-AAAA-1" })], punto);
-  assert.deepEqual(r, { cant: 3, sku: "90010", titulo: "Canilla web", fab: "C-1", piezas: [] });
+  assert.deepEqual(r, { cant: 3, sku: "90010", titulo: "Canilla web", fab: "C-1", piezas: [], importe: null });
 });
 
 test("el combo se abre en sus piezas, por la cantidad vendida", () => {
@@ -66,4 +67,77 @@ test("cancelado o devuelto: no preparar, aunque se haya pagado", () => {
   assert.equal(avisoDePago({ ...pedido, status: "cancelado", paidAt: new Date() }).tono, "mal");
   assert.equal(avisoDePago({ ...pedido, paidAt: new Date(), mpStatus: "refunded" }).tono, "mal");
   assert.equal(avisoDePago({ ...pedido, paidAt: new Date(), mpStatus: "charged_back" }).tono, "mal");
+});
+
+// Damián, 22/12/2026, sobre la nota de pedido: "los datos del comprador,
+// además de quién recibe. Quiero que estén todos los datos de la venta".
+const venta = {
+  customer: { firstName: "Ana", lastName: "Prueba", dni: "30111222", phone: "11 5555-0000", email: "ana@example.com" },
+  // El nombre del medio sale de nombreMedioDePago (mp-detalle.ts), como en el panel.
+  medio: "MercadoPago · 6 cuotas",
+  shipping: "envio",
+  envioGratis: true,
+  subtotal: 300000,
+  shippingCost: 0,
+  surcharge: 0,
+  total: 300000,
+  paidAt: new Date("2026-12-21T13:57:00Z"),
+  mpPaymentId: "123",
+  paywayCardBrand: null,
+  paywayCardLast4: null,
+  paywayCardInstallments: null,
+  paywayAuthCode: null,
+};
+
+test("la nota de pedido trae todos los datos de quien compró, aunque reciba otro", () => {
+  assert.deepEqual(datosDeLaVenta(venta, null).compro, {
+    nombre: "Ana Prueba",
+    dni: "30111222",
+    telefono: "11 5555-0000",
+    email: "ana@example.com",
+  });
+});
+
+test("el pago: medio, tarjeta, cuotas, titular, operación y cuándo se confirmó", () => {
+  const mp = { tipo: "credit_card", metodo: "visa", ultimos4: "0000", cuotas: 6, titular: "ANA PRUEBA", pagado: 300000, idOperacion: "123" };
+  assert.deepEqual(datosDeLaVenta(venta, mp).pago, [
+    "MercadoPago · 6 cuotas",
+    "Tarjeta de crédito · VISA ···· 0000 · 6 cuotas",
+    "Titular: ANA PRUEBA",
+    "Operación de Mercado Pago: 123",
+    `Pago confirmado el ${fechaHoraPedido(venta.paidAt)}`,
+  ]);
+  assert.deepEqual(datosDeLaVenta({ ...venta, medio: "Transferencia · a coordinar", mpPaymentId: null, paidAt: null }, null).pago, [
+    "Transferencia · a coordinar",
+    "Pago sin confirmar",
+  ]);
+});
+
+test("los montos: subtotal, envío, recargo si hay, y total", () => {
+  assert.deepEqual(datosDeLaVenta(venta, null).totales, [
+    { titulo: "Subtotal", monto: "$ 300.000" },
+    { titulo: "Envío", monto: "Gratis" },
+    { titulo: "Total", monto: "$ 300.000" },
+  ]);
+  assert.deepEqual(
+    datosDeLaVenta({ ...venta, shipping: "retiro", envioGratis: false, surcharge: 15000, total: 315000 }, null).totales,
+    [
+      { titulo: "Subtotal", monto: "$ 300.000" },
+      { titulo: "Retira en el local", monto: "Sin cargo" },
+      { titulo: "Recargo por pagar con tarjeta", monto: "$ 15.000" },
+      { titulo: "Total", monto: "$ 315.000" },
+    ],
+  );
+  assert.deepEqual(datosDeLaVenta({ ...venta, envioGratis: false }, null).totales[1], { titulo: "Envío", monto: "A coordinar" });
+  assert.deepEqual(datosDeLaVenta({ ...venta, envioGratis: false, shippingCost: 9000 }, null).totales[1], {
+    titulo: "Envío",
+    monto: "$ 9.000",
+  });
+});
+
+test("cada artículo lleva su importe (precio por cantidad)", () => {
+  const [r] = renglonesParaPreparar([{ ...item(3, "Canilla web", { sku: "90010", itemId: "MAN-AAAA-1" }), price: 1000 }], punto);
+  assert.equal(r.importe, 3000);
+  const [sin] = renglonesParaPreparar([item(1, "Canilla web", { sku: "90010", itemId: "MAN-AAAA-1" })], punto);
+  assert.equal(sin.importe, null);
 });

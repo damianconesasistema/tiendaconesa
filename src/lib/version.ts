@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.135";
+export const APP_VERSION = "V.0.12.136";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.136",
+    date: "2026-12-22",
+    changes: [
+      "Hoja de preparación (nota de pedido): además de quien recibe, trae todos los datos de la venta. Quién compró con nombre, DNI, teléfono y email; el pago (medio, tarjeta, cuotas, titular, número de operación de Mercado Pago y cuándo se confirmó); el importe de cada artículo y, al final, subtotal, envío y total.",
+    ],
+  },
   {
     version: "V.0.12.135",
     date: "2026-12-22",

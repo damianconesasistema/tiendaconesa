@@ -9,7 +9,8 @@ import { piezasParaBuscar, skuDelRenglon } from "@/lib/sku";
 import { quienRecibe } from "@/lib/quien-recibe";
 import { leerArticulos } from "@/lib/punto-articulos";
 import { dibujarHojaPreparacion } from "@/lib/hoja-preparacion";
-import { avisoDePago, renglonesParaPreparar } from "@/lib/hoja-preparacion-reglas";
+import { avisoDePago, datosDeLaVenta, renglonesParaPreparar } from "@/lib/hoja-preparacion-reglas";
+import { leerDetallePago, nombreMedioDePago } from "@/lib/mp-detalle";
 
 // La hoja para preparar el pedido. Que lleva esta en
 // src/lib/hoja-preparacion-reglas.ts y el dibujo en hoja-preparacion.ts; aca
@@ -79,15 +80,18 @@ export async function GET(
     sucursal: b?.name ?? null,
     pago: avisoDePago(order),
     recibe: { titulo: order.shipping === "retiro" ? "Retira" : "Recibe", ...recibe },
-    compro: recibe.esOtro
-      ? `${order.customer.firstName} ${order.customer.lastName}`.trim() + ` · Tel: ${order.customer.phone}`
-      : null,
+    // Todos los datos de la venta: quien compro, el pago y los totales.
+    venta: datosDeLaVenta(
+      { ...order, medio: nombreMedioDePago(order.paymentMethod) },
+      order.mpPaymentId ? leerDetallePago(order.mpRawResponse) : null,
+    ),
     entrega,
     notas: order.notes,
     renglones: renglonesParaPreparar(
       order.items.map((i) => ({
         qty: i.qty,
         title: i.title,
+        price: i.price,
         sku: skuDelRenglon(i),
         // Escrito a mano al cambiarlo: la ficha es la del articulo de antes,
         // asi que no se buscan sus piezas ni su codigo de fabricante.
