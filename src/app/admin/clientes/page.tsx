@@ -3,6 +3,7 @@ import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { prisma } from "@/lib/db";
 import { ClientesTable } from "@/components/admin/ClientesTable";
+import { agruparClientes } from "@/lib/clientes-unicos";
 
 export const dynamic = "force-dynamic";
 
@@ -49,19 +50,10 @@ export default async function ClientesPage({
     },
   });
 
-  const filas = clientes.map((c) => ({
-    id: c.id,
-    nombre: `${c.firstName} ${c.lastName}`.trim(),
-    dni: c.dni,
-    email: c.email,
-    telefono: c.phone,
-    desde: c.createdAt.toISOString(),
-    pedidos: c.orders.length,
-    // Lo cancelado no es plata que entro, asi que no suma al gastado.
-    gastado: c.orders
-      .filter((o) => o.status !== "cancelado")
-      .reduce((s, o) => s + o.total, 0),
-  }));
+  // Una fila por persona, no por compra: cada compra guarda sus datos aparte
+  // (Damián, 22/12/2026: "eso se toma como un cliente, pero 3 pedidos").
+  // Lo cancelado no suma al gastado.
+  const filas = agruparClientes(clientes);
 
   return (
     <AdminShell username={session.username} active="clientes">

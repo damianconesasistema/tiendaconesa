@@ -21,6 +21,7 @@ import { nombreMedioDePago, pagoEnCamino } from "@/lib/mp-detalle";
 import { getCostosMpDelPanel } from "@/lib/settings";
 import { tocaRevisarCostos } from "@/lib/costos-mp";
 import { sucursalDelPanel } from "@/lib/sucursal-panel";
+import { contarClientes } from "@/lib/clientes-unicos";
 
 export const metadata: Metadata = {
   title: "Panel · Sanitarios Conesa",
@@ -51,7 +52,11 @@ export default async function AdminDashboard() {
         : prisma.product.count({ where: { active: true, stock: { lt: 5 } } }),
       prisma.order.count(),
       prisma.order.count({ where: { status: "pendiente" } }),
-      prisma.customer.count(),
+      // Personas, no compras: cada compra guarda sus datos aparte (Damián,
+      // 22/12/2026: "no tenes que poner 4 clientes" con 3 compras de uno).
+      prisma.customer
+        .findMany({ select: { id: true, dni: true, email: true } })
+        .then(contarClientes),
     ]);
 
   // Ventas del mes: sin los cancelados ni las compras de Mercado Pago que no

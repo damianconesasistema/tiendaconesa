@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.128";
+export const APP_VERSION = "V.0.12.129";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.129",
+    date: "2026-12-22",
+    changes: [
+      "Clientes de la tienda: se cuentan las personas, no las compras. El que compró tres veces es un cliente con tres pedidos (se junta por el DNI; si no hay, por el mail). El resumen decía 4 clientes y eran 2.",
+      "La lista de Clientes muestra una fila por persona: los datos de su última compra, desde su primera compra, todos sus pedidos y lo gastado sin lo cancelado. No se borró ni se cambió ningún dato guardado.",
+    ],
+  },
   {
     version: "V.0.12.128",
     date: "2026-12-22",
