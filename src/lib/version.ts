@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.134";
+export const APP_VERSION = "V.0.12.135";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.135",
+    date: "2026-12-22",
+    changes: [
+      "Recibo para firmar: además de quien recibe (arriba, que es quien firma), dice quién hizo la compra, con nombre, DNI y teléfono, en el espacio libre arriba de «Apodo comprador».",
+    ],
+  },
   {
     version: "V.0.12.134",
     date: "2026-12-22",

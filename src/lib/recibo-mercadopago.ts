@@ -33,6 +33,9 @@ export type DatosRecibo = {
   /** null: se deja la raya para escribirla a mano. En un envio se imprime
    *  antes de saber que dia se entrega. */
   fecha: Date | null;
+  /** "Compró: ..." (quienComproEnElRecibo): quien hizo el pedido, aunque lo
+   *  reciba otra persona. */
+  compro?: string | null;
 };
 
 // Donde va cada dato, en puntos desde abajo a la izquierda (hoja carta,
@@ -48,6 +51,8 @@ const POS = {
   apodoComprador: { x: 160, y: 270, ancho: 370 },
   apodoVendedor: { x: 154, y: 241, ancho: 376 },
   lugarFecha: { x: 141, y: 214, ancho: 389 },
+  // El espacio en blanco arriba de "Apodo comprador".
+  compro: { x: 84, y: 296, ancho: 448 },
   // El hueco del formulario entre "Lugar y fecha" y la firma.
   detalle: { x: 84, y: 199, ancho: 266 },
 } as const;
@@ -78,6 +83,17 @@ export function articulosDelRecibo(articulos: readonly ArticuloRecibo[]): { casi
       `Y ${resto.length} artículos más: ${resto.map((a) => `${a.qty > 1 ? `${a.qty} × ` : ""}${a.sku || a.title}`).join(", ")}`,
     );
   return { casillero: `${articulos.length} artículos${enTotal}. Detalle abajo`, detalle };
+}
+
+/** Quien hizo el pedido, para el recibo (Damian, 22/12/2026, sobre uno que
+ *  recibia otra persona: "aca deberias poner la persona que compro original
+ *  y la persona que recibe"). Quien recibe va arriba, en el lugar del
+ *  formulario: es quien firma. */
+export function quienComproEnElRecibo(c: { firstName: string; lastName: string; dni: string | null; phone: string }): string {
+  const nombre = `${c.firstName} ${c.lastName}`.replace(/\s+/g, " ").trim();
+  return [`Compró: ${nombre}`, c.dni?.trim() && `DNI ${c.dni.trim()}`, c.phone?.trim() && `Tel. ${c.phone.trim()}`]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** La letra del PDF no tiene todos los simbolos: uno que no conoce ("→")
@@ -153,6 +169,7 @@ export async function llenarReciboMP(plantilla: Uint8Array, d: DatosRecibo): Pro
   );
 
   escribir(page, font, d.numeroOperacion, POS.operacion, 10, 7);
+  if (d.compro) escribir(page, font, d.compro, POS.compro, 10, 7);
   escribir(page, font, d.apodoComprador, POS.apodoComprador, 10);
   escribir(page, font, d.apodoVendedor, POS.apodoVendedor, 10);
   escribir(

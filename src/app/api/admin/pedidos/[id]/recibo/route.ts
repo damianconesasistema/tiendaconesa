@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { business } from "@/lib/business";
-import { llenarReciboMP } from "@/lib/recibo-mercadopago";
+import { llenarReciboMP, quienComproEnElRecibo } from "@/lib/recibo-mercadopago";
 import { quienRecibe } from "@/lib/quien-recibe";
 import { skuDelRenglon } from "@/lib/sku";
 
@@ -73,6 +73,9 @@ export async function GET(
       ? `${order.mpPaymentId} · Pedido #${order.number}`
       : `Pedido #${order.number}`,
     apodoComprador: order.customer.email,
+    // Quien hizo el pedido, aunque lo reciba otra persona (arriba va quien
+    // recibe: es quien firma).
+    compro: quienComproEnElRecibo(order.customer),
     apodoVendedor: b ? `${b.razonSocial || business.name} · ${b.name}` : business.name,
     lugar: (!retira && order.locality) || b?.city || business.address.city,
     // Si retira se imprime en el momento: va la de hoy. En un envio la pone

@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { articulosDelRecibo, llenarReciboMP } from "../../src/lib/recibo-mercadopago.ts";
+import { articulosDelRecibo, llenarReciboMP, quienComproEnElRecibo } from "../../src/lib/recibo-mercadopago.ts";
 
 const art = (qty: number, title: string, sku: string | null = null) => ({ qty, title, sku });
 
@@ -36,6 +36,17 @@ test("el PDF se arma con titulos larguisimos y simbolos raros", async () => {
     nombre: "Persona de Prueba", dni: null, telefono: "", direccion: "Calle Falsa 123",
     articulos: [art(1, "Grifería ½” c/ transf. → cromo ".repeat(9), "X + Y"), art(2, "Caño ø 20 ✓", "Z")],
     numeroOperacion: "Pedido #90", apodoComprador: "prueba@example.com", apodoVendedor: "Conesa", lugar: "Barrio", fecha: null,
+    compro: "Compró: Otra Persona de Prueba · DNI 99999999 · Tel. 1100000000 ".repeat(4),
   });
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+});
+
+// Damián, 22/12/2026, sobre el recibo de un pedido que recibe otra persona:
+// "acá deberías poner la persona que compró original y la persona que recibe".
+test("el recibo dice también quién compró, con DNI y teléfono", () => {
+  assert.equal(
+    quienComproEnElRecibo({ firstName: "Ana", lastName: "Prueba", dni: "30111222", phone: "11 5555-0000" }),
+    "Compró: Ana Prueba · DNI 30111222 · Tel. 11 5555-0000",
+  );
+  assert.equal(quienComproEnElRecibo({ firstName: "Ana", lastName: "", dni: "", phone: "" }), "Compró: Ana");
 });
