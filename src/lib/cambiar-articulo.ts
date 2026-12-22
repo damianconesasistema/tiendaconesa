@@ -20,9 +20,16 @@ export type CambioDeArticulo = {
 };
 
 /** Por que no se puede cambiar. null si se puede. */
-export function revisarCambio(o: { facturado: boolean; status: string }, precio: number): string | null {
+export function revisarCambio(
+  o: { facturado: boolean; gbp?: boolean; status: string },
+  precio: number,
+): string | null {
   if (o.facturado)
     return "El pedido ya está facturado: la factura quedó así en ARCA. Para cambiar el artículo hay que anular la factura primero.";
+  // La factura de GBP adjunta (src/lib/factura-gbp.ts): el articulo se cambia
+  // antes de facturar.
+  if (o.gbp)
+    return "El pedido ya tiene la factura de GBP adjunta: el artículo se cambia antes de facturar.";
   if (o.status === "cancelado") return "El pedido está cancelado.";
   if (!Number.isInteger(precio) || precio <= 0) return "El precio tiene que ser un número entero mayor que cero.";
   return null;

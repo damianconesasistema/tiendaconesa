@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.139";
+export const APP_VERSION = "V.0.12.140";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.140",
+    date: "2026-12-22",
+    changes: [
+      "Pedidos de la tienda: botón «Adjuntar factura de GBP» en el detalle del pedido, para cuando la venta se factura en GBP. Se sube el PDF o una foto (JPG o PNG, hasta 10 MB) y, si se quiere, el número de factura; queda guardada con quién y cuándo la subió, se abre desde el pedido y se puede reemplazar.",
+      "Con la factura de GBP adjunta, el pedido ya no se puede facturar en ARCA ni se le cambian artículos, para no facturar dos veces la misma venta. En la lista de pedidos figura como «GBP» y el número.",
+    ],
+  },
   {
     version: "V.0.12.139",
     date: "2026-12-22",

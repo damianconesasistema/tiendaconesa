@@ -18,6 +18,7 @@ import {
 import { yoDeUsuario } from "@/lib/punto-yo";
 import { skuDelRenglon, skuParaMostrar } from "@/lib/sku";
 import { fechaDePagoAlCambiarEstado } from "@/lib/order";
+import { puedeAdjuntarFacturaGbp, revisarFacturaGbp, YA_FACTURADO_EN_GBP } from "@/lib/factura-gbp";
 
 const VALID_STATUSES = [
   "pendiente",
@@ -174,6 +175,11 @@ async function facturarPedido__(
 ): Promise<{ ok?: true; cbteNro?: number; cae?: string; aviso?: string; mailEnviado?: boolean; error?: string }> {
   const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
+
+  // Con la factura de GBP adjunta ya esta facturado: no se emite otra en
+  // ARCA por la misma venta (src/lib/factura-gbp.ts).
+  const gbp = await prisma.facturaAdjunta.findUnique({ where: { orderId }, select: { id: true } });
+  if (gbp) return { error: YA_FACTURADO_EN_GBP };
 
   const { emitirFactura } = await import("@/lib/afip/emitir");
   const r = await emitirFactura(orderId);
@@ -349,10 +355,10 @@ async function cambiarArticuloPedido__(
   try {
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      include: { items: { include: { product: true } } },
+      include: { items: { include: { product: true } }, facturaAdjunta: { select: { id: true } } },
     });
     if (!order) return { error: "El pedido no existe" };
-    const no = revisarCambio({ facturado: !!order.cae, status: order.status }, precio);
+    const no = revisarCambio({ facturado: !!order.cae, gbp: !!order.facturaAdjunta, status: order.status }, precio);
     if (no) return { error: no };
     const it = order.items.find((i) => i.id === itemId);
     if (!it) return { error: "Ese renglón no es de este pedido" };
@@ -435,6 +441,42 @@ async function linkDelComprobante__(
   return { link: linkComprobante(SITE_URL, orderId, tipo) };
 }
 
+// La factura hecha en GBP (src/lib/factura-gbp.ts). Llega como FormData: el
+// archivo y el numero, si lo cargaron. "Reemplazar" vuelve a pasar por aca y
+// pisa la anterior.
+async function adjuntarFacturaGbp__(orderId: string, form: FormData): Promise<{ ok?: true; error?: string }> {
+  const session = await sesionDe("pedidos");
+  if (!session) return { error: "No autorizado" };
+
+  const archivo = form.get("archivo");
+  if (!(archivo instanceof File)) return { error: "No llegó el archivo." };
+  const bytes = new Uint8Array(await archivo.arrayBuffer());
+  const r = revisarFacturaGbp({ nombre: archivo.name, bytes }, String(form.get("numero") ?? ""));
+  if ("error" in r) return { error: r.error };
+
+  try {
+    const order = await prisma.order.findUnique({ where: { id: orderId }, select: { cae: true, status: true } });
+    if (!order) return { error: "El pedido no existe" };
+    const no = puedeAdjuntarFacturaGbp(order);
+    if (no) return { error: no };
+    const datos = {
+      numero: r.numero,
+      nombre: r.nombre,
+      tipo: r.tipo,
+      datos: Buffer.from(bytes),
+      por: session.username,
+      creadoEn: new Date(),
+    };
+    await prisma.facturaAdjunta.upsert({ where: { orderId }, create: { orderId, ...datos }, update: datos });
+  } catch (e) {
+    return { error: `Error al guardar: ${(e as Error).message}` };
+  }
+
+  revalidatePath("/admin/pedidos");
+  revalidatePath(`/admin/pedidos/${orderId}`);
+  return { ok: true };
+}
+
 // ---- Registro de actividad (src/lib/actividad.ts): cada accion, si sale
 // bien, queda anotada con el usuario que la hizo. Damian, 19/11/2026:
 // "quiero que cada modificacion ... quede asentado con el usuario que toco".
@@ -461,4 +503,10 @@ export async function buscarArticulosParaCambio(...a: Parameters<typeof buscarAr
 }
 export async function cambiarArticuloPedido(...a: Parameters<typeof cambiarArticuloPedido__>): ReturnType<typeof cambiarArticuloPedido__> {
   return conRegistro("cambiarArticuloPedido", a, () => cambiarArticuloPedido__(...a));
+}
+export async function adjuntarFacturaGbp(orderId: string, form: FormData): ReturnType<typeof adjuntarFacturaGbp__> {
+  // Al registro va el pedido y el numero de la factura, no el archivo.
+  return conRegistro("adjuntarFacturaGbp", [orderId, String(form.get("numero") ?? "")], () =>
+    adjuntarFacturaGbp__(orderId, form),
+  );
 }

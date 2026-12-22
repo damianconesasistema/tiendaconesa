@@ -63,6 +63,7 @@ const QUE_HIZO: Record<string, string> = {
   facturarPedido: "Facturó un pedido",
   actualizarDatosPedido: "Editó los datos de un pedido",
   cambiarArticuloPedido: "Cambió un artículo de un pedido",
+  adjuntarFacturaGbp: "Adjuntó la factura de GBP de un pedido",
   anularFactura: "Anuló una factura (nota de crédito)",
   borrarCliente: "Borró un cliente",
   // Marcas

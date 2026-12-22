@@ -29,6 +29,7 @@ import { EstadoDelPedido } from "@/components/admin/EstadoDelPedido";
 import { leerAvisos } from "@/lib/transportes";
 import { DeleteOrderButton } from "@/components/admin/DeleteOrderButton";
 import { FacturarButton } from "@/components/admin/FacturarButton";
+import { FacturaGbpButton } from "@/components/admin/FacturaGbpButton";
 import { DetalleMercadoPago } from "@/components/admin/DetalleMercadoPago";
 import { CajaMp } from "@/components/admin/ControlMp";
 import { controlarConMercadoPago } from "@/lib/mp-control";
@@ -63,9 +64,12 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
       items: { include: { product: true } },
       // El local del pedido: de ahi sale donde se retira.
       branch: { select: { name: true, address: true, city: true } },
+      // La factura de GBP, sin el archivo (lo abre /factura-gbp).
+      facturaAdjunta: { select: { numero: true, por: true, creadoEn: true } },
     },
   });
   if (!order) notFound();
+  const gbp = order.facturaAdjunta;
   const recibe = quienRecibe(order);
 
   return (
@@ -117,22 +121,36 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
           factura lleva el CAE abajo y con items-center los demas botones
           quedaban corridos. */}
       <div className="mt-5 flex flex-wrap items-start gap-2 rounded-2xl border border-[var(--border)] bg-white p-3">
-        <FacturarButton
-          orderId={order.id}
-          cae={order.cae}
-          numero={
-            order.ptoVta && order.cbteNro
-              ? numeroFormateado(order.ptoVta, order.cbteNro)
-              : null
-          }
-          ncCae={order.ncCae}
-          telefono={order.customer.phone}
-          ncNumero={
-            order.ptoVta && order.ncNro
-              ? numeroFormateado(order.ptoVta, order.ncNro)
-              : null
-          }
-        />
+        {/* Facturado en GBP: la factura adjunta en lugar del boton de ARCA,
+            para no facturar dos veces la misma venta (Damian, 22/12/2026:
+            "se va a facturar con el sistema gbp asi que quiero adjuntarla
+            aca"). Facturado en ARCA: no se adjunta otra. */}
+        {gbp ? (
+          <FacturaGbpButton
+            orderId={order.id}
+            factura={{ numero: gbp.numero, por: gbp.por, creadoEn: gbp.creadoEn.toISOString() }}
+          />
+        ) : (
+          <FacturarButton
+            orderId={order.id}
+            cae={order.cae}
+            numero={
+              order.ptoVta && order.cbteNro
+                ? numeroFormateado(order.ptoVta, order.cbteNro)
+                : null
+            }
+            ncCae={order.ncCae}
+            telefono={order.customer.phone}
+            ncNumero={
+              order.ptoVta && order.ncNro
+                ? numeroFormateado(order.ptoVta, order.ncNro)
+                : null
+            }
+          />
+        )}
+        {!gbp && !order.cae && order.status !== "cancelado" && (
+          <FacturaGbpButton orderId={order.id} factura={null} />
+        )}
         <EditarDatosButton
           orderId={order.id}
           facturado={!!order.cae}
@@ -223,7 +241,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                       {c.ahora.precio !== c.antes.precio ? `; ahora a ${formatPrice(c.ahora.precio)}` : ", mismo precio"}.
                     </div>
                   ))}
-                  {gerencia && !order.cae && order.status !== "cancelado" && (
+                  {gerencia && !order.cae && !gbp && order.status !== "cancelado" && (
                     <CambiarArticuloButton
                       orderId={order.id}
                       total={order.total}

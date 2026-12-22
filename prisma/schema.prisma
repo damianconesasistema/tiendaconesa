@@ -223,12 +223,32 @@ model Order {
   ncMotivo String? // lo escribe el admin al anular
   ncRaw    String?
 
+  // La factura hecha en GBP, si se facturo alla (migracion 87). Con esta,
+  // el pedido ya no se factura en ARCA (src/lib/factura-gbp.ts).
+  facturaAdjunta FacturaAdjunta?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status])
   @@index([createdAt])
   @@index([branchId])
+}
+
+/// La factura de GBP de un pedido de la tienda, tal cual la bajaron (PDF o
+/// foto). Una por pedido; "Reemplazar" la pisa. Migracion 87 (V.0.12.140).
+/// Aparte del pedido para que las listas no carguen el archivo: solo lo lee
+/// GET /api/admin/pedidos/[id]/factura-gbp.
+model FacturaAdjunta {
+  id       String   @id @default(cuid())
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId  String   @unique
+  numero   String?
+  nombre   String
+  tipo     String
+  datos    Bytes
+  por      String
+  creadoEn DateTime @default(now())
 }
 
 model OrderItem {

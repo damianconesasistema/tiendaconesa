@@ -53,6 +53,7 @@ export default async function PedidosAdmin({
     include: {
       customer: true,
       items: { include: { product: { select: { sku: true, itemId: true } } } },
+      facturaAdjunta: { select: { numero: true } },
     },
   });
 
@@ -219,6 +220,8 @@ function FacturaBadge({
     cbteNro: number | null;
     ncTipo: number | null;
     ncNro: number | null;
+    /** La factura hecha en GBP, adjunta al pedido (src/lib/factura-gbp.ts). */
+    facturaAdjunta?: { numero: string | null } | null;
   };
 }) {
   const base =
@@ -242,6 +245,14 @@ function FacturaBadge({
         <Check className="h-3.5 w-3.5 shrink-0" />
         {letraComprobante(pedido.cbteTipo)}{" "}
         {numeroFormateado(pedido.ptoVta, pedido.cbteNro)}
+      </span>
+    );
+
+  if (pedido.facturaAdjunta)
+    return (
+      <span className={`${base} bg-green-100 text-green-800`} title="Facturada en GBP">
+        <Check className="h-3.5 w-3.5 shrink-0" />
+        GBP {pedido.facturaAdjunta.numero ?? ""}
       </span>
     );
 
