@@ -14,6 +14,10 @@ import { updateOrderStatus } from "@/app/admin/pedidos/actions";
 // Pide confirmacion igual, porque es un clic al lado de "Ver". A diferencia
 // de la nota de credito, esto se puede volver atras desde la pantalla del
 // pedido.
+//
+// Dice "Marcar entregado" y no "Entregado": al lado del estado se leia como
+// si el pedido ya estuviera entregado (Damian, 22/12/2026). Cuando aparece lo
+// decide atajoEntregado (src/lib/order.ts).
 export function MarcarEntregado({
   orderId,
   cliente,
@@ -43,7 +47,7 @@ export function MarcarEntregado({
       ) : (
         <Check className="h-3.5 w-3.5" />
       )}
-      {error ?? "Entregado"}
+      {error ?? "Marcar entregado"}
     </button>
   );
 }

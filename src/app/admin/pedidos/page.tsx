@@ -10,7 +10,7 @@ import { EtiquetaMp } from "@/components/admin/ControlMp";
 import { controlarConMercadoPago } from "@/lib/mp-control";
 import { SeguirElPago } from "@/components/admin/SeguirElPago";
 import { prisma } from "@/lib/db";
-import { formatPrice, fechaHoraPedido } from "@/lib/order";
+import { atajoEntregado, formatPrice, fechaHoraPedido } from "@/lib/order";
 import { letraComprobante, numeroFormateado } from "@/lib/afip/factura";
 import { MarcarEntregado } from "@/components/admin/MarcarEntregado";
 
@@ -157,7 +157,7 @@ export default async function PedidosAdmin({
                     <FacturaBadge pedido={o} />
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {o.status !== "entregado" && o.status !== "cancelado" && (
+                    {atajoEntregado(o) && (
                       <MarcarEntregado
                         orderId={o.id}
                         cliente={`${o.customer.firstName} ${o.customer.lastName}`}

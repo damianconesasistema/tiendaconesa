@@ -124,3 +124,14 @@ export function fechaHoraPedido(d: Date): string {
   const zona = { timeZone: "America/Argentina/Buenos_Aires" } as const;
   return `${d.toLocaleDateString("es-AR", { ...zona, day: "2-digit", month: "2-digit", year: "numeric" })} ${d.toLocaleTimeString("es-AR", { ...zona, hour: "2-digit", minute: "2-digit" })}`;
 }
+
+/** Si la lista de pedidos muestra el atajo "Marcar entregado". Damian,
+ *  22/12/2026: "porque figura eso de entregado confunde, los mismos estan en
+ *  preparacion y despues pasa a camino". Un envio pasa por "en entrega" (en
+ *  camino) adentro del pedido, donde se carga el transporte y se avisa al
+ *  cliente: el atajo aparece recien ahi. Un retiro en el local sale de una,
+ *  desde que se confirmo (para eso se hizo). Pendiente no: no hay pago. */
+export function atajoEntregado(o: { status: string; shipping: string }): boolean {
+  if (o.status === "en_entrega") return true;
+  return o.shipping === "retiro" && (o.status === "confirmado" || o.status === "en_preparacion");
+}
