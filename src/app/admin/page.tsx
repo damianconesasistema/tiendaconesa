@@ -14,9 +14,10 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { ArticulosDelPedido } from "@/components/admin/ArticulosDelPedido";
 import { EtiquetaMp } from "@/components/admin/ControlMp";
 import { controlarConMercadoPago } from "@/lib/mp-control";
+import { SeguirElPago } from "@/components/admin/SeguirElPago";
 import { prisma } from "@/lib/db";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
-import { nombreMedioDePago } from "@/lib/mp-detalle";
+import { nombreMedioDePago, pagoEnCamino } from "@/lib/mp-detalle";
 import { getCostosMpDelPanel } from "@/lib/settings";
 import { tocaRevisarCostos } from "@/lib/costos-mp";
 import { sucursalDelPanel } from "@/lib/sucursal-panel";
@@ -91,6 +92,7 @@ export default async function AdminDashboard() {
 
   return (
     <AdminShell username={session.username} active="dashboard">
+      <SeguirElPago activo={[...mp.values()].some((c) => pagoEnCamino(c.estado))} />
       <h1 className="font-display text-3xl font-black uppercase leading-tight sm:text-4xl">
         Dashboard
       </h1>

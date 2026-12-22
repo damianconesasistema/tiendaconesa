@@ -9,6 +9,7 @@ const COMO: Record<ControlMp["estado"], { corto: string; etiqueta: string; caja:
   pagado: { corto: "Pagado", etiqueta: "bg-green-100 text-green-800", caja: "border-green-300 bg-green-50 text-green-900" },
   revisar: { corto: "A revisar", etiqueta: "bg-amber-100 text-amber-800", caja: "border-amber-300 bg-amber-50 text-amber-900" },
   espera: { corto: "En proceso", etiqueta: "bg-amber-100 text-amber-800", caja: "border-amber-300 bg-amber-50 text-amber-900" },
+  esperando: { corto: "Esperando el pago", etiqueta: "bg-sky-100 text-sky-800", caja: "border-sky-300 bg-sky-50 text-sky-900" },
   rechazado: { corto: "Rechazado", etiqueta: "bg-red-100 text-red-700", caja: "border-red-300 bg-red-50 text-red-900" },
   devuelto: { corto: "Devuelto", etiqueta: "bg-red-100 text-red-700", caja: "border-red-300 bg-red-50 text-red-900" },
   sin_pago: { corto: "Sin pagar", etiqueta: "bg-red-100 text-red-700", caja: "border-red-300 bg-red-50 text-red-900" },

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.126";
+export const APP_VERSION = "V.0.12.127";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.127",
+    date: "2026-12-22",
+    changes: [
+      "Pedidos de Mercado Pago: mientras el cliente todavía está pagando (la primera media hora) el pedido dice «Esperando el pago», en celeste, y no «Sin pagar». Antes el panel decía «Sin pagar» aunque Mercado Pago ya lo estaba cobrando.",
+      "Pedidos, la ficha y el inicio se ponen al día solos mientras hay un pago por entrar: cuando Mercado Pago lo aprueba, cambia a «Pagado» sin recargar la página.",
+      "El cartel de «¡Venta nueva!» de un pedido de Mercado Pago suena cuando el cliente paga, no cuando va a pagar, y dice «Pagado con Mercado Pago». Los de transferencia avisan como siempre.",
+      "El mail que le llega a la tienda de un pedido de Mercado Pago dice «PEDIDO #N · ESPERANDO EL PAGO» en vez de «VENTA #N», porque sale antes de que el cliente pague.",
+    ],
+  },
   {
     version: "V.0.12.126",
     date: "2026-12-21",

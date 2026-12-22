@@ -13,6 +13,7 @@
 
 import { business } from "@/lib/business";
 import { formatPrice } from "@/lib/order";
+import { asuntoVentaInterna } from "@/lib/aviso-ventas";
 
 const API = "https://api.resend.com/emails";
 
@@ -228,6 +229,9 @@ export async function mailVentaInterna(opts: {
   recargo: number;
   total: number;
   formaDePago: string;
+  /** V.0.12.127: es de Mercado Pago y el cliente todavia no pago cuando sale
+   *  este mail (el pedido se guarda al ir a pagar). */
+  esperaPago?: boolean;
 }): Promise<EnvioResultado> {
   const c = opts.comprador;
   const e = opts.envio;
@@ -257,10 +261,11 @@ export async function mailVentaInterna(opts: {
         .join(", ") || "Envío (sin domicilio cargado)";
 
   const html = layout(`
-    <h1 style="margin:0 0 4px;font-size:22px">Nueva venta · Pedido #${opts.orderNumber}</h1>
+    <h1 style="margin:0 0 4px;font-size:22px">${opts.esperaPago ? "Pedido nuevo" : "Nueva venta"} · Pedido #${opts.orderNumber}</h1>
     <p style="margin:0 0 20px;font-size:14px;color:#555">
-      ${nombreCompleto} compró por ${formatPrice(opts.total)}.
+      ${nombreCompleto} ${opts.esperaPago ? "está pagando" : "compró por"} ${formatPrice(opts.total)}${opts.esperaPago ? " con Mercado Pago" : ""}.
     </p>
+    ${opts.esperaPago ? `<p style="margin:0 0 20px;padding:10px 12px;border-radius:8px;background:#fff7e6;color:#7a4b00;font-size:14px"><strong>Todavía no está pagado.</strong> Preparalo recién cuando el panel diga <strong>Pagado</strong>: si no termina de pagar, queda sin pagar.</p>` : ""}
 
     <h2 style="margin:0 0 8px;font-size:16px">Comprador</h2>
     <table style="width:100%;border-collapse:collapse;margin:0 0 20px">
@@ -293,7 +298,7 @@ export async function mailVentaInterna(opts: {
     ${boton(`${SITE_URL}/admin/pedidos`, "Ver el pedido en el panel")}
   `);
 
-  const text = `NUEVA VENTA - Pedido #${opts.orderNumber}
+  const text = `${opts.esperaPago ? "PEDIDO NUEVO (ESPERANDO EL PAGO)" : "NUEVA VENTA"} - Pedido #${opts.orderNumber}${opts.esperaPago ? "\n\nTodavia no esta pagado: preparalo recien cuando el panel diga Pagado." : ""}
 
 COMPRADOR
 ${nombreCompleto}
@@ -324,7 +329,12 @@ Panel: ${SITE_URL}/admin/pedidos`;
     // de Buenos Aires). Contestarlo le escribe al cliente.
     to: business.emailTienda,
     replyTo: opts.comprador.email,
-    subject: `VENTA #${opts.orderNumber} · ${formatPrice(opts.total)} · ${nombreCompleto}`,
+    subject: asuntoVentaInterna({
+      numero: opts.orderNumber,
+      total: formatPrice(opts.total),
+      nombre: nombreCompleto,
+      esperaPago: !!opts.esperaPago,
+    }),
     html,
     text,
   });

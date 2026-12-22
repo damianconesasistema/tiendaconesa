@@ -379,6 +379,9 @@ export async function createOrder(
           recargo,
           total,
           formaDePago: comoPaga,
+          // El pedido se guarda al ir a pagar: el de Mercado Pago todavia no
+          // esta pago cuando sale este mail (V.0.12.127).
+          esperaPago: paymentMethod === "mp_1pago" || paymentMethod === "mp_cuotas",
         });
         if (!r.ok) console.error("mail venta interna:", r.error);
       }

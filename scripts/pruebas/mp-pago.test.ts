@@ -112,3 +112,21 @@ test("al entrar el pago se confirma, pero no vuelve atras uno que ya se esta pre
   assert.equal(estadoAlPagar("en_preparacion"), "en_preparacion");
   assert.equal(estadoAlPagar("en_entrega"), "en_entrega");
 });
+
+// V.0.12.127 (Damian, 22/12/2026: "figura como pagado en mercadopago y en la
+// tienda no"): mientras el cliente todavia esta en Mercado Pago, el pedido no
+// es "sin pagar": esta esperando el pago. Sin pagar recien a la media hora.
+test("un pedido recien hecho y sin pago esta esperando el pago, no sin pagar", () => {
+  const t = pedido.createdAt.getTime();
+  const a2 = controlarPago([], pedido, t + 2 * 60_000);
+  assert.equal(a2.estado, "esperando");
+  assert.match(a2.texto, /se marca solo/);
+  assert.equal(controlarPago([], pedido, t + 29 * 60_000).estado, "esperando");
+  assert.equal(controlarPago([], pedido, t + 31 * 60_000).estado, "sin_pago");
+});
+
+test("recien hecho pero rechazado o ya pagado: lo dice igual", () => {
+  const t = pedido.createdAt.getTime() + 2 * 60_000;
+  assert.equal(controlarPago([pago({ status: "rejected" })], pedido, t).estado, "rechazado");
+  assert.equal(controlarPago([pago()], pedido, t).estado, "pagado");
+});

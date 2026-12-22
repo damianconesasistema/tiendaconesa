@@ -6,6 +6,8 @@ import { ShoppingBag, X, BellRing } from "lucide-react";
 import { formatPrice } from "@/lib/order";
 
 // Avisa en el panel cuando entra una venta nueva, sin recargar la página.
+// Una de Mercado Pago avisa cuando se paga, no cuando el cliente va a pagar
+// (V.0.12.127, src/lib/aviso-ventas.ts).
 //
 // Guarda en localStorage la fecha del último pedido ya visto, así al volver
 // más tarde no te avisa de pedidos que ya conocías.
@@ -20,6 +22,7 @@ type Nuevo = {
   number: number;
   total: number;
   cliente: string;
+  /** "Pagado con Mercado Pago", "... a revisar", o vacío si no es de MP. */
   pago: string;
   fecha: string;
 };
@@ -64,7 +67,7 @@ export function AlertaVentas() {
         Notification.permission === "granted"
       ) {
         new Notification(`Venta nueva · Pedido #${n.number}`, {
-          body: `${n.cliente} — ${formatPrice(n.total)}`,
+          body: `${n.cliente} — ${formatPrice(n.total)}${n.pago ? ` · ${n.pago}` : ""}`,
           icon: "/icon.png",
         });
       }
@@ -151,13 +154,22 @@ export function AlertaVentas() {
           </div>
           <div className="mt-1 space-y-0.5 text-xs text-foreground">
             {nuevos.slice(0, 3).map((n) => (
-              <div key={n.number} className="flex justify-between gap-2">
-                <span className="truncate">
-                  #{n.number} · {n.cliente}
-                </span>
-                <strong className="whitespace-nowrap">
-                  {formatPrice(n.total)}
-                </strong>
+              <div key={n.number}>
+                <div className="flex justify-between gap-2">
+                  <span className="truncate">
+                    #{n.number} · {n.cliente}
+                  </span>
+                  <strong className="whitespace-nowrap">
+                    {formatPrice(n.total)}
+                  </strong>
+                </div>
+                {n.pago && (
+                  <div
+                    className={`text-[11px] font-semibold ${n.pago.includes("revisar") ? "text-amber-700" : "text-green-700"}`}
+                  >
+                    {n.pago}
+                  </div>
+                )}
               </div>
             ))}
             {nuevos.length > 3 && (

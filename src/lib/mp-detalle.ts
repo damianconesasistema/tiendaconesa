@@ -113,7 +113,7 @@ export type PagoMp = {
 };
 
 export type ControlMp = {
-  estado: "pagado" | "revisar" | "espera" | "rechazado" | "devuelto" | "sin_pago" | "sin_respuesta";
+  estado: "pagado" | "revisar" | "espera" | "esperando" | "rechazado" | "devuelto" | "sin_pago" | "sin_respuesta";
   texto: string;
   /** La operacion, para buscarla en Mercado Pago. */
   id: string | null;
@@ -121,12 +121,24 @@ export type ControlMp = {
   mpStatus: string | null;
 };
 
+/** V.0.12.127: cuanto se espera a que el cliente termine de pagar antes de
+ *  decir "sin pagar". El pedido se guarda al ir a Mercado Pago; el 22/12/2026
+ *  el panel decia "Sin pagar" mientras el cliente todavia estaba pagando. */
+export const ESPERA_PAGO_MS = 30 * 60_000;
+
+/** Los estados en que el pago todavia puede entrar en cualquier momento: la
+ *  pantalla se pone al dia sola mientras haya alguno. */
+export function pagoEnCamino(estado: ControlMp["estado"] | undefined): boolean {
+  return estado === "esperando" || estado === "espera";
+}
+
 /** Que dice Mercado Pago de un pedido, mirando todos sus pagos. Un cliente
  *  puede probar varias veces: vale el aprobado, aunque despues haya otro
  *  rechazado. */
 export function controlarPago(
   pagos: readonly PagoMp[],
   o: { number: number; total: number; paymentMethod: string | null; createdAt: Date },
+  ahora: number = Date.now(),
 ): ControlMp {
   // El numero de un pedido borrado se vuelve a usar: un pago de antes de que
   // existiera este pedido no es suyo (con 10 minutos de margen por el reloj).
@@ -161,6 +173,11 @@ export function controlarPago(
   const espera = con("pending", "in_process", "authorized", "in_mediation")[0];
   if (espera) return arma("espera", "Mercado Pago todavía está procesando el pago. No lo prepares todavía.", espera);
   if (suyos[0]) return arma("rechazado", "Mercado Pago rechazó el pago. No lo prepares.", suyos[0]);
+  if (ahora - o.createdAt.getTime() < ESPERA_PAGO_MS)
+    return arma(
+      "esperando",
+      "Todavía no pagó: puede estar pagando en Mercado Pago ahora mismo. Cuando lo apruebe, se marca solo. No lo prepares todavía.",
+    );
   return arma("sin_pago", "Mercado Pago no tiene ningún pago de este pedido. No lo prepares.");
 }
 

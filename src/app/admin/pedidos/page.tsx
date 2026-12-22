@@ -1,4 +1,4 @@
-import { nombreMedioDePago } from "@/lib/mp-detalle";
+import { nombreMedioDePago, pagoEnCamino } from "@/lib/mp-detalle";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -8,6 +8,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { ArticulosDelPedido } from "@/components/admin/ArticulosDelPedido";
 import { EtiquetaMp } from "@/components/admin/ControlMp";
 import { controlarConMercadoPago } from "@/lib/mp-control";
+import { SeguirElPago } from "@/components/admin/SeguirElPago";
 import { prisma } from "@/lib/db";
 import { formatPrice, fechaHoraPedido } from "@/lib/order";
 import { letraComprobante, numeroFormateado } from "@/lib/afip/factura";
@@ -63,6 +64,7 @@ export default async function PedidosAdmin({
 
   return (
     <AdminShell username={session.username} active="pedidos">
+      <SeguirElPago activo={[...mp.values()].some((c) => pagoEnCamino(c.estado))} />
       <h1 className="font-display text-3xl font-black uppercase leading-tight sm:text-4xl">
         Pedidos
       </h1>

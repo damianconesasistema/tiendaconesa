@@ -10,7 +10,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { buscarPagosDelPedido, getPayment } from "@/lib/mercadopago";
-import { controlarPago, estadoAlPagar, problemaDelPagoMp, type ControlMp, type PagoMp } from "@/lib/mp-detalle";
+import { controlarPago, estadoAlPagar, pagoEnCamino, problemaDelPagoMp, type ControlMp, type PagoMp } from "@/lib/mp-detalle";
 
 /** Guarda en el pedido lo que Mercado Pago dice de un pago. Lo usan el aviso
  *  (api/mercadopago/webhook) y el control de aca abajo: una sola regla. */
@@ -45,14 +45,19 @@ export async function aplicarPagoMp(paymentId: string, sucursal: string | null):
       ...(approved && !order.paidAt ? { paidAt: new Date(), status: estadoAlPagar(order.status) } : {}),
     },
   });
+  // V.0.12.127: lo que se habia consultado antes de este aviso ya no vale. Si
+  // no, por hasta 45 segundos seguia diciendo "Sin pagar" al lado de
+  // "confirmado".
+  guardado.delete(order.id);
 }
 
 const DIAS = 90;
 const CUANTOS = 25;
 /** Cuanto vale una respuesta antes de volver a preguntar. Si Mercado Pago no
- *  contesto, menos: lo justo para no trabar cada pantalla mientras esta caido. */
+ *  contesto, menos: lo justo para no trabar cada pantalla mientras esta caido.
+ *  Lo mismo mientras el pago esta por entrar. */
 const VALE_MS = 45_000;
-const VALE_SIN_RESPUESTA_MS = 15_000;
+const VALE_CORTO_MS = 15_000;
 
 const SIN_RESPUESTA: ControlMp = {
   estado: "sin_respuesta",
@@ -104,7 +109,9 @@ export async function controlarConMercadoPago(where: Prisma.OrderWhereInput): Pr
         }
         const control = await controlarUno(o).catch(() => SIN_RESPUESTA);
         salida.set(o.id, control);
-        const vale = control.estado === "sin_respuesta" ? VALE_SIN_RESPUESTA_MS : VALE_MS;
+        // Sin respuesta, o con el pago por entrar: se vuelve a preguntar
+        // enseguida, para que el pago se vea apenas Mercado Pago lo aprueba.
+        const vale = control.estado === "sin_respuesta" || pagoEnCamino(control.estado) ? VALE_CORTO_MS : VALE_MS;
         guardado.set(o.id, { hasta: Date.now() + vale, control });
       }),
     );
@@ -130,7 +137,7 @@ async function controlarUno(o: {
   // La busqueda puede tardar unos segundos en mostrar un pago recien hecho. Si
   // la tienda ya conoce la operacion, se pregunta por ella antes de decir que
   // no esta pago.
-  if (control.estado === "sin_pago" && o.mpPaymentId) {
+  if ((control.estado === "sin_pago" || control.estado === "esperando") && o.mpPaymentId) {
     const r = await getPayment(o.mpPaymentId, local);
     if (!r.ok || !r.payment) return SIN_RESPUESTA;
     control = controlarPago([r.payment.raw as PagoMp], o);

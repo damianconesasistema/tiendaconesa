@@ -28,8 +28,9 @@ import { FacturarButton } from "@/components/admin/FacturarButton";
 import { DetalleMercadoPago } from "@/components/admin/DetalleMercadoPago";
 import { CajaMp } from "@/components/admin/ControlMp";
 import { controlarConMercadoPago } from "@/lib/mp-control";
+import { SeguirElPago } from "@/components/admin/SeguirElPago";
 import { EditarDatosButton } from "@/components/admin/EditarDatosButton";
-import { nombreMedioDePago } from "@/lib/mp-detalle";
+import { nombreMedioDePago, pagoEnCamino } from "@/lib/mp-detalle";
 import { numeroFormateado } from "@/lib/afip/factura";
 import { quienRecibe } from "@/lib/quien-recibe";
 
@@ -63,6 +64,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
 
   return (
     <AdminShell username={session.username} active="pedidos">
+      <SeguirElPago activo={pagoEnCamino(mp?.estado)} />
       <Link
         href="/admin/pedidos"
         className="inline-flex items-center gap-2 text-sm font-medium text-[var(--muted)] hover:text-[var(--brand-red)]"
