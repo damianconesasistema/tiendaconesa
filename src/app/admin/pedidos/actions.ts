@@ -6,7 +6,15 @@ import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
 import { datosDeQuienRecibe, limpiarHorario, revisarQuienRecibe } from "@/lib/quien-recibe";
-import { limpiarArticuloAMano, revisarCambio, soloGerencia, sumarCambio, totalesConCambio } from "@/lib/cambiar-articulo";
+import {
+  limpiarArticuloAMano,
+  publicadoEnElLocal,
+  publicadosPrimero,
+  revisarCambio,
+  soloGerencia,
+  sumarCambio,
+  totalesConCambio,
+} from "@/lib/cambiar-articulo";
 import { yoDeUsuario } from "@/lib/punto-yo";
 import { skuDelRenglon, skuParaMostrar } from "@/lib/sku";
 
@@ -280,14 +288,18 @@ async function actualizarDatosPedido__(
 // diferencia. Queda guardado que habia antes, quien y cuando. Un pedido
 // facturado no se toca (src/lib/cambiar-articulo.ts).
 async function buscarArticulosParaCambio__(
+  orderId: string,
   q: string,
-): Promise<{ arts?: { id: string; titulo: string; sku: string; activo: boolean }[]; error?: string }> {
+): Promise<{ arts?: { id: string; titulo: string; sku: string; publicado: boolean }[]; error?: string }> {
   const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
   const noGerencia = soloGerencia(await yoDeUsuario(session.username).catch(() => null));
   if (noGerencia) return { error: noGerencia };
   const palabras = String(q ?? "").trim().split(/\s+/).filter((p) => p.length >= 2).slice(0, 5);
   if (!palabras.length) return { arts: [] };
+  // Publicado es lo que la tienda muestra en el local del pedido.
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { branchId: true } });
+  const branchId = order?.branchId ?? null;
   const ps = await prisma.product.findMany({
     where: {
       AND: palabras.map((p) => ({
@@ -300,13 +312,24 @@ async function buscarArticulosParaCambio__(
         ],
       })),
     },
-    // Los publicados primero ("que se pueda elegir de los articulos
-    // publicados"); los pausados despues, marcados.
-    orderBy: [{ active: "desc" }, { title: "asc" }],
-    take: 15,
-    select: { id: true, title: true, sku: true, itemId: true, active: true },
+    take: 80,
+    select: {
+      id: true,
+      title: true,
+      sku: true,
+      itemId: true,
+      active: true,
+      stock: true,
+      sucursales: { where: { branchId: branchId ?? "" }, select: { active: true, stock: true } },
+    },
   });
-  return { arts: ps.map((p) => ({ id: p.id, titulo: p.title, sku: skuParaMostrar(p), activo: p.active })) };
+  const arts = ps.map((p) => ({
+    id: p.id,
+    titulo: p.title,
+    sku: skuParaMostrar(p),
+    publicado: publicadoEnElLocal(p, branchId ? p.sucursales[0] : null),
+  }));
+  return { arts: publicadosPrimero(arts).slice(0, 15) };
 }
 
 async function cambiarArticuloPedido__(

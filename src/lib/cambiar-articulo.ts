@@ -90,3 +90,22 @@ export function limpiarArticuloAMano(x: { titulo: unknown; sku: unknown }): { ti
 export function soloGerencia(yo: { permisos: readonly string[] } | null): string | null {
   return yo?.permisos.includes("gerencia") ? null : "Cambiar artículos de un pedido lo hace solo Gerencia.";
 }
+
+/** Si el articulo esta publicado: lo que la tienda muestra en el local del
+ *  pedido, activo y con stock ahi (src/lib/catalogo.ts). La casilla "active"
+ *  del articulo es la de antes de los locales y no dice nada.
+ *  local: lo del articulo en ese local; undefined = no esta cargado en ese
+ *  local; null = el pedido no tiene local (se mira el articulo). */
+export function publicadoEnElLocal(
+  art: { active: boolean; stock: number },
+  local: { active: boolean; stock: number } | null | undefined,
+): boolean {
+  const x = local === null ? art : local;
+  return !!x && x.active && x.stock > 0;
+}
+
+/** Los publicados primero ("que se pueda elegir de los articulos
+ *  publicados"), despues los demas; cada grupo por nombre. */
+export function publicadosPrimero<T extends { titulo: string; publicado: boolean }>(xs: readonly T[]): T[] {
+  return [...xs].sort((a, b) => Number(b.publicado) - Number(a.publicado) || a.titulo.localeCompare(b.titulo, "es"));
+}

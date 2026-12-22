@@ -21,7 +21,7 @@ import {
 // El nuevo se elige de los articulos publicados o se escribe a mano ("que se
 // pueda elegir de los articulos publicados o yo editarlo a mano").
 
-type Art = { id: string; titulo: string; sku: string; activo: boolean };
+type Art = { id: string; titulo: string; sku: string; publicado: boolean };
 
 const pesos = (n: number) => `$ ${n.toLocaleString("es-AR")}`;
 
@@ -60,7 +60,7 @@ export function CambiarArticuloButton({
   const buscar = () => {
     setError(null);
     startBuscar(async () => {
-      const r = await buscarArticulosParaCambio(q);
+      const r = await buscarArticulosParaCambio(orderId, q);
       if (r.error) setError(r.error);
       else setArts(r.arts ?? []);
     });
@@ -215,7 +215,7 @@ export function CambiarArticuloButton({
                       <div>{a.titulo}</div>
                       <div className="text-[11px] text-[var(--muted)]">
                         SKU {a.sku}
-                        {!a.activo && " · pausado en la tienda"}
+                        {!a.publicado && " · no publicado (pausado o sin stock)"}
                       </div>
                     </button>
                   </li>

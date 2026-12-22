@@ -9,6 +9,8 @@ import {
   diferenciaPorCambios,
   leerCambios,
   limpiarArticuloAMano,
+  publicadosPrimero,
+  publicadoEnElLocal,
   revisarCambio,
   soloGerencia,
   sumarCambio,
@@ -100,4 +102,26 @@ test("cambiar artículos de un pedido lo hace solo Gerencia", () => {
   assert.match(soloGerencia({ permisos: ["vender", "caja"] }) ?? "", /Gerencia/);
   assert.match(soloGerencia({ permisos: [] }) ?? "", /Gerencia/);
   assert.match(soloGerencia(null) ?? "", /Gerencia/, "si no se sabe quién es, no pasa");
+});
+
+// "que se pueda elegir de los articulos publicados": publicado es lo que la
+// tienda muestra en el local del pedido (activo y con stock en ese local).
+test("publicado = activo y con stock en el local del pedido", () => {
+  const art = { active: false, stock: 0 };
+  assert.equal(publicadoEnElLocal(art, { active: true, stock: 3 }), true, "lo que vale es el local, no la casilla vieja");
+  assert.equal(publicadoEnElLocal(art, { active: true, stock: 0 }), false, "sin stock no se muestra");
+  assert.equal(publicadoEnElLocal(art, { active: false, stock: 3 }), false);
+  assert.equal(publicadoEnElLocal({ active: true, stock: 3 }, undefined), false, "no está cargado en ese local");
+  assert.equal(publicadoEnElLocal({ active: true, stock: 3 }, null), true, "pedido sin local: el artículo");
+  assert.equal(publicadoEnElLocal({ active: true, stock: 0 }, null), false);
+});
+
+test("en la búsqueda salen primero los publicados, cada grupo por nombre", () => {
+  const r = publicadosPrimero([
+    { titulo: "C", publicado: false },
+    { titulo: "B", publicado: true },
+    { titulo: "A", publicado: false },
+    { titulo: "D", publicado: true },
+  ]);
+  assert.deepEqual(r.map((x) => x.titulo), ["B", "D", "A", "C"]);
 });
