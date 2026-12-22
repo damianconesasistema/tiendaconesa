@@ -81,3 +81,12 @@ export function limpiarArticuloAMano(x: { titulo: unknown; sku: unknown }): { ti
   if (!/[\p{L}\p{N}]/u.test(titulo)) return { error: "Escribí el nombre del artículo." };
   return { titulo, sku: limpio(x.sku, 60) };
 }
+
+/** Quien puede cambiar articulos: solo Gerencia (Damian, 22/12/2026: "es
+ *  cuando no hay en stock algo o compro mal y en realidad necesitaba otra
+ *  cosa ... Pero solamente, obviamente, lo vamos a hacer gerencia"). Es el
+ *  permiso "Gerencia" de Punto (los permisos ya vienen expandidos: null de la
+ *  base = todos). Si no se sabe quien es, no pasa. */
+export function soloGerencia(yo: { permisos: readonly string[] } | null): string | null {
+  return yo?.permisos.includes("gerencia") ? null : "Cambiar artículos de un pedido lo hace solo Gerencia.";
+}

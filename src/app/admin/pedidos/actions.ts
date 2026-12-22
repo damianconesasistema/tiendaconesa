@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
 import { datosDeQuienRecibe, limpiarHorario, revisarQuienRecibe } from "@/lib/quien-recibe";
-import { limpiarArticuloAMano, revisarCambio, sumarCambio, totalesConCambio } from "@/lib/cambiar-articulo";
+import { limpiarArticuloAMano, revisarCambio, soloGerencia, sumarCambio, totalesConCambio } from "@/lib/cambiar-articulo";
+import { yoDeUsuario } from "@/lib/punto-yo";
 import { skuDelRenglon, skuParaMostrar } from "@/lib/sku";
 
 const VALID_STATUSES = [
@@ -283,6 +284,8 @@ async function buscarArticulosParaCambio__(
 ): Promise<{ arts?: { id: string; titulo: string; sku: string; activo: boolean }[]; error?: string }> {
   const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
+  const noGerencia = soloGerencia(await yoDeUsuario(session.username).catch(() => null));
+  if (noGerencia) return { error: noGerencia };
   const palabras = String(q ?? "").trim().split(/\s+/).filter((p) => p.length >= 2).slice(0, 5);
   if (!palabras.length) return { arts: [] };
   const ps = await prisma.product.findMany({
@@ -314,6 +317,8 @@ async function cambiarArticuloPedido__(
 ): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
   if (!session) return { error: "No autorizado" };
+  const noGerencia = soloGerencia(await yoDeUsuario(session.username).catch(() => null));
+  if (noGerencia) return { error: noGerencia };
 
   try {
     const order = await prisma.order.findUnique({

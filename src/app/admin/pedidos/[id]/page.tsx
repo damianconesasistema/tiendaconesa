@@ -20,7 +20,8 @@ import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { SkuDelArticulo } from "@/components/admin/ArticulosDelPedido";
 import { CambiarArticuloButton } from "@/components/admin/CambiarArticuloButton";
-import { diferenciaPorCambios, leerCambios } from "@/lib/cambiar-articulo";
+import { diferenciaPorCambios, leerCambios, soloGerencia } from "@/lib/cambiar-articulo";
+import { yoDeUsuario } from "@/lib/punto-yo";
 import { skuDelRenglon } from "@/lib/sku";
 import { prisma } from "@/lib/db";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
@@ -51,6 +52,8 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
   if (!session) redirect("/admin/login");
 
   const { id } = await params;
+  // Cambiar articulos del pedido: solo Gerencia (src/lib/cambiar-articulo.ts).
+  const gerencia = !soloGerencia(await yoDeUsuario(session.username).catch(() => null));
   // Primero Mercado Pago, despues el pedido: asi se lee con lo ultimo.
   const mp = (await controlarConMercadoPago({ id })).get(id);
   const order = await prisma.order.findUnique({
@@ -220,7 +223,7 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                       {c.ahora.precio !== c.antes.precio ? `; ahora a ${formatPrice(c.ahora.precio)}` : ", mismo precio"}.
                     </div>
                   ))}
-                  {!order.cae && order.status !== "cancelado" && (
+                  {gerencia && !order.cae && order.status !== "cancelado" && (
                     <CambiarArticuloButton
                       orderId={order.id}
                       total={order.total}

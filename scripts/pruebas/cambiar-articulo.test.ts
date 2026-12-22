@@ -10,6 +10,7 @@ import {
   leerCambios,
   limpiarArticuloAMano,
   revisarCambio,
+  soloGerencia,
   sumarCambio,
   totalesConCambio,
   type CambioDeArticulo,
@@ -91,4 +92,12 @@ test("el SKU de un renglón escrito a mano es el que se escribió, no el de la f
   assert.equal(skuDelRenglon({ skuManual: "", product: ficha }), "sin código");
   assert.equal(skuDelRenglon({ skuManual: null, product: ficha }), "QQ1");
   assert.equal(skuDelRenglon({ product: ficha }), "QQ1");
+});
+
+// "Pero solamente, obviamente, lo vamos a hacer gerencia" (Damián, 22/12/2026).
+test("cambiar artículos de un pedido lo hace solo Gerencia", () => {
+  assert.equal(soloGerencia({ permisos: ["vender", "gerencia"] }), null);
+  assert.match(soloGerencia({ permisos: ["vender", "caja"] }) ?? "", /Gerencia/);
+  assert.match(soloGerencia({ permisos: [] }) ?? "", /Gerencia/);
+  assert.match(soloGerencia(null) ?? "", /Gerencia/, "si no se sabe quién es, no pasa");
 });
