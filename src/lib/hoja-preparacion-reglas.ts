@@ -139,6 +139,9 @@ export function datosDeLaVenta(
   if (o.paywayCardBrand && o.paywayCardLast4)
     pago.push(`${o.paywayCardBrand.toUpperCase()} ···· ${o.paywayCardLast4}${cuotas(o.paywayCardInstallments)}`);
   if (o.paywayAuthCode) pago.push(`Cód. de autorización: ${o.paywayAuthCode}`);
+  // El recargo de la forma de pago ya esta en el precio de cada articulo
+  // (checkout/actions.ts): surcharge solo anota cuanto fue. No se suma.
+  if (o.surcharge > 0) pago.push(`Recargo por la forma de pago, ya incluido en los precios: ${pesos(o.surcharge)}`);
   const operacion = mp?.idOperacion ?? o.mpPaymentId;
   if (operacion) pago.push(`Operación de Mercado Pago: ${operacion}`);
   pago.push(o.paidAt ? `Pago confirmado el ${fechaHora(o.paidAt)}` : "Pago sin confirmar");
@@ -150,7 +153,6 @@ export function datosDeLaVenta(
       titulo: "Envío",
       monto: o.envioGratis ? "Gratis" : o.shippingCost > 0 ? pesos(o.shippingCost) : "A coordinar",
     });
-  if (o.surcharge > 0) totales.push({ titulo: "Recargo por pagar con tarjeta", monto: pesos(o.surcharge) });
   totales.push({ titulo: "Total", monto: pesos(o.total) });
 
   return {

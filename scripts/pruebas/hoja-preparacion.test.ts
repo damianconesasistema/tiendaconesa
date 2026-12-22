@@ -119,15 +119,15 @@ test("los montos: subtotal, envío, recargo si hay, y total", () => {
     { titulo: "Envío", monto: "Gratis" },
     { titulo: "Total", monto: "$ 300.000" },
   ]);
-  assert.deepEqual(
-    datosDeLaVenta({ ...venta, shipping: "retiro", envioGratis: false, surcharge: 15000, total: 315000 }, null).totales,
-    [
-      { titulo: "Subtotal", monto: "$ 300.000" },
-      { titulo: "Retira en el local", monto: "Sin cargo" },
-      { titulo: "Recargo por pagar con tarjeta", monto: "$ 15.000" },
-      { titulo: "Total", monto: "$ 315.000" },
-    ],
-  );
+  // El recargo de la forma de pago ya está en el precio de cada artículo
+  // (checkout/actions.ts): no se suma aparte, se dice en el pago.
+  const conRecargo = datosDeLaVenta({ ...venta, shipping: "retiro", envioGratis: false, surcharge: 15000 }, null);
+  assert.deepEqual(conRecargo.totales, [
+    { titulo: "Subtotal", monto: "$ 300.000" },
+    { titulo: "Retira en el local", monto: "Sin cargo" },
+    { titulo: "Total", monto: "$ 300.000" },
+  ]);
+  assert.ok(conRecargo.pago.includes("Recargo por la forma de pago, ya incluido en los precios: $ 15.000"));
   assert.deepEqual(datosDeLaVenta({ ...venta, envioGratis: false }, null).totales[1], { titulo: "Envío", monto: "A coordinar" });
   assert.deepEqual(datosDeLaVenta({ ...venta, envioGratis: false, shippingCost: 9000 }, null).totales[1], {
     titulo: "Envío",
