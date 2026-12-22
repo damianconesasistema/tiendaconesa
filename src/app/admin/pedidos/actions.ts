@@ -6,6 +6,8 @@ import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
 import { datosDeQuienRecibe, limpiarHorario, revisarQuienRecibe } from "@/lib/quien-recibe";
+import { revisarCambio, sumarCambio, totalesConCambio } from "@/lib/cambiar-articulo";
+import { skuParaMostrar } from "@/lib/sku";
 
 const VALID_STATUSES = [
   "pendiente",
@@ -270,6 +272,88 @@ async function actualizarDatosPedido__(
   return { ok: true };
 }
 
+// Cambiar el articulo de un renglon (Damian, 22/12/2026: "hay un producto que
+// no hay en stock y se cambio por otro ... para que quede bien todo
+// asentado"). El precio viene con el que pago el cliente y se puede cambiar
+// "por las dudas": si cambia, cambian el subtotal y el total por la
+// diferencia. Queda guardado que habia antes, quien y cuando. Un pedido
+// facturado no se toca (src/lib/cambiar-articulo.ts).
+async function buscarArticulosParaCambio__(
+  q: string,
+): Promise<{ arts?: { id: string; titulo: string; sku: string; activo: boolean }[]; error?: string }> {
+  const session = await sesionDe("pedidos");
+  if (!session) return { error: "No autorizado" };
+  const palabras = String(q ?? "").trim().split(/\s+/).filter((p) => p.length >= 2).slice(0, 5);
+  if (!palabras.length) return { arts: [] };
+  const ps = await prisma.product.findMany({
+    where: {
+      AND: palabras.map((p) => ({
+        OR: [
+          { title: { contains: p, mode: "insensitive" as const } },
+          { sku: { contains: p, mode: "insensitive" as const } },
+          { itemId: { contains: p, mode: "insensitive" as const } },
+          { codigoSistema: { contains: p, mode: "insensitive" as const } },
+          { codigoFabricante: { contains: p, mode: "insensitive" as const } },
+        ],
+      })),
+    },
+    orderBy: { title: "asc" },
+    take: 15,
+    select: { id: true, title: true, sku: true, itemId: true, active: true },
+  });
+  return { arts: ps.map((p) => ({ id: p.id, titulo: p.title, sku: skuParaMostrar(p), activo: p.active })) };
+}
+
+async function cambiarArticuloPedido__(
+  orderId: string,
+  itemId: string,
+  productId: string,
+  precio: number,
+): Promise<{ ok?: true; error?: string }> {
+  const session = await sesionDe("pedidos");
+  if (!session) return { error: "No autorizado" };
+
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: { items: { include: { product: true } } },
+    });
+    if (!order) return { error: "El pedido no existe" };
+    const no = revisarCambio({ facturado: !!order.cae, status: order.status }, precio);
+    if (no) return { error: no };
+    const it = order.items.find((i) => i.id === itemId);
+    if (!it) return { error: "Ese renglón no es de este pedido" };
+    const nuevo = await prisma.product.findUnique({ where: { id: productId } });
+    if (!nuevo) return { error: "El artículo nuevo no existe" };
+    if (nuevo.id === it.productId && precio === it.price)
+      return { error: "Es el mismo artículo con el mismo precio: no cambia nada." };
+
+    const cambios = sumarCambio(it.cambios, {
+      antes: { titulo: it.title, sku: skuParaMostrar(it.product), precio: it.price },
+      ahora: { titulo: nuevo.title, sku: skuParaMostrar(nuevo), precio },
+      por: session.username,
+      el: new Date().toISOString(),
+    });
+    const t = totalesConCambio(order, itemId, precio);
+    await prisma.$transaction([
+      prisma.orderItem.update({
+        where: { id: itemId },
+        data: { productId: nuevo.id, title: nuevo.title, price: precio, cambios },
+      }),
+      ...(t.subtotal !== order.subtotal || t.total !== order.total
+        ? [prisma.order.update({ where: { id: orderId }, data: { subtotal: t.subtotal, total: t.total } })]
+        : []),
+    ]);
+  } catch (e) {
+    return { error: `Error al guardar: ${(e as Error).message}` };
+  }
+
+  revalidatePath("/admin/pedidos");
+  revalidatePath(`/admin/pedidos/${orderId}`);
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
 // Emite la nota de credito que anula la factura del pedido.
 async function anularFactura__(
   orderId: string,
@@ -323,4 +407,10 @@ export async function anularFactura(...a: Parameters<typeof anularFactura__>): R
 }
 export async function linkDelComprobante(...a: Parameters<typeof linkDelComprobante__>): ReturnType<typeof linkDelComprobante__> {
   return conRegistro("linkDelComprobante", a, () => linkDelComprobante__(...a));
+}
+export async function buscarArticulosParaCambio(...a: Parameters<typeof buscarArticulosParaCambio__>): ReturnType<typeof buscarArticulosParaCambio__> {
+  return conRegistro("buscarArticulosParaCambio", a, () => buscarArticulosParaCambio__(...a));
+}
+export async function cambiarArticuloPedido(...a: Parameters<typeof cambiarArticuloPedido__>): ReturnType<typeof cambiarArticuloPedido__> {
+  return conRegistro("cambiarArticuloPedido", a, () => cambiarArticuloPedido__(...a));
 }

@@ -62,6 +62,7 @@ const QUE_HIZO: Record<string, string> = {
   deleteOrder: "Borró un pedido",
   facturarPedido: "Facturó un pedido",
   actualizarDatosPedido: "Editó los datos de un pedido",
+  cambiarArticuloPedido: "Cambió un artículo de un pedido",
   anularFactura: "Anuló una factura (nota de crédito)",
   borrarCliente: "Borró un cliente",
   // Marcas
@@ -117,6 +118,7 @@ const SOLO_CONSULTA = new Set([
   "buscarLocalEnGoogle",
   "linkDelComprobante",
   "redactarDescripcionIA",
+  "buscarArticulosParaCambio",
 ]);
 
 /** Reciben una clave o contrasena como dato: se anota que se hizo, sin datos. */

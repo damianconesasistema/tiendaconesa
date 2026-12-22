@@ -240,6 +240,9 @@ model OrderItem {
   title     String // snapshot al momento de la venta
   price     Int // snapshot (en caso que cambie despues)
   qty       Int
+  // Los cambios de articulo de este renglon: que habia antes, quien y cuando
+  // (JSON, src/lib/cambiar-articulo.ts, migracion 85).
+  cambios   String?
 
   @@index([orderId])
 }

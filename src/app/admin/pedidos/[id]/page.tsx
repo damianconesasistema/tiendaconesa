@@ -19,6 +19,9 @@ import {
 import { getAdminSession } from "@/lib/admin-auth";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { SkuDelArticulo } from "@/components/admin/ArticulosDelPedido";
+import { CambiarArticuloButton } from "@/components/admin/CambiarArticuloButton";
+import { diferenciaPorCambios, leerCambios } from "@/lib/cambiar-articulo";
+import { skuParaMostrar } from "@/lib/sku";
 import { prisma } from "@/lib/db";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
 import { EstadoDelPedido } from "@/components/admin/EstadoDelPedido";
@@ -194,6 +197,13 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
           <h2 className="font-display text-lg font-black uppercase tracking-tight">
             Items ({order.items.reduce((s, i) => s + i.qty, 0)} unidades)
           </h2>
+          {diferenciaPorCambios(order.items) !== 0 && (
+            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
+              Por cambios de precio en los artículos, el total quedó{" "}
+              <strong>{formatPrice(Math.abs(diferenciaPorCambios(order.items)))}</strong>{" "}
+              {diferenciaPorCambios(order.items) > 0 ? "por arriba" : "por debajo"} de lo que se cobró.
+            </p>
+          )}
           <div className="mt-4 divide-y divide-[var(--border)]">
             {order.items.map((it) => (
               <div key={it.id} className="flex items-start justify-between gap-4 py-3">
@@ -203,6 +213,20 @@ export default async function PedidoDetailPage({ params }: RouteProps) {
                   <div className="mt-0.5 text-xs text-[var(--muted)]">
                     {it.qty} × {formatPrice(it.price)}
                   </div>
+                  {leerCambios(it.cambios).map((c, i) => (
+                    <div key={i} className="mt-1 rounded bg-black/5 px-2 py-1 text-[11px] text-[var(--muted)]">
+                      Cambiado el {fechaHoraPedido(new Date(c.el))} por {c.por}. Antes: {c.antes.titulo} (SKU{" "}
+                      {c.antes.sku}) a {formatPrice(c.antes.precio)}
+                      {c.ahora.precio !== c.antes.precio ? `; ahora a ${formatPrice(c.ahora.precio)}` : ", mismo precio"}.
+                    </div>
+                  ))}
+                  {!order.cae && order.status !== "cancelado" && (
+                    <CambiarArticuloButton
+                      orderId={order.id}
+                      total={order.total}
+                      item={{ id: it.id, title: it.title, sku: skuParaMostrar(it.product), price: it.price, qty: it.qty }}
+                    />
+                  )}
                 </div>
                 <div className="shrink-0 font-display font-black">
                   {formatPrice(it.price * it.qty)}

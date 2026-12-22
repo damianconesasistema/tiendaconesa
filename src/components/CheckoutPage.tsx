@@ -768,7 +768,7 @@ export function CheckoutPage({
                   setCustomer({ ...customer, notes: e.target.value })
                 }
                 rows={3}
-                placeholder="Horario preferido, aclaraciones del pedido, etc."
+                placeholder="Aclaraciones del pedido, etc."
                 className="mt-3 w-full resize-none rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-sm text-foreground outline-none focus:border-[var(--brand-red)] focus:ring-2 focus:ring-[var(--brand-red)]/20"
               />
             </section>
