@@ -135,3 +135,12 @@ export function atajoEntregado(o: { status: string; shipping: string }): boolean
   if (o.status === "en_entrega") return true;
   return o.shipping === "retiro" && (o.status === "confirmado" || o.status === "en_preparacion");
 }
+
+/** La fecha del pago al cambiar el estado de un pedido. Marcar entregado no
+ *  pisa un pago que ya estaba confirmado (Mercado Pago, Payway): antes ponía
+ *  la fecha de la entrega y se perdía la del cobro. Solo si no tenía pago
+ *  confirmado (un retiro que se paga en el local) la entrega cuenta como pago.
+ *  undefined = no se toca. */
+export function fechaDePagoAlCambiarEstado(status: string, paidAt: Date | null, ahora: Date): Date | undefined {
+  return status === "entregado" && !paidAt ? ahora : undefined;
+}

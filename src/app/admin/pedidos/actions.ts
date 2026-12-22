@@ -17,6 +17,7 @@ import {
 } from "@/lib/cambiar-articulo";
 import { yoDeUsuario } from "@/lib/punto-yo";
 import { skuDelRenglon, skuParaMostrar } from "@/lib/sku";
+import { fechaDePagoAlCambiarEstado } from "@/lib/order";
 
 const VALID_STATUSES = [
   "pendiente",
@@ -51,11 +52,13 @@ async function updateOrderStatus__(
   const limpio = (x?: string, max = 300) => (x ?? "").trim().slice(0, max) || null;
   const conEnvio = status === "en_entrega" && opciones;
   try {
+    const antes = await prisma.order.findUnique({ where: { id: orderId }, select: { paidAt: true } });
+    if (!antes) return { error: "No se encontró el pedido" };
     await prisma.order.update({
       where: { id: orderId },
       data: {
         status,
-        paidAt: status === "entregado" ? new Date() : undefined,
+        paidAt: fechaDePagoAlCambiarEstado(status, antes.paidAt, new Date()),
         ...(conEnvio
           ? {
               transporte: transporteDe(opciones.transporte)?.id ?? null,
