@@ -646,3 +646,26 @@ test("la bolsa que en Punto se hace con un descuento (90 % = 1/10)", () => {
   assert.equal(L.cxBolsaDeDto([90], 0, 2080), 0, "sin precio de hoy no se adivina");
   assert.equal(L.cxBolsaDeDto(undefined, 20000, 2080), 0);
 });
+
+/* V.0.12.142: Damián, 23/12/2026, con las listas de AMUBE ("amube tambien
+   cambio los precios fijate"). Vienen dos archivos: la lista, con el código de
+   barras en la primera columna y el precio con 10, 15 y 20 % menos en tres
+   columnas; y la planilla de la nota de pedido, con el precio sin descuento.
+   Punto tomaba el código de barras como el código: no encontraba ninguno. */
+const TIT_AMUBE = ["Cod. De Barra", "CODIGO", "PRODUCTO", "PRECIO UNITARIO 10%", "PRECIO UNITARIO 15%", "PRECIO UNITARIO 20%", "PRECIO DE VENTA SUGERIDO PLATAFORMAS DIGITALES"];
+const TIT_PLANILLA = ["EAN", "CODIGO", "PRODUCTO", "PRECIO", "CANT.", "IMPORTE"];
+test("la lista de AMUBE: el código es CODIGO, no el de barras; el precio, el primero (10 %)", () => {
+  assert.deepEqual(L.cxAdivinarCols([TIT_AMUBE, []], 1), { cod: 1, precio: 3, descuentos: [], conIva: false, descr: 2 });
+  const p = L.cxAdivinarCols([TIT_PLANILLA, []], 1);
+  assert.deepEqual([p.cod, p.precio, p.descr], [1, 3, 2]);
+  const solo = L.cxAdivinarCols([["Código de barras", "Descripción", "Precio"], []], 1);
+  assert.equal(solo.cod, 0, "si el único código es el de barras, ese, como antes");
+});
+test("la planilla de la nota de pedido de AMUBE va con el 10 % menos; la lista, tal cual", () => {
+  const { CX_REGLAS } = new Function(AYUDAS + trozo("reglas") + "; return { CX_REGLAS };")();
+  const r = CX_REGLAS.amube;
+  const planilla = [["", "", "", "NOTA DE PEDIDO"], ["LISTA N 1"], TIT_PLANILLA, ["779", "3000 - 0001111", "Vanitory INVENTADO", 1000, "", 0]];
+  assert.equal(r.deLista(planilla, { fila: 3, precio: 3 }), 0.9);
+  assert.equal(r.deLista([["LISTA N° 1"], TIT_AMUBE, []], { fila: 2, precio: 3 }), 1);
+  assert.equal(r.deLista([["LISTA N° 1"], TIT_PLANILLA, []], { fila: 2, precio: 3 }), 1, "sin «nota de pedido» no se adivina");
+});

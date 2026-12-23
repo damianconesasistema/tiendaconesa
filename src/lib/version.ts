@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.141";
+export const APP_VERSION = "V.0.12.142";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.142",
+    date: "2026-12-23",
+    changes: [
+      "Punto lee la lista de precios de AMUBE: toma el código del artículo y no el de barras, y el precio de la columna del 10 %.",
+      "También lee la planilla de la nota de pedido de AMUBE, que trae los precios sin descuento: les saca el 10 % y lo avisa arriba.",
+    ],
+  },
   {
     version: "V.0.12.141",
     date: "2026-12-23",

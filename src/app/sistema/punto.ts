@@ -21528,6 +21528,14 @@ const CX_REGLAS = {
     leyenda: "De este tanque se compran 10 y vienen 11: uno es de regalo. Por eso acá va el precio de la lista de ROTAR <b>× 10 ÷ 11</b>, no el de la lista.",
     pie: "Si subís la lista de ROTAR en Proveedores, Punto hace esta cuenta solo.",
   },
+  // V.0.12.142: AMUBE manda la lista (con 10, 15 y 20 % menos, en tres
+  // columnas; en Punto va la del 10 %) y la planilla de la nota de pedido, con
+  // el precio sin descuento. deLista: por cuánto va el precio de ese archivo.
+  amube: {
+    deLista: (filas, col) => plano(cxT((filas[col.fila - 1] || [])[col.precio])) === "precio" &&
+      filas.slice(0, col.fila).some(f => (f || []).some(c => /nota de pedido/.test(plano(cxT(c))))) ? 0.9 : 1,
+    avisoLista: "Es la planilla de la nota de pedido, con los precios sin descuento: va cada uno con el 10 % menos, como en la lista de precios de AMUBE.",
+  },
 };
 /** La regla de precio que le toca a un artículo, o null. */
 function reglaDeArt(a){
@@ -21942,8 +21950,9 @@ function cxAdivinarCols(filas, fila){
   // V.0.12.128: el código del artículo, no el del cliente ni el del vendedor
   // (el pedido de El Rápido trae CODIGOCLIENTE antes que CODIGOPRODUCTO). Si
   // no hay otro, el que haya, como antes.
+  // V.0.12.142: ni el de barras (AMUBE trae "Cod. De Barra" antes que CODIGO).
   const esCod = x => /^cod|codigo|sku/.test(x);
-  let cod = h.findIndex(x => esCod(x) && !/cliente|vendedor/.test(x));
+  let cod = h.findIndex(x => esCod(x) && !/cliente|vendedor|barra/.test(x));
   if(cod < 0) cod = h.findIndex(esCod);
   // V.0.11.283: "NETO S/IVA" (TST) también es el precio de lista.
   // V.0.12.01: BOSCA trae "Distribuidor sin IVA", "Distribuidor con IVA" y
@@ -22116,6 +22125,9 @@ function cxRevisarProveedor(m){
   const filas = F.slice(col.fila), cab = plano(cxT((F[col.fila - 1] || [])[col.cod]));
   const veces = new Map();
   for(const f of filas){ const c = cxT(f[col.cod]).toUpperCase(); if(c) veces.set(c, (veces.get(c) || 0) + 1); }
+  // V.0.12.142: el archivo que no trae el precio como va en Punto (la planilla de AMUBE).
+  const fLista = regla && regla.deLista ? regla.deLista(m.filas, m.col) : 1;
+  m.avisoLista = fLista !== 1 ? regla.avisoLista : "";
   const vistos = new Set(), tareas = [];
   for(const f of filas){
     const codX = cxT(f[col.cod]); if(!codX || plano(codX) === cab) continue;
@@ -22149,7 +22161,7 @@ function cxRevisarProveedor(m){
     if(ds.some(v => v != null && (v < 0 || v >= 100))){ mal("un descuento de la lista está fuera de 0 a 99,99 %"); continue; }
     if(a.mon === "USD"){ mal("tiene el costo en dólares: cambialo en la ficha"); continue; }
     const p = productoDeGbp(a);
-    let lista = col.conIva ? precio / facIva(ivaDe(p)) : precio;
+    let lista = (col.conIva ? precio / facIva(ivaDe(p)) : precio) * fLista;
     // V.0.12.112: la bolsa del código ("-D5") primero; después la del nombre
     // ("X 10 UNID.") y recién después la cuenta exacta. Con MALVAR, un
     // tornillo "X 10 UNID." que subió 11 % daba justo 9 veces el de hoy.
@@ -22228,7 +22240,7 @@ function cxRevisarProveedor(m){
     if(precios.some(v => v == null || !(v > 0))){ r.estado = "error"; r.avisos.push("kit: una de las piezas no tiene precio en la lista"); continue; }
     if(a.mon === "USD"){ r.estado = "error"; r.avisos.push("tiene el costo en dólares: cambialo en la ficha"); continue; }
     const p = productoDeGbp(a);
-    let lista = precios.reduce((s, v, i) => s + v / unidadesDe(fs[i]), 0);
+    let lista = precios.reduce((s, v, i) => s + v / unidadesDe(fs[i]), 0) * fLista;
     if(col.conIva) lista = lista / facIva(ivaDe(p));
     lista = cent(lista);
     r.avisos.push("kit: suma de " + r.kit + " de la lista, cada una por unidad");
@@ -22500,6 +22512,7 @@ function cxResumenHtml(m){
   // V.0.12.115: los códigos de la lista no son los de Punto (TRICOLOR).
   if(m.porNumero) li.push('<li>Los códigos de la lista no son los de Punto: ' + n(m.porNumero.cruzados, "artículo se encontró", "artículos se encontraron") +
     ' por el número que lleva en el nombre (' + txt(Object.entries(m.porNumero.de).slice(0, 6).map(([c, l]) => c + " es el " + l).join(", ")) + '). Fijate que sean los mismos.</li>');
+  if(m.avisoLista) li.push('<li>' + txt(m.avisoLista) + '</li>');
   // V.0.12.115: las bonificaciones que no son las de Conesa (PROTEC).
   if(m.dtosAjenos && m.dtosAjenos.length && !m.col.descuentos.length)
     li.push('<li>Los descuentos de la lista no coinciden con los de ningún artículo: cada uno se queda con los suyos y cambia solo el precio de lista.</li>');
