@@ -23763,23 +23763,40 @@ setInterval(() => { traerAvisoScrap().catch(() => {}); }, 10 * 60e3);
    Damián, 24/11/2026: "si pasa más de 2 horas sin actividad un usuario, se
    le cierra la sesión". Cuenta lo que hace la persona (mouse, teclado,
    toques, ruedita), no lo que la página consulta sola. La última vez queda
-   en el navegador (localStorage "conesa.actividad"), compartida por las
-   pestañas de Punto y por el panel /admin (src/app/admin/cierre-
-   inactividad.tsx): lo que se hace en una cuenta para todas. 5 minutos antes
+   en el navegador, en una galleta de .conesa.com.ar como la de la sesión
+   (V.0.12.141; antes localStorage, que es de cada dirección por separado y
+   cerraba la sesión de todas), compartida por las pestañas de Punto y por el
+   panel /admin (src/app/admin/cierre-inactividad.tsx, src/lib/marca-
+   navegador.ts): lo que se hace en una cuenta para todas. 5 minutos antes
    avisa arriba. Lo anotado antes de entrar con esta sesión (PUNTO_YO.
    sesionDesde) es de otra y no cuenta. Al cerrarse, lo que se estaba armando
    queda guardado en esta compu (como con Salir). Si la compu estuvo apagada o
    el navegador cerrado más de 2 horas, al abrir Punto se cierra de una. */
-const INACTIVO_MS = 2 * 60 * 60 * 1000, INACTIVO_AVISO_MS = 5 * 60 * 1000, INACTIVO_KEY = "conesa.actividad";
+/* [marcaNav:ini] La misma cuenta que src/lib/marca-navegador.ts. */
+function marcaLeer(nombre, galletas){
+  for(const g of String(galletas).split(";")){
+    const s = g.trim();
+    if(s.indexOf(nombre + "=") === 0){ try{ return decodeURIComponent(s.slice(nombre.length + 1)); }catch(e){ return ""; } }
+  }
+  return "";
+}
+function marcaTexto(nombre, valor, host, https){
+  const p = host.split("."), propio = p.length >= 3 && !/^[0-9.]+$/.test(host);
+  return nombre + "=" + encodeURIComponent(valor) + "; path=/" + (propio ? "; domain=." + p.slice(-3).join(".") : "") +
+    "; max-age=" + (valor ? 400 * 24 * 60 * 60 : 0) + "; samesite=lax" + (https ? "; secure" : "");
+}
+/* [marcaNav:fin] */
+const INACTIVO_MS = 2 * 60 * 60 * 1000, INACTIVO_AVISO_MS = 5 * 60 * 1000, INACTIVO_KEY = "conesa_actividad";
+function inactAnotar(v){ try{ document.cookie = marcaTexto(INACTIVO_KEY, v, location.hostname, location.protocol === "https:"); }catch(e){} }
 const INACT = { ultima: Date.now(), marcada: 0, cerrando: false, movio: 0 };
 function inactGuardada(){
-  let t = 0; try{ t = +localStorage.getItem(INACTIVO_KEY) || 0; }catch(e){}
+  let t = 0; try{ t = +marcaLeer(INACTIVO_KEY, document.cookie) || 0; }catch(e){}
   const desde = (typeof PUNTO_YO === "object" && PUNTO_YO && +PUNTO_YO.sesionDesde) || 0;
   return t && desde && t < desde ? 0 : t;
 }
 function inactMarcar(){
   const ahora = Date.now(); INACT.ultima = ahora;
-  if(ahora - INACT.marcada > 15000){ INACT.marcada = ahora; try{ localStorage.setItem(INACTIVO_KEY, String(ahora)); }catch(e){} }
+  if(ahora - INACT.marcada > 15000){ INACT.marcada = ahora; inactAnotar(String(ahora)); }
   const b = document.getElementById("inactAviso"); if(b && !b.hidden) b.hidden = true;
 }
 async function inactCerrar(alAbrir){
@@ -23788,7 +23805,7 @@ async function inactCerrar(alAbrir){
   try{ if(EMITIENDO) return; }catch(e){}
   INACT.cerrando = true;
   if(!alAbrir) try{ guardarLocal(); }catch(e){}
-  try{ localStorage.removeItem(INACTIVO_KEY); }catch(e){}
+  inactAnotar("");
   try{ await fetch("/api/admin/logout", { method:"POST", credentials:"same-origin" }); }catch(e){}
   location.href = "/sistema/entrar?volver=/sistema&motivo=inactividad";
 }

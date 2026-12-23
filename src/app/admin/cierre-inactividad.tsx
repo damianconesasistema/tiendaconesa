@@ -1,17 +1,22 @@
 "use client";
 
 import { useEffect } from "react";
+import { leerMarca, MARCA_ACTIVIDAD, ponerMarca } from "@/lib/marca-navegador";
 
 // V.0.11.259. Damian, 24/11/2026: "si pasa mas de 2 horas sin actividad un
 // usuario, se le cierra la sesion". El mismo reloj que Punto (la seccion
 // CIERRE POR INACTIVIDAD de src/app/sistema/punto.ts): la ultima vez que la
-// persona toco algo (mouse, teclado, toques) queda en el navegador
-// (localStorage, "conesa.actividad") y la comparten las pestanas de Punto y
-// del panel. Lo que la pagina consulta sola no cuenta. Lo anotado antes de
-// entrar con esta sesion ("desde") es de otra y no cuenta.
+// persona toco algo (mouse, teclado, toques) queda en el navegador y la
+// comparten las pestanas de Punto y del panel. Lo que la pagina consulta sola
+// no cuenta. Lo anotado antes de entrar con esta sesion ("desde") es de otra y
+// no cuenta.
+//
+// V.0.12.141: va en una galleta de .conesa.com.ar y no en localStorage. La
+// sesion es una sola para todas las direcciones: con un reloj por direccion,
+// abrir una quieta desde ayer cerraba la sesion de todas mientras se trabajaba
+// en otra (Damian, 23/12/2026: "No autorizado" al adjuntar una factura).
 
 const INACTIVO_MS = 2 * 60 * 60 * 1000;
-const CLAVE = "conesa.actividad";
 
 export default function CierreInactividad({ desde }: { desde: number }) {
   useEffect(() => {
@@ -22,7 +27,7 @@ export default function CierreInactividad({ desde }: { desde: number }) {
     const leerGuardada = () => {
       let t = 0;
       try {
-        t = Number(localStorage.getItem(CLAVE)) || 0;
+        t = Number(leerMarca(MARCA_ACTIVIDAD)) || 0;
       } catch {}
       return t && desde && t < desde ? 0 : t;
     };
@@ -32,7 +37,7 @@ export default function CierreInactividad({ desde }: { desde: number }) {
       if (ahora - marcada > 15_000) {
         marcada = ahora;
         try {
-          localStorage.setItem(CLAVE, String(ahora));
+          ponerMarca(MARCA_ACTIVIDAD, String(ahora));
         } catch {}
       }
     };
@@ -40,7 +45,7 @@ export default function CierreInactividad({ desde }: { desde: number }) {
       if (cerrando) return;
       cerrando = true;
       try {
-        localStorage.removeItem(CLAVE);
+        ponerMarca(MARCA_ACTIVIDAD, "");
       } catch {}
       try {
         await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" });

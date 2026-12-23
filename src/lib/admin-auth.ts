@@ -194,6 +194,15 @@ export async function sesionDe(...secciones: Seccion[]): Promise<AdminSession | 
   return secciones.some((x) => puedeVer(permisos, x)) ? s : null;
 }
 
+/** Que decirle al que sesionDe() no dejo pasar. "No autorizado" no se entendia
+ *  (Damian, 23/12/2026: "porque me tira esto?"): casi siempre es la sesion que
+ *  se cerro con la pantalla abierta, y se arregla entrando de nuevo. */
+export async function porQueNoPasa(): Promise<string> {
+  return (await getAdminSession())
+    ? "Tu usuario no tiene permiso para hacer esto."
+    : "Se cerró tu sesión del panel. Entrá de nuevo en otra pestaña y volvé a tocar el botón acá: lo que cargaste sigue.";
+}
+
 export function checkPassword(input: string): boolean {
   const expected = getAdminPassword();
   if (!expected) return false;

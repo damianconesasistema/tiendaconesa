@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.140";
+export const APP_VERSION = "V.0.12.141";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.141",
+    date: "2026-12-23",
+    changes: [
+      "El cartel de «venta nueva» ya no repite la misma venta en cada dirección del panel (tienda., buenosaires. y la solapa Web de Punto): avisa una vez por compu.",
+      "La sesión ya no se cierra mientras se está trabajando: las 2 horas sin uso se cuentan entre todas las direcciones juntas. Antes, abrir una que estaba quieta desde el día anterior cerraba la sesión en todas.",
+      "Pedidos: si la sesión se cerró con la pantalla abierta, el botón lo dice y explica qué hacer, en lugar de «No autorizado».",
+    ],
+  },
   {
     version: "V.0.12.140",
     date: "2026-12-22",

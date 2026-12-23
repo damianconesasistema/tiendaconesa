@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { sesionDe } from "@/lib/admin-auth";
+import { porQueNoPasa, sesionDe } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
 import { leerAvisos, linkDeSeguimiento, transporteDe, type Aviso, type TipoAviso } from "@/lib/transportes";
 import { conRegistro } from "@/lib/actividad";
@@ -44,7 +44,7 @@ async function updateOrderStatus__(
   opciones?: OpcionesEstado,
 ): Promise<{ ok?: true; error?: string; aviso?: { ok: boolean; a: string; error?: string } }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
 
   if (!VALID_STATUSES.includes(status as (typeof VALID_STATUSES)[number])) {
     return { error: "Estado inválido" };
@@ -152,7 +152,7 @@ async function deleteOrder__(
   orderId: string,
 ): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
 
   try {
     // Los OrderItem se borran en cascada (onDelete: Cascade en el schema).
@@ -174,7 +174,7 @@ async function facturarPedido__(
   orderId: string,
 ): Promise<{ ok?: true; cbteNro?: number; cae?: string; aviso?: string; mailEnviado?: boolean; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
 
   // Con la factura de GBP adjunta ya esta facturado: no se emite otra en
   // ARCA por la misma venta (src/lib/factura-gbp.ts).
@@ -228,7 +228,7 @@ async function actualizarDatosPedido__(
   },
 ): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
 
   const nombre = datos.firstName.trim();
   const apellido = datos.lastName.trim();
@@ -301,7 +301,7 @@ async function buscarArticulosParaCambio__(
   q: string,
 ): Promise<{ arts?: { id: string; titulo: string; sku: string; publicado: boolean }[]; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
   const noGerencia = soloGerencia(await yoDeUsuario(session.username).catch(() => null));
   if (noGerencia) return { error: noGerencia };
   const palabras = String(q ?? "").trim().split(/\s+/).filter((p) => p.length >= 2).slice(0, 5);
@@ -348,7 +348,7 @@ async function cambiarArticuloPedido__(
   precio: number,
 ): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
   const noGerencia = soloGerencia(await yoDeUsuario(session.username).catch(() => null));
   if (noGerencia) return { error: noGerencia };
 
@@ -414,7 +414,7 @@ async function anularFactura__(
   motivo: string,
 ): Promise<{ ok?: true; cbteNro?: number; cae?: string; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
 
   const { emitirNotaCredito } = await import("@/lib/afip/emitir");
   const r = await emitirNotaCredito(orderId, motivo);
@@ -435,7 +435,7 @@ async function linkDelComprobante__(
   tipo: "factura" | "nc" = "factura",
 ): Promise<{ link?: string; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
   const { linkComprobante } = await import("@/lib/afip/link-publico");
   const { SITE_URL } = await import("@/lib/email");
   return { link: linkComprobante(SITE_URL, orderId, tipo) };
@@ -446,7 +446,7 @@ async function linkDelComprobante__(
 // pisa la anterior.
 async function adjuntarFacturaGbp__(orderId: string, form: FormData): Promise<{ ok?: true; error?: string }> {
   const session = await sesionDe("pedidos");
-  if (!session) return { error: "No autorizado" };
+  if (!session) return { error: await porQueNoPasa() };
 
   const archivo = form.get("archivo");
   if (!(archivo instanceof File)) return { error: "No llegó el archivo." };

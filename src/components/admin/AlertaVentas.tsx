@@ -4,18 +4,24 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ShoppingBag, X, BellRing } from "lucide-react";
 import { formatPrice } from "@/lib/order";
+import { leerMarca, MARCA_VENTA_VISTA, masNueva, ponerMarca } from "@/lib/marca-navegador";
 
 // Avisa en el panel cuando entra una venta nueva, sin recargar la página.
 // Una de Mercado Pago avisa cuando se paga, no cuando el cliente va a pagar
 // (V.0.12.127, src/lib/aviso-ventas.ts).
 //
-// Guarda en localStorage la fecha del último pedido ya visto, así al volver
-// más tarde no te avisa de pedidos que ya conocías.
+// Guarda en el navegador la fecha del último pedido ya avisado, así al volver
+// más tarde no te avisa de pedidos que ya conocías. Va en una galleta de
+// .conesa.com.ar (V.0.12.141, src/lib/marca-navegador.ts): en localStorage era
+// de cada dirección, y la misma venta sonaba de nuevo en tienda., en
+// buenosaires. y en la solapa Web de Punto (Damián, 23/12/2026: "eso ya lo
+// informó ayer"). Es por compu: en otra compu avisa también.
 //
 // LÍMITE IMPORTANTE: esto solo funciona con el panel ABIERTO. Para enterarte
 // con el panel cerrado hace falta mail o Telegram (ver README del proyecto).
 
-const CLAVE = "conesa:ultimoPedidoVisto";
+/** La marca vieja, de antes de la V.0.12.141: se lee para no repetir. */
+const CLAVE_VIEJA = "conesa:ultimoPedidoVisto";
 const CADA_MS = 30_000;
 
 type Nuevo = {
@@ -73,8 +79,18 @@ export function AlertaVentas() {
       }
     }
 
+    function yaVisto(): string {
+      let vieja = "";
+      try {
+        vieja = localStorage.getItem(CLAVE_VIEJA) ?? "";
+      } catch {
+        /* sin localStorage: alcanza con la galleta */
+      }
+      return masNueva(leerMarca(MARCA_VENTA_VISTA), vieja);
+    }
+
     async function revisar() {
-      const visto = localStorage.getItem(CLAVE);
+      const visto = yaVisto();
       const url = visto
         ? `/api/admin/pedidos/nuevos?desde=${encodeURIComponent(visto)}`
         : "/api/admin/pedidos/nuevos";
@@ -90,8 +106,7 @@ export function AlertaVentas() {
 
         // Primera vez: solo fijamos el punto de partida, sin avisar.
         if (!visto) {
-          if (d.ultimaFecha) localStorage.setItem(CLAVE, d.ultimaFecha);
-          else localStorage.setItem(CLAVE, new Date().toISOString());
+          ponerMarca(MARCA_VENTA_VISTA, d.ultimaFecha || new Date().toISOString());
           return;
         }
 
@@ -106,7 +121,7 @@ export function AlertaVentas() {
             notificar(frescos[0]);
             // Corremos el punto de partida ya: si no, al recargar la pagina
             // vuelve a sonar por los mismos pedidos.
-            localStorage.setItem(CLAVE, frescos[0].fecha);
+            ponerMarca(MARCA_VENTA_VISTA, frescos[0].fecha);
           }
         }
       } catch {
