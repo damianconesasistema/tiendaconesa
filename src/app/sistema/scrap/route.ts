@@ -37,7 +37,7 @@ import { quienEntra } from "../clave";
 //   articulo, para que la pagina muestre lo que hay para vender. Cualquiera
 //   de Punto.
 // GET -> {pendientes, devoluciones, deps, puedeArticulos, puedeProveedores,
-//   puedePasar, puedeCambiar, puedeCambiarArt, veRemitos}: con Articulos,
+//   puedePasar, puedeCambiar, puedeCambiarArt, puedeRemito, veRemitos}: con Articulos,
 //   Proveedores o el permiso Scrap (V.0.12.145); solo los depositos
 //   de sus sucursales. El cajero (Caja sola) pasa a scrap pero no ve el
 //   listado (V.0.12.44).
@@ -51,7 +51,7 @@ import { quienEntra } from "../clave";
 //   - "cambiar" {id, proveedorId, proveedor, motivo, cod?}: Articulos o
 //     Proveedores. Con otro cod cambia el articulo: solo Gerencia (V.0.12.143).
 //   - "remito" {idLocal, ids, sucursal, nota}: el remito de devolucion; las
-//     unidades salen del stock. Proveedores.
+//     unidades salen del stock. Proveedores o Scrap (V.0.12.146).
 //   - "nc" {id, resolucion, numero, fecha, importe, nota}: la nota de
 //     credito del proveedor. Proveedores.
 //   - "anular" {id, motivo}: el remito; vuelve todo a scrap y al stock.
@@ -156,6 +156,7 @@ export async function GET(req: Request): Promise<Response> {
       puedeArticulos: perm.saca,
       puedeCambiar: perm.cambia,
       puedeCambiarArt: perm.articulo,
+      puedeRemito: perm.arma,
       puedeProveedores: perm.devuelve,
       puedePasar: perm.pasa,
       veRemitos: perm.remitos,
@@ -247,7 +248,7 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     if (cuerpo.accion === "remito") {
-      if (!perm.devuelve) return json({ error: "El remito de devolución lo arma el que tiene Proveedores." });
+      if (!perm.arma) return json({ error: "El remito de devolución lo arma el que tiene Scrap o Proveedores." });
       const idLocal = typeof cuerpo.idLocal === "string" && /^[A-Za-z0-9_-]{8,60}$/.test(cuerpo.idLocal) ? cuerpo.idLocal : "";
       if (!idLocal) return json({ error: "Falta la marca del pedido: recargá la página." });
       const sucursal = typeof cuerpo.sucursal === "string" ? cuerpo.sucursal : "";

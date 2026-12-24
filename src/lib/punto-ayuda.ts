@@ -538,16 +538,16 @@ export const AYUDA: TemaAyuda[] = [
     titulo: "Devolver el scrap al proveedor (remito)",
     resumen: "Armar el remito de devolución para que el proveedor lo retire.",
     palabras: ["devolver scrap", "remito de devolucion", "devolucion", "retira el proveedor", "armar remito"],
-    permisos: ["proveedores"],
+    permisos: ["proveedores", "scrap"],
     pasos: [
-      "En **Proveedores**, en la tarjeta **Scrap**, elegí el proveedor.",
+      "En **Proveedores**, en la tarjeta **Scrap** (o en la solapa **Scrap**, si tenés esa), elegí el proveedor.",
       "Si dice Proveedor a definir, **Cambiar** y elegilo.",
       "Tildá lo que se devuelve y **Armar remito**.",
       "Elegí **Sale a nombre de** (la razón social que le compró: la nota de crédito tiene que venir a ese CUIT), una nota si querés, y **Armar el remito**. Se baja el PDF.",
     ],
     ojo: [
       "En este paso esas unidades salen del stock.",
-      "**Anular** el remito las vuelve a scrap y al stock.",
+      "**Anular** el remito las vuelve a scrap y al stock: lo hace el que tiene Proveedores.",
     ],
     capturas: [
       cap("scrap.jpg", "Proveedores → Scrap: lo que está para devolver, por proveedor."),

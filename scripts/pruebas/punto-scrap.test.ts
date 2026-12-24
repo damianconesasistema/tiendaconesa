@@ -30,15 +30,15 @@ import {
 // (PERFILES_US).
 test("el cajero pasa a scrap pero no ve el listado; lo ve el de Artículos o Proveedores", () => {
   const de = (l: string[] | null) => permisosScrap((id) => l === null || l.includes(id));
-  const nada = { ve: false, pasa: false, saca: false, cambia: false, articulo: false, suma: false, remitos: false, devuelve: false };
+  const nada = { ve: false, pasa: false, saca: false, cambia: false, articulo: false, suma: false, remitos: false, arma: false, devuelve: false };
   assert.deepEqual(de(["venta", "comprobantes", "web", "clientes", "caja", "numeros", "cobrar", "despachar", "habilitarcc"]),
     { ...nada, pasa: true }, "el cajero solo pasa");
   assert.deepEqual(de(["venta", "comprobantes", "clientes"]), nada, "el vendedor no");
   assert.deepEqual(de(["comprobantes", "despachar"]), nada, "depósito no");
-  const todo = { ve: true, pasa: true, saca: true, cambia: true, articulo: true, suma: true, remitos: true, devuelve: true };
+  const todo = { ve: true, pasa: true, saca: true, cambia: true, articulo: true, suma: true, remitos: true, arma: true, devuelve: true };
   assert.deepEqual(de(null), todo, "gerencia: todo");
   assert.deepEqual(de(["venta", "comprobantes", "clientes", "caja", "cobrar", "despachar", "productos", "proveedores"]), { ...todo, articulo: false, suma: false }, "encargado: todo menos cambiar el artículo");
-  assert.deepEqual(de(["productos"]), { ...todo, articulo: false, suma: false, devuelve: false }, "Artículos: pasa, saca y ve los remitos, no los arma");
+  assert.deepEqual(de(["productos"]), { ...todo, articulo: false, suma: false, arma: false, devuelve: false }, "Artículos: pasa, saca y ve los remitos, no los arma");
   assert.deepEqual(de(["proveedores"]), { ...todo, articulo: false, suma: false, pasa: false, saca: false }, "Proveedores: arma los remitos, no pasa ni saca");
 });
 
@@ -257,9 +257,9 @@ test("Gerencia puede elegir uno sin stock si dice que la unidad está; un combo,
 
 /* V.0.12.145: Damián, 24/12/2026: "la parte de scrap en proveedores ponemelo
    como opcion para que vean solo esa parte no todo el resto". */
-test("el permiso Scrap solo: ve la lista, pasa y corrige proveedor o motivo; no saca ni arma remitos", () => {
+test("el permiso Scrap solo: ve la lista, pasa, corrige proveedor o motivo y arma el remito; no saca, no anula ni anota la nota de crédito", () => {
   const de = (l: string[]) => permisosScrap((id) => l.includes(id));
-  const solo = { ve: true, pasa: true, saca: false, cambia: true, articulo: false, suma: false, remitos: true, devuelve: false };
+  const solo = { ve: true, pasa: true, saca: false, cambia: true, articulo: false, suma: false, remitos: true, arma: true, devuelve: false };
   assert.deepEqual(de(["scrap"]), solo);
   assert.deepEqual(de(["venta", "comprobantes", "caja", "scrap"]), solo, "un cajero con Scrap");
   assert.deepEqual(de(["scrap", "proveedores", "productos"]), de(["proveedores", "productos"]), "al encargado no le cambia nada");

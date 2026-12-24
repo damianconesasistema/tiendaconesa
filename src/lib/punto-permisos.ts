@@ -46,7 +46,7 @@ export const AREAS_PUNTO: readonly DatosPermisoPunto[] = [
     id: "scrap",
     nombre: "Scrap",
     ayuda:
-      "Solo la parte de Scrap de Proveedores, sin el resto: ve lo roto o fallado y sus remitos, pasa artículos a scrap y corrige el proveedor o el motivo. El que tiene Proveedores ya la ve.",
+      "Solo la parte de Scrap de Proveedores, sin el resto: ve lo roto o fallado y sus remitos, pasa artículos a scrap, corrige el proveedor o el motivo y arma el remito de devolución. El que tiene Proveedores ya la ve.",
   },
   // V.0.11.241. Damian, 24/11/2026: "tendrias que hacerme una seccion clientes
   // donde estan todos los datos de ellos". Desde la venta se siguen buscando

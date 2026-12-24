@@ -23375,7 +23375,9 @@ function pintarListaSc(){
   if(!box) return;
   if(SC.error && !SC.d){ box.innerHTML = '<p class="cx-av mal">' + txt(SC.error) + '</p>'; cnt.textContent = ""; tiles.innerHTML = ""; return; }
   if(!SC.d) return;
-  if(!SC.d.puedeProveedores) document.getElementById("scNota").textContent = "Sale del stock cuando se arma el remito de devolución: eso lo hace el que tiene Proveedores.";
+  if(!SC.d.puedeProveedores) document.getElementById("scNota").textContent = SC.d.puedeRemito
+    ? "Tildá lo de un proveedor y armá el remito de devolución: recién ahí sale del stock. Anular un remito y anotar la nota de crédito lo hace el que tiene Proveedores."
+    : "Sale del stock cuando se arma el remito de devolución: eso lo hace el que tiene Scrap o Proveedores.";
   const pend = SC.d.pendientes || [], devs = SC.d.devoluciones || [];
   const esperan = devs.filter(d => scEstado(d) === "esperando");
   const uni = dep => pend.filter(r => r.dep === dep).reduce((a, r) => a + (+r.cant || 0), 0);
@@ -23395,7 +23397,7 @@ function scHtmlPend(pend){
   }
   const grupos = Object.keys(g).map(k => g[k]).sort((a, b) =>
     (a.proveedor ? 0 : 1) - (b.proveedor ? 0 : 1) || a.proveedor.localeCompare(b.proveedor, "es") || a.dep.localeCompare(b.dep));
-  const puedeRem = !!SC.d.puedeProveedores, puedeArt = !!SC.d.puedeArticulos;
+  const puedeRem = !!SC.d.puedeRemito, puedeArt = !!SC.d.puedeArticulos;
   return grupos.map(gr => {
     const sinPrv = !gr.proveedor && !gr.proveedorId, tilda = puedeRem && !sinPrv;
     const tild = gr.rs.filter(r => SC.tild[r.id]).length;

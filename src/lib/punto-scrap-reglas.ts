@@ -46,8 +46,9 @@ export function depsDelUsuario(sucursales: readonly string[] | null): Dep[] {
  *  las notas de credito, de Proveedores.
  *  V.0.12.145, el permiso Scrap ("para que vean solo esa parte no todo el
  *  resto"): ve el listado y los remitos, pasa y corrige proveedor o motivo.
- *  Lo que mueve el total del stock (sacar, armar o anular remitos, la nota de
- *  credito) sigue siendo de Articulos y de Proveedores. */
+ *  V.0.12.146 (Damian: "si, que lo arme"): tambien arma el remito de
+ *  devolucion. Sacar sigue siendo de Articulos; anular el remito y anotar la
+ *  nota de credito, de Proveedores. */
 export type PermisosScrap = {
   /** Ve lo que esta en scrap. */
   ve: boolean;
@@ -64,7 +65,9 @@ export type PermisosScrap = {
   suma: boolean;
   /** Ve los remitos de devolucion, sus PDF y las notas de credito. */
   remitos: boolean;
-  /** Arma, anula y anota la nota de credito de los remitos. */
+  /** Arma el remito de devolucion: las unidades salen del stock. */
+  arma: boolean;
+  /** Anula los remitos y les anota la nota de credito. */
   devuelve: boolean;
 };
 export function permisosScrap(puede: (id: string) => boolean): PermisosScrap {
@@ -78,6 +81,7 @@ export function permisosScrap(puede: (id: string) => boolean): PermisosScrap {
     articulo: ve && puede("gerencia"),
     suma: (ve || caja) && puede("gerencia"),
     remitos: ve,
+    arma: prv || puede("scrap"),
     devuelve: prv,
   };
 }
