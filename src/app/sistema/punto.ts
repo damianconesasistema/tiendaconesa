@@ -963,6 +963,8 @@ table.as-t .pill{white-space:nowrap}
 .nc-grupo{display:grid; grid-template-columns:1fr auto; gap:6px 14px; padding:10px 0; border-bottom:1px solid var(--line)}
 .nc-grupo:last-child{border-bottom:0}
 /* V.0.12.39: el scrap, en Proveedores. */
+/* V.0.12.145: el que tiene el permiso Scrap y no Proveedores ve solo esa tarjeta. */
+#v-proveedores.solo-scrap > :not(#scCard){display:none !important}
 .sc-grupo{border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:10px 0}
 .sc-gh{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px}
 .sc-gh .sc-gn{font-size:12.5px; color:var(--ink-2)}
@@ -3443,7 +3445,7 @@ footer{
       </select>
       <button class="b1" id="scAgregar" type="button" style="padding:6px 14px" hidden>Pasar a scrap</button>
     </div>
-    <p class="cx-nota" style="padding:8px 16px 0;margin:0">Lo roto o fallado para devolverle al proveedor. <b>Sigue contando en el stock, pero no está para vender.</b> Tildá lo de un proveedor y armá el remito de devolución: recién ahí sale del stock. Cuando llega la nota de crédito, se la anotás al remito.</p>
+    <p class="cx-nota" style="padding:8px 16px 0;margin:0">Lo roto o fallado para devolverle al proveedor. <b>Sigue contando en el stock, pero no está para vender.</b> <span id="scNota">Tildá lo de un proveedor y armá el remito de devolución: recién ahí sale del stock. Cuando llega la nota de crédito, se la anotás al remito.</span></p>
     <div class="tiles" id="scTiles" style="padding:12px 16px 4px;margin:0"></div>
     <div id="scLista" style="padding:4px 16px 14px"></div>
   </div>
@@ -4142,6 +4144,7 @@ const puedeSuc = id => { const l = misSucursales(); return !l || l.indexOf(id) >
 /** La sucursal de la venta si es de las suyas; si no, la primera de las suyas. */
 const sucPermitida = () => { const l = misSucursales(); return l && l.length && l.indexOf(S.suc) < 0 ? l[0] : S.suc; };
 const esAdminUsuarios = () => !!(typeof PUNTO_YO === "object" && PUNTO_YO && PUNTO_YO.adminUsuarios);
+/* [vistas:ini] Sin pantalla: lo prueba scripts/pruebas/punto-scrap.test.ts. */
 /** El área de cada solapa ("Todo el sistema" la ven todos). */
 const AREA_DE_VISTA = { mostrador:"venta", comprobantes:"comprobantes", pedidos:"pedidos", web:"web",
   productos:"productos", listas:"listas", proveedores:"proveedores", clientes:"clientes", simulador:"simulador", caja:"caja",
@@ -4152,8 +4155,15 @@ function vistaPermitida(v){
   if(v === "usuarios") return esAdminUsuarios();
   // No sale de los permisos: el que tiene todo tampoco lo ve si no se lo dan.
   if(v === "empleados") return !!emAcceso();
+  // V.0.12.145: con el permiso Scrap se entra a Proveedores, pero ve solo esa
+  // tarjeta (soloScrap).
+  if(v === "proveedores" && puede("scrap")) return true;
   return AREA_DE_VISTA[v] ? puede(AREA_DE_VISTA[v]) : true;
 }
+/** De Proveedores ve solo el Scrap (Damián: "para que vean solo esa parte no
+    todo el resto"). */
+const soloScrap = () => puede("scrap") && !puede("proveedores");
+/* [vistas:fin] */
 
 /* Los artículos salen del servidor (los de GBP, ver traerDeGbp). Antes
    acá había un catálogo de muestra con costos inventados: se sacó el
@@ -5030,7 +5040,8 @@ function avisarVista(v){
     const f = document.getElementById("webFrame");
     if(f && !f.getAttribute("src")) f.setAttribute("src", "/admin");
   }
-  if(v==="proveedores"){ pintarProveedores(); if(ocPuede()) pintarCompras(); pgPonerEn("pgSlotPrv"); pintarPagos(); pintarCxCard(); pintarNotasCli(); pintarScrap(); }
+  if(v==="proveedores" && soloScrap()) pintarScrap();
+  else if(v==="proveedores"){ pintarProveedores(); if(ocPuede()) pintarCompras(); pgPonerEn("pgSlotPrv"); pintarPagos(); pintarCxCard(); pintarNotasCli(); pintarScrap(); }
   if(v==="clientes") pintarClientesV();
   if(v==="usuarios") pintarUsuariosPunto();
   if(v==="simulador"){
@@ -16833,8 +16844,18 @@ function pasarAVenta(d){
 const US = { lista:[], areas:[], acciones:[], error:"" };
 const US_URL = "/sistema/usuarios";
 
+/** V.0.12.145: el que de Proveedores ve solo el Scrap: la solapa, el ícono del
+    inicio y la solapita dicen Scrap, y el resto de la pantalla no está. */
+function ponerSoloScrap(){
+  if(!soloScrap()) return;
+  document.getElementById("v-proveedores").classList.add("solo-scrap");
+  for(const n of document.querySelector('#nav [data-v="proveedores"]').childNodes) if(n.nodeType === 3 && n.textContent.trim()) n.textContent = "Scrap";
+  document.querySelector('#subPrv [data-g="proveedores"]').textContent = "Scrap";
+  const a = ACCESOS.find(x => x.v === "proveedores"); a.t = "Scrap"; a.f = "Lo roto o fallado, para devolverle al proveedor.";
+}
 /** Esconde lo que el usuario no tiene tildado. Corre al arrancar. */
 function aplicarPermisos(){
+  ponerSoloScrap();
   for(const a of document.querySelectorAll("#nav [data-v], .bar a.ir[data-v]"))
     a.hidden = GRUPOS_SOLAPA[a.dataset.v] ? !GRUPOS_SOLAPA[a.dataset.v].some(vistaPermitida) : !vistaPermitida(a.dataset.v);
   const importar = puede("importar");
@@ -23135,7 +23156,7 @@ setTimeout(() => { for(const id of ["fSubir", "cxSubirPrv"]){ const b = document
      resolver. Servidor: /sistema/notas. */
 const NC_URL = "/sistema/notas";
 const NC = { d:null, error:"", ver:"pend", abiertos:{} };
-const ncVe = () => (puede("proveedores") || puede("gerencia")) && vistaPermitida("proveedores");
+const ncVe = () => puede("proveedores");
 function abrirNotaCliente(desde){
   const viejo = document.getElementById("ncForm"); if(viejo) viejo.remove();
   const idLocal = "nc" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -23315,12 +23336,12 @@ setInterval(() => { traerAvisoNotas().catch(() => {}); }, 10 * 60e3);
 const SC = { d:null, error:"", ver:"pend", tild:{} };
 /** El listado, en Proveedores: el que tiene Artículos o Proveedores (Damián,
     V.0.12.44: "gerencia o el que pueda ver proveedores ve todo lo que se
-    cargó en scrap"). */
-const scVe = () => vistaPermitida("proveedores") && (puede("productos") || puede("proveedores"));
-/** V.0.12.44: quién pasa a scrap, como en el servidor: Artículos o Caja. Al
+    cargó en scrap") y, V.0.12.145, el que tiene el permiso Scrap. */
+const scVe = () => puede("proveedores") || puede("scrap");
+/** V.0.12.44: quién pasa a scrap, como en el servidor: Artículos, Caja o Scrap. Al
     cajero el recuadro Scrap de Comprobantes le abre la ventana flotante ahí
     mismo; el listado no lo ve. */
-const scPuedePasar = () => puede("productos") || puede("caja");
+const scPuedePasar = () => puede("productos") || puede("caja") || puede("scrap");
 const scNroRD = n => "RD-" + String(Math.max(0, Math.round(+n || 0))).padStart(8, "0");
 const SC_ESTADO = { esperando:["Esperando nota de crédito","p-warn"], "con-nc":["Con nota de crédito","p-ok"],
   "sin-nc":["Resuelto sin nota de crédito","p-ok"], anulado:["Anulado","p-n"] };
@@ -23354,6 +23375,7 @@ function pintarListaSc(){
   if(!box) return;
   if(SC.error && !SC.d){ box.innerHTML = '<p class="cx-av mal">' + txt(SC.error) + '</p>'; cnt.textContent = ""; tiles.innerHTML = ""; return; }
   if(!SC.d) return;
+  if(!SC.d.puedeProveedores) document.getElementById("scNota").textContent = "Sale del stock cuando se arma el remito de devolución: eso lo hace el que tiene Proveedores.";
   const pend = SC.d.pendientes || [], devs = SC.d.devoluciones || [];
   const esperan = devs.filter(d => scEstado(d) === "esperando");
   const uni = dep => pend.filter(r => r.dep === dep).reduce((a, r) => a + (+r.cant || 0), 0);
@@ -23395,7 +23417,7 @@ function scHtmlPend(pend){
         '<td>' + txt(r.motivo) + '</td>' +
         '<td style="font-size:12px;color:var(--ink-2)">' + txt(r.usuario) + '<br>' + fechaHoraAR(r.creadoEn) + '</td>' +
         '<td class="r" style="white-space:nowrap">' +
-          (puedeArt || puedeRem ? '<button class="b3" type="button" data-sc-cambiar="' + atrib(r.id) + '" style="padding:3px 10px">Cambiar</button> ' : '') +
+          (SC.d.puedeCambiar ? '<button class="b3" type="button" data-sc-cambiar="' + atrib(r.id) + '" style="padding:3px 10px">Cambiar</button> ' : '') +
           (puedeArt ? '<button class="b3" type="button" data-sc-sacar="' + atrib(r.id) + '" style="padding:3px 10px">Sacar de scrap</button>' : '') +
         '</td></tr>').join("") +
       '</tbody></table></div></div>';
@@ -24737,7 +24759,7 @@ const PG_FORMAS = { "":"Sin decir", transferencia:"Transferencia", efectivo:"Efe
 const PG_SIT = { vencido:"Vencidos", hoy:"Vencen hoy", pronto:"Por vencer", despues:"Más adelante" };
 const PG_TIPO_CTA = { efectivo:"efectivo", mercadopago:"Mercado Pago", banco:"banco" };
 /** La agenda vive en Proveedores: hace falta el área y la solapa. */
-const pgPuede = () => puede("pagos") && vistaPermitida("proveedores");
+const pgPuede = () => puede("pagos") && puede("proveedores");
 /* V.0.11.284: una lista para elegir dentro de la misma ventana. Se escribe y
    filtra (cada palabra, en cualquier orden); flechas y Enter, o el mouse;
    Escape la cierra sin cerrar la ventana. Si no está, queda lo escrito. */

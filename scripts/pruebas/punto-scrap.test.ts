@@ -4,6 +4,8 @@
 // Damián: "se descuente del stock de venta pero siga contando, ¿entendés?".
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { AREAS_PUNTO, leerPunto, puedePunto } from "../../src/lib/punto-permisos.ts";
 import {
   type RenglonScrap,
   armarRemito,
@@ -251,4 +253,35 @@ test("Gerencia puede elegir uno sin stock si dice que la unidad está; un combo,
   assert.equal(typeof r === "object" && r.cod, "2222");
   assert.match(String(cambioDeArticulo(EN_SCRAP, { ...sin, combo: { piezas: [] } }, 0, false, "ana", HOY, true)), /combo/);
   assert.match(String(cambioDeArticulo({ ...EN_SCRAP, cant: 0.5 }, sin, 0, false, "ana", HOY, true)), /fraccionado/);
+});
+
+/* V.0.12.145: Damián, 24/12/2026: "la parte de scrap en proveedores ponemelo
+   como opcion para que vean solo esa parte no todo el resto". */
+test("el permiso Scrap solo: ve la lista, pasa y corrige proveedor o motivo; no saca ni arma remitos", () => {
+  const de = (l: string[]) => permisosScrap((id) => l.includes(id));
+  const solo = { ve: true, pasa: true, saca: false, cambia: true, articulo: false, suma: false, remitos: true, devuelve: false };
+  assert.deepEqual(de(["scrap"]), solo);
+  assert.deepEqual(de(["venta", "comprobantes", "caja", "scrap"]), solo, "un cajero con Scrap");
+  assert.deepEqual(de(["scrap", "proveedores", "productos"]), de(["proveedores", "productos"]), "al encargado no le cambia nada");
+  assert.equal(de(["scrap", "gerencia"]).articulo, true);
+});
+test("Scrap es un permiso aparte: nadie lo gana solo, y el que tiene todo lo tiene", () => {
+  assert.ok(AREAS_PUNTO.some((a) => a.id === "scrap" && a.nombre === "Scrap"));
+  assert.deepEqual(leerPunto("venta,scrap"), ["venta", "scrap"]);
+  assert.equal(puedePunto(leerPunto("venta,caja"), "scrap"), false);
+  assert.equal(puedePunto(leerPunto(null), "scrap"), true);
+});
+test("en la pantalla, con Scrap se abre Proveedores pero solo esa tarjeta", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const a = fuente.indexOf("/* [vistas:ini]"), b = fuente.indexOf("/* [vistas:fin]");
+  assert.ok(a > 0 && b > a, "falta el bloque [vistas]");
+  const con = (l: string[]) =>
+    new Function("puede", "esAdminUsuarios", "emAcceso", fuente.slice(a, b) + "\nreturn { vistaPermitida, soloScrap };")(
+      (id: string) => l.includes(id), () => false, () => "",
+    ) as { vistaPermitida: (v: string) => boolean; soloScrap: () => boolean };
+  const que = (l: string[]) => [con(l).vistaPermitida("proveedores"), con(l).soloScrap(), con(l).vistaPermitida("listas")];
+  assert.deepEqual(que(["venta", "scrap"]), [true, true, false]);
+  assert.deepEqual(que(["proveedores", "scrap"]), [true, false, false], "con Proveedores se ve todo");
+  assert.deepEqual(que(["proveedores"]), [true, false, false]);
+  assert.deepEqual(que(["venta", "caja"]), [false, false, false]);
 });

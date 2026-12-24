@@ -37,7 +37,8 @@ import { quienEntra } from "../clave";
 //   articulo, para que la pagina muestre lo que hay para vender. Cualquiera
 //   de Punto.
 // GET -> {pendientes, devoluciones, deps, puedeArticulos, puedeProveedores,
-//   puedePasar, veRemitos}: con Articulos o Proveedores; solo los depositos
+//   puedePasar, puedeCambiar, puedeCambiarArt, veRemitos}: con Articulos,
+//   Proveedores o el permiso Scrap (V.0.12.145); solo los depositos
 //   de sus sucursales. El cajero (Caja sola) pasa a scrap pero no ve el
 //   listado (V.0.12.44).
 // GET ?pdf=ID -> el PDF del remito de devolucion. Articulos o Proveedores.
@@ -128,11 +129,11 @@ export async function GET(req: Request): Promise<Response> {
   try {
     if (u.searchParams.get("enScrap")) return json({ enScrap: await enScrap() });
     const perm = permisosDe(yo);
-    if (!perm.ve) return json({ error: "Tu usuario no ve el scrap: hace falta Artículos o Proveedores." });
+    if (!perm.ve) return json({ error: "Tu usuario no ve el scrap: hace falta el permiso Scrap (o Artículos o Proveedores)." });
     const deps = depsDelUsuario(yo.sucursales);
     const pdf = idDe(u.searchParams.get("pdf"));
     if (pdf) {
-      if (!perm.remitos) return json({ error: "Los remitos de devolución los ve el que tiene Artículos o Proveedores." });
+      if (!perm.remitos) return json({ error: "Los remitos de devolución los ve el que tiene Scrap, Artículos o Proveedores." });
       const d = await devolucionPorId(pdf);
       if (!d) return json({ error: "No encontré ese remito." });
       if (!deps.includes(d.dep)) return json({ error: `Ese remito es del depósito de ${NOMBRE_DEP[d.dep]}.` });
@@ -153,6 +154,7 @@ export async function GET(req: Request): Promise<Response> {
       devoluciones: perm.remitos ? l.devoluciones : [],
       deps,
       puedeArticulos: perm.saca,
+      puedeCambiar: perm.cambia,
       puedeCambiarArt: perm.articulo,
       puedeProveedores: perm.devuelve,
       puedePasar: perm.pasa,
@@ -181,7 +183,7 @@ export async function POST(req: Request): Promise<Response> {
   const noEsSuyo = (d: Dep) => (deps.includes(d) ? "" : `Tu usuario no es de una sucursal del depósito de ${NOMBRE_DEP[d]}.`);
   try {
     if (cuerpo.accion === "pasar") {
-      if (!perm.pasa) return json({ error: "Pasar a scrap lo hace el que tiene Artículos o Caja." });
+      if (!perm.pasa) return json({ error: "Pasar a scrap lo hace el que tiene Scrap, Artículos o Caja." });
       const prv = await proveedorElegido(cuerpo);
       if (typeof prv === "string") return json({ error: prv });
       const p = limpiarPedidoScrap({ ...cuerpo, ...prv });
@@ -204,7 +206,7 @@ export async function POST(req: Request): Promise<Response> {
     if (cuerpo.accion === "sacar" || cuerpo.accion === "cambiar") {
       const sacar = cuerpo.accion === "sacar";
       if (sacar ? !perm.saca : !perm.cambia)
-        return json({ error: sacar ? "Sacar de scrap lo hace el que tiene Artículos." : "Cambiar el renglón lo hace el que tiene Artículos o Proveedores." });
+        return json({ error: sacar ? "Sacar de scrap lo hace el que tiene Artículos." : "Cambiar el renglón lo hace el que tiene Scrap, Artículos o Proveedores." });
       const id = idDe(cuerpo.id);
       const antes = id ? await renglonPorId(id) : null;
       if (!antes) return json({ error: "Ese renglón ya no está: recargá la lista." });

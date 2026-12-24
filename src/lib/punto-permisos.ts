@@ -37,6 +37,17 @@ export const AREAS_PUNTO: readonly DatosPermisoPunto[] = [
     nombre: "Agenda de pagos",
     ayuda: "Los pagos a proveedores con su vencimiento: cargarlos, marcarlos pagados y el aviso de lo que vence. Está adentro de Proveedores.",
   },
+  // V.0.12.145. Damian, 24/12/2026: "la parte de scrap en proveedores ponemelo
+  // como opcion para que vean solo esa parte no todo el resto". Al que tiene
+  // Proveedores no le cambia nada (ya la ve); al que tiene una lista de
+  // permisos hay que tildarsela. Que hace cada uno: permisosScrap
+  // (src/lib/punto-scrap-reglas.ts).
+  {
+    id: "scrap",
+    nombre: "Scrap",
+    ayuda:
+      "Solo la parte de Scrap de Proveedores, sin el resto: ve lo roto o fallado y sus remitos, pasa artículos a scrap y corrige el proveedor o el motivo. El que tiene Proveedores ya la ve.",
+  },
   // V.0.11.241. Damian, 24/11/2026: "tendrias que hacerme una seccion clientes
   // donde estan todos los datos de ellos". Desde la venta se siguen buscando
   // y dando de alta con "venta"; esta es la lista entera y la ficha.

@@ -43,7 +43,11 @@ export function depsDelUsuario(sucursales: readonly string[] | null): Dep[] {
  *  proveedores ve todo lo que se cargo en scrap": el que tiene Caja pasa a
  *  scrap (lo roto que aparece en el mostrador) pero no ve el listado; el
  *  listado es de Articulos o Proveedores; sacar, de Articulos; los remitos y
- *  las notas de credito, de Proveedores. */
+ *  las notas de credito, de Proveedores.
+ *  V.0.12.145, el permiso Scrap ("para que vean solo esa parte no todo el
+ *  resto"): ve el listado y los remitos, pasa y corrige proveedor o motivo.
+ *  Lo que mueve el total del stock (sacar, armar o anular remitos, la nota de
+ *  credito) sigue siendo de Articulos y de Proveedores. */
 export type PermisosScrap = {
   /** Ve lo que esta en scrap. */
   ve: boolean;
@@ -65,14 +69,15 @@ export type PermisosScrap = {
 };
 export function permisosScrap(puede: (id: string) => boolean): PermisosScrap {
   const art = puede("productos"), prv = puede("proveedores"), caja = puede("caja");
+  const ve = art || prv || puede("scrap");
   return {
-    ve: art || prv,
-    pasa: art || caja,
+    ve,
+    pasa: art || caja || puede("scrap"),
     saca: art,
-    cambia: art || prv,
-    articulo: (art || prv) && puede("gerencia"),
-    suma: (art || prv || caja) && puede("gerencia"),
-    remitos: art || prv,
+    cambia: ve,
+    articulo: ve && puede("gerencia"),
+    suma: (ve || caja) && puede("gerencia"),
+    remitos: ve,
     devuelve: prv,
   };
 }

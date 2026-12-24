@@ -517,9 +517,9 @@ export const AYUDA: TemaAyuda[] = [
     titulo: "Pasar un artículo a scrap (roto o fallado)",
     resumen: "Lo que no se puede vender y va a volver al proveedor.",
     palabras: ["scrap", "roto", "fallado", "falla", "defecto", "rotura", "no se puede vender", "devolucion proveedor"],
-    permisos: ["productos", "caja"],
+    permisos: ["productos", "caja", "scrap"],
     pasos: [
-      "En **Comprobantes**, elegí **Scrap**.",
+      "En **Comprobantes**, elegí **Scrap** (si tenés la solapa **Scrap**, también desde ahí).",
       "Buscá el **Artículo** y elegí el **Depósito**, la **Cantidad**, el **Proveedor** (o A definir) y el **Motivo**.",
       "**Pasar a scrap**.",
     ],
@@ -630,6 +630,7 @@ export const AYUDA: TemaAyuda[] = [
     ojo: [
       "Lo ve solo quien administra usuarios.",
       "Sin ninguna sucursal tildada, puede usar cualquiera.",
+      "Para que alguien vea solo el Scrap: tildá **Scrap** y destildá **Proveedores**. Le aparece la solapa Scrap y nada más de Proveedores.",
     ],
     capturas: [cap("usuarios.jpg", "Usuarios: Nuevo usuario y Ver el sistema como otro.")],
   },
