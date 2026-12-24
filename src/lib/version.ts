@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.150";
+export const APP_VERSION = "V.0.12.151";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.151",
+    date: "2026-12-24",
+    changes: [
+      "Agendar un pago: con la sucursal en TRASLASIERRA, «Paga» queda fijo en TRASLASIERRA, sin tener que elegir. En Buenos Aires se sigue eligiendo la razón social.",
+    ],
+  },
   {
     version: "V.0.12.150",
     date: "2026-12-24",

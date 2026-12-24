@@ -485,3 +485,20 @@ test("V.0.12.150: con pagos muy lejos, solo los meses que tienen algo", () => {
   const c = calendario()([PC, { ...PC, vence: "2031-05-02" }], "2026-12-24", false);
   assert.deepEqual(c.map((m) => m.mes), ["2027-02", "2031-05"]);
 });
+
+test("V.0.12.151: estando en Traslasierra, un pago lo paga siempre Traslasierra; en Buenos Aires se elige", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[sucpago:ini\] \*\/([\s\S]*?)\/\* \[sucpago:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [sucpago]");
+  const de = new Function(`${m[1].replace(/\\\\/g, "\\")}; return sucsDePago;`)() as
+    (sucs: { id: string }[], actual: string, p: { sucursal: string } | null) => { id: string }[];
+  const todas = [{ id: "srl" }, { id: "cnc" }, { id: "tsl" }], ids = (l: { id: string }[]) => l.map((s) => s.id).join();
+  assert.equal(ids(de(todas, "tsl", null)), "tsl");
+  assert.equal(ids(de(todas, "tsl", { sucursal: "tsl" })), "tsl");
+  // Cambiar desde Traslasierra uno de otra razón social no se lo pasa a Traslasierra.
+  assert.equal(ids(de(todas, "tsl", { sucursal: "srl" })), "srl,cnc,tsl");
+  assert.equal(ids(de(todas, "srl", null)), "srl,cnc,tsl");
+  assert.equal(ids(de(todas, "cnc", null)), "srl,cnc,tsl");
+  // El que no tiene Traslasierra sigue con las suyas.
+  assert.equal(ids(de([{ id: "srl" }, { id: "cnc" }], "tsl", null)), "srl,cnc");
+});

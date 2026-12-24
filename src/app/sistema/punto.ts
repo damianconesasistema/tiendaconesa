@@ -25410,15 +25410,22 @@ document.getElementById("btnDestinos").addEventListener("click", async () => {
   abrirDestinosPg("");
 });
 
+/* [sucpago:ini] */
+/** V.0.12.151 (Damián: "si estoy en Traslasierra siempre es lo mismo"): quién
+    puede pagar. Con la sucursal de arriba en Traslasierra, solo ella; en Buenos
+    Aires se elige, porque hay dos razones sociales. */
+const sucsDePago = (sucs, actual, p) =>
+  actual === "tsl" && (!p || p.sucursal === "tsl") && sucs.some(s => s.id === "tsl") ? sucs.filter(s => s.id === "tsl") : sucs;
+/* [sucpago:fin] */
 /** Cargar uno nuevo (p = null) o cambiar uno pendiente. */
 async function abrirFormPg(p){
   if(!puede("pagos")){ toast("Tu usuario no tiene la agenda de pagos."); return; }
   const viejo = document.getElementById("pgForm"); if(viejo) viejo.remove();
   try{ await cargarPrvSiFalta(); }catch(e){}
   const nuevo = !p, idLocal = pgMarca();
-  const sucs = SUCURSALES.filter(s => puedeSuc(s.id));
+  const sucs = sucsDePago(SUCURSALES.filter(s => puedeSuc(s.id)), S.suc, p);
   if(!sucs.length){ toast("Tu usuario no tiene ninguna razón social."); return; }
-  const sucIni = p ? p.sucursal : (PG.suc || sucursalFija() || (puedeSuc(S.suc) ? S.suc : sucs[0].id));
+  const sucIni = p ? p.sucursal : sucs.length === 1 ? sucs[0].id : (PG.suc || sucursalFija() || (puedeSuc(S.suc) ? S.suc : sucs[0].id));
   const prvs = (PRV.lista || []).filter(x => x && !x.inactivo);
   // V.0.12.66: un pago a proveedor o un gasto (con su rubro). Desde Cuentas y
   // gastos arranca en gasto; desde Proveedores, en pago a proveedor.
@@ -25446,7 +25453,7 @@ async function abrirFormPg(p){
         // V.0.12.148: los gastos tienen su lista, aparte de los proveedores.
         '<span class="por" id="pgfDestAy" hidden>Si no está en la lista, escribilo: queda agregado al agendar.' +
           (PG.d && PG.d.puedeTodo ? ' <button class="link-chico" type="button" id="pgfDestBt">Agregar o cambiar la lista</button>' : '') + '</span></div>' +
-      '<div class="campo"><label for="pgfSuc">Paga *</label><select id="pgfSuc">' +
+      '<div class="campo"><label for="pgfSuc">Paga *</label><select id="pgfSuc"' + (sucs.length === 1 ? ' disabled title="Para que pague otra razón social, cambiá la Sucursal de arriba"' : '') + '>' +
         sucs.map(s => '<option value="' + s.id + '"' + (s.id === sucIni ? ' selected' : '') + '>' + txt(s.n) + '</option>').join("") + '</select></div>' +
       '<div class="campo"><label for="pgfForma">Cómo se paga</label><select id="pgfForma">' +
         Object.keys(PG_FORMAS).map(k => '<option value="' + k + '">' + PG_FORMAS[k] + '</option>').join("") + '</select></div>' +
