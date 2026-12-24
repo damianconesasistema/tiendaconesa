@@ -44,6 +44,8 @@ import { quienEntra } from "../clave";
 // POST {yo, accion}:
 //   - "pasar" {idLocal, cod, dep, cant, proveedorId, proveedor, motivo}:
 //     Articulos o Caja. No mas de lo que hay para vender en ese deposito.
+//     Con sumar:true (Gerencia, V.0.12.144) la unidad que no figura se le
+//     suma al stock y queda en scrap; en "cambiar" con otro cod, igual.
 //   - "sacar" {id}: fue un error, vuelve a estar para vender. Articulos.
 //   - "cambiar" {id, proveedorId, proveedor, motivo, cod?}: Articulos o
 //     Proveedores. Con otro cod cambia el articulo: solo Gerencia (V.0.12.143).
@@ -86,6 +88,8 @@ const texto = (x: unknown, max: number) =>
   typeof x === "string" ? x.replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 const idDe = (x: unknown) => (typeof x === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.trim()) ? x.trim() : "");
 const cantTxt = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+/** Para el Registro: la unidad no figuraba y se le sumo al stock. */
+const seSumo = (r: { sumado?: number }) => (r.sumado ? ` · no figuraba: se sumó ${cantTxt(r.sumado)} al stock` : "");
 
 async function nombreDe(usuario: string): Promise<string> {
   try {
@@ -184,12 +188,14 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof p === "string") return json({ error: p });
       const no = noEsSuyo(p.dep);
       if (no) return json({ error: no });
-      const r = await pasarAScrap(p, quien);
+      const sumar = cuerpo.sumar === true;
+      if (sumar && !perm.suma) return json({ error: "Dejar en scrap una unidad que no figura en el stock lo hace solo Gerencia." });
+      const r = await pasarAScrap(p, quien, sumar);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
           "Punto: pasó a scrap",
-          `${cantTxt(r.renglon.cant)} × ${r.renglon.cod} ${r.renglon.tit.slice(0, 60)} · depósito ${NOMBRE_DEP[r.renglon.dep]} · ${r.renglon.proveedor || "proveedor a definir"} · ${r.renglon.motivo}`,
+          `${cantTxt(r.renglon.cant)} × ${r.renglon.cod} ${r.renglon.tit.slice(0, 60)} · depósito ${NOMBRE_DEP[r.renglon.dep]} · ${r.renglon.proveedor || "proveedor a definir"} · ${r.renglon.motivo}${seSumo(r.renglon)}`,
           quien,
         );
       return json({ ok: true, ...r });
@@ -220,12 +226,13 @@ export async function POST(req: Request): Promise<Response> {
       if (!motivo) return json({ error: "Decí el motivo." });
       const cod = texto(cuerpo.cod, 60);
       if (cod && cod !== antes.cod && !perm.articulo) return json({ error: "El artículo de un scrap lo cambia solo Gerencia." });
-      const r = await cambiarRenglon(id, { ...prv, motivo, cod }, quien);
-      if (typeof r === "string") return json({ error: r });
+      const c = await cambiarRenglon(id, { ...prv, motivo, cod, sumar: cuerpo.sumar === true && perm.suma }, quien);
+      if (typeof c === "string") return json({ error: c });
+      const r = c.renglon;
       if (antes.cod !== r.cod)
         await registrar(
           "Punto: cambió el artículo de un scrap",
-          `${cantTxt(r.cant)} × ${antes.cod} ${antes.tit.slice(0, 50)} → ${r.cod} ${r.tit.slice(0, 50)} · depósito ${NOMBRE_DEP[r.dep]} · ${antes.proveedor === r.proveedor ? r.proveedor || "proveedor a definir" : `${antes.proveedor || "a definir"} → ${r.proveedor || "a definir"}`} · ${r.motivo}`,
+          `${cantTxt(r.cant)} × ${antes.cod} ${antes.tit.slice(0, 50)} → ${r.cod} ${r.tit.slice(0, 50)} · depósito ${NOMBRE_DEP[r.dep]} · ${antes.proveedor === r.proveedor ? r.proveedor || "proveedor a definir" : `${antes.proveedor || "a definir"} → ${r.proveedor || "a definir"}`} · ${r.motivo}${seSumo(r)}${antes.sumado ? ` · se le sacó al stock de ${antes.cod} lo que se le había sumado (${cantTxt(antes.sumado)})` : ""}`,
           quien,
         );
       else if (antes.proveedor !== r.proveedor || antes.motivo !== r.motivo)
@@ -234,7 +241,7 @@ export async function POST(req: Request): Promise<Response> {
           `${r.cod} ${r.tit.slice(0, 50)} · ${antes.proveedor || "a definir"} → ${r.proveedor || "a definir"} · ${r.motivo}`,
           quien,
         );
-      return json({ ok: true, renglon: r });
+      return json({ ok: true, renglon: r, stock: c.stock });
     }
 
     if (cuerpo.accion === "remito") {

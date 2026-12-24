@@ -1078,6 +1078,8 @@ model PuntoScrap {
   antes        String    @default("")
   cambioPor    String?
   cambioEn     DateTime?
+  /// V.0.12.144: lo que se le sumo al stock porque la unidad no figuraba.
+  sumado       Float     @default(0)
 
   @@index([estado, dep])
   @@index([devolucionId])

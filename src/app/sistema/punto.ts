@@ -23455,6 +23455,12 @@ async function abrirPaseScrap(p, ren){
   const cambiaArt = cambiar && !!(SC.d && SC.d.puedeCambiarArt);
   const buscador = ph => '<div style="position:relative"><input id="scArt" type="text" placeholder="' + ph + '" autocomplete="off" spellcheck="false" style="width:100%">' +
     '<div class="combo-res" id="scArtRes" hidden></div></div>';
+  // V.0.12.144: el sistema dice que no hay, pero la unidad rota está (Damián:
+  // "se saco de la venta pero ese que queda o quedaba era el roto"). Gerencia
+  // la tilda, se suma al stock y queda en scrap: para vender sigue igual.
+  const puedeSumar = cambiar ? cambiaArt : puede("gerencia");
+  const cajaSuma = puedeSumar ? '<div id="scSumaL" hidden><label for="scSuma" style="display:flex;gap:10px;align-items:flex-start;margin-top:6px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:13px;font-weight:500;line-height:1.45;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer">' +
+    '<input type="checkbox" id="scSuma" style="flex:none;width:18px;height:18px;margin:1px 0 0"><span><b>La unidad rota está.</b> <span id="scSumaT"></span></span></label></div>' : '';
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "scForm";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(600px,100%)" role="dialog" aria-label="' + titulo + '">' +
@@ -23465,14 +23471,15 @@ async function abrirPaseScrap(p, ren){
     '<div class="campos">' +
       (cambiar ? (cambiaArt
           ? '<div class="campo ancho"><label for="scArt">Artículo correcto</label>' + buscador("Buscá: nombre, código o código de fabricante") +
-            '<span class="por" id="scArtInfo"></span></div>' : '') :
+            '<span class="por" id="scArtInfo"></span>' + cajaSuma + '</div>' : '') :
         '<div class="campo ancho"><label for="scArt">Artículo *</label>' +
           (p ? '<div style="font-weight:600;font-size:14px">' + txt(p.cod + " · " + p.tit) + '</div>'
              : buscador("Buscá: nombre, código o código de fabricante")) + '</div>' +
         '<div class="campo"><label for="scDep">Depósito *</label><select id="scDep">' +
           deps.map(d => '<option value="' + d + '"' + (d === depIni ? ' selected' : '') + '>' + txt(DEPOSITOS[d]) + '</option>').join("") + '</select></div>' +
         '<div class="campo"><label for="scCant">Cantidad *</label><input id="scCant" type="text" inputmode="decimal" value="1" autocomplete="off">' +
-          '<span class="por" id="scHay"></span></div>') +
+          '<span class="por" id="scHay"></span></div>' +
+        (cajaSuma ? '<div class="campo ancho">' + cajaSuma + '</div>' : '')) +
       '<div class="campo ancho"><label for="scPrv">Proveedor</label><select id="scPrv"><option value="">A definir</option>' +
         prvs.map(x => '<option value="' + atrib(x.id) + '">' + txt(x.razonSocial) + '</option>').join("") + '</select>' +
         '<span class="por">El que se lo vendió (arranca en el del artículo). Si no sabés, dejalo a definir y lo elegís antes de armar el remito.</span></div>' +
@@ -23506,10 +23513,27 @@ async function abrirPaseScrap(p, ren){
       sel.value = o.value;
     }
   };
+  // Lo que no figura para vender y habría que sumar, como faltaParaScrap del servidor.
+  const faltaSc = () => {
+    if(!art) return 0;
+    const f = (cambiar ? +ren.cant || 0 : cantDe($("scCant").value)) - paraVenderDe(art, depForm());
+    return f > 0 ? Math.round(f * 1000) / 1000 : 0;
+  };
+  const elAnterior = () => +ren.sumado > 0
+    ? "a " + ren.cod + " se le saca del stock lo que se le había sumado"
+    : ren.cod + " vuelve a estar para vender en " + DEPOSITOS[ren.dep];
+  const pintarSuma = () => {
+    const l = $("scSumaL"); if(!l) return;
+    const f = faltaSc(); l.hidden = !f;
+    if(!f){ $("scSuma").checked = false; return; }
+    $("scSumaT").textContent = "El sistema dice " + cantTxt(paraVenderDe(art, depForm())) + " para vender en " + DEPOSITOS[depForm()] +
+      ": sumar " + cantTxt(f) + " al stock de " + art.cod + " y dejar en scrap. Cuando salga el remito, se descuenta.";
+  };
   const pintarHay = () => {
+    pintarSuma();
     const inf = $("scArtInfo");
     if(inf) inf.textContent = art
-      ? "Pasa a scrap " + cantTxt(ren.cant) + " × " + art.cod + ", y " + ren.cod + " vuelve a estar para vender en " + DEPOSITOS[ren.dep] + "."
+      ? "Pasa a scrap " + cantTxt(ren.cant) + " × " + art.cod + ", y " + elAnterior() + "."
       : "Ahora está " + ren.cod + " · " + (ren.tit || "") + ". Si está bien, dejá esto vacío.";
     const h = $("scHay"); if(!h) return;
     if(!art){ h.textContent = ""; return; }
@@ -23525,7 +23549,10 @@ async function abrirPaseScrap(p, ren){
     alElegir: x => { if(x.v !== SC_OTRO) return; const m = $("scMot"); m.value = ""; m.placeholder = "Escribí el motivo"; m.focus(); },
     sinAviso: true
   });
-  if(!cambiar) $("scDep").addEventListener("change", pintarHay);
+  if(!cambiar){
+    $("scDep").addEventListener("change", () => { if($("scSuma")) $("scSuma").checked = false; pintarHay(); });
+    $("scCant").addEventListener("input", pintarHay);
+  }
   {
     const q = $("scArt");
     if(q){
@@ -23547,6 +23574,7 @@ async function abrirPaseScrap(p, ren){
       res.addEventListener("click", ev => {
         const b = ev.target.closest("[data-sc-hit]"); if(!b) return;
         art = hits[+b.dataset.scHit] || null; if(!art) return;
+        if($("scSuma")) $("scSuma").checked = false;
         q.value = art.cod + " · " + art.tit; res.hidden = true;
         ponerPrv(art); pintarHay(); ($("scCant") || $("scMot")).focus();
       });
@@ -23573,14 +23601,19 @@ async function abrirPaseScrap(p, ren){
       if(!cant){ toast("Poné cuántas unidades pasan a scrap."); $("scCant").focus(); return; }
       cuerpo = Object.assign({ accion:"pasar", yo: soyYo(), idLocal, cod: art.cod, dep: $("scDep").value, cant, motivo }, prv);
     }
+    if($("scSuma") && faltaSc() > 0){
+      if(!$("scSuma").checked){ toast("El sistema no tiene esa unidad para vender. Si la rota está, tildá «La unidad rota está» y guardá."); $("scSuma").focus(); return; }
+      cuerpo.sumar = true;
+    }
     const ok = $("scOk"); ok.disabled = true; ok.textContent = "Guardando…";
     const r = await pedirJson("POST", SCRAP_URL, cuerpo);
     if(r.error){ ok.disabled = false; ok.textContent = cambiar ? "Guardar" : "Pasar a scrap"; toast("No se guardó: " + r.error); return; }
     fin();
     if(cambiar && art) delete SC.tild[ren.id];
-    toast(cambiar && art ? "Artículo cambiado: " + art.cod + " está en scrap y " + ren.cod + " vuelve a estar para vender."
-      : cambiar ? "Renglón cambiado." : "Pasado a scrap: ya no está para vender en " + DEPOSITOS[cuerpo.dep] + ".");
-    scDespues(null);
+    const sumo = r.renglon && +r.renglon.sumado > 0 && (!cambiar || art) ? " Se sumó " + cantTxt(r.renglon.sumado) + " al stock de " + art.cod + "." : "";
+    toast(cambiar && art ? "Artículo cambiado: " + art.cod + " está en scrap y " + elAnterior() + "." + sumo
+      : cambiar ? "Renglón cambiado." : "Pasado a scrap: ya no está para vender en " + DEPOSITOS[cuerpo.dep] + "." + sumo);
+    scDespues(r.stock || null);
   });
   setTimeout(() => { const f = $("scArt") || $("scCant") || $("scMot"); if(f){ f.focus(); try{ f.select(); }catch(e){} } }, 30);
 }

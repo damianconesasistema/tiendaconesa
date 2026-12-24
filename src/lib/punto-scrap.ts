@@ -11,6 +11,7 @@ import {
   cambioDeArticulo,
   enScrapPorArticulo,
   esDep,
+  faltaParaScrap,
   revisarPase,
   esComboPorCodigo,
 } from "@/lib/punto-scrap-reglas";
@@ -57,6 +58,7 @@ const renglonDe = (r: PuntoScrap): RenglonScrap => ({
   antes: r.antes,
   cambioPor: r.cambioPor,
   cambioEn: iso(r.cambioEn),
+  sumado: r.sumado,
 });
 
 export type RenglonDevuelto = { scrapId: string; cod: string; fab: string; tit: string; cant: number; motivo: string };
@@ -140,22 +142,27 @@ async function pendientesDe(tx: Prisma.TransactionClient, cod: string, dep: Dep)
   return Number(r._sum.cant) || 0;
 }
 
-export async function pasarAScrap(p: PedidoScrap, quien: string): Promise<{ renglon: RenglonScrap; yaEstaba: boolean } | string> {
+/** sumar: la unidad esta pero no figura en el stock (Gerencia): se le suma lo
+ *  que falta en la misma transaccion, asi para vender queda igual. */
+export async function pasarAScrap(
+  p: PedidoScrap,
+  quien: string,
+  sumar = false,
+): Promise<{ renglon: RenglonScrap; yaEstaba: boolean; stock: StockArticulo[] } | string> {
   const antes = await prisma.puntoScrap.findUnique({ where: { idLocal: p.idLocal } });
-  if (antes) return { renglon: renglonDe(antes), yaEstaba: true };
+  if (antes) return { renglon: renglonDe(antes), yaEstaba: true, stock: [] };
   try {
-    const fila = await prisma.$transaction(async (tx) => {
+    const { fila, stock } = await prisma.$transaction(async (tx) => {
       await candado(tx);
       const art = await articuloEnTx(tx, p.cod);
       const piezas = p.cod.includes("+") ? await codigosEnTx(tx, p.cod.split("+").map((x) => x.trim())) : new Set<string>();
-      const no = revisarPase(
-        p,
-        art ? { stockBA: Number(art.stockBA) || 0, stockTS: Number(art.stockTS) || 0, combo: art.combo, fracciona: art.fracciona } : null,
-        await pendientesDe(tx, p.cod, p.dep),
-        esComboPorCodigo(p.cod, (c) => piezas.has(c)),
-      );
+      const hay = art ? { stockBA: Number(art.stockBA) || 0, stockTS: Number(art.stockTS) || 0, combo: art.combo, fracciona: art.fracciona } : null;
+      const enScrapDep = await pendientesDe(tx, p.cod, p.dep);
+      const no = revisarPase(p, hay, enScrapDep, esComboPorCodigo(p.cod, (c) => piezas.has(c)), sumar);
       if (no) throw new NoSePudo(no);
-      return tx.puntoScrap.create({
+      const sumado = sumar && hay ? faltaParaScrap(p, hay, enScrapDep) : 0;
+      const stock = sumado ? await moverStockEnTx(tx, p.dep, [{ cod: p.cod, cant: sumado }], true) : [];
+      const fila = await tx.puntoScrap.create({
         data: {
           idLocal: p.idLocal,
           cod: p.cod,
@@ -167,15 +174,17 @@ export async function pasarAScrap(p: PedidoScrap, quien: string): Promise<{ reng
           proveedor: p.proveedor,
           motivo: p.motivo,
           usuario: quien,
+          sumado,
         },
       });
+      return { fila, stock };
     }, TIEMPO);
-    return { renglon: renglonDe(fila), yaEstaba: false };
+    return { renglon: renglonDe(fila), yaEstaba: false, stock };
   } catch (e) {
     if (e instanceof NoSePudo) return e.message;
     if (esRepetido(e)) {
       const ya = await prisma.puntoScrap.findUnique({ where: { idLocal: p.idLocal } });
-      if (ya) return { renglon: renglonDe(ya), yaEstaba: true };
+      if (ya) return { renglon: renglonDe(ya), yaEstaba: true, stock: [] };
     }
     throw e;
   }
@@ -200,38 +209,41 @@ export async function sacarDeScrap(id: string, quien: string): Promise<RenglonSc
 }
 
 /** El proveedor o el motivo de un renglon que sigue en scrap y, con `cod`, el
- *  articulo (V.0.12.143). El stock no se mueve: el de antes vuelve a estar para
- *  vender y el correcto deja de estarlo. */
+ *  articulo (V.0.12.143): el de antes vuelve a estar para vender y el correcto
+ *  deja de estarlo, sin mover el stock. Con `sumar` (V.0.12.144), si la unidad
+ *  del correcto no figuraba, se le suma. Lo que se le habia sumado al de antes
+ *  se le saca: esa unidad no era de el. */
 export async function cambiarRenglon(
   id: string,
-  c: { proveedorId: string | null; proveedor: string; motivo: string; cod?: string },
+  c: { proveedorId: string | null; proveedor: string; motivo: string; cod?: string; sumar?: boolean },
   quien: string,
-): Promise<RenglonScrap | string> {
+): Promise<{ renglon: RenglonScrap; stock: StockArticulo[] } | string> {
   return prisma.$transaction(async (tx) => {
     await candado(tx);
     const fila = await tx.puntoScrap.findUnique({ where: { id } });
     if (!fila || fila.estado !== "pendiente") return "Ese renglón ya no está en scrap: recargá la lista.";
     const r = renglonDe(fila);
     let otro = {};
+    let stock: StockArticulo[] = [];
     if (c.cod && c.cod !== r.cod) {
       const art = await articuloEnTx(tx, c.cod);
       const piezas = c.cod.includes("+") ? await codigosEnTx(tx, c.cod.split("+").map((x) => x.trim())) : new Set<string>();
-      const x = cambioDeArticulo(
-        r,
-        art
-          ? { cod: c.cod, tit: String(art.tit ?? ""), fab: String(art.fab ?? ""), stockBA: Number(art.stockBA) || 0, stockTS: Number(art.stockTS) || 0, combo: art.combo, fracciona: art.fracciona }
-          : null,
-        await pendientesDe(tx, c.cod, r.dep),
-        esComboPorCodigo(c.cod, (k) => piezas.has(k)),
-        quien,
-        new Date(),
-      );
+      const hay = art
+        ? { cod: c.cod, tit: String(art.tit ?? ""), fab: String(art.fab ?? ""), stockBA: Number(art.stockBA) || 0, stockTS: Number(art.stockTS) || 0, combo: art.combo, fracciona: art.fracciona }
+        : null;
+      const enScrapDep = await pendientesDe(tx, c.cod, r.dep);
+      const x = cambioDeArticulo(r, hay, enScrapDep, esComboPorCodigo(c.cod, (k) => piezas.has(k)), quien, new Date(), c.sumar === true);
       if (typeof x === "string") return x;
-      otro = x;
+      const sumado = c.sumar && hay ? faltaParaScrap(r, hay, enScrapDep) : 0;
+      const movs = [{ cod: r.cod, cant: -fila.sumado }, { cod: c.cod, cant: sumado }].filter((m) => m.cant);
+      if (movs.length) stock = await moverStockEnTx(tx, r.dep, movs, true);
+      otro = { ...x, sumado };
     }
-    return renglonDe(
-      await tx.puntoScrap.update({ where: { id }, data: { proveedorId: c.proveedorId, proveedor: c.proveedor, motivo: c.motivo, ...otro } }),
-    );
+    const nueva = await tx.puntoScrap.update({
+      where: { id },
+      data: { proveedorId: c.proveedorId, proveedor: c.proveedor, motivo: c.motivo, ...otro },
+    });
+    return { renglon: renglonDe(nueva), stock };
   }, TIEMPO);
 }
 

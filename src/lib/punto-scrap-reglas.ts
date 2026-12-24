@@ -55,6 +55,9 @@ export type PermisosScrap = {
   /** Cambia el articulo de un renglon (V.0.12.143, Damian: "que se pueda desde
    *  gerencia modificar el articulo"). */
   articulo: boolean;
+  /** Deja en scrap una unidad que esta pero no figura en el stock: se la suma
+   *  (V.0.12.144). */
+  suma: boolean;
   /** Ve los remitos de devolucion, sus PDF y las notas de credito. */
   remitos: boolean;
   /** Arma, anula y anota la nota de credito de los remitos. */
@@ -68,6 +71,7 @@ export function permisosScrap(puede: (id: string) => boolean): PermisosScrap {
     saca: art,
     cambia: art || prv,
     articulo: (art || prv) && puede("gerencia"),
+    suma: (art || prv || caja) && puede("gerencia"),
     remitos: art || prv,
     devuelve: prv,
   };
@@ -141,16 +145,33 @@ export function esComboPorCodigo(cod: string, existe: (c: string) => boolean): b
   return piezas.length > 1 && piezas.every(existe);
 }
 
+/** Cuantas unidades no figuran para vender y hay que sumarle al stock para
+ *  dejar `cant` en scrap (V.0.12.144). Damian: "se saco de la venta pero ese
+ *  que queda o quedaba era el roto". Un stock negativo no se tapa: se suma la
+ *  unidad que esta y la diferencia sigue a la vista. */
+export function faltaParaScrap(
+  p: { dep: Dep; cant: number },
+  art: { stockBA: number; stockTS: number },
+  enScrapDep: number,
+): number {
+  const falta = p.cant - paraVender(Number(p.dep === "TS" ? art.stockTS : art.stockBA) || 0, enScrapDep);
+  return falta > 0 ? r3(falta) : 0;
+}
+
+/** aunqueFalte: Gerencia dijo que la unidad esta (se le suma al stock lo de
+ *  faltaParaScrap). */
 export function revisarPase(
   p: PedidoScrap,
   art: { stockBA: number; stockTS: number; combo?: unknown; fracciona?: boolean | null } | null,
   enScrapDep: number,
   comboPorCodigo = false,
+  aunqueFalte = false,
 ): string {
   if (!art) return "Ese artículo ya no está en Artículos.";
   if (art.combo || comboPorCodigo) return "Un combo no pasa a scrap: pasá la pieza que está rota.";
   if (!Number.isInteger(p.cant) && art.fracciona !== true)
     return "Ese artículo no se vende fraccionado: poné una cantidad entera (o tildá «Se puede fraccionar» en su ficha).";
+  if (aunqueFalte) return "";
   const total = Number(p.dep === "TS" ? art.stockTS : art.stockBA) || 0;
   const hay = paraVender(total, enScrapDep);
   if (p.cant > hay + 1e-9) {
@@ -173,10 +194,11 @@ export function cambioDeArticulo(
   comboPorCodigo: boolean,
   quien: string,
   ahora: Date,
+  aunqueFalte = false,
 ): { cod: string; tit: string; fab: string; antes: string; cambioPor: string; cambioEn: Date } | string {
   if (art && art.cod === r.cod) return "Ese es el mismo artículo que ya tiene el renglón.";
   const p: PedidoScrap = { idLocal: "", cod: art?.cod ?? "", dep: r.dep, cant: r.cant, proveedorId: null, proveedor: "", motivo: "" };
-  const no = revisarPase(p, art, enScrapDep, comboPorCodigo);
+  const no = revisarPase(p, art, enScrapDep, comboPorCodigo, aunqueFalte);
   if (no || !art) return no || "Ese artículo ya no está en Artículos.";
   return {
     cod: art.cod,
@@ -213,6 +235,8 @@ export type RenglonScrap = {
   antes?: string;
   cambioPor?: string | null;
   cambioEn?: string | null;
+  /** Lo que se le sumo al stock porque la unidad no figuraba. */
+  sumado?: number;
 };
 
 /** Lo que esta en scrap de cada articulo, por deposito (solo lo pendiente). */
