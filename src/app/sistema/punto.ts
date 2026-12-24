@@ -21532,7 +21532,26 @@ function cxClave(t){
 }
 const cxMismaCosa = (a, b) => !!a.cosa && a.cosa === b.cosa && a.vars.length === b.vars.length &&
   a.vars.every(v => b.vars.includes(v)) && a.nums.every(n => b.nums.includes(n));
+/** V.0.12.147: qué termotanque es, por el nombre en Punto ("120 LTS.AR ELE.",
+    "40 LTS.G/N A/R INFERI.COL 29") o por el renglón de la lista. El número
+    suelto del final es el código de la fábrica, no una medida. */
+function cxClaveTermo(t){
+  const s = " " + plano(cxT(t)) + " ", l = /(\\d{2,3})\\s*(?:lts?|litros?)\\b/.exec(s);
+  const inf = /\\binf/.test(s), sup = /\\bsup/.test(s);
+  return { lts: l ? +l[1] : 0, gas: /\\bgas\\b|\\bg\\/[ne]\\b/.test(s), ar: /\\ba[.\\/ ]?r\\b|\\ba\\.? ?rec|\\balta rec/.test(s),
+    con: inf && sup ? "ambas" : inf ? "inf" : sup ? "sup" : "", bajo: /bajo ?mesada/.test(s) };
+}
+/** a: el artículo; r: el renglón de la lista. Sin decir la conexión es el
+    común: no va con el "inferior", que tiene otro precio. */
+const cxMismoTermo = (a, r) => a.lts > 0 && a.lts === r.lts && a.gas === r.gas && a.ar === r.ar && a.bajo === r.bajo &&
+  (a.con === r.con || r.con === "ambas" || (a.con === "sup" && !r.con));
 const CX_REGLAS = {
+  // V.0.12.147: HEINEKEN manda dos PDF sin códigos (la línea común y la
+  // Exclusive): los lee heinekenPdf y cada artículo se busca por lo que es.
+  heineken: {
+    cruzar: true, clave: cxClaveTermo, misma: cxMismoTermo,
+    notaLista: "Es el precio del proveedor, no el sugerido para MercadoLibre. HEINEKEN cobra aparte si se pide para colgar (hasta 80 litros): eso no está sumado. Manda dos PDF, la línea común y la Exclusive: el que no está en uno puede estar en el otro.",
+  },
   rotar: {
     cruzar: true,
     preferir: /rosca/,
@@ -21780,6 +21799,34 @@ function codigosPdf(filas){
   return out.length > 5 ? out : [];
 }
 
+/** V.0.12.147: las listas de HEINEKEN (TERMOPAL): un PDF por línea, sin
+    códigos, y por modelo el precio del proveedor y el sugerido (o mínimo) para
+    MercadoLibre. El texto viene partido (un precio o un título en dos
+    renglones): se lee todo de corrido, de un modelo al que sigue. Si a alguno
+    no se le encuentran los dos precios, [] y se lee como antes: no se
+    adivina ni se deja uno afuera sin decirlo. */
+function heinekenPdf(filas){
+  let s = " " + plano((filas || []).map(f => (f || []).map(cxT).filter(Boolean).join(" ")).join(" ")).replace(/\\s+/g, " ") + " ";
+  if(!/heineken|termopal/.test(s) || !/termotanque/.test(s) || !/lista de precios/.test(s)) return [];
+  const fin = s.search(/en caso de solicitar|los precios no incluyen/); if(fin > 0) s = s.slice(0, fin);
+  s = s.replace(/(\\d) ,(\\d\\d)(?!\\d)/g, "$1,$2");
+  const linea = /linea exclusive/.test(s) ? " EXCLUSIVE" : "";
+  const marcas = [...s.matchAll(/electricos? inferior|electricos? alt ?a rec|electricos|\\bgas ?:? ?natural|(\\d{2,3}) ?(?:litros|lts)\\b/g)];
+  const out = [["Código", "Descripción", "Precio"]];
+  let sec = "";
+  for(let i = 0; i < marcas.length; i++){
+    const m = marcas[i];
+    if(!m[1]){ sec = /^gas/.test(m[0]) ? "GAS" : /inferior/.test(m[0]) ? "ELECTRICO INFERIOR" : /alt/.test(m[0]) ? "ELECTRICO ALTA RECUPERACION" : "ELECTRICO"; continue; }
+    const t = s.slice(m.index, i + 1 < marcas.length ? marcas[i + 1].index : s.length);
+    const pr = (t.match(/\\d{1,3}(?:\\.\\d{3})+,\\d{2}/g) || []).map(cxN);
+    if(!sec || pr.length !== 2 || !(pr[0] > 0) || !(pr[1] > pr[0])) return [];
+    const k = cxClaveTermo(t);
+    out.push(["", "TERMOTANQUE HEINEKEN" + linea + " " + m[1] + " LITROS " + sec + (k.ar && !/ALTA/.test(sec) ? " ALTA RECUPERACION" : "") +
+      (k.con === "ambas" ? " INFERIOR O SUPERIOR" : k.con === "inf" && !/INFERIOR/.test(sec) ? " INFERIOR" : k.con === "sup" ? " SUPERIOR" : "") + (k.bajo ? " BAJO MESADA" : ""), pr[0]]);
+  }
+  return out.length > 5 ? out : [];
+}
+
 /** Una lista en PDF sin códigos, por secciones (METALCOR). Cada precio ("$
     9876.54", "$ 1.234,56", "$4321.00neto") sale con su sección, el
     subtítulo ("ACERO INOXIDABLE", "PESADAS") y lo que dice su renglón; igual
@@ -22015,21 +22062,23 @@ function cxBolsaDeDto(dtos, hoy, nueva){
 /* [listas-prov:fin] */
 /** La misma, para pintar (la tabla se pinta también antes de llegar acá). */
 function reglaVista(p){ try{ return esComboArt(p) ? null : reglaDeArt(p); }catch(e){ return null; } }
+/* [porDescr:ini] */
 /** La lista sin códigos, pasada a renglones con el código de Punto. Los
     renglones de la lista que no son de ningún artículo quedan como "no
     cargados"; un artículo que encaja en más de un renglón no se toca. */
 function cxCruzarPorDescr(filas, col, arts, regla){
+  const clave = regla.clave || cxClave, misma = regla.misma || cxMismaCosa;
   const fila = col.fila || 1, pIx = col.precio;
   const renglones = [];
   for(const f of filas.slice(fila)){
     const v = cxN(f[pIx]); if(v == null || !(v > 0)) continue;
     const desc = (f || []).filter((c, i) => i !== pIx).map(cxT).filter(Boolean).join(" ");
-    if(desc) renglones.push({ desc, precio: f[pIx], k: cxClave(desc) });
+    if(desc) renglones.push({ desc, precio: f[pIx], k: clave(desc) });
   }
   const usados = new Set(), salida = [["Código", "Descripción", "Precio"]], dudosos = [];
   for(const a of arts){
-    const ka = cxClave(a.tit);
-    let cand = renglones.filter(x => cxMismaCosa(ka, x.k));
+    const ka = clave(a.tit);
+    let cand = renglones.filter(x => misma(ka, x.k));
     if(cand.length > 1 && regla.preferir){ const p = cand.filter(x => regla.preferir.test(plano(x.desc))); if(p.length) cand = p; }
     if(cand.length !== 1){ if(cand.length > 1) dudosos.push(a.cod); continue; }
     usados.add(cand[0]);
@@ -22038,6 +22087,7 @@ function cxCruzarPorDescr(filas, col, arts, regla){
   for(const x of renglones) if(!usados.has(x)) salida.push(["(sin código)", x.desc, x.precio]);
   return { filas: salida, col: { fila: 1, cod: 0, descr: 1, precio: 2, descuentos: [], conIva: !!col.conIva }, dudosos, cruzados: usados.size };
 }
+/* [porDescr:fin] */
 /** La lista sin códigos tampoco dice la marca (ROTAR la pone en el logo, que
     es una imagen). Si los artículos de una marca con regla de cruce
     aparecen casi todos en la lista, es esa. */
@@ -22148,7 +22198,7 @@ function cxRevisarProveedor(m){
   for(const f of filas){ const c = cxT(f[col.cod]).toUpperCase(); if(c) veces.set(c, (veces.get(c) || 0) + 1); }
   // V.0.12.142: el archivo que no trae el precio como va en Punto (la planilla de AMUBE).
   const fLista = regla && regla.deLista ? regla.deLista(m.filas, m.col) : 1;
-  m.avisoLista = fLista !== 1 ? regla.avisoLista : "";
+  m.avisoLista = fLista !== 1 ? regla.avisoLista : (m.porDescr && regla.notaLista) || "";
   const vistos = new Set(), tareas = [];
   for(const f of filas){
     const codX = cxT(f[col.cod]); if(!codX || plano(codX) === cab) continue;
@@ -22420,6 +22470,8 @@ async function cxLeer(file){
     if(pdf){
       const buf = await file.arrayBuffer();
       filas = await filasPdf(buf);
+      // V.0.12.147: las de HEINEKEN, con dos precios por modelo y el texto partido.
+      { const h = heinekenPdf(filas); if(h.length) filas = h; }
       // V.0.12.119: un renglón por artículo con el código y el precio al final (RedEco, Koden).
       if(!cxHayCabecera(filas)){ const c = codigosPdf(filas); if(c.length) filas = c; }
       // V.0.12.84: una grilla sin códigos (ROTAR) se lee acá, sin IA.

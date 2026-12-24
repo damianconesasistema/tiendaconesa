@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.146";
+export const APP_VERSION = "V.0.12.147";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.147",
+    date: "2026-12-24",
+    changes: [
+      "Listas de proveedor: Punto lee solo los dos PDF de HEINEKEN (la línea común y la Exclusive). No traen códigos: cada termotanque se busca por los litros, si es a gas o eléctrico, alta recuperación y conexión inferior. Toma el precio del proveedor, no el sugerido para MercadoLibre.",
+    ],
+  },
   {
     version: "V.0.12.146",
     date: "2026-12-24",

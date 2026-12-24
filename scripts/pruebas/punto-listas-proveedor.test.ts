@@ -669,3 +669,58 @@ test("la planilla de la nota de pedido de AMUBE va con el 10 % menos; la lista, 
   assert.equal(r.deLista([["LISTA N° 1"], TIT_AMUBE, []], { fila: 2, precio: 3 }), 1);
   assert.equal(r.deLista([["LISTA N° 1"], TIT_PLANILLA, []], { fila: 2, precio: 3 }), 1, "sin «nota de pedido» no se adivina");
 });
+
+/* V.0.12.147: HEINEKEN (termotanques). Damián, 24/12/2026: "aca te paso listas
+   nuevas de heineken… actualiza y aprende a leerlas". Dos PDF sin códigos (la
+   línea común y la Exclusive), con dos precios por modelo: el del proveedor y
+   el sugerido para MercadoLibre. El texto del PDF viene partido: un precio
+   puede quedar en dos renglones. Precios inventados. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const H: any = new Function(AYUDAS + trozo("reglas") + trozo("listas-prov") + trozo("porDescr") +
+  "; return { heinekenPdf, cxCruzarPorDescr, CX_REGLAS, cxAdivinarCols, cxHayCabecera, cxNombraMarca };")();
+const HK_COMUN = [
+  ["HEINEKEN", "Administración y Ventas"], ["TERMOPAL S.A", ".", "Calle 123"], ["LISTA DE PRECIOS Nº 1 (Vigencia 1/1/2020)"], ["TERMOTANQUES"],
+  ["ELECTRICOS PRECIO", "PRECIOS MINIMOS ML 1PAGO"],
+  ["30 LITROS 1.030,00", "$2.030,00"], ["50 LITROS 1.050,00", "$ 2.050,00"], ["120 LITROS 1.120,00", "$ 2.120,00"],
+  ["ELECTRICOS INFERIOR"], ["PRECIO", "PRECIOS MINIMOS ML 1PAGO"],
+  ["50 LITROS 1.055,00", "$ 2.055,00"],
+  ["GAS: Natural/Envasado"], ["PRECIO", "PRECIOS MINIMOS ML 1 PAGO"],
+  ["40 LITROS Alta Rec. C/INF o SUP 1.440,00", "$ 2.440,00"], ["50 LITROS 1.450,00"], ["$2.450,00"], ["150 LITROS"], ["1.415,00", "$ 2.415,00"],
+  ["EN CASO DE SOLICITAR HASTA 80 LITROS PARA", "COLOGAR SE DEBE ADICIONES $9.0", "00 +"], ["IVA"], ["LOS PRECIOS NO INCLUYEN I.V.A."],
+];
+const HK_EXCLUSIVE = [
+  ["HEINEKEN", "Administración y Ventas"], ["TERMOPAL S.A", "."], ["LISTA DE PRECIOS Nº", "1 (VIGENTE 1-1-2020)"], ["TERMOTANQUES HEINEKEN LINEA EXCLUSIVE"],
+  ["Gas Natural/Envasado", "Precios__Precios sugeridos ML"],
+  ["25 LTS. A.RECUP. SUPERIOR", "$ 1.625,00", "$ 2.625,00"], ["40 LTS. A.RECUP.SUPERIOR", "$ 1.640,00", "$ 2.640,00"],
+  ["ELECTRICOS ALT", "A RECUPERACION"],
+  ["50 LTS. A.REC. 3000 WTTS", "$"], ["1.750,00", "$ 2.750,00"], ["80 LTS.A.REC. 3000 WTTS", "$ 1.780,00", "$ 2.780,00"],
+  ["120 LTS.A.REC. 3000 WTTS", "$ 1.712"], [",00", "$ 2.712,00"], ["80 LTS. A.REC. 3000 WT"], ["$ 1.888,00", "$ 2.888,00"], ["(BAJO MESADA)"],
+  ["LOS PRECIOS NO INCLUYEN IVA"], ["PRECIOS VIGENTES: 2", "3/12/2020"],
+];
+const HK_ARTS = [
+  ["1", "TERMOTANQUE HEINEKEN 120 LTS.AR ELE."], ["2", "TERMOTANQUE HEINEKEN 120 LTS.ELECT. 30"], ["3", "TERMOTANQUE HEINEKEN 150 LTS.G/N 27"],
+  ["4", "TERMOTANQUE HEINEKEN 30 LTS ELECTRICO 950"], ["5", "TERMOTANQUE HEINEKEN 40 LTS.G/N A/R INFERI.COL 29"],
+  ["6", "TERMOTANQUE HEINEKEN 50 LTS ELECTRICO INFERIOR (23)"], ["7", "TERMOTANQUE HEINEKEN 50 LTS.AR ELEC. 34"],
+  ["8", "TERMOTANQUE HEINEKEN 50 LTS.ELECT. 20"], ["9", "TERMOTANQUE HEINEKEN 50 LTS.G/N 25"], ["10", "TERMOTANQUE HEINEKEN 80 LTS.AR ELE. 35"],
+].map(([cod, tit]) => ({ cod, tit, prov: "HEINEKEN", lista: 1000 }));
+const hkCruza = (pdf: string[][]) => {
+  const filas = H.heinekenPdf(pdf), x = H.cxCruzarPorDescr(filas, { fila: 1, ...H.cxAdivinarCols(filas, 1) }, HK_ARTS, H.CX_REGLAS.heineken);
+  return { precios: Object.fromEntries(x.filas.slice(1).filter((f: unknown[]) => f[0] !== "(sin código)").map((f: unknown[]) => [f[0], f[2]])),
+    sinCargar: x.filas.filter((f: unknown[]) => f[0] === "(sin código)").map((f: unknown[]) => f[2]), dudosos: x.dudosos };
+};
+test("HEINEKEN: el PDF partido se lee por modelo, con el precio del proveedor y no el de MercadoLibre", () => {
+  const filas = H.heinekenPdf(HK_COMUN);
+  assert.equal(H.cxHayCabecera(filas), true);
+  assert.deepEqual(filas.slice(1).map((f: unknown[]) => f[2]), [1030, 1050, 1120, 1055, 1440, 1450, 1415]);
+  assert.deepEqual(H.heinekenPdf(HK_EXCLUSIVE).slice(1).map((f: unknown[]) => f[2]), [1625, 1640, 1750, 1780, 1712, 1888]);
+  assert.ok(H.cxNombraMarca(filas.slice(0, 4).map((f: unknown[]) => f.join(" ")).join(" "), "HEINEKEN"), "la marca sale de los renglones: el archivo no la nombra");
+});
+test("HEINEKEN: cada termotanque va con el suyo (litros, gas o eléctrico, alta recuperación, conexión)", () => {
+  assert.deepEqual(hkCruza(HK_COMUN), { precios: { 2: 1120, 3: 1415, 4: 1030, 5: 1440, 6: 1055, 8: 1050, 9: 1450 }, sinCargar: [], dudosos: [] });
+  // El de 40 a gas con conexión inferior no es el Exclusive superior, y el de 80 bajo mesada no es el de 80.
+  assert.deepEqual(hkCruza(HK_EXCLUSIVE), { precios: { 1: 1712, 7: 1750, 10: 1780 }, sinCargar: [1625, 1640, 1888], dudosos: [] });
+});
+test("HEINEKEN: si a un modelo le falta un precio, o la lista es de otro, no se adivina", () => {
+  assert.deepEqual(H.heinekenPdf(HK_COMUN.map((f) => (f[0].startsWith("120 LITROS") ? ["120 LITROS 1.120,00"] : f))), []);
+  assert.deepEqual(H.heinekenPdf(HK_COMUN.map((f) => f.map((c) => c.replace("HEINEKEN", "OTRA").replace("TERMOPAL", "OTRA")))), []);
+});
