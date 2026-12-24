@@ -8,6 +8,7 @@ import {
   type PedidoScrap,
   type RenglonScrap,
   armarRemito,
+  cambioDeArticulo,
   enScrapPorArticulo,
   esDep,
   revisarPase,
@@ -53,6 +54,9 @@ const renglonDe = (r: PuntoScrap): RenglonScrap => ({
   devolucionId: r.devolucionId,
   resueltoEn: iso(r.resueltoEn),
   resueltoPor: r.resueltoPor,
+  antes: r.antes,
+  cambioPor: r.cambioPor,
+  cambioEn: iso(r.cambioEn),
 });
 
 export type RenglonDevuelto = { scrapId: string; cod: string; fab: string; tit: string; cant: number; motivo: string };
@@ -195,19 +199,39 @@ export async function sacarDeScrap(id: string, quien: string): Promise<RenglonSc
   }, TIEMPO);
 }
 
-/** El proveedor o el motivo de un renglon que sigue en scrap. */
+/** El proveedor o el motivo de un renglon que sigue en scrap y, con `cod`, el
+ *  articulo (V.0.12.143). El stock no se mueve: el de antes vuelve a estar para
+ *  vender y el correcto deja de estarlo. */
 export async function cambiarRenglon(
   id: string,
-  c: { proveedorId: string | null; proveedor: string; motivo: string },
+  c: { proveedorId: string | null; proveedor: string; motivo: string; cod?: string },
+  quien: string,
 ): Promise<RenglonScrap | string> {
   return prisma.$transaction(async (tx) => {
     await candado(tx);
-    const n = await tx.puntoScrap.updateMany({
-      where: { id, estado: "pendiente" },
-      data: { proveedorId: c.proveedorId, proveedor: c.proveedor, motivo: c.motivo },
-    });
-    if (!n.count) return "Ese renglón ya no está en scrap: recargá la lista.";
-    return renglonDe(await tx.puntoScrap.findUniqueOrThrow({ where: { id } }));
+    const fila = await tx.puntoScrap.findUnique({ where: { id } });
+    if (!fila || fila.estado !== "pendiente") return "Ese renglón ya no está en scrap: recargá la lista.";
+    const r = renglonDe(fila);
+    let otro = {};
+    if (c.cod && c.cod !== r.cod) {
+      const art = await articuloEnTx(tx, c.cod);
+      const piezas = c.cod.includes("+") ? await codigosEnTx(tx, c.cod.split("+").map((x) => x.trim())) : new Set<string>();
+      const x = cambioDeArticulo(
+        r,
+        art
+          ? { cod: c.cod, tit: String(art.tit ?? ""), fab: String(art.fab ?? ""), stockBA: Number(art.stockBA) || 0, stockTS: Number(art.stockTS) || 0, combo: art.combo, fracciona: art.fracciona }
+          : null,
+        await pendientesDe(tx, c.cod, r.dep),
+        esComboPorCodigo(c.cod, (k) => piezas.has(k)),
+        quien,
+        new Date(),
+      );
+      if (typeof x === "string") return x;
+      otro = x;
+    }
+    return renglonDe(
+      await tx.puntoScrap.update({ where: { id }, data: { proveedorId: c.proveedorId, proveedor: c.proveedor, motivo: c.motivo, ...otro } }),
+    );
   }, TIEMPO);
 }
 

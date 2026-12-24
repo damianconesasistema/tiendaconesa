@@ -45,7 +45,8 @@ import { quienEntra } from "../clave";
 //   - "pasar" {idLocal, cod, dep, cant, proveedorId, proveedor, motivo}:
 //     Articulos o Caja. No mas de lo que hay para vender en ese deposito.
 //   - "sacar" {id}: fue un error, vuelve a estar para vender. Articulos.
-//   - "cambiar" {id, proveedorId, proveedor, motivo}: Articulos o Proveedores.
+//   - "cambiar" {id, proveedorId, proveedor, motivo, cod?}: Articulos o
+//     Proveedores. Con otro cod cambia el articulo: solo Gerencia (V.0.12.143).
 //   - "remito" {idLocal, ids, sucursal, nota}: el remito de devolucion; las
 //     unidades salen del stock. Proveedores.
 //   - "nc" {id, resolucion, numero, fecha, importe, nota}: la nota de
@@ -148,6 +149,7 @@ export async function GET(req: Request): Promise<Response> {
       devoluciones: perm.remitos ? l.devoluciones : [],
       deps,
       puedeArticulos: perm.saca,
+      puedeCambiarArt: perm.articulo,
       puedeProveedores: perm.devuelve,
       puedePasar: perm.pasa,
       veRemitos: perm.remitos,
@@ -216,9 +218,17 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof prv === "string") return json({ error: prv });
       const motivo = texto(cuerpo.motivo, 160);
       if (!motivo) return json({ error: "Decí el motivo." });
-      const r = await cambiarRenglon(id, { ...prv, motivo });
+      const cod = texto(cuerpo.cod, 60);
+      if (cod && cod !== antes.cod && !perm.articulo) return json({ error: "El artículo de un scrap lo cambia solo Gerencia." });
+      const r = await cambiarRenglon(id, { ...prv, motivo, cod }, quien);
       if (typeof r === "string") return json({ error: r });
-      if (antes.proveedor !== r.proveedor || antes.motivo !== r.motivo)
+      if (antes.cod !== r.cod)
+        await registrar(
+          "Punto: cambió el artículo de un scrap",
+          `${cantTxt(r.cant)} × ${antes.cod} ${antes.tit.slice(0, 50)} → ${r.cod} ${r.tit.slice(0, 50)} · depósito ${NOMBRE_DEP[r.dep]} · ${antes.proveedor === r.proveedor ? r.proveedor || "proveedor a definir" : `${antes.proveedor || "a definir"} → ${r.proveedor || "a definir"}`} · ${r.motivo}`,
+          quien,
+        );
+      else if (antes.proveedor !== r.proveedor || antes.motivo !== r.motivo)
         await registrar(
           "Punto: cambió un renglón de scrap",
           `${r.cod} ${r.tit.slice(0, 50)} · ${antes.proveedor || "a definir"} → ${r.proveedor || "a definir"} · ${r.motivo}`,

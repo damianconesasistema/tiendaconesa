@@ -1073,6 +1073,11 @@ model PuntoScrap {
   devolucionId String?
   resueltoEn   DateTime?
   resueltoPor  String?
+  /// V.0.12.143: el articulo que tenia antes ("cod · tit"), si Gerencia lo
+  /// corrigio, y quien y cuando.
+  antes        String    @default("")
+  cambioPor    String?
+  cambioEn     DateTime?
 
   @@index([estado, dep])
   @@index([devolucionId])

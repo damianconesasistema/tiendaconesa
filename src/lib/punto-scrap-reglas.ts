@@ -52,6 +52,9 @@ export type PermisosScrap = {
   saca: boolean;
   /** Cambia el proveedor o el motivo de un renglon. */
   cambia: boolean;
+  /** Cambia el articulo de un renglon (V.0.12.143, Damian: "que se pueda desde
+   *  gerencia modificar el articulo"). */
+  articulo: boolean;
   /** Ve los remitos de devolucion, sus PDF y las notas de credito. */
   remitos: boolean;
   /** Arma, anula y anota la nota de credito de los remitos. */
@@ -64,6 +67,7 @@ export function permisosScrap(puede: (id: string) => boolean): PermisosScrap {
     pasa: art || caja,
     saca: art,
     cambia: art || prv,
+    articulo: (art || prv) && puede("gerencia"),
     remitos: art || prv,
     devuelve: prv,
   };
@@ -158,6 +162,32 @@ export function revisarPase(
   return "";
 }
 
+/** El articulo estaba mal elegido: el renglon pasa a ser del otro, con las
+ *  mismas reglas que al pasarlo (el correcto tiene que tener esa cantidad para
+ *  vender en ese deposito). El de antes vuelve a estar para vender solo: ya no
+ *  tiene el renglon. `enScrapDep` = lo que ya esta en scrap del correcto. */
+export function cambioDeArticulo(
+  r: Pick<RenglonScrap, "cod" | "tit" | "dep" | "cant">,
+  art: { cod: string; tit: string; fab?: string | null; stockBA: number; stockTS: number; combo?: unknown; fracciona?: boolean | null } | null,
+  enScrapDep: number,
+  comboPorCodigo: boolean,
+  quien: string,
+  ahora: Date,
+): { cod: string; tit: string; fab: string; antes: string; cambioPor: string; cambioEn: Date } | string {
+  if (art && art.cod === r.cod) return "Ese es el mismo artículo que ya tiene el renglón.";
+  const p: PedidoScrap = { idLocal: "", cod: art?.cod ?? "", dep: r.dep, cant: r.cant, proveedorId: null, proveedor: "", motivo: "" };
+  const no = revisarPase(p, art, enScrapDep, comboPorCodigo);
+  if (no || !art) return no || "Ese artículo ya no está en Artículos.";
+  return {
+    cod: art.cod,
+    tit: String(art.tit ?? "").slice(0, 200),
+    fab: String(art.fab ?? "").slice(0, 60),
+    antes: `${r.cod} · ${r.tit}`.slice(0, 260),
+    cambioPor: quien,
+    cambioEn: ahora,
+  };
+}
+
 export type EstadoScrap = "pendiente" | "devuelto" | "sacado";
 
 export type RenglonScrap = {
@@ -179,6 +209,10 @@ export type RenglonScrap = {
   /** Cuando y quien lo saco de scrap (o lo devolvio). */
   resueltoEn: string | null;
   resueltoPor: string | null;
+  /** El articulo que tenia antes de que Gerencia lo corrigiera, quien y cuando. */
+  antes?: string;
+  cambioPor?: string | null;
+  cambioEn?: string | null;
 };
 
 /** Lo que esta en scrap de cada articulo, por deposito (solo lo pendiente). */

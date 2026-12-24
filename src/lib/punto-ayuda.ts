@@ -526,6 +526,7 @@ export const AYUDA: TemaAyuda[] = [
     ojo: [
       "Sale del stock para vender, pero sigue en el total hasta que se devuelve al proveedor.",
       "Si lo pasaste por error: en Proveedores, tarjeta Scrap, **Sacar de scrap**.",
+      "Si se cargó el artículo equivocado: en esa misma tarjeta, **Cambiar** y elegí el correcto (solo Gerencia).",
       "Mientras quede algo en scrap, Gerencia ve el aviso arriba todos los días.",
     ],
     capturas: [cap("scrap-pasar.jpg", "Comprobantes → Scrap: el artículo, el depósito y el motivo.")],

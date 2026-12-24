@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import {
   type RenglonScrap,
   armarRemito,
+  cambioDeArticulo,
   depsDelUsuario,
   enScrapPorArticulo,
   esComboPorCodigo,
@@ -26,16 +27,16 @@ import {
 // (PERFILES_US).
 test("el cajero pasa a scrap pero no ve el listado; lo ve el de Artículos o Proveedores", () => {
   const de = (l: string[] | null) => permisosScrap((id) => l === null || l.includes(id));
-  const nada = { ve: false, pasa: false, saca: false, cambia: false, remitos: false, devuelve: false };
+  const nada = { ve: false, pasa: false, saca: false, cambia: false, articulo: false, remitos: false, devuelve: false };
   assert.deepEqual(de(["venta", "comprobantes", "web", "clientes", "caja", "numeros", "cobrar", "despachar", "habilitarcc"]),
     { ...nada, pasa: true }, "el cajero solo pasa");
   assert.deepEqual(de(["venta", "comprobantes", "clientes"]), nada, "el vendedor no");
   assert.deepEqual(de(["comprobantes", "despachar"]), nada, "depósito no");
-  const todo = { ve: true, pasa: true, saca: true, cambia: true, remitos: true, devuelve: true };
+  const todo = { ve: true, pasa: true, saca: true, cambia: true, articulo: true, remitos: true, devuelve: true };
   assert.deepEqual(de(null), todo, "gerencia: todo");
-  assert.deepEqual(de(["venta", "comprobantes", "clientes", "caja", "cobrar", "despachar", "productos", "proveedores"]), todo, "encargado: todo");
-  assert.deepEqual(de(["productos"]), { ...todo, devuelve: false }, "Artículos: pasa, saca y ve los remitos, no los arma");
-  assert.deepEqual(de(["proveedores"]), { ...todo, pasa: false, saca: false }, "Proveedores: arma los remitos, no pasa ni saca");
+  assert.deepEqual(de(["venta", "comprobantes", "clientes", "caja", "cobrar", "despachar", "productos", "proveedores"]), { ...todo, articulo: false }, "encargado: todo menos cambiar el artículo");
+  assert.deepEqual(de(["productos"]), { ...todo, articulo: false, devuelve: false }, "Artículos: pasa, saca y ve los remitos, no los arma");
+  assert.deepEqual(de(["proveedores"]), { ...todo, articulo: false, pasa: false, saca: false }, "Proveedores: arma los remitos, no pasa ni saca");
 });
 
 test("para vender: el total menos lo que está en scrap, nunca negativo", () => {
@@ -197,4 +198,32 @@ test("un código con + cuyas piezas existen es un combo y no pasa a scrap", () =
   if (typeof p !== "object") return;
   assert.match(revisarPase(p, { stockBA: 5, stockTS: 0 }, 0, true), /combo/);
   assert.equal(revisarPase(p, { stockBA: 5, stockTS: 0 }, 0, false), "");
+});
+
+/* V.0.12.143: Damián, 24/12/2026: "como hago para cambiar el articulo esta mal
+   hace que se pueda desde gerencia modificar el articulo". */
+const EN_SCRAP = { cod: "1111", tit: "BIDET INVENTADO 1 AG", fab: "B1", dep: "BA" as const, cant: 1 };
+const OTRO = { cod: "2222", tit: "BIDET INVENTADO 3 AG", fab: "B3", stockBA: 2, stockTS: 0 };
+const HOY = new Date("2026-12-24T13:30:00.000Z");
+test("cambiar el artículo es de Gerencia, y solo si ve el scrap", () => {
+  const de = (l: string[]) => permisosScrap((id) => l.includes(id)).articulo;
+  assert.equal(de(["gerencia", "proveedores"]), true);
+  assert.equal(de(["gerencia", "productos"]), true);
+  assert.equal(de(["productos", "proveedores", "caja"]), false, "sin Gerencia, no");
+  assert.equal(de(["gerencia"]), false, "sin Artículos ni Proveedores no ve la lista");
+});
+test("el scrap pasa al otro artículo y queda anotado cuál era, quién y cuándo", () => {
+  assert.deepEqual(cambioDeArticulo(EN_SCRAP, OTRO, 0, false, "ana", HOY),
+    { cod: "2222", tit: "BIDET INVENTADO 3 AG", fab: "B3", antes: "1111 · BIDET INVENTADO 1 AG", cambioPor: "ana", cambioEn: HOY });
+});
+test("no se cambia por uno que no tiene esa cantidad para vender en ese depósito", () => {
+  assert.match(String(cambioDeArticulo({ ...EN_SCRAP, cant: 3 }, OTRO, 0, false, "ana", HOY)), /hay 2 para vender/);
+  assert.match(String(cambioDeArticulo(EN_SCRAP, OTRO, 2, false, "ana", HOY)), /2 ya están en scrap/);
+  assert.match(String(cambioDeArticulo({ ...EN_SCRAP, dep: "TS" }, OTRO, 0, false, "ana", HOY)), /En Córdoba no hay stock/);
+});
+test("tampoco por un combo, por uno que no está ni por el mismo", () => {
+  assert.match(String(cambioDeArticulo(EN_SCRAP, { ...OTRO, combo: { piezas: [] } }, 0, false, "ana", HOY)), /combo/);
+  assert.match(String(cambioDeArticulo(EN_SCRAP, { ...OTRO, cod: "1+2" }, 0, true, "ana", HOY)), /combo/);
+  assert.match(String(cambioDeArticulo(EN_SCRAP, null, 0, false, "ana", HOY)), /ya no está en Artículos/);
+  assert.match(String(cambioDeArticulo(EN_SCRAP, { ...OTRO, cod: "1111" }, 0, false, "ana", HOY)), /es el mismo/);
 });

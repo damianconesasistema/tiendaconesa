@@ -23390,7 +23390,8 @@ function scHtmlPend(pend){
       gr.rs.map(r => '<tr>' +
         (tilda ? '<td><input type="checkbox" data-sc-tild="' + atrib(r.id) + '"' + (SC.tild[r.id] ? ' checked' : '') + ' aria-label="va en el remito"></td>' : '') +
         '<td class="r" style="font-weight:700">' + cantTxt(r.cant) + '</td>' +
-        '<td class="nom">' + txt(r.tit || r.cod) + '<small style="display:block;color:var(--ink-3)">' + txt(r.cod) + (r.fab ? ' · fab. ' + txt(r.fab) : '') + '</small></td>' +
+        '<td class="nom">' + txt(r.tit || r.cod) + '<small style="display:block;color:var(--ink-3)">' + txt(r.cod) + (r.fab ? ' · fab. ' + txt(r.fab) : '') + '</small>' +
+          (r.antes ? '<small style="display:block;color:var(--ink-3)">Antes: ' + txt(r.antes) + ' · lo cambió ' + txt(r.cambioPor || "") + (r.cambioEn ? ' el ' + fechaHoraAR(r.cambioEn) : '') + '</small>' : '') + '</td>' +
         '<td>' + txt(r.motivo) + '</td>' +
         '<td style="font-size:12px;color:var(--ink-2)">' + txt(r.usuario) + '<br>' + fechaHoraAR(r.creadoEn) + '</td>' +
         '<td class="r" style="white-space:nowrap">' +
@@ -23437,7 +23438,9 @@ async function scDespues(stock){
   if(ALTA.editando){ const p = prod(ALTA.editando); if(p) pintarScrapFicha(p); }
 }
 /** Pasar a scrap (p: el artículo, si viene de la ficha) o, con ren, cambiar
-    el proveedor y el motivo de un renglón que ya está. */
+    el proveedor y el motivo de un renglón que ya está. V.0.12.143: Gerencia
+    también el artículo (Damián: "esta mal hace que se pueda desde gerencia
+    modificar el articulo"). */
 async function abrirPaseScrap(p, ren){
   const viejo = document.getElementById("scForm"); if(viejo) viejo.remove();
   const cambiar = !!ren, deps = scDeps();
@@ -23449,6 +23452,9 @@ async function abrirPaseScrap(p, ren){
     .slice().sort((a, b) => String(a.razonSocial).localeCompare(String(b.razonSocial), "es"));
   const depIni = deps.indexOf(depAct()) >= 0 ? depAct() : deps[0];
   const titulo = cambiar ? "Cambiar el renglón de scrap" : "Pasar a scrap";
+  const cambiaArt = cambiar && !!(SC.d && SC.d.puedeCambiarArt);
+  const buscador = ph => '<div style="position:relative"><input id="scArt" type="text" placeholder="' + ph + '" autocomplete="off" spellcheck="false" style="width:100%">' +
+    '<div class="combo-res" id="scArtRes" hidden></div></div>';
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "scForm";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(600px,100%)" role="dialog" aria-label="' + titulo + '">' +
@@ -23457,11 +23463,12 @@ async function abrirPaseScrap(p, ren){
       ? txt(cantTxt(ren.cant) + " × " + (ren.tit || ren.cod) + " · " + DEPOSITOS[ren.dep])
       : 'Lo roto o fallado para devolverle al proveedor. <b>Sigue contando en el stock, pero deja de estar para vender.</b> Sale del stock cuando se arma el remito de devolución.') + '</p>' +
     '<div class="campos">' +
-      (cambiar ? '' :
+      (cambiar ? (cambiaArt
+          ? '<div class="campo ancho"><label for="scArt">Artículo correcto</label>' + buscador("Buscá: nombre, código o código de fabricante") +
+            '<span class="por" id="scArtInfo"></span></div>' : '') :
         '<div class="campo ancho"><label for="scArt">Artículo *</label>' +
           (p ? '<div style="font-weight:600;font-size:14px">' + txt(p.cod + " · " + p.tit) + '</div>'
-             : '<div style="position:relative"><input id="scArt" type="text" placeholder="Buscá: nombre, código o código de fabricante" autocomplete="off" spellcheck="false" style="width:100%">' +
-               '<div class="combo-res" id="scArtRes" hidden></div></div>') + '</div>' +
+             : buscador("Buscá: nombre, código o código de fabricante")) + '</div>' +
         '<div class="campo"><label for="scDep">Depósito *</label><select id="scDep">' +
           deps.map(d => '<option value="' + d + '"' + (d === depIni ? ' selected' : '') + '>' + txt(DEPOSITOS[d]) + '</option>').join("") + '</select></div>' +
         '<div class="campo"><label for="scCant">Cantidad *</label><input id="scCant" type="text" inputmode="decimal" value="1" autocomplete="off">' +
@@ -23477,19 +23484,33 @@ async function abrirPaseScrap(p, ren){
   document.body.appendChild(fondo);
   const $ = id => fondo.querySelector("#" + id);
   const fin = () => fondo.remove();
-  // El proveedor con el que arranca: el del renglón, o el del artículo.
+  const depForm = () => cambiar ? ren.dep : $("scDep").value;
+  // El proveedor con el que arranca: el del artículo elegido. El del renglón
+  // queda si no se eligió otro artículo, o si el elegido es del mismo o no dice
+  // de quién es. Si es de otro sin ficha, a definir (el remito no puede salir
+  // a nombre del anterior).
   const ponerPrv = a => {
     const sel = $("scPrv");
-    const id = cambiar ? (ren.proveedorId || "") : a ? (proveedorDeArt(a).proveedorId || "") : "";
+    const pa = a ? proveedorDeArt(a) : null;
+    const delRen = cambiar && (!pa || (!pa.proveedorId && (pa.proveedor === "SIN PROVEEDOR" || clavePrv(pa.proveedor) === clavePrv(ren.proveedor || ""))));
+    const id = (delRen ? ren.proveedorId : pa && pa.proveedorId) || "";
     sel.value = id && prvs.some(x => x.id === id) ? id : "";
-    const nom = cambiar && !sel.value ? String(ren.proveedor || "") : "";
+    const nom = delRen && !sel.value ? String(ren.proveedor || "") : "";
     if(nom){
-      const o = document.createElement("option");
-      o.value = "n:" + nom; o.textContent = nom + " (sin ficha)";
-      sel.appendChild(o); sel.value = o.value;
+      let o = Array.from(sel.options).find(x => x.value === "n:" + nom);
+      if(!o){
+        o = document.createElement("option");
+        o.value = "n:" + nom; o.textContent = nom + " (sin ficha)";
+        sel.appendChild(o);
+      }
+      sel.value = o.value;
     }
   };
   const pintarHay = () => {
+    const inf = $("scArtInfo");
+    if(inf) inf.textContent = art
+      ? "Pasa a scrap " + cantTxt(ren.cant) + " × " + art.cod + ", y " + ren.cod + " vuelve a estar para vender en " + DEPOSITOS[ren.dep] + "."
+      : "Ahora está " + ren.cod + " · " + (ren.tit || "") + ". Si está bien, dejá esto vacío.";
     const h = $("scHay"); if(!h) return;
     if(!art){ h.textContent = ""; return; }
     const d = $("scDep").value;
@@ -23504,21 +23525,22 @@ async function abrirPaseScrap(p, ren){
     alElegir: x => { if(x.v !== SC_OTRO) return; const m = $("scMot"); m.value = ""; m.placeholder = "Escribí el motivo"; m.focus(); },
     sinAviso: true
   });
-  if(!cambiar){
-    $("scDep").addEventListener("change", pintarHay);
+  if(!cambiar) $("scDep").addEventListener("change", pintarHay);
+  {
     const q = $("scArt");
     if(q){
       const res = $("scArtRes");
       let hits = [];
       q.addEventListener("input", () => {
+        if(cambiar && art) ponerPrv(null);
         art = null; pintarHay();
         const t = plano(q.value.trim());
         if(t.length < 2){ res.hidden = true; return; }
-        hits = PRODUCTOS.filter(x => x && !x.combo && !x.aMano && !esComboArt(x) &&
+        hits = PRODUCTOS.filter(x => x && !x.combo && !x.aMano && !esComboArt(x) && !(cambiar && x.cod === ren.cod) &&
           (plano(x.cod).indexOf(t) >= 0 || String(x.blob || "").indexOf(t) >= 0 || plano(x.codProv || "").indexOf(t) >= 0)).slice(0, 12);
         res.innerHTML = hits.length
           ? hits.map((x, i) => '<button type="button" data-sc-hit="' + i + '">' + txt(x.cod + " · " + x.tit) +
-              '<small style="display:block">' + txt(x.prov || "") + ' · para vender ' + cantTxt(paraVenderDe(x, $("scDep").value)) + '</small></button>').join("")
+              '<small style="display:block">' + txt(x.prov || "") + ' · para vender ' + cantTxt(paraVenderDe(x, depForm())) + '</small></button>').join("")
           : '<div class="vacio">No encontré ese artículo.</div>';
         res.hidden = false;
       });
@@ -23526,7 +23548,7 @@ async function abrirPaseScrap(p, ren){
         const b = ev.target.closest("[data-sc-hit]"); if(!b) return;
         art = hits[+b.dataset.scHit] || null; if(!art) return;
         q.value = art.cod + " · " + art.tit; res.hidden = true;
-        ponerPrv(art); pintarHay(); $("scCant").focus();
+        ponerPrv(art); pintarHay(); ($("scCant") || $("scMot")).focus();
       });
     }
   }
@@ -23541,8 +23563,11 @@ async function abrirPaseScrap(p, ren){
     const motivo = $("scMot").value.trim();
     if(!motivo){ toast("Decí el motivo (vino roto, falla de fábrica…)."); $("scMot").focus(); return; }
     let cuerpo;
-    if(cambiar) cuerpo = Object.assign({ accion:"cambiar", yo: soyYo(), id: ren.id, motivo }, prv);
-    else {
+    if(cambiar){
+      const q = $("scArt");
+      if(q && q.value.trim() && !art){ toast("Elegí el artículo de la lista, o borrá lo que escribiste."); q.focus(); return; }
+      cuerpo = Object.assign({ accion:"cambiar", yo: soyYo(), id: ren.id, motivo }, art ? { cod: art.cod } : {}, prv);
+    } else {
       if(!art){ toast("Elegí el artículo."); const q = $("scArt"); if(q) q.focus(); return; }
       const cant = cantDe($("scCant").value);
       if(!cant){ toast("Poné cuántas unidades pasan a scrap."); $("scCant").focus(); return; }
@@ -23552,7 +23577,9 @@ async function abrirPaseScrap(p, ren){
     const r = await pedirJson("POST", SCRAP_URL, cuerpo);
     if(r.error){ ok.disabled = false; ok.textContent = cambiar ? "Guardar" : "Pasar a scrap"; toast("No se guardó: " + r.error); return; }
     fin();
-    toast(cambiar ? "Renglón cambiado." : "Pasado a scrap: ya no está para vender en " + DEPOSITOS[cuerpo.dep] + ".");
+    if(cambiar && art) delete SC.tild[ren.id];
+    toast(cambiar && art ? "Artículo cambiado: " + art.cod + " está en scrap y " + ren.cod + " vuelve a estar para vender."
+      : cambiar ? "Renglón cambiado." : "Pasado a scrap: ya no está para vender en " + DEPOSITOS[cuerpo.dep] + ".");
     scDespues(null);
   });
   setTimeout(() => { const f = $("scArt") || $("scCant") || $("scMot"); if(f){ f.focus(); try{ f.select(); }catch(e){} } }, 30);
