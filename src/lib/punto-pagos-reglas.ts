@@ -664,9 +664,24 @@ export function revisarExcelPagos(
   });
   if (col.proveedor == null && col.vence == null && col.monto == null)
     return "Ese no parece el Excel de la agenda: bajalo con el botón Excel de la agenda de pagos, cambiá lo que haga falta y subilo.";
-  if (col.codigo == null) return "A ese Excel le falta la columna «Código»: sin eso no sé qué pago es cada renglón. Bajalo de nuevo de la agenda.";
+  if (col.codigo == null) return "A ese Excel le falta la columna «Código» (va oculta, al final): sin eso no sé qué pago es cada renglón. Bajalo de nuevo de la agenda.";
   const porId = new Map(ctx.pagos.map((p) => [p.id, p]));
-  const vistos = new Set<string>();
+  // V.0.12.150: el Código baja oculto. Si copian un renglón, viene repetido: el
+  // pago es el que quedó como estaba (o el primero) y las copias son nuevos.
+  const original = new Map<string, number>(), exactos = new Set<string>();
+  filas.slice(1).forEach((cruda, i) => {
+    const f = cruda as unknown[], id = texto(String(f[col.codigo] ?? ""), 60).split(".")[0], p = porId.get(id);
+    if (!p) return;
+    const v = (k: string) => (col[k] == null ? null : (f[col[k]] ?? ""));
+    const comoEstaba =
+      (v("vence") === null || fechaDeExcel(v("vence")) === p.vence) &&
+      (v("monto") === null || numeroDeExcel(v("monto")) === p.monto) &&
+      (v("proveedor") === null || texto(String(v("proveedor")), 120) === p.proveedor) &&
+      (v("concepto") === null || texto(String(v("concepto")), 120) === p.concepto);
+    if (!original.has(id)) original.set(id, i);
+    else if (comoEstaba && !exactos.has(id)) original.set(id, i);
+    if (comoEstaba) exactos.add(id);
+  });
   const r: RevisionExcel = { renglones: [], iguales: 0, cerrados: 0, salteados: 0 };
   filas.slice(1).forEach((cruda, i) => {
     const f = cruda as unknown[];
@@ -675,7 +690,8 @@ export function revisarExcelPagos(
     const t = (k: string, max: number) => texto(String(celda(k) ?? ""), max);
     const codigo = t("codigo", 60);
     const [id, v] = codigo.split(".");
-    const p = codigo ? porId.get(id) : undefined;
+    const copia = original.has(id) && original.get(id) !== i;
+    const p = codigo && !copia ? porId.get(id) : undefined;
     const quien = t("proveedor", 120) || p?.proveedor || "";
     const base = { fila: i + 2, titulo: [quien || "Sin nombre", t("concepto", 120)].filter(Boolean).join(" · "), cambios: [], avisos: [], dudoso: false };
     const mal = (error: string) => r.renglones.push({ ...base, que: "error", error });
@@ -684,9 +700,7 @@ export function revisarExcelPagos(
       if (f.some((c) => String(c ?? "").trim())) r.salteados++;
       return;
     }
-    if (codigo && vistos.has(id)) return void mal("Ese Código ya está en otro renglón: si es un pago nuevo, borrale el Código.");
-    if (codigo) vistos.add(id);
-    if (codigo && !p) return void mal("Ese pago no está en la agenda (o lo maneja Gerencia). Si es uno nuevo, borrale el Código.");
+    if (codigo && !copia && !p) return void mal("Ese pago no está en la agenda (o lo maneja Gerencia). Si es uno nuevo, escribilo en un renglón vacío, abajo de todo.");
     if (p && p.estado !== "pendiente") return void r.cerrados++;
     const sit = pelado(celda("situacion"));
     if (p && (sit.startsWith("pagad") || sit.startsWith("anulad")))
@@ -740,7 +754,7 @@ export function revisarExcelPagos(
     );
     r.renglones.push({
       ...base, que: "nuevo", dudoso: !!igual,
-      avisos: igual ? [`Ya hay uno igual ${igual.estado === "pagado" ? "ya pagado" : "agendado"} (mismo nombre, vencimiento y monto).`] : [],
+      avisos: (copia ? ["Es copia de otro renglón: se agenda como un pago nuevo."] : []).concat(igual ? [`Ya hay uno igual ${igual.estado === "pagado" ? "ya pagado" : "agendado"} (mismo nombre, vencimiento y monto).`] : []),
       cambios: [{ campo: "Vence", antes: "", ahora: diaTxt(d.vence) }, { campo: "Monto", antes: "", ahora: pesosTxt(d.monto) }],
       datos: d,
     });

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.148";
+export const APP_VERSION = "V.0.12.150";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,22 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.150",
+    date: "2026-12-24",
+    changes: [
+      "Agenda de pagos: botón Calendario, al lado de Excel. Baja un Excel con una hoja por mes, de lunes a domingo, con cada pago en su día, el total de cada semana y el del mes. Lleva lo que se está viendo (con los filtros puestos) y sale listo para imprimir en una hoja apaisada.",
+      "El Excel de la agenda ya no muestra la columna Código: sigue estando, oculta, porque es lo que le dice a Punto qué pago es cada renglón al volver a subirlo. Si se copia un renglón, la copia entra como un pago nuevo.",
+    ],
+  },
+  {
+    version: "V.0.12.149",
+    date: "2026-12-24",
+    changes: [
+      "Agenda de pagos: en el botón Facturas de cada pago ahora se puede subir la factura del proveedor (PDF o foto). Se lee sola, se revisa, y queda guardada en el proveedor y unida a ese pago. Avisa si el número no es el que nombra el pago.",
+      "En esa misma ventana, cada factura con archivo tiene 📎 Ver.",
+    ],
+  },
   {
     version: "V.0.12.148",
     date: "2026-12-24",

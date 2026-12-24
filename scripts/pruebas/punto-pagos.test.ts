@@ -420,3 +420,68 @@ test("V.0.12.148: en la ventana, un gasto muestra su lista (primero los del rubr
   ]);
   assert.deepEqual(fn("personal", "", prvs, dest).map((x) => x.v), ["El colegio"]);
 });
+
+// V.0.12.149: subir la factura desde el botón Facturas de la agenda.
+test("V.0.12.149: al subir la factura desde un pago, avisa si no es la que nombra y trae el descuento anotado", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[factpago:ini\] \*\/([\s\S]*?)\/\* \[factpago:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [factpago]");
+  const { otra, dto } = new Function(`${m[1].replace(/\\\\/g, "\\")}; return { otra: factEsOtra, dto: dtoDeNotaPg };`)() as {
+    otra: (concepto: string, nro: string) => boolean; dto: (nota: string) => string;
+  };
+  // La misma, escrita con o sin punto de venta y con ceros de más.
+  assert.equal(otra("FACTURA 4321", "0010-00004321"), false);
+  assert.equal(otra("Factura A 0010-00004321", "10-4321"), false);
+  assert.equal(otra("FACTURA 0987", "0001-00000987"), false);
+  assert.equal(otra("Facturas 4321 y 4322", "0010-00004322"), false);
+  // Otra factura.
+  assert.equal(otra("FACTURA 4321", "0010-00004399"), true);
+  // El concepto no nombra ninguna factura: no hay con qué comparar.
+  assert.equal(otra("saldo diciembre 2026", "0010-00004399"), false);
+  assert.equal(otra("", "0010-00004399"), false);
+  assert.equal(otra("FACTURA 4321", ""), false);
+  assert.equal(dto("Total de la factura $1.000,00 con 10 % de descuento por pago en término"), "10");
+  assert.equal(dto("Total de la factura $1.000,00 con 7,5 % de descuento por pago en término · lo pidió Daniel"), "7,5");
+  assert.equal(dto("Lo agendó Daniel"), "");
+});
+
+// V.0.12.150: la agenda en un Excel armado como calendario. Nombres inventados.
+type DiaCal = { num: number; dia: string; pagos: { monto: number }[] } | null;
+type MesCal = { mes: string; titulo: string; n: number; total: number; semanas: { dias: DiaCal[]; total: number }[] };
+const calendario = () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[calpg:ini\] \*\/([\s\S]*?)\/\* \[calpg:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [calpg]");
+  return new Function(`${m[1].replace(/\\\\/g, "\\")}; return pgCalendario;`)() as (p: unknown[], hoy: string, pag: boolean) => MesCal[];
+};
+const PC = { proveedor: "Griferías Inventadas", tipo: "pago-proveedor", estado: "pendiente", monto: 100.1, vence: "2027-02-10" };
+
+test("V.0.12.150: el calendario va del mes de hoy al último con pagos, y cada pago cae en su día", () => {
+  const c = calendario()([PC, { ...PC, monto: 200.2 }, { ...PC, vence: "2027-02-28", monto: 50 }], "2026-12-24", false);
+  assert.deepEqual(c.map((m) => [m.titulo, m.n, m.total]), [["Diciembre 2026", 0, 0], ["Enero 2027", 0, 0], ["Febrero 2027", 3, 350.3]]);
+  const feb = c[2];
+  // Febrero de 2027 arranca un lunes: cuatro semanas justas.
+  assert.equal(feb.semanas.length, 4);
+  assert.deepEqual(feb.semanas[0].dias.map((d) => d?.num), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(feb.semanas[1].dias[2]?.dia, "2027-02-10");
+  assert.equal(feb.semanas[1].dias[2]?.pagos.length, 2);
+  assert.equal(feb.semanas[1].total, 300.3);
+  assert.equal(feb.semanas[3].dias[6]?.pagos.length, 1);
+  // Diciembre de 2026 arranca un martes: el lunes queda vacío.
+  assert.equal(c[0].semanas[0].dias[0], null);
+  assert.equal(c[0].semanas[0].dias[1]?.num, 1);
+  assert.ok(c.every((m) => m.semanas.every((s) => s.dias.length === 7)));
+});
+
+test("V.0.12.150: lo vencido de meses anteriores también está, y lo pagado va el día y por lo que se pagó", () => {
+  const vencido = calendario()([{ ...PC, vence: "2026-11-30" }], "2026-12-24", false);
+  assert.deepEqual(vencido.map((m) => m.mes), ["2026-11"]);
+  const pagado = calendario()([{ ...PC, estado: "pagado", pagadoDia: "2026-12-05", montoPagado: 90 }], "2026-12-24", true);
+  assert.deepEqual(pagado.map((m) => [m.mes, m.total]), [["2026-12", 90]]);
+  assert.deepEqual(calendario()([], "2026-12-24", false), []);
+});
+
+test("V.0.12.150: con pagos muy lejos, solo los meses que tienen algo", () => {
+  const c = calendario()([PC, { ...PC, vence: "2031-05-02" }], "2026-12-24", false);
+  assert.deepEqual(c.map((m) => m.mes), ["2027-02", "2031-05"]);
+});

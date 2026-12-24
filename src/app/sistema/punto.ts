@@ -3395,6 +3395,7 @@ footer{
            gastos también se pueda exportar por Excel y PDF y poder subir si
            modifico algo"). Baja lo que se está viendo, con los filtros. -->
       <button class="b3" id="pgXlsx" type="button" style="padding:5px 14px;margin-left:auto" title="Baja a Excel los pagos que estás viendo">Excel</button>
+      <button class="b3" id="pgCal" type="button" style="padding:5px 14px" title="Un Excel armado como calendario, una hoja por mes, con los pagos que estás viendo">Calendario</button>
       <button class="b3" id="pgPdf" type="button" style="padding:5px 14px" title="Los pagos que estás viendo, para imprimir o guardar en PDF">PDF</button>
       <button class="b2" id="pgSubir" type="button" style="padding:5px 14px" title="Subí el Excel de la agenda con tus cambios: los ves antes de que se guarden">Subir Excel</button>
     </div>
@@ -15021,7 +15022,7 @@ function listasSolas(costo, mk1, l1, mk2, l2){
   return { l1: es(costo, mk1, l1), l2: es(l1, mk2, l2) };
 }
 /* [foto:fin] */
-/** Un Excel (.xlsx) con una hoja. cols: [{t, w, plata, num, fecha}]; filas:
+/** Un Excel (.xlsx) con una hoja. cols: [{t, w, plata, num, fecha, oculta}]; filas:
     arrays. conFoto: suma la hoja oculta con cómo está cada artículo. */
 function bajarXlsx(nombre, hoja, cols, filas, fijas, conFoto){
   const hj = String(hoja).replace(/[\\[\\]:*?\\/\\\\']/g, " ").slice(0, 31) || "Hoja1";
@@ -15037,7 +15038,7 @@ function bajarXlsx(nombre, hoja, cols, filas, fijas, conFoto){
     (fijas > 0
       ? '<sheetViews><sheetView workbookViewId="0"><pane xSplit="' + fijas + '" ySplit="1" topLeftCell="' + colLetra(fijas) + '2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>'
       : '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>') +
-    '<cols>' + cols.map((c, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (c.w || 14) + '" customWidth="1"/>').join("") + '</cols>' +
+    '<cols>' + cols.map((c, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + (c.w || 14) + '"' + (c.oculta ? ' hidden="1"' : '') + ' customWidth="1"/>').join("") + '</cols>' +
     '<sheetData><row r="1">' + cols.map((c, i) => celda(c.t, 1, i, 1)).join("") + '</row>' +
     filas.map((f, j) => '<row r="' + (j + 2) + '">' + f.map((v, i) => celda(v, j + 2, i, cols[i].plata ? 2 : cols[i].fecha ? 3 : 0)).join("") + '</row>').join("") +
     '</sheetData><autoFilter ref="A1:' + ult + '"/></worksheet>';
@@ -18003,10 +18004,16 @@ function blobDeBase64(b64, tipo){
   return new Blob([u8], { type: tipo });
 }
 /** V.0.12.74: sube la factura (PDF o foto), la lee la IA y se revisa antes de guardarla. */
-async function subirFactPrv(file){
+function subirFactPrv(file){
   const p = FP.prv; if(!p || !file) return;
-  const b = prvG("fpSubir");
-  const listo = () => { const x = prvG("fpSubir"); if(x){ x.disabled = false; x.textContent = "📎 Subir factura"; } };
+  return leerFactPrv(p, file, "fpSubir", () => FP.prv === p);
+}
+/** V.0.12.149: la misma subida desde la ficha y desde la agenda. idBoton: el
+    que dice "Leyendo…"; sigue(): si esa pantalla sigue abierta; dePago: el
+    pago de la agenda desde donde se sube (ver abrirRevFact). */
+async function leerFactPrv(p, file, idBoton, sigue, dePago){
+  const b = prvG(idBoton);
+  const listo = () => { const x = prvG(idBoton); if(x){ x.disabled = false; x.textContent = "📎 Subir factura"; } };
   if(b){ b.disabled = true; b.textContent = "Leyendo la factura…"; }
   let enc;
   try{ enc = await encogerParaLaIA(file); }catch(e){ listo(); toast("No pude abrir ese archivo."); return; }
@@ -18014,20 +18021,23 @@ async function subirFactPrv(file){
   const nombre = enc.mime === "image/jpeg" && !esPdf(file) ? (pto > 0 ? n0.slice(0, pto) : n0) + ".jpg" : n0;
   const d = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"leer", tipo: enc.mime, nombre, datos: enc.base64 });
   listo();
-  if(FP.prv !== p) return;
+  if(!sigue()) return;
   if(d.error){
     if(!confirm("No pude leer la factura: " + d.error + " ¿La cargás a mano, con el archivo?")) return;
-    abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, {}, []);
+    abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, {}, [], dePago);
     return;
   }
-  abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, d.factura || {}, d.filas || []);
+  abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, d.factura || {}, d.filas || [], dePago);
 }
-function abrirRevFact(p, arch, fac, filas){
+/** dePago (V.0.12.149, desde la agenda): {pago, abrir(), unir(nro), volver()}:
+    la factura queda unida a ese pago al guardarla. */
+function abrirRevFact(p, arch, fac, filas, dePago){
   const viejo = document.getElementById("fpRev"); if(viejo) viejo.remove();
   const url = URL.createObjectURL(blobDeBase64(arch.base64, arch.tipo));
   const esImg = arch.tipo.indexOf("image/") === 0;
   const num = v => v ? pTxt(v) : "";
-  const pagos = puede("pagos") ? FP.sinFactura.slice() : [];
+  const pagos = !dePago && puede("pagos") ? FP.sinFactura.slice() : [];
+  if(dePago) dePago.abrir();
   const campo = (et, id, v, extra) => '<label>' + et + '<input id="' + id + '" ' + (extra || 'type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"') + ' value="' + atrib(v) + '"></label>';
   document.body.insertAdjacentHTML("beforeend",
     '<div id="fpRev" class="envio" style="z-index:2000">' +
@@ -18046,9 +18056,11 @@ function abrirRevFact(p, arch, fac, filas){
       campo("Neto $", "frNeto", num(fac.neto)) +
       campo("IVA $", "frIva", num(fac.iva)) +
       campo("Total $", "frTotal", num(fac.total)) +
-      campo("Desc. por pago en término %", "frDto", num(fac.dtoPago), 'type="text" inputmode="decimal" autocomplete="off" placeholder="0"') +
+      campo("Desc. por pago en término %", "frDto", num(fac.dtoPago) || (dePago ? dtoDeNotaPg(dePago.pago.nota) : ""), 'type="text" inputmode="decimal" autocomplete="off" placeholder="0"') +
     '</div>' +
     '<div class="fp-avisos" id="frAvisos"></div>' +
+    (dePago ? '<p class="por" style="margin:10px 0 0">Queda guardada en ' + txt(p.razonSocial) + ' y unida a este pago: <b>' + txt(dePago.pago.concepto || "sin concepto") + ' · ' + fmt2(dePago.pago.monto) + ' · ' +
+      (dePago.pago.estado === "pagado" ? 'pagado el ' + pgDia(dePago.pago.pagadoDia) : 'vence el ' + pgDia(dePago.pago.vence)) + '</b></p>' : '') +
     (pagos.length ? '<div class="fp-pagos"><b>¿Es de alguno de estos pagos ya hechos sin factura?</b>' +
       pagos.map(x => '<label><input type="checkbox" data-fr-pago="' + atrib(x.id) + '"> ' + txt(pagoCorto(x)) + (SUCURSALES.length > 1 ? ' · ' + txt(nomSuc(x.sucursal)) : '') + '</label>').join("") + '</div>' : '') +
     '</div>' +
@@ -18062,6 +18074,8 @@ function abrirRevFact(p, arch, fac, filas){
       l.push("El CUIT de la factura (" + cuitTxt(fac.cuitEmisor) + ") no es el de " + p.razonSocial + " (" + cuitTxt(cuitPrv) + "): fijate que sea de este proveedor.");
     if(fac.cuitCliente && !SUC_DE_CUIT[fac.cuitCliente])
       l.push("La factura está hecha a otro CUIT (" + cuitTxt(fac.cuitCliente) + "), no a una razón social de Conesa.");
+    if(dePago && factEsOtra(dePago.pago.concepto, g("frNro").value))
+      l.push("El pago dice «" + dePago.pago.concepto + "» y esta es la " + g("frNro").value.trim() + ": fijate que sea la factura de este pago.");
     const neto = aNum(g("frNeto").value) || 0, iva = aNum(g("frIva").value) || 0, total = aNum(g("frTotal").value) || 0;
     if(neto && total && Math.abs(neto + iva - total) > 1)
       l.push("Neto + IVA da " + fmt2(neto + iva) + " y el total dice " + fmt2(total) + ": revisá los números (puede tener percepciones u otros impuestos aparte).");
@@ -18069,13 +18083,15 @@ function abrirRevFact(p, arch, fac, filas){
       (fac.cuitCliente && SUC_DE_CUIT[fac.cuitCliente] ? '<p class="por" style="margin:0">Hecha a ' + txt(nomSuc(SUC_DE_CUIT[fac.cuitCliente])) + '.</p>' : '');
   };
   avisos();
-  fondo.addEventListener("input", e => { if(e.target.closest("#frNeto,#frIva,#frTotal")) avisos(); });
+  fondo.addEventListener("input", e => { if(e.target.closest("#frNro,#frNeto,#frIva,#frTotal")) avisos(); });
   let cerrado = false;
   const tecla = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } };
   const cerrar = () => { if(cerrado) return; cerrado = true; fondo.remove(); URL.revokeObjectURL(url); document.removeEventListener("keydown", tecla, true); };
   document.addEventListener("keydown", tecla, true);
-  g("fpRevX").addEventListener("click", cerrar);
-  g("frNo").addEventListener("click", cerrar);
+  // Desde la agenda, cancelar vuelve a las facturas del pago.
+  const dejar = () => { cerrar(); if(dePago) dePago.volver(); };
+  g("fpRevX").addEventListener("click", dejar);
+  g("frNo").addEventListener("click", dejar);
   g("frSi").addEventListener("click", async () => {
     const nro = g("frNro").value.trim();
     if(!nro){ toast("Poné el número de la factura."); g("frNro").focus(); return; }
@@ -18088,15 +18104,17 @@ function abrirRevFact(p, arch, fac, filas){
     if(r.error){ b.disabled = false; b.textContent = "Guardar la factura"; toast("No se guardó: " + r.error); return; }
     const elegidos = [...fondo.querySelectorAll("[data-fr-pago]:checked")].map(x => pagos.find(y => y.id === x.dataset.frPago)).filter(Boolean);
     let unidos = 0, mal = "";
+    if(dePago){ const u = await dePago.unir(r.factura.nro); if(u.error) mal = u.error; else unidos = 1; }
     for(const x of elegidos){
       const u = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: x.id, version: x.version, facturas: [r.factura.nro] });
       if(u.error) mal = u.error; else unidos++;
     }
     cerrar();
     toast((r.yaEstaba ? "Esa factura ya estaba: le guardé el archivo y los datos revisados." : "Factura guardada con su archivo.") +
-      (unidos ? " Unida a " + (unidos === 1 ? "1 pago" : unidos + " pagos") + "." : "") + (mal ? " Un pago no se unió: " + mal : ""));
-    if(FP.prv === p) pintarFactsPrv(p);
-    if(unidos && PG.d) pintarPagos();
+      (unidos ? dePago ? " Unida a este pago." : " Unida a " + (unidos === 1 ? "1 pago" : unidos + " pagos") + "." : "") + (mal ? (dePago ? " Pero no se unió al pago: " : " Un pago no se unió: ") + mal : ""));
+    if(FP.prv === p || (dePago && FP.prv && clavePrv(FP.prv.razonSocial) === clavePrv(p.razonSocial))) pintarFactsPrv(FP.prv);
+    if((unidos || dePago) && PG.d) pintarPagos();
+    if(dePago && unidos) dePago.volver();
   });
 }
 async function cargarFactPrv(){
@@ -25025,7 +25043,7 @@ function pintarListaPg(){
 /* V.0.12.85 (Damián: "que la agenda de pago de proveedores y de todo de gastos
    también se pueda exportar por Excel y PDF y poder subir si modifico algo
    también"). Baja lo que se ve, con los filtros puestos. Al subirlo, el
-   servidor compara cada renglón (por su Código) con la agenda de ahora y
+   servidor compara cada renglón (por su Código, que baja oculto) con la agenda de ahora y
    muestra qué cambia: recién se guarda lo que queda tildado. Los títulos de las
    columnas son los que busca revisarExcelPagos (src/lib/punto-pagos-reglas.ts). */
 const PG_QUE = { "pago-proveedor":"Proveedor", gasto:"Gasto", personal:"Personal" };
@@ -25040,7 +25058,7 @@ document.getElementById("pgXlsx").addEventListener("click", () => {
   const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
   const cols = [{ t:"Vence", w:12, fecha:true }, { t:"A quién", w:32 }, { t:"Concepto", w:34 }, { t:"Monto", w:15, plata:true }, { t:"Qué es", w:12 }, { t:"Rubro", w:18 },
     { t:"Paga", w:18 }, { t:"Forma", w:15 }, { t:"Se repite", w:10 }, { t:"Avisar (días antes)", w:18 }, { t:"Nota", w:34 }, { t:"Cuota", w:8 }, { t:"Situación", w:20 }]
-    .concat(pag ? [{ t:"Monto pagado", w:15, plata:true }, { t:"Lo pagó", w:14 }, { t:"Salió de", w:22 }] : [], [{ t:"Código (no tocar)", w:32 }]);
+    .concat(pag ? [{ t:"Monto pagado", w:15, plata:true }, { t:"Lo pagó", w:14 }, { t:"Salió de", w:22 }] : [], [{ t:"Código (no tocar)", w:32, oculta:true }]);
   const filas = PG.grupos.flatMap(g => g.l).map(p => [serieXlsx(p.vence), p.proveedor, p.concepto || "", p.monto, PG_QUE[p.tipo || "pago-proveedor"], p.rubro || "",
     sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", p.repetir ? "sí" : "", p.avisar, p.nota || "", p.cuotas > 1 ? p.cuota + " de " + p.cuotas : "", pgSitPlano(p, hoy)]
     .concat(pag ? [p.montoPagado == null ? "" : p.montoPagado, p.pagadoPor || "", pgCuentaN(p.cuentaId)] : [], [p.id + "." + p.version]));
@@ -25057,6 +25075,141 @@ document.getElementById("pgPdf").addEventListener("click", () => {
   filas.push({ g:"Total", t:fmt2(total) });
   imprimirLista("Agenda de pagos y vencimientos", ["Sanitarios Conesa", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · "), cols, filas);
 });
+/* V.0.12.150 (Damián: "además del Excel, armalo como un calendario"): un Excel
+   con una hoja por mes, de lunes a domingo, y cada pago en su día. Los montos
+   son números: el total de la semana y el del mes son sumas de Excel. Es para
+   mirar o imprimir; para corregir y volver a subir está el otro Excel. */
+/* [calpg:ini] */
+const PG_MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+/** Los meses con sus semanas y cada pago en su día. Lo pendiente arranca en el
+    mes de hoy; lo pagado va el día en que se pagó y por lo que se pagó. */
+function pgCalendario(pagos, hoy, pag){
+  const de = new Map(), suma = l => l.reduce((x, y) => x + Math.round(y.monto * 100), 0) / 100;
+  for(const p of pagos){
+    const d = (pag && p.pagadoDia) || p.vence; if(!d) continue;
+    if(!de.has(d)) de.set(d, []);
+    de.get(d).push({ p, monto: pag && p.montoPagado != null ? p.montoPagado : p.monto });
+  }
+  if(!de.size) return [];
+  const con = [...new Set([...de.keys()].map(d => d.slice(0, 7)))].sort(), fin = con[con.length - 1], este = hoy.slice(0, 7);
+  const sig = m => +m.slice(5) === 12 ? (+m.slice(0, 4) + 1) + "-01" : m.slice(0, 5) + String(+m.slice(5) + 1).padStart(2, "0");
+  let meses = [];
+  for(let m = !pag && este < con[0] ? este : con[0]; m <= fin; m = sig(m)) meses.push(m);
+  if(meses.length > 24) meses = con;
+  return meses.map(mes => {
+    const a = +mes.slice(0, 4), n = +mes.slice(5), ult = new Date(Date.UTC(a, n, 0)).getUTCDate();
+    const celdas = Array((new Date(Date.UTC(a, n - 1, 1)).getUTCDay() + 6) % 7).fill(null);
+    for(let i = 1; i <= ult; i++){ const dia = mes + "-" + String(i).padStart(2, "0"); celdas.push({ num: i, dia, pagos: de.get(dia) || [] }); }
+    while(celdas.length % 7) celdas.push(null);
+    const semanas = [];
+    for(let i = 0; i < celdas.length; i += 7){ const dias = celdas.slice(i, i + 7); semanas.push({ dias, total: suma(dias.flatMap(d => d ? d.pagos : [])) }); }
+    const todos = celdas.flatMap(d => d ? d.pagos : []);
+    return { mes, titulo: PG_MESES[n - 1] + " " + a, n: todos.length, total: suma(todos), semanas, todos };
+  });
+}
+/* [calpg:fin] */
+/** Los colores: lo vencido y lo pagado mandan sobre lo que es. */
+const PG_CAL_COLOR = { vencido:["FFF6BDB6", "Vencido"], pagado:["FFD3EDD8", "Pagado"], anulado:["FFE3E1DD", "Anulado"],
+  "pago-proveedor":["FFDCE9F7", "Proveedor"], gasto:["FFFFE8C2", "Gasto"], personal:["FFE8DCF4", "Personal"] };
+const pgCalClase = (p, hoy) => p.estado === "pagado" || p.estado === "anulado" ? p.estado : p.vence < hoy ? "vencido" : p.tipo || "pago-proveedor";
+function armarCalendarioPg(meses, sub, hoy){
+  // Los estilos se anotan a medida que se usan: est({...}) da su número.
+  const fonts = [], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], bordes = ["<border><left/><right/><top/><bottom/><diagonal/></border>"], xfs = [];
+  const nro = (l, x) => { const i = l.indexOf(x); return i >= 0 ? i : l.push(x) - 1; };
+  const est = o => {
+    const f = nro(fonts, '<font>' + (o.b ? '<b/>' : '') + '<sz val="' + (o.sz || 11) + '"/><color rgb="' + (o.color || "FF1F1D1A") + '"/><name val="Calibri"/></font>');
+    const r = o.fondo ? nro(fills, '<fill><patternFill patternType="solid"><fgColor rgb="' + o.fondo + '"/><bgColor indexed="64"/></patternFill></fill>') : 0;
+    const lado = l => o.borde && o.borde.indexOf(l[0]) >= 0 ? '<' + l + ' style="thin"><color rgb="FFC9C5BE"/></' + l + '>' : '<' + l + '/>';
+    const b = nro(bordes, '<border>' + lado("left") + lado("right") + lado("top") + lado("bottom") + '<diagonal/></border>');
+    return nro(xfs, '<xf numFmtId="' + (o.plata ? 164 : 0) + '" fontId="' + f + '" fillId="' + r + '" borderId="' + b + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+      '<alignment horizontal="' + (o.h || "left") + '" vertical="' + (o.v || "center") + '"' + (o.wrap ? ' wrapText="1"' : '') + '/></xf>');
+  };
+  est({});
+  const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', cab = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const vacia = (c, r, s) => '<c r="' + colLetra(c) + r + '" s="' + s + '"/>';
+  const letra = (c, r, s, t) => '<c r="' + colLetra(c) + r + '" s="' + s + '" t="inlineStr"><is>' + t + '</is></c>';
+  const texto = (c, r, s, t) => letra(c, r, s, '<t xml:space="preserve">' + xmlEsc(t) + '</t>');
+  const plata = (c, r, s, v, f) => '<c r="' + colLetra(c) + r + '" s="' + s + '">' + (f ? '<f>' + f + '</f>' : '') + '<v>' + v + '</v></c>';
+  const siete = [0, 1, 2, 3, 4, 5, 6], ocho = siete.concat([7]);
+  const conPagos = Math.max(0, meses.findIndex(m => m.n));
+  const hojas = meses.map((m, k) => {
+    const filas = [], unidas = ["A1:H1", "A2:H2", "A3:F3"];
+    const fila = (r, alto, celdas) => filas.push('<row r="' + r + '" ht="' + alto + '" customHeight="1">' + celdas + '</row>');
+    const rojo = est({ b:1, sz:20, color:"FFFFFFFF", fondo:"FFE63022", h:"center" }), gris = est({ sz:10, color:"FF6B675F", h:"center" });
+    fila(1, 36, texto(0, 1, rojo, m.titulo.toUpperCase()) + ocho.slice(1).map(c => vacia(c, 1, rojo)).join(""));
+    fila(2, 18, texto(0, 2, gris, sub));
+    const porTipo = ["pago-proveedor", "gasto", "personal"].map(t => {
+      const l = m.todos.filter(x => (x.p.tipo || "pago-proveedor") === t), v = l.reduce((x, y) => x + Math.round(y.monto * 100), 0) / 100;
+      return l.length ? (t === "gasto" ? "Gastos " : t === "personal" ? "Personales " : "Proveedores ") + fmt2(v) : "";
+    }).filter(Boolean);
+    let r = 5;
+    const cuerpo = () => m.semanas.forEach(s => {
+      const r0 = r, alto = Math.max(1, ...s.dias.map(d => d ? d.pagos.length : 0));
+      const num = d => est({ b:1, sz:12, borde:"lrt", h:"right", fondo: !d ? "FFECEAE6" : d.dia === hoy ? "FFE63022" : "FFF6F4F0", color: d && d.dia === hoy ? "FFFFFFFF" : "FF1F1D1A" });
+      const dias = siete.map(c => s.dias[c] ? plata(c, r0, num(s.dias[c]), s.dias[c].num) : vacia(c, r0, num(null))).join("");
+      const tot = est({ b:1, sz:12, plata:1, borde:"lrtb", h:"right", fondo:"FFF6F4F0" });
+      fila(r0, 19, dias + (s.total ? plata(7, r0, tot, s.total, "SUM(A" + (r0 + 1) + ":G" + (r0 + alto * 2) + ")") : vacia(7, r0, tot)));
+      r++;
+      for(let i = 0; i < alto; i++){
+        const rt = r++, rm = r++, x = siete.map(c => s.dias[c] ? s.dias[c].pagos[i] : null);
+        const det = x.map(y => y ? [y.p.concepto ? y.p.concepto + (y.p.cuotas > 1 ? " (cuota " + y.p.cuota + " de " + y.p.cuotas + ")" : "") : y.p.cuotas > 1 ? "Cuota " + y.p.cuota + " de " + y.p.cuotas : y.p.rubro || "",
+          sucDe(y.p.sucursal).n + (y.p.forma ? " · " + PG_FORMAS[y.p.forma] : "")].filter(Boolean) : []);
+        const renglones = x.map((y, c) => y ? Math.ceil(y.p.proveedor.length / 21) + det[c].reduce((a, t) => a + Math.ceil(t.length / 25), 0) : 0);
+        const color = (y, c) => y ? PG_CAL_COLOR[pgCalClase(y.p, hoy)][0] : s.dias[c] ? "" : "FFECEAE6";
+        fila(rt, Math.max(30, Math.max(...renglones) * 13.5 + 5), x.map((y, c) => {
+          const e = est({ sz:10, wrap:1, v:"top", borde: i ? "lrt" : "lr", fondo: color(y, c) });
+          return y ? letra(c, rt, e, '<r><rPr><b/><sz val="10"/><color rgb="FF1F1D1A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + xmlEsc(y.p.proveedor) + '</t></r>' +
+            det[c].map(t => '<r><rPr><sz val="9"/><color rgb="FF55514A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + "\\n" + xmlEsc(t) + '</t></r>').join("")) : vacia(c, rt, e);
+        }).join("") + vacia(7, rt, tot));
+        fila(rm, 18, x.map((y, c) => {
+          const e = est({ b:1, sz:11, plata:1, h:"right", borde: i === alto - 1 ? "lrb" : "lr", fondo: color(y, c) });
+          return y ? plata(c, rm, e, y.monto) : vacia(c, rm, e);
+        }).join("") + vacia(7, rm, tot));
+      }
+      unidas.push("H" + r0 + ":H" + (r - 1));
+    });
+    const cuerpoFilas = filas.length; cuerpo();
+    const semanas = filas.splice(cuerpoFilas), ultima = r - 1;
+    fila(3, 24, texto(0, 3, est({ b:1, sz:11 }), m.n ? m.n + (m.n === 1 ? " pago" : " pagos") + " · " + porTipo.join(" · ") : "Sin pagos este mes") +
+      texto(6, 3, est({ b:1, sz:11, h:"right" }), "Total del mes") + plata(7, 3, est({ b:1, sz:12, plata:1, h:"right", borde:"lrtb", fondo:"FFF6F4F0" }), m.total, "SUM(H5:H" + ultima + ")"));
+    const neg = est({ b:1, sz:10, color:"FFFFFFFF", fondo:"FF2B2925", h:"center" });
+    fila(4, 20, ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo", "Semana"].map((t, c) => texto(c, 4, neg, t)).join(""));
+    filas.push(...semanas);
+    const usados = [...new Set(m.todos.map(x => pgCalClase(x.p, hoy)))];
+    if(usados.length) fila(r + 1, 18, usados.map((u, c) => texto(c, r + 1, est({ sz:10, h:"center", borde:"lrtb", fondo: PG_CAL_COLOR[u][0] }), PG_CAL_COLOR[u][1])).join(""));
+    return cab + '<worksheet ' + ns + '><sheetPr><tabColor rgb="' + (m.n ? "FFE63022" : "FFC9C5BE") + '"/><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<sheetViews><sheetView showGridLines="0"' + (k === conPagos ? ' tabSelected="1"' : '') + ' workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+      '<cols><col min="1" max="7" width="23" customWidth="1"/><col min="8" max="8" width="18" customWidth="1"/></cols>' +
+      '<sheetData>' + filas.join("") + '</sheetData><mergeCells count="' + unidas.length + '">' + unidas.map(u => '<mergeCell ref="' + u + '"/>').join("") + '</mergeCells>' +
+      '<printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>' +
+      '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/></worksheet>';
+  });
+  const ofi = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", paq = "http://schemas.openxmlformats.org/package/2006/", mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  const archivos = [
+    { nombre:"[Content_Types].xml", texto: cab + '<Types xmlns="' + paq + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="' + mime + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + mime + 'styles+xml"/>' +
+      hojas.map((h, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + mime + 'worksheet+xml"/>').join("") + '</Types>' },
+    { nombre:"_rels/.rels", texto: cab + '<Relationships xmlns="' + paq + 'relationships"><Relationship Id="rId1" Type="' + ofi + '/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { nombre:"xl/workbook.xml", texto: cab + '<workbook ' + ns + ' xmlns:r="' + ofi + '"><bookViews><workbookView activeTab="' + conPagos + '"/></bookViews><sheets>' +
+      meses.map((m, i) => '<sheet name="' + m.titulo + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join("") + '</sheets></workbook>' },
+    { nombre:"xl/_rels/workbook.xml.rels", texto: cab + '<Relationships xmlns="' + paq + 'relationships">' +
+      hojas.map((h, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + ofi + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join("") +
+      '<Relationship Id="rId' + (hojas.length + 1) + '" Type="' + ofi + '/styles" Target="styles.xml"/></Relationships>' },
+    { nombre:"xl/styles.xml", texto: cab + '<styleSheet ' + ns + '><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;$ &quot;#,##0.00"/></numFmts>' +
+      '<fonts count="' + fonts.length + '">' + fonts.join("") + '</fonts><fills count="' + fills.length + '">' + fills.join("") + '</fills><borders count="' + bordes.length + '">' + bordes.join("") + '</borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join("") + '</cellXfs></styleSheet>' }
+  ].concat(hojas.map((h, i) => ({ nombre:"xl/worksheets/sheet" + (i + 1) + ".xml", texto: h })));
+  return zipSimple(archivos, mime + "sheet");
+}
+document.getElementById("pgCal").addEventListener("click", () => {
+  if(pgNadaQueBajar()) return;
+  const hoy = PG.d.hoy || pgHoy(), meses = pgCalendario(PG.grupos.flatMap(g => g.l), hoy, PG.ver === "pagados");
+  if(!meses.length){ toast("No hay pagos con fecha para armar el calendario."); return; }
+  const sub = ["Sanitarios Conesa · Agenda de pagos", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · ");
+  const nombre = "Calendario-de-pagos-Conesa-" + hoyArchivo() + ".xlsx";
+  bajarBlob(nombre, armarCalendarioPg(meses, sub, hoy));
+  toast("Bajó " + nombre + ": una hoja por mes.");
+});
 /** Subir el Excel corregido: se elige, se revisa y se aplica lo tildado. */
 function abrirSubirPg(){
   if(!puede("pagos")){ toast("Tu usuario no tiene la agenda de pagos."); return; }
@@ -25066,7 +25219,7 @@ function abrirSubirPg(){
   fondo.innerHTML = '<div class="envio-caja" style="width:min(760px,100%)" role="dialog" aria-label="Subir el Excel de la agenda">' +
     '<div class="envio-h"><h3>Subir el Excel de la agenda</h3><button class="x" type="button" data-pgx-no aria-label="cerrar">×</button></div>' +
     '<p class="envio-n">Bajá la agenda con el botón <b>Excel</b>, cambiá fechas, montos o lo que haga falta, guardala y subila acá. Antes de guardar ves qué cambia. ' +
-      'Un renglón nuevo, con la columna Código vacía, se agenda como un pago nuevo. Lo que borres del Excel no se borra de la agenda.</p>' +
+      'Un renglón nuevo, abajo de todo, se agenda como un pago nuevo; si copiás uno, la copia también. Lo que borres del Excel no se borra de la agenda.</p>' +
     '<input type="file" id="pgxFile" accept=".xlsx" hidden>' +
     '<div class="pgx-cuerpo" id="pgxCuerpo"></div><div class="envio-acc" id="pgxPie"></div></div>';
   document.body.appendChild(fondo);
@@ -25790,8 +25943,24 @@ function abrirPagarPg(p){
   setTimeout(() => $("pgpMonto").focus(), 30);
 }
 
+/* [factpago:ini] */
+/** V.0.12.149: true si el concepto del pago nombra una factura y no es esta
+    ("FACTURA 4321" y la 0010-00004399). Sin número para comparar, false. */
+function factEsOtra(concepto, nro){
+  const c = String(concepto || ""), n = /(\\d{1,8})\\s*$/.exec(String(nro || ""));
+  if(!n || !/fact|\\bfc\\b/i.test(c)) return false;
+  const nros = c.match(/\\d{3,}/g);
+  return !!nros && !nros.some(x => +x === +n[1]);
+}
+/** El % por pago en término que quedó en la nota al agendar ("" si no hay). */
+function dtoDeNotaPg(nota){
+  const m = /con (\\d{1,2}(?:,\\d{1,2})?) % de descuento por pago en término/.exec(String(nota || ""));
+  return m ? m[1] : "";
+}
+/* [factpago:fin] */
 /** V.0.12.74: qué facturas del proveedor paga este pago. No mueve plata:
-    solo los une (y la factura muestra cuánto le falta). */
+    solo los une (y la factura muestra cuánto le falta). V.0.12.149 (Damián:
+    "¿ahí en Facturas se puede adjuntar la factura?"): también se sube acá. */
 async function abrirFactsPg(p){
   let d;
   try{ d = await traerFactsPrvTodo(p.proveedor); }catch(e){ toast("No pude traer las facturas: " + (e.message || e)); return; }
@@ -25815,9 +25984,12 @@ async function abrirFactsPg(p){
     (hay ? '<div class="fp-pagos">' +
       lista.map(f => caja(f.nro, elegidas.has(f.nro) || f.nro === delConc, f.nro === delConc,
         '<b>' + txt(conceptoFact(f)) + '</b> ' + txt([f.fecha ? pgDia(f.fecha) : "", f.monto ? fmt2(f.monto) : "", est(f)].filter(Boolean).join(" · ") + otraRs(f) +
-          (f.nro === delConc ? " · está en el concepto" : "")))).join("") +
+          (f.nro === delConc ? " · está en el concepto" : "")) +
+          (f.archivo ? ' <a class="link-chico" href="' + atrib(FPRV_URL + "?archivo=" + encodeURIComponent(f.id)) + '" target="_blank" rel="noopener" title="' + atrib(f.archivo) + '">📎 Ver</a>' : ''))).join("") +
       sueltas.map(n => caja(n, true, false, '<b>Factura ' + txt(n) + '</b> ' + txt("· no está cargada en el proveedor"))).join("") + '</div>'
-      : '<p class="por">Este proveedor no tiene facturas cargadas: subila en Proveedores → la ficha del proveedor (📎 Subir factura).</p>') +
+      : '<p class="por">Este proveedor todavía no tiene facturas cargadas.</p>') +
+    '<div class="fp-cab" style="margin-top:14px"><p class="por" style="margin:0">¿No está? Subila (PDF o foto): se lee sola, la revisás y queda guardada en el proveedor y unida a este pago.</p>' +
+      '<button class="b2" type="button" id="pgFactSubir">📎 Subir factura</button><input id="pgFactArch" type="file" accept="application/pdf,image/*" hidden></div>' +
     '</div>' +
     '<div class="envio-acc"><button class="b2" type="button" id="pgFactNo">' + (hay ? "Cancelar" : "Cerrar") + '</button>' +
       (hay ? '<button class="b1" type="button" id="pgFactSi">Guardar</button>' : '') + '</div>' +
@@ -25829,9 +26001,31 @@ async function abrirFactsPg(p){
   document.addEventListener("keydown", tecla, true);
   g("pgFactX").addEventListener("click", cerrar);
   g("pgFactNo").addEventListener("click", cerrar);
+  const tildadas = () => [...fondo.querySelectorAll("[data-pgf]:checked:not(:disabled)")].map(x => x.dataset.pgf);
+  g("pgFactSubir").addEventListener("click", () => g("pgFactArch").click());
+  g("pgFactArch").addEventListener("change", async e => {
+    const file = e.target.files && e.target.files[0]; e.target.value = "";
+    if(!file) return;
+    try{ await cargarPrvSiFalta(); }catch(e2){}
+    const l = PRV.lista || [];
+    const prv = (p.proveedorId && l.find(x => x.id === p.proveedorId)) || l.find(x => clavePrv(x.razonSocial) === clavePrv(p.proveedor)) || { id: p.proveedorId || null, razonSocial: p.proveedor };
+    let pago = p, marcadas = [];
+    leerFactPrv(prv, file, "pgFactSubir", () => !cerrado, {
+      pago: p,
+      abrir: () => { marcadas = tildadas(); cerrar(); },
+      // Se suma a las que ya estaban tildadas. La del concepto ya cuenta sola.
+      unir: async nro => {
+        const nros = [...new Set(marcadas.concat(nro === delConc ? [] : [nro]))];
+        const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: p.id, version: p.version, facturas: nros });
+        if(!r.error && r.pago) pago = r.pago;
+        return r;
+      },
+      volver: () => abrirFactsPg(pago)
+    });
+  });
   if(!hay) return;
   g("pgFactSi").addEventListener("click", async () => {
-    const nros = [...fondo.querySelectorAll("[data-pgf]:checked:not(:disabled)")].map(x => x.dataset.pgf);
+    const nros = tildadas();
     const b = g("pgFactSi"); b.disabled = true; b.textContent = "Guardando…";
     const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: p.id, version: p.version, facturas: nros });
     if(r.error){ b.disabled = false; b.textContent = "Guardar"; toast("No se guardó: " + r.error); return; }

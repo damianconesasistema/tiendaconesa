@@ -129,11 +129,32 @@ test("poner «Pagado» en Situación no lo paga: lo dice", () => {
   assert.match(x.error ?? "", /botón Pagar/);
 });
 
-test("un código que ya no está, o repetido, es error", () => {
+test("un código que ya no está es error", () => {
   assert.match(revisar([fila(PAGO, { "Código (no tocar)": "zz.1" })]).renglones[0].error ?? "", /no está en la agenda/);
-  const r = revisar([fila(PAGO), fila(PAGO, { Monto: 10 })]);
-  assert.equal(r.renglones.length, 1);
-  assert.match(r.renglones[0].error ?? "", /borrale el Código/);
+});
+
+// V.0.12.150: la columna Código baja oculta, así que no se le puede pedir que lo borre.
+test("un renglón copiado de otro es un pago nuevo, esté arriba o abajo del original", () => {
+  const copia = fila(PAGO, { Vence: "20/02/2027", Monto: 10 });
+  for (const filas of [[fila(PAGO), copia], [copia, fila(PAGO)]]) {
+    const r = revisar(filas);
+    assert.equal(r.iguales, 1);
+    assert.equal(r.renglones.length, 1);
+    const x = r.renglones[0];
+    assert.equal(x.que, "nuevo");
+    assert.equal(x.dudoso, false);
+    assert.equal(x.datos?.id, undefined);
+    assert.equal(x.datos?.monto, 10);
+    assert.match(x.avisos.join(" "), /copia/i);
+  }
+  // Copiado sin cambiarle nada: ya hay uno igual, no va tildado.
+  const igual = revisar([fila(PAGO), fila(PAGO)]).renglones[0];
+  assert.equal(igual.que, "nuevo");
+  assert.equal(igual.dudoso, true);
+  // Copiar uno ya pagado para agendarlo de nuevo.
+  const p = revisar([fila(PAGADO), fila(PAGADO, { Vence: "20/02/2027" })]);
+  assert.equal(p.cerrados, 1);
+  assert.equal(p.renglones[0].que, "nuevo");
 });
 
 test("un renglón sin código es un pago nuevo", () => {
