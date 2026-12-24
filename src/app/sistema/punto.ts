@@ -1445,7 +1445,7 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 #clsForm .campo input, #clsForm .campo textarea{text-align:left}
 /* V.0.12.73: en la agenda de pagos el proveedor, el concepto, la nota y el
    detalle son texto: a la izquierda. Los montos (inputmode) siguen a la derecha. */
-#pgForm .campo input[type="text"]:not([inputmode]), #pgPagar .campo input[type="text"]:not([inputmode]){text-align:left}
+#pgForm .campo input[type="text"]:not([inputmode]), #pgDest .campo input[type="text"], #pgPagar .campo input[type="text"]:not([inputmode]){text-align:left}
 #clsForm .campos{padding:12px 16px 0}
 .cls-pag{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--line);font-size:13px}
 .cls-pag button{padding:4px 12px}
@@ -3879,6 +3879,11 @@ footer{
         <div class="card-h"><h3>Rubros de gasto</h3>
           <button class="b3" type="button" id="btnRubros" style="margin-left:auto;padding:5px 12px">Cambiar</button></div>
         <p class="nota" id="ctaRubrosLista" style="padding:12px 14px;margin:0"></p>
+      </div>
+      <div class="card" id="ctaDestCard" style="margin-top:16px">
+        <div class="card-h"><h3>A quién se le pagan los gastos</h3>
+          <button class="b3" type="button" id="btnDestinos" style="margin-left:auto;padding:5px 12px">Cambiar</button></div>
+        <p class="nota" style="padding:12px 14px;margin:0">El dueño del local, la luz, el contador… Van aparte de los proveedores y salen al agendar un gasto.</p>
       </div>
     </div>
   </div>
@@ -13653,6 +13658,7 @@ async function pintarCuentas(){
     : '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">No hay movimientos ' + nombre + '.</td></tr>';
   document.getElementById("ctaRubrosLista").textContent = d.rubros.join(" · ");
   document.getElementById("btnNuevaCuenta").hidden = document.getElementById("btnRubros").hidden = !d.puedeTodo;
+  document.getElementById("ctaDestCard").hidden = !d.puedeTodo || !puede("pagos");
 }
 document.getElementById("ctaPeriodo").addEventListener("click", e => {
   const b = e.target.closest("[data-per]"); if(!b) return;
@@ -24846,7 +24852,7 @@ function listaEnVentana(inp, fuente, opc){
     caja.innerHTML = st.vis.length
       ? st.vis.map((x, k) => '<button type="button" role="option" data-lev="' + k + '"' + (k === st.i ? ' class="on"' : '') + '>' + resaltar(x.v, toks) +
           (x.d ? '<small>' + txt(x.d) + '</small>' : '') + '</button>').join("")
-      : '<div class="lev-no">' + txt(!todos.length && vacio ? vacio : "No está en la lista: queda como lo escribiste.") + '</div>';
+      : '<div class="lev-no">' + txt(!todos.length && vacio ? vacio : (opc.noEsta && opc.noEsta()) || "No está en la lista: queda como lo escribiste.") + '</div>';
     caja.hidden = false;
     const on = caja.querySelector(".on"); if(on) on.scrollIntoView({ block:"nearest" });
   };
@@ -25154,6 +25160,103 @@ function abrirSubirPg(){
 }
 document.getElementById("pgSubir").addEventListener("click", abrirSubirPg);
 
+/* [destinos:ini] */
+/** V.0.12.148 (Damián: "debería separar lo que es proveedores de gastos"): a
+    quién se le paga. En un pago a proveedor, los proveedores; en un gasto, la
+    lista de los gastos (primero los de ese rubro). */
+function pgAQuien(tipo, rubro, proveedores, destinos){
+  if(tipo === "pago-proveedor")
+    return [...new Set(proveedores.map(n => String(n || "").trim()).filter(Boolean))].sort((a, b) => COLL_ES.compare(a, b)).map(v => ({ v }));
+  return (destinos || []).filter(d => d.tipo === tipo)
+    .sort((a, b) => (rubro ? (b.rubro === rubro) - (a.rubro === rubro) : 0) || COLL_ES.compare(a.nombre, b.nombre))
+    .map(d => ({ v: d.nombre, d: [d.rubro, d.sucursal ? sucDe(d.sucursal).n : ""].filter(Boolean).join(" · "), dest: d }));
+}
+/* [destinos:fin] */
+const pgMismoNom = (a, b) => plano(String(a || "").replace(/\\s+/g, " ").trim()) === plano(String(b || "").replace(/\\s+/g, " ").trim());
+
+/** V.0.12.148: la lista de a quién se le pagan los gastos (solo Gerencia):
+    agregar, cambiar y quitar. No toca ningún pago ya agendado. */
+function abrirDestinosPg(rubroIni){
+  if(!(PG.d && PG.d.puedeTodo)){ toast("La lista de a quién se le pagan los gastos la cambia Gerencia."); return; }
+  const viejo = document.getElementById("pgDest"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "pgDest";
+  let edita = null;
+  const PERS = "__personal";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(640px,100%)" role="dialog" aria-label="A quién se le pagan los gastos">' +
+    '<div class="envio-h"><h3>A quién se le pagan los gastos</h3><button class="x" type="button" data-pgd-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n">Es una lista aparte de los proveedores. Al agendar un gasto salen estos, primero los del rubro elegido. Lo que escribas a mano en un gasto también queda acá.</p>' +
+    '<div class="campos">' +
+      '<div class="campo ancho"><label for="pgdNom">A quién se le paga *</label><input id="pgdNom" type="text" maxlength="120" autocomplete="off" placeholder="El dueño del local, la cooperativa de luz, el contador…"></div>' +
+      '<div class="campo"><label for="pgdRub">Rubro</label><select id="pgdRub"><option value="">Cualquiera</option>' +
+        ((PG.d && PG.d.rubros) || []).map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") +
+        '<option value="' + PERS + '">Gasto personal (no es del negocio)</option></select></div>' +
+      '<div class="campo"><label for="pgdSuc">Lo paga</label><select id="pgdSuc"><option value="">Cualquiera</option>' +
+        SUCURSALES.map(s => '<option value="' + s.id + '">' + txt(s.n) + '</option>').join("") + '</select></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" id="pgdDejar" hidden>Dejar como estaba</button><button class="b1" type="button" id="pgdOk">Agregar a la lista</button></div>' +
+    '<div class="tabla-wrap" style="max-height:38vh;overflow-y:auto;margin-top:12px"><table><tbody id="pgdLista"></tbody></table></div></div>';
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id);
+  const lista = () => (PG.d && PG.d.destinos) || [];
+  const pintar = () => {
+    $("pgdLista").innerHTML = lista().length ? lista().map((d, i) => '<tr><td><b>' + txt(d.nombre) + '</b><small style="display:block;color:var(--ink-3)">' +
+        txt([d.tipo === "personal" ? "Gasto personal" : d.rubro || "Cualquier rubro", d.sucursal ? sucDe(d.sucursal).n : ""].filter(Boolean).join(" · ")) + '</small></td>' +
+        '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-pgd-ed="' + i + '" style="padding:5px 12px">Cambiar</button> ' +
+        '<button class="b3" type="button" data-pgd-qui="' + i + '" style="padding:5px 12px">Quitar</button></td></tr>').join("")
+      : '<tr><td class="nota">Todavía no hay nadie. Agregá el primero arriba.</td></tr>';
+    $("pgdOk").textContent = edita ? "Guardar el cambio" : "Agregar a la lista";
+    $("pgdDejar").hidden = !edita;
+  };
+  const poner = d => {
+    edita = d;
+    $("pgdNom").value = d ? d.nombre : "";
+    if(d && d.rubro && ![...$("pgdRub").options].some(o => o.value === d.rubro)) $("pgdRub").add(new Option(d.rubro, d.rubro));
+    $("pgdRub").value = d ? (d.tipo === "personal" ? PERS : d.rubro) : "";
+    $("pgdSuc").value = d ? d.sucursal : "";
+    pintar(); $("pgdNom").focus();
+  };
+  const mandar = async (antes, nuevo, ok) => {
+    const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"destino", antes, nuevo });
+    if(r.error){ toast("No se guardó: " + r.error); return false; }
+    PG.d.destinos = r.destinos; toast(ok);
+    return true;
+  };
+  fondo.addEventListener("keydown", e => {
+    if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fondo.remove(); }
+    else if(e.key === "Enter" && e.target.id === "pgdNom"){ e.preventDefault(); $("pgdOk").click(); }
+  });
+  fondo.addEventListener("click", async ev => {
+    const t = ev.target;
+    if(t.closest("[data-pgd-no]")){ fondo.remove(); return; }
+    if(t.closest("#pgdDejar")){ poner(null); return; }
+    const ed = t.closest("[data-pgd-ed]"), qui = t.closest("[data-pgd-qui]");
+    if(ed){ poner(lista()[+ed.dataset.pgdEd]); return; }
+    if(qui){
+      const d = lista()[+qui.dataset.pgdQui];
+      if(!d || !confirm("¿Quitar a " + d.nombre + " de la lista?\\n\\nLos pagos ya agendados o pagados quedan como están.")) return;
+      qui.disabled = true;
+      if(await mandar(d, null, d.nombre + " ya no está en la lista.") && edita && pgMismoNom(edita.nombre, d.nombre)) poner(null); else pintar();
+      return;
+    }
+    if(!t.closest("#pgdOk")) return;
+    const nombre = $("pgdNom").value.replace(/\\s+/g, " ").trim(), rub = $("pgdRub").value;
+    if(!nombre){ toast("Escribí a quién se le paga."); $("pgdNom").focus(); return; }
+    const b = $("pgdOk"); b.disabled = true;
+    const bien = await mandar(edita, { nombre, tipo: rub === PERS ? "personal" : "gasto", rubro: rub === PERS ? "" : rub, sucursal: $("pgdSuc").value },
+      edita ? "Cambiado: " + nombre + "." : nombre + " quedó en la lista de gastos.");
+    b.disabled = false;
+    if(bien) poner(null);
+  });
+  pintar();
+  if(rubroIni && [...$("pgdRub").options].some(o => o.value === rubroIni)) $("pgdRub").value = rubroIni;
+  setTimeout(() => $("pgdNom").focus(), 30);
+}
+document.getElementById("btnDestinos").addEventListener("click", async () => {
+  if(!PG.d) await pintarPagos();
+  abrirDestinosPg("");
+});
+
 /** Cargar uno nuevo (p = null) o cambiar uno pendiente. */
 async function abrirFormPg(p){
   if(!puede("pagos")){ toast("Tu usuario no tiene la agenda de pagos."); return; }
@@ -25186,7 +25289,10 @@ async function abrirFormPg(p){
         '</select></div>' +
       '<div class="campo" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"><option value="">Elegí el rubro…</option>' +
         rubros.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") + '</select></div>' +
-      '<div class="campo ancho"><label for="pgfPrv" id="pgfPrvEt">Proveedor *</label><input id="pgfPrv" type="text" maxlength="120" autocomplete="off" placeholder="Escribí y elegilo de la lista (o uno que no esté)"></div>' +
+      '<div class="campo ancho"><label for="pgfPrv" id="pgfPrvEt">Proveedor *</label><input id="pgfPrv" type="text" maxlength="120" autocomplete="off" placeholder="Escribí y elegilo de la lista (o uno que no esté)">' +
+        // V.0.12.148: los gastos tienen su lista, aparte de los proveedores.
+        '<span class="por" id="pgfDestAy" hidden>Si no está en la lista, escribilo: queda agregado al agendar.' +
+          (PG.d && PG.d.puedeTodo ? ' <button class="link-chico" type="button" id="pgfDestBt">Agregar o cambiar la lista</button>' : '') + '</span></div>' +
       '<div class="campo"><label for="pgfSuc">Paga *</label><select id="pgfSuc">' +
         sucs.map(s => '<option value="' + s.id + '"' + (s.id === sucIni ? ' selected' : '') + '>' + txt(s.n) + '</option>').join("") + '</select></div>' +
       '<div class="campo"><label for="pgfForma">Cómo se paga</label><select id="pgfForma">' +
@@ -25211,11 +25317,24 @@ async function abrirFormPg(p){
       '<button class="b1" type="button" id="pgfOk">' + (nuevo ? "Agendar" : "Guardar") + '</button></div></div>';
   document.body.appendChild(fondo);
   const $ = id => fondo.querySelector("#" + id);
-  listaEnVentana($("pgfPrv"), prvs.map(x => x.razonSocial));
+  let sucTocada = !nuevo;
+  const nomsPrv = prvs.map(x => x.razonSocial);
+  listaEnVentana($("pgfPrv"), () => pgAQuien($("pgfTipo").value, $("pgfRubro").value, nomsPrv, PG.d && PG.d.destinos), {
+    vacio: "Todavía no hay nadie en la lista de gastos: escribilo y queda agregado al agendar.",
+    noEsta: () => $("pgfTipo").value === "pago-proveedor" ? "" : "No está en la lista: queda agregado al agendar.",
+    // El rubro y quién lo paga, si no se eligieron antes.
+    alElegir: x => {
+      const d = x.dest; if(!d) return;
+      if(d.rubro && !$("pgfRubro").value && [...$("pgfRubro").options].some(o => o.value === d.rubro)) $("pgfRubro").value = d.rubro;
+      if(d.sucursal && !sucTocada && [...$("pgfSuc").options].some(o => o.value === d.sucursal)){ $("pgfSuc").value = d.sucursal; ponerForma(); }
+    }
+  });
+  if($("pgfDestBt")) $("pgfDestBt").addEventListener("click", () => abrirDestinosPg($("pgfTipo").value === "personal" ? "__personal" : $("pgfRubro").value));
   // V.0.11.285: las facturas del proveedor elegido, para el concepto.
   const FX = { prv: "", lista: [] };
   const cargarFacts = async () => {
-    const nom = $("pgfPrv").value.replace(/\\s+/g, " ").trim();
+    // V.0.12.148: un gasto no tiene facturas de proveedor.
+    const nom = $("pgfTipo").value === "pago-proveedor" ? $("pgfPrv").value.replace(/\\s+/g, " ").trim() : "";
     if(nom === FX.prv) return;
     FX.prv = nom; FX.lista = [];
     const ay = $("pgfFactAyuda"); if(ay) ay.textContent = "";
@@ -25233,6 +25352,7 @@ async function abrirFormPg(p){
       f.vence ? "vence " + pgDia(f.vence) : "", f.agenda === "pagado" ? "YA PAGADA" : f.agenda === "pendiente" ? "ya agendada" : "",
       f.reparto && f.reparto.pagado > 0 && f.reparto.falta > 0 ? "pagado " + fmt2(f.reparto.pagado) + ", falta " + fmt2(f.reparto.falta) : "",
       f.origen === "compra" ? "subida en Adjuntar" : ""].filter(Boolean).join(" · ") })), {
+    get sinAviso(){ return $("pgfTipo").value !== "pago-proveedor"; },
     vacio: () => FX.prv ? "Este proveedor no tiene facturas cargadas: escribí el concepto (si tiene el número de factura, queda cargada en el proveedor)." : "Elegí primero el proveedor para ver sus facturas.",
     alElegir: x => {
       const f = x.f; if(!f) return;
@@ -25252,6 +25372,9 @@ async function abrirFormPg(p){
     $("pgfPrvEt").textContent = prv ? "Proveedor *" : "A quién se paga *";
     $("pgfPrv").placeholder = g ? "EPEC, ARCA, la municipalidad, el dueño del local…" : prv ? "Escribí y elegilo de la lista (o uno que no esté)" : "El colegio, la prepaga, la tarjeta personal…";
     if($("pgfDto")) $("pgfDto").closest(".campo").style.display = prv ? "" : "none";
+    $("pgfDestAy").hidden = prv;
+    $("pgfConc").placeholder = prv ? "Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo, cheque n° …" : "Alquiler de enero, factura de luz, cuota 3…";
+    cargarFacts();
   };
   // Todos los meses va en una sola cuota.
   const pintarRep = () => {
@@ -25266,7 +25389,8 @@ async function abrirFormPg(p){
   // La forma de pago que se propone según quién paga (se puede cambiar).
   let formaTocada = !nuevo;
   $("pgfForma").addEventListener("change", () => { formaTocada = true; });
-  $("pgfSuc").addEventListener("change", () => { if(!formaTocada) $("pgfForma").value = pgFormaDe($("pgfSuc").value); });
+  const ponerForma = () => { if(!formaTocada) $("pgfForma").value = pgFormaDe($("pgfSuc").value); };
+  $("pgfSuc").addEventListener("change", () => { sucTocada = true; ponerForma(); });
   if(nuevo) $("pgfForma").value = pgFormaDe(sucIni);
   if(p){
     $("pgfRubro").value = p.rubro || "";
@@ -25298,9 +25422,12 @@ async function abrirFormPg(p){
   fondo.addEventListener("click", async ev => {
     if(ev.target.closest("[data-pgf-no]")){ fin(); return; }
     if(!ev.target.closest("#pgfOk")) return;
-    const nombre = $("pgfPrv").value.replace(/\\s+/g, " ").trim();
-    const elegido = prvs.find(x => clavePrv(x.razonSocial) === clavePrv(nombre));
-    const cuerpo = { yo: soyYo(), proveedor: elegido ? elegido.razonSocial : nombre, proveedorId: elegido ? elegido.id : null,
+    const escrito = $("pgfPrv").value.replace(/\\s+/g, " ").trim(), esPrv = $("pgfTipo").value === "pago-proveedor";
+    // V.0.12.148: en un gasto no se ata a un proveedor (salvo que ya lo estuviera).
+    const elegido = esPrv ? prvs.find(x => clavePrv(x.razonSocial) === clavePrv(escrito)) : null;
+    const dest = esPrv ? null : ((PG.d && PG.d.destinos) || []).find(d => d.tipo === $("pgfTipo").value && pgMismoNom(d.nombre, escrito));
+    const cuerpo = { yo: soyYo(), proveedor: elegido ? elegido.razonSocial : dest ? dest.nombre : escrito,
+      proveedorId: elegido ? elegido.id : !esPrv && p && pgMismoNom(p.proveedor, escrito) ? p.proveedorId || null : null,
       sucursal: $("pgfSuc").value, forma: $("pgfForma").value, concepto: $("pgfConc").value, monto: aNum($("pgfMonto").value) || 0,
       vence: $("pgfVence").value, avisar: $("pgfAvisar").value === "" ? pgAvisarGen() : +$("pgfAvisar").value, nota: $("pgfNota").value,
       tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "gasto" ? $("pgfRubro").value : "", repetir: $("pgfRep").value === "1" };

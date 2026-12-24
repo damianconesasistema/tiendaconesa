@@ -4,6 +4,7 @@ import { type Cuenta, esRubroDeGerencia } from "@/lib/punto-cuentas-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import {
   type CambioPago,
+  type Destino,
   type DatosPago,
   type EstadoPago,
   type FormaPago,
@@ -14,6 +15,7 @@ import {
   AVISAR_DEFAULT,
   aCentavos,
   armarCuotas,
+  destinosGuardados,
   detalleMovimiento,
   hoyAR,
   limpiarAvisarGeneral,
@@ -22,6 +24,7 @@ import {
   pesosTxt,
   repartirIva,
   restoDe,
+  sumarDestinos,
   tipoMovimientoDe,
 } from "@/lib/punto-pagos-reglas";
 
@@ -271,6 +274,40 @@ export async function guardarAvisarGeneral(n: number, aplicar: boolean): Promise
     ? await prisma.puntoPago.updateMany({ where: { estado: "pendiente", avisar: { not: n } }, data: { avisar: n, version: { increment: 1 } } })
     : { count: 0 };
   return { avisar: n, cambiados: r.count };
+}
+
+/**
+ * V.0.12.148: a quién se le pagan los gastos. Hasta que se guarde por primera
+ * vez, sale de los gastos que ya estaban en la agenda.
+ */
+const CLAVE_DESTINOS = "punto.pagos.destinos";
+export async function leerDestinos(): Promise<Destino[]> {
+  const f = await prisma.setting.findUnique({ where: { key: CLAVE_DESTINOS } });
+  const l = f ? destinosGuardados(f.value) : null;
+  if (l) return l;
+  const viejos = await prisma.puntoPago.findMany({
+    where: { tipo: { in: ["gasto", "personal"] }, estado: { not: "anulado" } },
+    select: { proveedor: true, tipo: true, rubro: true, sucursal: true },
+    orderBy: { creadoEn: "desc" },
+    take: 1000,
+  });
+  return sumarDestinos([], viejos.map((v) => ({ ...v, tipo: v.tipo as TipoAgenda })));
+}
+export async function guardarDestinos(lista: readonly Destino[]): Promise<void> {
+  const value = JSON.stringify(lista);
+  await prisma.setting.upsert({ where: { key: CLAVE_DESTINOS }, create: { key: CLAVE_DESTINOS, value }, update: { value } });
+}
+/** Los de los gastos recién agendados quedan para la próxima. Si falla, el
+ *  pago ya está agendado igual: no se avisa como error. */
+export async function recordarDestinos(pagos: readonly Pick<DatosPago, "proveedor" | "tipo" | "rubro" | "sucursal">[]): Promise<void> {
+  if (!pagos.some((p) => p.tipo !== "pago-proveedor")) return;
+  try {
+    const antes = await leerDestinos();
+    const ahora = sumarDestinos(antes, pagos);
+    if (ahora.length !== antes.length) await guardarDestinos(ahora);
+  } catch (e) {
+    console.error("[punto-pagos] no se guardó a quién se le paga", e);
+  }
 }
 
 /** Anula uno pendiente (no se paga). */

@@ -2,13 +2,17 @@
 // La agenda de pagos a proveedores (V.0.11.257).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   armarCuotas,
   avisoPush,
+  cambiarDestino,
+  destinosGuardados,
   detalleMovimiento,
   diasEntre,
   limpiarAvisarGeneral,
   limpiarCambioPago,
+  limpiarDestino,
   limpiarPedidoPagar,
   limpiarPedidoPago,
   mesSiguiente,
@@ -18,6 +22,7 @@ import {
   quienesAviso,
   resumenAgenda,
   situacion,
+  sumarDestinos,
   sumarDias,
 } from "../../src/lib/punto-pagos-reglas.ts";
 
@@ -344,4 +349,74 @@ test("aviso al celular: singular, plural y \"y N más\"", () => {
 test("aviso al celular: respeta los días de aviso de cada pago", () => {
   assert.equal(avisoPush([PEND("2026-12-15", 10, "X", 3)], "2026-12-10"), null);
   assert.equal(avisoPush([PEND("2026-12-15", 10, "X", 5)], "2026-12-10")?.titulo, "Pagos: 1 por vencer");
+});
+
+// V.0.12.148: los gastos tienen su propia lista de a quién se le paga (los
+// proveedores quedan solo en "Pago a proveedor"). Nombres inventados.
+const DUENO = { nombre: "PEREZ DUEÑO DEL LOCAL", tipo: "gasto" as const, rubro: "Alquiler", sucursal: "tsl" };
+const LUZ = { nombre: "Cooperativa de luz", tipo: "gasto" as const, rubro: "Luz", sucursal: "" };
+
+test("V.0.12.148: un destino de gasto se limpia, y lo que está mal se rechaza", () => {
+  assert.deepEqual(limpiarDestino({ nombre: "  Perez <b>  dueño ", tipo: "gasto", rubro: "Alquiler", sucursal: "tsl" }), {
+    nombre: "Perez b dueño", tipo: "gasto", rubro: "Alquiler", sucursal: "tsl",
+  });
+  assert.deepEqual(limpiarDestino({ nombre: "El colegio", tipo: "personal", rubro: "Alquiler" }), {
+    nombre: "El colegio", tipo: "personal", rubro: "", sucursal: "",
+  });
+  assert.equal(typeof limpiarDestino({ nombre: " ", tipo: "gasto" }), "string");
+  assert.equal(typeof limpiarDestino({ nombre: "x", tipo: "pago-proveedor" }), "string");
+  assert.equal(typeof limpiarDestino({ nombre: "x", tipo: "gasto", sucursal: "marte" }), "string");
+});
+
+test("V.0.12.148: agendar un gasto suma a quién se le paga, una sola vez y sin pisar lo cargado", () => {
+  const l = sumarDestinos([DUENO], [
+    { proveedor: "Perez  dueno del local", tipo: "gasto", rubro: "Varios", sucursal: "srl" },
+    { proveedor: "Cooperativa de luz", tipo: "gasto", rubro: "Luz", sucursal: "srl" },
+    { proveedor: "Griferías Inventadas", tipo: "pago-proveedor", rubro: "", sucursal: "srl" },
+  ]);
+  assert.deepEqual(l.map((d) => [d.nombre, d.rubro, d.sucursal]), [
+    ["Cooperativa de luz", "Luz", "srl"],
+    ["PEREZ DUEÑO DEL LOCAL", "Alquiler", "tsl"],
+  ]);
+  // El mismo nombre como gasto personal es otro renglón.
+  assert.equal(sumarDestinos([LUZ], [{ proveedor: "Cooperativa de luz", tipo: "personal", rubro: "", sucursal: "srl" }]).length, 2);
+});
+
+test("V.0.12.148: Gerencia agrega, cambia y quita de la lista sin tocar a los demás", () => {
+  const con = cambiarDestino([LUZ], null, DUENO);
+  assert.ok(Array.isArray(con));
+  if (!Array.isArray(con)) return;
+  assert.equal(con.length, 2);
+  assert.equal(typeof cambiarDestino(con, null, { ...DUENO, nombre: "perez dueño del local" }), "string"); // ya está
+  const cambiado = cambiarDestino(con, DUENO, { ...DUENO, nombre: "Pérez" });
+  assert.ok(Array.isArray(cambiado));
+  if (Array.isArray(cambiado)) assert.deepEqual(cambiado.map((d) => d.nombre), ["Cooperativa de luz", "Pérez"]);
+  assert.equal(typeof cambiarDestino(con, DUENO, { ...LUZ }), "string"); // chocaría con otro
+  assert.deepEqual(cambiarDestino(con, DUENO, null), [LUZ]);
+  assert.equal(typeof cambiarDestino([LUZ], DUENO, null), "string"); // ya no está
+});
+
+test("V.0.12.148: lo guardado que no se entiende no rompe la lista", () => {
+  assert.equal(destinosGuardados("{no es json"), null);
+  assert.equal(destinosGuardados('{"a":1}'), null);
+  assert.deepEqual(destinosGuardados(JSON.stringify([LUZ, { nombre: "" }, 3])), [LUZ]);
+  assert.deepEqual(destinosGuardados("[]"), []);
+});
+
+test("V.0.12.148: en la ventana, un gasto muestra su lista (primero los del rubro) y nunca proveedores", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[destinos:ini\] \*\/([\s\S]*?)\/\* \[destinos:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [destinos]");
+  const fn = new Function("COLL_ES", "sucDe", `${m[1].replace(/\\\\/g, "\\")}; return pgAQuien;`)(
+    new Intl.Collator("es"), (id: string) => ({ n: id === "tsl" ? "TRASLASIERRA" : id }),
+  ) as (tipo: string, rubro: string, prvs: string[], destinos: unknown[]) => { v: string; d?: string }[];
+  const prvs = ["Griferías Inventadas", "Caños SA", "Caños SA", ""];
+  const dest = [LUZ, DUENO, { nombre: "El colegio", tipo: "personal", rubro: "", sucursal: "" }];
+  assert.deepEqual(fn("pago-proveedor", "", prvs, dest).map((x) => x.v), ["Caños SA", "Griferías Inventadas"]);
+  assert.deepEqual(fn("gasto", "", prvs, dest).map((x) => x.v), ["Cooperativa de luz", "PEREZ DUEÑO DEL LOCAL"]);
+  assert.deepEqual(fn("gasto", "Alquiler", prvs, dest).map((x) => [x.v, x.d]), [
+    ["PEREZ DUEÑO DEL LOCAL", "Alquiler · TRASLASIERRA"],
+    ["Cooperativa de luz", "Luz"],
+  ]);
+  assert.deepEqual(fn("personal", "", prvs, dest).map((x) => x.v), ["El colegio"]);
 });

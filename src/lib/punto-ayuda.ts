@@ -501,6 +501,7 @@ export const AYUDA: TemaAyuda[] = [
     pasos: [
       "Para anotar una factura de compra: en **Proveedores**, **Editar** el proveedor, **Facturas del proveedor** y **Cargar la factura**.",
       "En **Agenda de pagos**, **Nuevo pago** y **Agendar**: queda con su fecha.",
+      "Si es un **gasto** (alquiler, luz, impuestos), en **Qué es** elegí Gasto del negocio: **A quién se paga** muestra la lista de los gastos, aparte de los proveedores. Si no está, escribilo y queda agregado.",
       "Cuando lo pagás, **Pagar** y **Marcar pagado**.",
     ],
     ojo: [

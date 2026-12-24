@@ -255,6 +255,76 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
   };
 }
 
+/**
+ * V.0.12.148. Damián, 24/12/2026: "en a quién se paga debería agregarse... creo
+ * que debería separar lo que es proveedores de gastos". A quién se le pagan los
+ * gastos: una lista aparte de la de proveedores, con su rubro y la razón social
+ * que lo paga ("" = cualquiera).
+ */
+export interface Destino {
+  nombre: string;
+  tipo: "gasto" | "personal";
+  rubro: string;
+  sucursal: string;
+}
+export const DESTINOS_MAXIMO = 300;
+const sinTildes = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const mismoDestino = (a: Pick<Destino, "nombre" | "tipo">, b: Pick<Destino, "nombre" | "tipo">) =>
+  a.tipo === b.tipo && sinTildes(a.nombre) === sinTildes(b.nombre);
+const enOrden = (l: Destino[]) => l.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+export function limpiarDestino(x: unknown): Destino | string {
+  if (!x || typeof x !== "object") return "No entendí a quién se le paga.";
+  const o = x as Record<string, unknown>;
+  const nombre = texto(o.nombre, 120);
+  if (!nombre) return "Escribí a quién se le paga.";
+  if (o.tipo !== "gasto" && o.tipo !== "personal") return "Elegí si es un gasto del negocio o uno personal.";
+  const sucursal = o.sucursal == null ? "" : String(o.sucursal);
+  if (sucursal && !(SUCURSALES_PAGO as readonly string[]).includes(sucursal)) return "No reconozco esa razón social.";
+  return { nombre, tipo: o.tipo, rubro: o.tipo === "gasto" ? texto(o.rubro, 40) : "", sucursal };
+}
+
+/** Lo guardado en la configuración. null = todavía no hay nada (o no se lee). */
+export function destinosGuardados(valor: string): Destino[] | null {
+  let l: unknown;
+  try {
+    l = JSON.parse(valor);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(l)) return null;
+  return l.map(limpiarDestino).filter((d): d is Destino => typeof d !== "string");
+}
+
+/** Suma los de los gastos recién agendados. El que ya está queda como estaba. */
+export function sumarDestinos(
+  lista: readonly Destino[],
+  pagos: readonly Pick<DatosPago, "proveedor" | "tipo" | "rubro" | "sucursal">[],
+): Destino[] {
+  const l = [...lista];
+  for (const p of pagos) {
+    const d = limpiarDestino({ nombre: p.proveedor, tipo: p.tipo, rubro: p.rubro, sucursal: p.sucursal });
+    if (typeof d === "string" || l.length >= DESTINOS_MAXIMO || l.some((x) => mismoDestino(x, d))) continue;
+    l.push(d);
+  }
+  return enOrden(l);
+}
+
+/** Gerencia agrega (antes = null), cambia o quita (nuevo = null) uno. */
+export function cambiarDestino(
+  lista: readonly Destino[],
+  antes: Pick<Destino, "nombre" | "tipo"> | null,
+  nuevo: Destino | null,
+): Destino[] | string {
+  if (antes && !lista.some((x) => mismoDestino(x, antes))) return `${antes.nombre} ya no está en la lista: volvé a abrirla.`;
+  const resto = antes ? lista.filter((x) => !mismoDestino(x, antes)) : [...lista];
+  if (!nuevo) return antes ? resto : "Falta a quién quitar de la lista.";
+  if (resto.some((x) => mismoDestino(x, nuevo))) return `${nuevo.nombre} ya está en la lista.`;
+  if (resto.length >= DESTINOS_MAXIMO) return `La lista llega hasta ${DESTINOS_MAXIMO}: quitá alguno que no se use.`;
+  return enOrden([...resto, nuevo]);
+}
+
 /** Lo que viene de la pagina para cargar un pago. String = el error. */
 export function limpiarPedidoPago(x: unknown): PedidoPago | string {
   if (!x || typeof x !== "object") return "No entendí el pago.";

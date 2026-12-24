@@ -11,19 +11,24 @@ import {
   cargarPagos,
   deshacerPago,
   guardarAvisarGeneral,
+  guardarDestinos,
   leerAvisarGeneral,
+  leerDestinos,
   listarPagos,
   ocultoPara,
   pagarPago,
   pagoPorId,
   pagosPorIds,
   pendientesParaAviso,
+  recordarDestinos,
 } from "@/lib/punto-pagos";
 import {
   type Pago,
+  cambiarDestino,
   hoyAR,
   limpiarAvisarGeneral,
   limpiarCambioPago,
+  limpiarDestino,
   limpiarExcelPagos,
   limpiarPedidoPagar,
   limpiarPedidoPago,
@@ -59,6 +64,8 @@ import { quienEntra } from "../clave";
 //   - "excel-revisar" {filas}: V.0.12.85, los renglones del Excel de la agenda
 //     -> la revisión (qué cambia, qué es nuevo, qué está mal). No guarda nada.
 //   - "excel" {cambios, nuevos}: lo tildado de esa revisión, todo o nada.
+//   - "destino" {antes, nuevo}: V.0.12.148, a quién se le pagan los gastos:
+//     agrega (antes null), cambia o quita (nuevo null). Solo Gerencia.
 //   - "anular" {id, version, motivo}: uno pendiente que no se va a pagar.
 //   - "facturas" {id, version, facturas}: V.0.12.74, los números de las
 //     facturas del proveedor que paga (pendiente o pagado; no mueve plata).
@@ -156,8 +163,8 @@ export async function GET(req: Request): Promise<Response> {
     }
     if (!tiene) return json({ error: "Tu usuario no tiene la agenda de pagos. Pedíselo a quien administra los usuarios." });
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
-    const [lista, cuentas, rubros, avisarGeneral] = await Promise.all([
-      listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerAvisarGeneral(),
+    const [lista, cuentas, rubros, avisarGeneral, destinos] = await Promise.all([
+      listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerAvisarGeneral(), leerDestinos(),
     ]);
     const pagos = lista.pagos.filter((p) => !oculto(yo, p));
     return json({
@@ -167,6 +174,9 @@ export async function GET(req: Request): Promise<Response> {
       quienes: quienesAviso(pagos, hoy),
       // V.0.12.66: los rubros para agendar un gasto.
       rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
+      // V.0.12.148: a quién se le pagan los gastos, aparte de los proveedores
+      // (con la misma regla: lo de Gerencia y lo de otra razón social, no).
+      destinos: destinos.filter((d) => !oculto(yo, d) && !(d.sucursal && otraSucursal(yo, d.sucursal))),
       // Solo lo que hace falta para elegir (sin saldos).
       cuentas: cuentasPara(yo, cuentas).map(({ id, sucursal, tipo, nombre, banco }) => ({ id, sucursal, tipo, nombre, banco })),
       puedeTodo: puedeTodo(yo),
@@ -237,6 +247,32 @@ export async function POST(req: Request): Promise<Response> {
       return json({ ok: true, ...r });
     }
 
+    // V.0.12.148: Gerencia agrega, cambia o quita a quién se le pagan los
+    // gastos. No toca ningún pago.
+    if (cuerpo.accion === "destino") {
+      if (!puedeTodo(yo)) return json({ error: "La lista de a quién se le pagan los gastos la cambia Gerencia." });
+      const antes = cuerpo.antes == null ? null : limpiarDestino(cuerpo.antes);
+      const nuevo = cuerpo.nuevo == null ? null : limpiarDestino(cuerpo.nuevo);
+      if (typeof antes === "string") return json({ error: antes });
+      if (typeof nuevo === "string") return json({ error: nuevo });
+      if (nuevo?.rubro) {
+        const rb = await rubroValido(yo, nuevo.rubro);
+        if (typeof rb !== "string") return json(rb);
+        nuevo.rubro = rb;
+      }
+      const l = cambiarDestino(await leerDestinos(), antes, nuevo);
+      if (typeof l === "string") return json({ error: l });
+      await guardarDestinos(l);
+      const quienEs = (d: { nombre: string; rubro: string; sucursal: string }) =>
+        [d.nombre, d.rubro, d.sucursal ? nombreSucursalPunto(d.sucursal) : ""].filter(Boolean).join(" · ");
+      await registrar(
+        `Punto: ${!antes ? "agregó" : nuevo ? "cambió" : "quitó"} a quién se le paga un gasto`,
+        [antes ? quienEs(antes) : "", nuevo ? quienEs(nuevo) : ""].filter(Boolean).join(" → "),
+        quien,
+      );
+      return json({ ok: true, destinos: l });
+    }
+
     if (cuerpo.accion === "cargar") {
       // V.0.12.69: sin decir cuándo avisar, el aviso general.
       if (cuerpo.avisar == null || cuerpo.avisar === "") cuerpo.avisar = await leerAvisarGeneral();
@@ -259,6 +295,7 @@ export async function POST(req: Request): Promise<Response> {
             ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}`,
           quien,
         );
+      if (!r.yaEstaba) await recordarDestinos([p]);
       return json({ ok: true, ...r });
     }
 
@@ -283,6 +320,7 @@ export async function POST(req: Request): Promise<Response> {
         antes.proveedor !== r.proveedor ? `proveedor ${antes.proveedor} → ${r.proveedor}` : "",
       ].filter(Boolean);
       await registrar("Punto: cambió un pago agendado", `${quePago(r)}${cambios.length ? ` · ${cambios.join(" · ")}` : ""}`, quien);
+      await recordarDestinos([c]);
       return json({ ok: true, pago: r });
     }
 
@@ -332,6 +370,7 @@ export async function POST(req: Request): Promise<Response> {
       if (r.agendados)
         for (const n of x.nuevos)
           await registrar(`Punto: agendó ${queEs(n)} (por Excel)`, `${quePago({ ...n, cuota: 1 })} · ${pesosTxt(n.monto)} · ${nombreSucursalPunto(n.sucursal)}`, quien);
+      await recordarDestinos([...x.cambios, ...x.nuevos]);
       return json({ ok: true, ...r });
     }
 

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.147";
+export const APP_VERSION = "V.0.12.148";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.148",
+    date: "2026-12-24",
+    changes: [
+      "Agendar un pago: los gastos van separados de los proveedores. En un gasto, «A quién se paga» muestra su propia lista (primero los del rubro elegido) y al elegir uno completa el rubro y quién lo paga. Lo que se escribe a mano queda agregado.",
+      "Gerencia agrega, cambia o quita de esa lista desde la misma ventana o desde Cuentas y gastos → A quién se le pagan los gastos.",
+    ],
+  },
   {
     version: "V.0.12.147",
     date: "2026-12-24",
