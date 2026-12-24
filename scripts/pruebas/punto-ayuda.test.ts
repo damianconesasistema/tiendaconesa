@@ -115,3 +115,15 @@ test("la ayuda explica el fichero de empleados, a cada uno lo suyo", () => {
   assert.ok(punto.includes('t.empleados === "gerencia" ? emAcceso() === "gerencia" : t.empleados ? !!emAcceso() :'), "la página lo muestra solo con el acceso");
   assert.match(textos(AYUDA.find((x) => x.id === "usuarios")!).join(" "), /Fichero de empleados/, "usuarios: falta cómo se da el acceso");
 });
+
+// V.0.12.153: los sueldos son de Gerencia. El que no tiene Cuentas y gastos no
+// ve el tema, y en los demas temas de la agenda no se nombran.
+test("la ayuda explica los sueldos, solo al que ve Cuentas y gastos", () => {
+  const t = AYUDA.find((x) => x.id === "sueldos");
+  assert.ok(t);
+  assert.deepEqual(t.permisos, ["cuentas"]);
+  const s = JSON.stringify(t);
+  for (const que of ["**Personas y montos**", "sábado", "del 1 al 10", "recibo", "**Pagar**"]) assert.ok(s.includes(que), "falta: " + que);
+  const pagos = AYUDA.find((x) => x.id === "pagos");
+  assert.doesNotMatch(JSON.stringify(pagos), /sueldo/i);
+});

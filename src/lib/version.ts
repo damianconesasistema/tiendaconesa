@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.152";
+export const APP_VERSION = "V.0.12.153";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.153",
+    date: "2026-12-24",
+    changes: [
+      "Gerencia → Cuentas y gastos: apartado nuevo de Sueldos, que sigue la sucursal de arriba. En «Personas y montos» se carga a cada uno con lo que cobra.",
+      "En Traslasierra los sueldos van por semana: una columna por sábado (4 o 5, según el mes), con lo que cobra cada persona, el total de cada sábado y el del mes. Avisa desde el viernes.",
+      "En CONESA SRL y SANITARIOS CNC van por mes, para pagar del 1 al 10, y se puede adjuntar el recibo de cada uno, al pagar o después. Avisa del 1 al 10.",
+      "Se pagan todos juntos o de a uno, eligiendo la cuenta: queda como gasto de Sueldos. Si una semana alguien cobra distinto o no cobra, se cambia solo esa semana.",
+      "En la agenda, el aviso de arriba, el del celular y el calendario, los sueldos van en un solo renglón por día de pago, con cuántas personas son y el total. El detalle por persona lo ve solo Gerencia.",
+    ],
+  },
   {
     version: "V.0.12.152",
     date: "2026-12-24",

@@ -41,6 +41,8 @@ import {
 } from "@/lib/punto-pagos-reglas";
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
 import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarAviso, recibeAvisos } from "@/lib/punto-push";
+import { sueldosAlDia } from "@/lib/punto-sueldos";
+import { juntarSueldos } from "@/lib/punto-sueldos-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { limpiarSuscripcion } from "@/lib/web-push";
 import { quienEntra } from "../clave";
@@ -155,7 +157,8 @@ export async function GET(req: Request): Promise<Response> {
       // notificaciones las ven los usuarios gerencia para arriba, el resto
       // no"); la agenda la sigue viendo el que tiene el permiso.
       if (!tiene || !puedePunto(yo.permisos, "gerencia")) return json({ aviso: null, hoy });
-      const pend = (await pendientesParaAviso(yo.sucursales)).filter((p) => !oculto(yo, p));
+      await sueldosAlDia(hoy);
+      const pend = juntarSueldos((await pendientesParaAviso(yo.sucursales)).filter((p) => !oculto(yo, p)));
       return json({ aviso: resumenAgenda(pend, hoy), quienes: quienesAviso(pend, hoy), hoy });
     }
     // V.0.12.72: la clave para prender los avisos en el celular.
@@ -165,10 +168,12 @@ export async function GET(req: Request): Promise<Response> {
     }
     if (!tiene) return json({ error: "Tu usuario no tiene la agenda de pagos. Pedíselo a quien administra los usuarios." });
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
+    await sueldosAlDia(hoy);
     const [lista, cuentas, rubros, rubrosPersonales, avisarGeneral, destinos] = await Promise.all([
       listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerRubros("personal"), leerAvisarGeneral(), leerDestinos(),
     ]);
-    const pagos = lista.pagos.filter((p) => !oculto(yo, p));
+    // V.0.12.153: los sueldos de un mismo día, en un solo renglón.
+    const pagos = juntarSueldos(lista.pagos.filter((p) => !oculto(yo, p)));
     return json({
       pagos,
       truncado: lista.truncado,

@@ -27,6 +27,7 @@ import {
   sumarDestinos,
   tipoMovimientoDe,
 } from "@/lib/punto-pagos-reglas";
+import { GRUPO_SUELDOS } from "@/lib/punto-sueldos-reglas";
 
 // La agenda de pagos a proveedores en la base (migracion 60, V.0.11.257).
 // Las reglas (que se acepta, las cuotas, que vence) estan en
@@ -133,8 +134,9 @@ export async function pendientesParaAviso(sucursales: readonly string[] | null) 
     where: { estado: "pendiente", ...deSucursales(sucursales) },
     // V.0.11.284: con el proveedor, para nombrarlo en el aviso.
     // V.0.12.66: con el tipo y el rubro, para no avisarle a cualquiera de un gasto de Gerencia.
-    select: { estado: true, vence: true, avisar: true, monto: true, proveedor: true, tipo: true, rubro: true },
-  }) as Promise<{ estado: EstadoPago; vence: string; avisar: number; monto: number; proveedor: string; tipo: TipoAgenda; rubro: string }[]>;
+    // V.0.12.153: con el grupo y la sucursal, para juntar los sueldos de un mismo día.
+    select: { estado: true, vence: true, avisar: true, monto: true, proveedor: true, tipo: true, rubro: true, grupo: true, sucursal: true },
+  }) as Promise<{ estado: EstadoPago; vence: string; avisar: number; monto: number; proveedor: string; tipo: TipoAgenda; rubro: string; grupo: string; sucursal: string }[]>;
 }
 
 export async function pagoPorId(id: string): Promise<Pago | null> {
@@ -271,7 +273,11 @@ export async function leerAvisarGeneral(): Promise<number> {
 export async function guardarAvisarGeneral(n: number, aplicar: boolean): Promise<{ avisar: number; cambiados: number }> {
   await prisma.setting.upsert({ where: { key: CLAVE_AVISAR }, create: { key: CLAVE_AVISAR, value: String(n) }, update: { value: String(n) } });
   const r = aplicar
-    ? await prisma.puntoPago.updateMany({ where: { estado: "pendiente", avisar: { not: n } }, data: { avisar: n, version: { increment: 1 } } })
+    ? await prisma.puntoPago.updateMany({
+        // V.0.12.153: los sueldos avisan siempre igual (el viernes; del 1 al 10).
+        where: { estado: "pendiente", avisar: { not: n }, NOT: { grupo: { startsWith: GRUPO_SUELDOS } } },
+        data: { avisar: n, version: { increment: 1 } },
+      })
     : { count: 0 };
   return { avisar: n, cambiados: r.count };
 }
@@ -286,7 +292,7 @@ export async function leerDestinos(): Promise<Destino[]> {
   const l = f ? destinosGuardados(f.value) : null;
   if (l) return l;
   const viejos = await prisma.puntoPago.findMany({
-    where: { tipo: { in: ["gasto", "personal"] }, estado: { not: "anulado" } },
+    where: { tipo: { in: ["gasto", "personal"] }, estado: { not: "anulado" }, NOT: { grupo: { startsWith: GRUPO_SUELDOS } } },
     select: { proveedor: true, tipo: true, rubro: true, sucursal: true },
     orderBy: { creadoEn: "desc" },
     take: 1000,
@@ -350,6 +356,9 @@ export async function pagarPago(
   adjunto: { tipo: string; nombre: string; datos: Buffer } | null = null,
   /** V.0.12.71: el comprobante de cada eCheq (pp.partes), en el mismo orden. */
   adjuntosPartes: ({ tipo: string; nombre: string; datos: Buffer } | null)[] = [],
+  /** V.0.12.153: un sueldo. Lo que se paga es lo que tocaba: el agendado queda
+   *  en ese monto y no deja un resto. */
+  montoFinal = false,
 ): Promise<{ pago: Pago; resto: Pago | null; siguiente?: Pago | null; yaEstaba: boolean } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: pp.id } });
   if (!antes) return "Ese pago ya no está.";
@@ -364,7 +373,7 @@ export async function pagarPago(
   // un eCheq va el dia que se debita (hasta entonces no baja el saldo).
   const fecha = pp.cobro ? new Date(pp.cobro + "T15:00:00Z") : pp.dia ? new Date(pp.dia + "T15:00:00Z") : new Date();
   const debita = pp.cobro ? `se debita el ${pp.cobro.split("-").reverse().join("/")}` : "";
-  const resto = restoDe(antes.monto, pp.monto);
+  const resto = montoFinal ? 0 : restoDe(antes.monto, pp.monto);
   try {
     return await prisma.$transaction(async (tx) => {
       const r = await tx.puntoPago.updateMany({
@@ -375,6 +384,7 @@ export async function pagarPago(
           pagadoEn: new Date(),
           pagadoPor: quien,
           montoPagado: pp.monto,
+          ...(montoFinal ? { monto: pp.monto } : {}),
           cuentaId: cuenta?.id ?? null,
           marcaPago: pp.idLocal,
           version: { increment: 1 },

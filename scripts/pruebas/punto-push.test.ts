@@ -40,7 +40,7 @@ const M = {
       update: async () => ({}),
     },
   },
-  pendientes: async () => [{}],
+  pendientes: async () => [{ grupo: "pg-de-prueba" }],
   yo: async (usuario: string) => {
     if (usuario === M.roto) throw new Error("se cortó la base");
     return { usuario, permisos: null, sucursales: null, empleados: "gerencia" };
@@ -64,6 +64,7 @@ const FALSOS: Record<string, string> = {
   "@/lib/punto-pagos": "export const ocultoPara = () => false; export const pendientesParaAviso = M.pendientes;",
   "@/lib/punto-pagos-reglas": "export const avisoPush = () => ({ titulo: 'Pagos', cuerpo: '' });",
   "@/lib/punto-permisos": "export const puedePunto = () => true;",
+  "@/lib/punto-sueldos": "export const sueldosAlDia = async () => {};",
   "@/lib/punto-yo": "export const yoDeUsuario = M.yo;",
   "@/lib/usuarios": "export const sigueActivo = async () => true;",
   "@/lib/web-push": "export const clavesVapidNuevas = () => ({}), limpiarSuscripcion = (x) => x, mandarPush = M.mandar;",

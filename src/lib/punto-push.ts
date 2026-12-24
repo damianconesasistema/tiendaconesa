@@ -7,6 +7,8 @@ import { avisoCumples } from "@/lib/punto-empleados-reglas";
 import { ocultoPara, pendientesParaAviso } from "@/lib/punto-pagos";
 import { avisoPush } from "@/lib/punto-pagos-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
+import { sueldosAlDia } from "@/lib/punto-sueldos";
+import { juntarSueldos } from "@/lib/punto-sueldos-reglas";
 import { yoDeUsuario } from "@/lib/punto-yo";
 import { sigueActivo } from "@/lib/usuarios";
 import { type ClavesVapid, type Suscripcion, clavesVapidNuevas, limpiarSuscripcion, mandarPush } from "@/lib/web-push";
@@ -99,7 +101,8 @@ export async function borrarSuscripcion(endpoint: string): Promise<number> {
 async function avisoDe(usuario: string, hoy: string): Promise<{ titulo: string; cuerpo: string } | null | "sin permiso"> {
   const yo = await yoDeUsuario(usuario);
   if (!yo || !recibeAvisos(yo.permisos)) return "sin permiso";
-  const pend = (await pendientesParaAviso(yo.sucursales)).filter((p) => !ocultoPara(yo.permisos, p));
+  await sueldosAlDia(hoy);
+  const pend = juntarSueldos((await pendientesParaAviso(yo.sucursales)).filter((p) => !ocultoPara(yo.permisos, p)));
   return avisoPush(pend, hoy);
 }
 

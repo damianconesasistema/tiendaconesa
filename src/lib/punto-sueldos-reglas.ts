@@ -1,0 +1,295 @@
+// Los sueldos (V.0.12.153). Damián, 24/12/2026: "en Traslasierra, un apartado
+// de la parte de gastos, que es sueldo, y los sueldos se pagan semanalmente
+// todos los sábados... algunos meses tenés 4 sábados o tenés 5... Necesito que
+// sea recordatorio para todos los sábados y el monto que se va a pagar a cada
+// una de las personas". "En CONESA SRL y SANITARIOS CNC los sueldos son
+// mensuales con recibo de sueldos y se cobran del 1 al 10".
+//
+// Cada sueldo es un pago más de la agenda (gasto, rubro Sueldos): por eso
+// avisa, entra en el calendario y, al pagarlo, baja de la cuenta. Aca estan las
+// cuentas de fechas, la lista de personas y como se juntan para mostrarlos.
+// Sin base ni pantalla: lo prueba scripts/pruebas/punto-sueldos.test.ts.
+
+export const RUBRO_SUELDOS = "Sueldos";
+export const PERSONAS_MAXIMO = 200;
+const MONTO_MAXIMO = 1e10;
+const UN_DIA = 24 * 60 * 60 * 1000;
+const NOMBRES: Record<string, string> = { srl: "CONESA SRL", cnc: "SANITARIOS CNC", tsl: "TRASLASIERRA" };
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+export type PersonaSueldo = {
+  id: string;
+  nombre: string;
+  sucursal: string;
+  /** Lo que cobra por semana (Traslasierra) o por mes (Buenos Aires). */
+  monto: number;
+  /** El primer día de pago que le toca (un sábado, o el 10 del mes). */
+  desde: string;
+  /** El último; null = sigue. */
+  hasta: string | null;
+};
+
+const cent = (n: number) => Math.round((Number(n) || 0) * 100);
+const dosCifras = (n: number) => String(n).padStart(2, "0");
+const masDias = (dia: string, n: number) => new Date(Date.parse(dia + "T12:00:00Z") + n * UN_DIA).toISOString().slice(0, 10);
+const masMeses = (mes: string, n: number): string => {
+  const [a, m] = mes.split("-").map(Number);
+  const t = a * 12 + (m - 1) + n;
+  return `${Math.floor(t / 12)}-${dosCifras((t % 12) + 1)}`;
+};
+const diaTxt = (d: string) => d.split("-").reverse().join("/");
+const texto = (x: unknown, max: number): string =>
+  typeof x === "string" ? x.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "";
+const plano = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+export const esMes = (x: unknown): x is string => typeof x === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(x);
+export const esSucursalSueldo = (x: unknown): x is string => typeof x === "string" && x in NOMBRES;
+
+// ------------------------------------------------------------- las fechas
+export type ModoSueldo = "semanal" | "mensual";
+export const modoDe = (sucursal: string): ModoSueldo => (sucursal === "tsl" ? "semanal" : "mensual");
+
+export function sabadosDelMes(mes: string): string[] {
+  const [a, m] = mes.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const l: string[] = [];
+  for (let d = 1; d <= ultimo; d++) if (new Date(Date.UTC(a, m - 1, d)).getUTCDay() === 6) l.push(`${mes}-${dosCifras(d)}`);
+  return l;
+}
+/** Los días de pago de los sueldos de ese mes: sus sábados, o el 10 del mes siguiente. */
+export const vencimientosDelMes = (sucursal: string, mes: string): string[] =>
+  modoDe(sucursal) === "semanal" ? sabadosDelMes(mes) : [`${masMeses(mes, 1)}-10`];
+/** El mes del sueldo que se paga ese día. */
+export const mesDelPago = (sucursal: string, vence: string): string =>
+  modoDe(sucursal) === "semanal" ? vence.slice(0, 7) : masMeses(vence.slice(0, 7), -1);
+/** Desde cuándo avisa: el viernes; o del 1 al 10. */
+const avisarDe = (sucursal: string) => (modoDe(sucursal) === "semanal" ? 1 : 9);
+
+/** El mes que toca pagar (el del primer día de pago desde hoy). */
+export function mesPorDefecto(sucursal: string, hoy: string): string {
+  const este = hoy.slice(0, 7);
+  return [masMeses(este, -1), este, masMeses(este, 1)].find((m) => vencimientosDelMes(sucursal, m).some((d) => d >= hoy)) ?? este;
+}
+export function conceptoSueldo(sucursal: string, vence: string): string {
+  if (modoDe(sucursal) === "semanal") return `Sueldo del sábado ${diaTxt(vence)}`;
+  const [a, m] = mesDelPago(sucursal, vence).split("-");
+  return `Sueldo de ${MESES[Number(m) - 1]} ${a}`;
+}
+/** Los días de pago para elegir desde o hasta cuándo cobra: el anterior y los que vienen. */
+export function fechasParaElegir(sucursal: string, hoy: string): string[] {
+  const este = hoy.slice(0, 7);
+  const todos = [-2, -1, 0, 1, 2].flatMap((n) => vencimientosDelMes(sucursal, masMeses(este, n)));
+  const i = todos.findIndex((d) => d >= hoy);
+  return todos.slice(Math.max(0, i - 1), i + (modoDe(sucursal) === "semanal" ? 5 : 2));
+}
+
+// ------------------------------------------------------- lo que se agenda
+const MARCA = "sueldo-";
+export const esSueldo = (grupo: string): boolean => grupo.startsWith(MARCA);
+export const grupoSueldo = (personaId: string, vence: string): string => `${MARCA}${personaId}-${vence}`;
+export const GRUPO_SUELDOS = MARCA;
+
+export type FilaSueldo = {
+  grupo: string;
+  proveedor: string;
+  sucursal: string;
+  concepto: string;
+  monto: number;
+  vence: string;
+  avisar: number;
+  tipo: "gasto";
+  rubro: string;
+};
+const cobraEl = (p: Pick<PersonaSueldo, "desde" | "hasta">, dia: string) => dia >= p.desde && (!p.hasta || dia <= p.hasta);
+
+/** Los sueldos que tienen que estar en la agenda: en Traslasierra, los sábados
+ *  de este mes y del que viene; en Buenos Aires, el sueldo de este mes. */
+export function filasSueldos(personas: readonly PersonaSueldo[], hoy: string): FilaSueldo[] {
+  const este = hoy.slice(0, 7);
+  const piso = masDias(hoy, -45);
+  return personas.flatMap((p) => {
+    const semanal = modoDe(p.sucursal) === "semanal";
+    return (semanal ? [-2, -1, 0, 1] : [-2, -1, 0])
+      .flatMap((n) => vencimientosDelMes(p.sucursal, masMeses(este, n)))
+      .filter((d) => d >= piso && cobraEl(p, d))
+      .map((vence) => ({
+        grupo: grupoSueldo(p.id, vence), proveedor: p.nombre, sucursal: p.sucursal, concepto: conceptoSueldo(p.sucursal, vence),
+        monto: p.monto, vence, avisar: avisarDe(p.sucursal), tipo: "gasto" as const, rubro: RUBRO_SUELDOS,
+      }));
+  });
+}
+
+// ------------------------------------------------------------ las personas
+/** Una persona nueva, como llega de la página. String = el error. */
+export function personaDe(x: unknown, hoy: string, id: string): PersonaSueldo | string {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const nombre = texto(o.nombre, 80);
+  if (nombre.length < 2) return "Escribí el nombre de la persona.";
+  if (!esSucursalSueldo(o.sucursal)) return "Elegí qué razón social le paga.";
+  const m = typeof o.monto === "number" ? o.monto : typeof o.monto === "string" && o.monto.trim() ? Number(o.monto) : Number.NaN;
+  const porCada = modoDe(o.sucursal) === "semanal" ? "por semana" : "por mes";
+  if (!Number.isFinite(m) || cent(m) <= 0 || m > MONTO_MAXIMO) return `Poné cuánto cobra ${porCada}.`;
+  if (typeof o.desde !== "string" || !fechasParaElegir(o.sucursal, hoy).includes(o.desde)) return "Elegí desde cuándo se le paga.";
+  return { id, nombre, sucursal: o.sucursal, monto: cent(m) / 100, desde: o.desde, hasta: null };
+}
+
+export function personasGuardadas(valor: string): PersonaSueldo[] {
+  let l: unknown;
+  try {
+    l = JSON.parse(valor);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(l)) return [];
+  const dia = (x: unknown) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  return l.filter(
+    (p): p is PersonaSueldo =>
+      !!p && typeof p === "object" && typeof p.id === "string" && !!p.id && typeof p.nombre === "string" && !!p.nombre &&
+      esSucursalSueldo(p.sucursal) && typeof p.monto === "number" && p.monto > 0 && dia(p.desde) && (p.hasta === null || dia(p.hasta)),
+  );
+}
+
+const enOrden = (l: PersonaSueldo[]) => l.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+const sigue = (p: PersonaSueldo, hoy: string) => !p.hasta || p.hasta >= hoy;
+type CambioPersona = { lista: PersonaSueldo[]; persona: PersonaSueldo; antes: PersonaSueldo | null };
+
+/** Agrega una persona o, con id, le cambia el nombre o el monto (la razón
+ *  social y desde cuándo cobra quedan). String = el error. */
+export function cambiarPersona(lista: readonly PersonaSueldo[], x: unknown, hoy: string, idNuevo: string): CambioPersona | string {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const antes = o.id ? (lista.find((p) => p.id === o.id && sigue(p, hoy)) ?? null) : null;
+  if (o.id && !antes) return "Esa persona ya no está en la lista: volvé a abrirla.";
+  const pide = antes
+    ? personaDe({ ...o, sucursal: antes.sucursal, desde: fechasParaElegir(antes.sucursal, hoy)[0] }, hoy, antes.id)
+    : personaDe(o, hoy, idNuevo);
+  if (typeof pide === "string") return pide;
+  const persona = antes ? { ...antes, nombre: pide.nombre, monto: pide.monto } : pide;
+  const otras = lista.filter((p) => p.id !== persona.id);
+  if (otras.some((p) => p.sucursal === persona.sucursal && sigue(p, hoy) && plano(p.nombre) === plano(persona.nombre)))
+    return `${persona.nombre} ya está en los sueldos de ${NOMBRES[persona.sucursal]}.`;
+  if (!antes && lista.length >= PERSONAS_MAXIMO) return `La lista llega hasta ${PERSONAS_MAXIMO} personas.`;
+  return { lista: enOrden([...otras, persona]), persona, antes };
+}
+
+/** La saca: desde ahora (ultimo = null) o después de ese día de pago. Queda
+ *  guardada para que se vean los meses en que cobró. */
+export function sacarPersona(lista: readonly PersonaSueldo[], id: unknown, ultimo: unknown, hoy: string): CambioPersona | string {
+  const antes = lista.find((p) => p.id === id && sigue(p, hoy));
+  if (!antes) return "Esa persona ya no está en la lista: volvé a abrirla.";
+  const elegibles = fechasParaElegir(antes.sucursal, hoy).filter((d) => d >= hoy);
+  if (ultimo != null && ultimo !== "" && !(typeof ultimo === "string" && elegibles.includes(ultimo))) return "Elegí la última fecha en que cobra.";
+  const persona = { ...antes, hasta: typeof ultimo === "string" && ultimo ? ultimo : masDias(hoy, -1) };
+  return { lista: enOrden([...lista.filter((p) => p.id !== antes.id), persona]), persona, antes };
+}
+
+// ------------------------------------------------------------- la planilla
+export type FilaPago = {
+  id: string;
+  grupo: string;
+  sucursal: string;
+  vence: string;
+  monto: number;
+  estado: "pendiente" | "pagado" | "anulado";
+  version: number;
+  montoPagado: number | null;
+  pagadoDia: string | null;
+  pagadoPor: string | null;
+  cuentaId: string | null;
+  marcaPago: string | null;
+  /** Si el movimiento tiene el recibo (o el comprobante) adjunto. */
+  recibo?: boolean;
+};
+export type CeldaSueldo =
+  | { estado: "previsto"; monto: number }
+  | (Pick<FilaPago, "id" | "version" | "monto" | "estado" | "pagadoDia" | "pagadoPor" | "cuentaId" | "marcaPago"> & { recibo: boolean });
+export type Planilla = {
+  sucursal: string;
+  modo: ModoSueldo;
+  mes: string;
+  fechas: { vence: string; total: number; pagado: number; pendientes: number }[];
+  filas: { id: string; nombre: string; celdas: (CeldaSueldo | null)[]; total: number }[];
+  total: number;
+  pagado: number;
+};
+
+/** Las personas de esa razón social contra los días de pago del mes. Lo que
+ *  todavía no está en la agenda (meses de más adelante) va como previsto. */
+export function planillaSueldos(sucursal: string, mes: string, personas: readonly PersonaSueldo[], pagos: readonly FilaPago[]): Planilla {
+  const fechas = vencimientosDelMes(sucursal, mes);
+  const de = new Map(pagos.map((p) => [p.grupo, p]));
+  const filas = enOrden(personas.filter((p) => p.sucursal === sucursal))
+    .map((p) => {
+      const celdas = fechas.map((dia): CeldaSueldo | null => {
+        const x = de.get(grupoSueldo(p.id, dia));
+        if (!x) return cobraEl(p, dia) ? { estado: "previsto", monto: p.monto } : null;
+        // Se anuló porque dejó de cobrar antes de esa fecha: no es un "no se paga".
+        if (x.estado === "anulado" && !cobraEl(p, dia)) return null;
+        return {
+          id: x.id, version: x.version, estado: x.estado, monto: x.estado === "pagado" && x.montoPagado != null ? x.montoPagado : x.monto,
+          pagadoDia: x.pagadoDia, pagadoPor: x.pagadoPor, cuentaId: x.cuentaId, marcaPago: x.marcaPago, recibo: x.recibo === true,
+        };
+      });
+      return { id: p.id, nombre: p.nombre, celdas, total: 0 };
+    })
+    .filter((f) => f.celdas.some(Boolean));
+  const suma = (l: (CeldaSueldo | null)[], si: (c: CeldaSueldo) => boolean) =>
+    l.reduce((t, c) => t + (c && c.estado !== "anulado" && si(c) ? cent(c.monto) : 0), 0) / 100;
+  const columna = (i: number) => filas.map((f) => f.celdas[i]);
+  for (const f of filas) f.total = suma(f.celdas, () => true);
+  const todas = filas.flatMap((f) => f.celdas);
+  return {
+    sucursal,
+    modo: modoDe(sucursal),
+    mes,
+    fechas: fechas.map((vence, i) => ({
+      vence,
+      total: suma(columna(i), () => true),
+      pagado: suma(columna(i), (c) => c.estado === "pagado"),
+      pendientes: columna(i).filter((c) => c?.estado === "pendiente").length,
+    })),
+    filas,
+    total: suma(todas, () => true),
+    pagado: suma(todas, (c) => c.estado === "pagado"),
+  };
+}
+
+// ------------------------------------------------- en la agenda y los avisos
+type ParaJuntar = {
+  estado: string;
+  grupo: string;
+  sucursal: string;
+  vence: string;
+  monto: number;
+  proveedor: string;
+  montoPagado?: number | null;
+  pagadoDia?: string | null;
+  cuentaId?: string | null;
+  marcaPago?: string | null;
+};
+/** Los sueldos de un mismo día de pago van en un solo renglón, sin el nombre de
+ *  cada uno; el detalle está en Sueldos. Lo anulado no va. */
+export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[]): (T & { sueldos?: number })[] {
+  const r: (T & { sueldos?: number })[] = [];
+  const de = new Map<string, T & { sueldos?: number }>();
+  for (const p of pagos) {
+    if (!esSueldo(p.grupo)) {
+      r.push(p);
+      continue;
+    }
+    if (p.estado === "anulado") continue;
+    const clave = ["sueldos", p.sucursal, p.vence, p.estado === "pagado" ? p.pagadoDia || "pagado" : "pendiente"].join("-");
+    const ya = de.get(clave);
+    if (!ya) {
+      const nuevo = { ...p, id: clave, grupo: clave, sueldos: 1, nota: "", marcaPago: null, comprobante: undefined, comprobantes: undefined };
+      de.set(clave, nuevo);
+      r.push(nuevo);
+      continue;
+    }
+    ya.sueldos = (ya.sueldos ?? 0) + 1;
+    ya.monto = (cent(ya.monto) + cent(p.monto)) / 100;
+    if (p.montoPagado != null) ya.montoPagado = (cent(ya.montoPagado ?? 0) + cent(p.montoPagado)) / 100;
+    if (ya.cuentaId !== p.cuentaId) ya.cuentaId = null;
+  }
+  for (const x of de.values()) x.proveedor = `Sueldos de ${NOMBRES[x.sucursal] ?? x.sucursal} · ${x.sueldos} ${x.sueldos === 1 ? "persona" : "personas"}`;
+  return r;
+}
