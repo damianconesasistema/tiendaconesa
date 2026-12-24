@@ -27,7 +27,7 @@ const fila = (p: Pago, cambio: Record<string, unknown> = {}) => {
   for (const [k, v] of Object.entries(cambio)) f[TIT.indexOf(k)] = v;
   return f;
 };
-const CTX = { pagos: [PAGO, LUZ, PAGADO], rubros: ["Servicios", "Alquiler"], avisar: 3, noPuede: () => null };
+const CTX = { pagos: [PAGO, LUZ, PAGADO], rubros: ["Servicios", "Alquiler"], rubrosPersonales: ["Obra social"], avisar: 3, noPuede: () => null };
 const revisar = (filas: unknown[][], ctx: Partial<typeof CTX> = {}) => {
   const r = revisarExcelPagos([TIT, ...filas], { ...CTX, ...ctx });
   assert.ok(typeof r === "object", String(r));
@@ -209,4 +209,11 @@ test("aplicar: todo o nada, sin repetidos y con tope", () => {
   assert.match(String(limpiarExcelPagos({ cambios: [], nuevos: [n, n] })), /dos veces/);
   assert.match(String(limpiarExcelPagos({ cambios: [], nuevos: [] })), /nada/i);
   assert.match(String(limpiarExcelPagos({ cambios: Array.from({ length: 501 }, (_, i) => ({ ...c, id: "p" + i })), nuevos: [] })), /500/);
+});
+
+test("V.0.12.152: en el Excel, el rubro de un gasto personal sale de la lista de los personales", () => {
+  const con = (rubro: string, tipo: string) => revisar([fila({ ...PAGO, rubro, tipo: tipo as Pago["tipo"] }, { "Código (no tocar)": "" })]);
+  assert.equal(con("OBRA SOCIAL", "personal").renglones[0].datos?.rubro, "Obra social");
+  assert.match(String(con("Obra social", "gasto").renglones[0].error), /rubros de gasto/);
+  assert.match(String(con("Fletes", "personal").renglones[0].error), /personales/);
 });

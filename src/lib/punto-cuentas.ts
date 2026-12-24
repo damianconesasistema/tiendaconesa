@@ -15,6 +15,8 @@ import {
   diaAR,
   mismoPedido,
   RUBROS_BASE,
+  RUBROS_MAXIMO,
+  RUBROS_PERSONALES_BASE,
   signoOrigen,
   type VentaCobrada,
 } from "@/lib/punto-cuentas-reglas";
@@ -395,20 +397,27 @@ export async function mostrarMovimiento(id: string): Promise<Movimiento[] | stri
   return (await prisma.puntoMovimiento.findMany({ where: { grupo: m.grupo } })).map(movimientoDe);
 }
 
+/** De qué son los rubros: del negocio o personales (V.0.12.152). */
+export type RubrosDe = "gasto" | "personal";
+const LISTA_RUBROS = {
+  gasto: { key: CLAVE_RUBROS, base: RUBROS_BASE },
+  personal: { key: "punto.rubros.personales", base: RUBROS_PERSONALES_BASE },
+} as const;
 /** Los rubros de gasto: los guardados, o los de arranque. */
-export async function leerRubros(): Promise<string[]> {
-  const f = await prisma.setting.findUnique({ where: { key: CLAVE_RUBROS } });
-  if (!f) return [...RUBROS_BASE];
+export async function leerRubros(de: RubrosDe = "gasto"): Promise<string[]> {
+  const { key, base } = LISTA_RUBROS[de];
+  const f = await prisma.setting.findUnique({ where: { key } });
+  if (!f) return [...base];
   try {
     const l = JSON.parse(f.value);
-    return Array.isArray(l) && l.every((x) => typeof x === "string") && l.length ? l : [...RUBROS_BASE];
+    return Array.isArray(l) && l.every((x) => typeof x === "string") && l.length ? l : [...base];
   } catch {
-    return [...RUBROS_BASE];
+    return [...base];
   }
 }
 
 /** Guarda la lista de rubros (sin repetidos ni vacios, sin < >, hasta 60). */
-export async function guardarRubros(lista: unknown[]): Promise<string[] | string> {
+export async function guardarRubros(lista: unknown[], de: RubrosDe = "gasto"): Promise<string[] | string> {
   const vistos = new Set<string>();
   const limpia: string[] = [];
   for (const x of lista) {
@@ -419,9 +428,9 @@ export async function guardarRubros(lista: unknown[]): Promise<string[] | string
     limpia.push(t);
   }
   if (!limpia.length) return "Dejá al menos un rubro.";
-  const value = JSON.stringify(limpia.slice(0, 60));
-  await prisma.setting.upsert({ where: { key: CLAVE_RUBROS }, create: { key: CLAVE_RUBROS, value }, update: { value } });
-  return limpia.slice(0, 60);
+  const { key } = LISTA_RUBROS[de], value = JSON.stringify(limpia.slice(0, RUBROS_MAXIMO));
+  await prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+  return limpia.slice(0, RUBROS_MAXIMO);
 }
 
 /** El dia de hoy en Argentina. */

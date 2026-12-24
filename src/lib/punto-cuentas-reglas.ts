@@ -41,6 +41,27 @@ export const RUBROS_BASE: readonly string[] = [
 ];
 
 /**
+ * V.0.12.152. Damián, 24/12/2026: "Internet se paga en el negocio y en la casa
+ * como gasto personal... quiero que me lo diferencies" y "agregame obra social
+ * como gasto personal". Los rubros de los gastos personales, aparte de los del
+ * negocio (también se pueden agregar y cambiar en Gerencia).
+ */
+export const RUBROS_PERSONALES_BASE: readonly string[] = [
+  "Obra social", "Internet y teléfono", "Luz", "Gas", "Agua", "Impuestos", "Colegio", "Tarjeta", "Varios",
+];
+export const RUBROS_MAXIMO = 60;
+/** Un rubro escrito a mano, sumado a la lista. Si ya estaba (sin mirar
+ *  mayúsculas ni tildes), queda el que estaba. String = el error. */
+export function sumarRubro(lista: readonly string[], nombre: unknown): { rubro: string; rubros: string[]; nuevo: boolean } | string {
+  const rubro = texto(nombre, 40);
+  if (!rubro) return "Escribí el nombre del rubro.";
+  const ya = lista.find((x) => llaveRubro(x) === llaveRubro(rubro));
+  if (ya) return { rubro: ya, rubros: [...lista], nuevo: false };
+  if (lista.length >= RUBROS_MAXIMO) return `La lista de rubros llega hasta ${RUBROS_MAXIMO}: sacá alguno que no se use.`;
+  return { rubro, rubros: [...lista, rubro], nuevo: true };
+}
+
+/**
  * V.0.12.15. Damián: "sueldos y alquiler no lo muestres a vendedor, solo a
  * gerencia; honorarios del contador, cargas sociales, etc.". Estos los anota y
  * los ve solo Gerencia; la caja anota los gastos del día (fletes, nafta...).

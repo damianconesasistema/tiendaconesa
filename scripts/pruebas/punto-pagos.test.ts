@@ -25,6 +25,7 @@ import {
   sumarDestinos,
   sumarDias,
 } from "../../src/lib/punto-pagos-reglas.ts";
+import { RUBROS_BASE, RUBROS_PERSONALES_BASE, sumarRubro } from "../../src/lib/punto-cuentas-reglas.ts";
 
 const BASE = {
   idLocal: "pg-abc123",
@@ -360,8 +361,8 @@ test("V.0.12.148: un destino de gasto se limpia, y lo que está mal se rechaza",
   assert.deepEqual(limpiarDestino({ nombre: "  Perez <b>  dueño ", tipo: "gasto", rubro: "Alquiler", sucursal: "tsl" }), {
     nombre: "Perez b dueño", tipo: "gasto", rubro: "Alquiler", sucursal: "tsl",
   });
-  assert.deepEqual(limpiarDestino({ nombre: "El colegio", tipo: "personal", rubro: "Alquiler" }), {
-    nombre: "El colegio", tipo: "personal", rubro: "", sucursal: "",
+  assert.deepEqual(limpiarDestino({ nombre: "El colegio", tipo: "personal", rubro: "Colegio" }), {
+    nombre: "El colegio", tipo: "personal", rubro: "Colegio", sucursal: "",
   });
   assert.equal(typeof limpiarDestino({ nombre: " ", tipo: "gasto" }), "string");
   assert.equal(typeof limpiarDestino({ nombre: "x", tipo: "pago-proveedor" }), "string");
@@ -501,4 +502,61 @@ test("V.0.12.151: estando en Traslasierra, un pago lo paga siempre Traslasierra;
   assert.equal(ids(de(todas, "cnc", null)), "srl,cnc,tsl");
   // El que no tiene Traslasierra sigue con las suyas.
   assert.equal(ids(de([{ id: "srl" }, { id: "cnc" }], "tsl", null)), "srl,cnc");
+});
+
+test("V.0.12.152: la agenda va en tres partes: proveedores, gastos del negocio (por rubro) y gastos personales", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[secpg:ini\] \*\/([\s\S]*?)\/\* \[secpg:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [secpg]");
+  type Sec = { k: string; n: number; tot: number; grupos: { n: string; l: unknown[]; tot: number }[] };
+  const partes = new Function("COLL_ES", `${m[1].replace(/\\\\/g, "\\")}; return pgSecciones;`)(new Intl.Collator("es")) as
+    (lista: unknown[], montoDe: (p: { monto: number }) => number, conPersonal: boolean, tipo: string) => Sec[];
+  const l = [
+    { tipo: "gasto", rubro: "Luz", monto: 200.1 }, { tipo: "personal", rubro: "", monto: 50 }, { tipo: "pago-proveedor", rubro: "", monto: 1000 },
+    { tipo: "gasto", rubro: "Internet y teléfono", monto: 35.2 }, { tipo: "gasto", rubro: "Luz", monto: 100 },
+  ];
+  const r = partes(l, (p) => p.monto, true, "");
+  assert.deepEqual(r.map((s) => [s.k, s.n, s.tot]), [["pago-proveedor", 1, 1000], ["gasto", 3, 335.3], ["personal", 1, 50]]);
+  assert.deepEqual(r[1].grupos.map((g) => [g.n, g.l.length, g.tot]), [["Internet y teléfono", 1, 35.2], ["Luz", 2, 300.1]]);
+  // La parte vacía está igual (para saber que no hay); la personal, solo si la ve Gerencia.
+  assert.deepEqual(partes([l[2]], (p) => p.monto, true, "").map((s) => s.n), [1, 0, 0]);
+  assert.deepEqual(partes([l[2]], (p) => p.monto, false, "").map((s) => s.k), ["pago-proveedor", "gasto"]);
+  assert.deepEqual(partes(l, (p) => p.monto, true, "personal").map((s) => s.k), ["personal"]);
+});
+
+test("V.0.12.152: el Internet de la casa es un gasto personal con su rubro, aparte del Internet del negocio", () => {
+  const base = { idLocal: "carga-123456", proveedor: "Internet (prueba)", sucursal: "tsl", monto: 100, vence: "2027-01-10", rubro: "Internet y teléfono" };
+  const casa = limpiarPedidoPago({ ...base, tipo: "personal" }), negocio = limpiarPedidoPago({ ...base, tipo: "gasto" });
+  assert.ok(typeof casa === "object" && casa.tipo === "personal" && casa.rubro === "Internet y teléfono");
+  assert.ok(typeof negocio === "object" && negocio.tipo === "gasto" && negocio.rubro === "Internet y teléfono");
+  // Un pago a proveedor nunca lleva rubro; un gasto del negocio lo necesita.
+  const prv = limpiarPedidoPago({ ...base, tipo: "pago-proveedor" });
+  assert.ok(typeof prv === "object" && prv.rubro === "");
+  assert.match(String(limpiarPedidoPago({ ...base, tipo: "gasto", rubro: "" })), /rubro/);
+});
+
+test("V.0.12.152: obra social está entre los rubros personales, y se puede agregar uno a mano", () => {
+  assert.equal(RUBROS_PERSONALES_BASE[0], "Obra social");
+  assert.ok(RUBROS_PERSONALES_BASE.includes("Internet y teléfono"));
+  assert.ok(!RUBROS_BASE.includes("Obra social"));
+  const r = sumarRubro(["Obra social", "Luz"], "  Club   de <b>barrio ");
+  assert.deepEqual(r, { rubro: "Club de bbarrio", rubros: ["Obra social", "Luz", "Club de bbarrio"], nuevo: true });
+  // Escrito distinto es el mismo: queda el que ya estaba.
+  assert.deepEqual(sumarRubro(["Obra social", "Luz"], "OBRA  SOCIAL"), { rubro: "Obra social", rubros: ["Obra social", "Luz"], nuevo: false });
+  assert.match(String(sumarRubro(["Luz"], "  ")), /Escribí/);
+  assert.match(String(sumarRubro(Array.from({ length: 60 }, (_, i) => `R${i}`), "Uno más")), /60/);
+});
+
+test("V.0.12.152: el calendario suma todos los meses, con lo de proveedores, negocio y personal aparte", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[calpg:ini\] \*\/([\s\S]*?)\/\* \[calpg:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [calpg]");
+  const { cal, tot } = new Function(`${m[1].replace(/\\\\/g, "\\")}; return { cal: pgCalendario, tot: pgTotalMeses };`)();
+  const r = tot(cal([PC, { ...PC, tipo: "gasto", monto: 200.2, vence: "2027-01-05" }, { ...PC, monto: 0.3 }], "2026-12-24", false));
+  assert.deepEqual(r.filas.map((f: { titulo: string; n: number; total: number }) => [f.titulo, f.n, f.total]),
+    [["Diciembre 2026", 0, 0], ["Enero 2027", 1, 200.2], ["Febrero 2027", 2, 100.4]]);
+  assert.deepEqual(r.filas[2].por, { "pago-proveedor": 100.4, gasto: 0 });
+  // Sin personales, esa columna no va.
+  assert.deepEqual(r.tipos, ["pago-proveedor", "gasto"]);
+  assert.deepEqual([r.n, r.total, r.por], [3, 300.6, { "pago-proveedor": 100.4, gasto: 200.2 }]);
 });

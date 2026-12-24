@@ -231,7 +231,9 @@ const enteroDe = (x: unknown, def: number): number => {
 function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "version"> | string {
   const tipo = o.tipo == null || o.tipo === "" ? "pago-proveedor" : String(o.tipo);
   if (!(TIPOS_AGENDA as readonly string[]).includes(tipo)) return "Elegí qué es: un pago a proveedor, un gasto o un gasto personal.";
-  const rubro = tipo === "gasto" ? texto(o.rubro, 40) : "";
+  // V.0.12.152: el personal también puede llevar rubro (el Internet de la casa),
+  // pero no hace falta.
+  const rubro = tipo === "pago-proveedor" ? "" : texto(o.rubro, 40);
   if (tipo === "gasto" && !rubro) return "Elegí el rubro del gasto.";
   const proveedor = texto(o.proveedor, 120);
   if (!proveedor) return tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle.";
@@ -282,7 +284,7 @@ export function limpiarDestino(x: unknown): Destino | string {
   if (o.tipo !== "gasto" && o.tipo !== "personal") return "Elegí si es un gasto del negocio o uno personal.";
   const sucursal = o.sucursal == null ? "" : String(o.sucursal);
   if (sucursal && !(SUCURSALES_PAGO as readonly string[]).includes(sucursal)) return "No reconozco esa razón social.";
-  return { nombre, tipo: o.tipo, rubro: o.tipo === "gasto" ? texto(o.rubro, 40) : "", sucursal };
+  return { nombre, tipo: o.tipo, rubro: texto(o.rubro, 40), sucursal };
 }
 
 /** Lo guardado en la configuración. null = todavía no hay nada (o no se lee). */
@@ -653,7 +655,7 @@ const COLUMNAS_EXCEL: Record<string, string> = {
  *  por qué ese usuario no puede dejarlo así (null = puede). */
 export function revisarExcelPagos(
   filas: unknown,
-  ctx: { pagos: readonly Pago[]; rubros: readonly string[]; avisar: number; noPuede: (p: DatosPago) => string | null },
+  ctx: { pagos: readonly Pago[]; rubros: readonly string[]; rubrosPersonales: readonly string[]; avisar: number; noPuede: (p: DatosPago) => string | null },
 ): RevisionExcel | string {
   if (!Array.isArray(filas) || filas.length < 1 || !filas.every(Array.isArray)) return "No pude leer ese Excel.";
   if (filas.length > FILAS_MAXIMO) return `Ese Excel tiene más de ${FILAS_MAXIMO} renglones: subilo por partes.`;
@@ -716,9 +718,9 @@ export function revisarExcelPagos(
     if (!tipo) return void mal(`No entiendo «Qué es» («${t("tipo", 30)}»): va Proveedor, Gasto o Personal.`);
     let rubro = p?.rubro ?? "";
     if (hay("rubro")) rubro = rubroEsc;
-    if (tipo === "gasto" && rubro && rubro !== p?.rubro) {
-      const de = ctx.rubros.find((x) => pelado(x) === pelado(rubro));
-      if (!de) return void mal(`«${rubro}» no está en la lista de rubros de gasto (Gerencia → Cuentas y gastos → Rubros de gasto).`);
+    if (tipo !== "pago-proveedor" && rubro && rubro !== p?.rubro) {
+      const de = (tipo === "personal" ? ctx.rubrosPersonales : ctx.rubros).find((x) => pelado(x) === pelado(rubro));
+      if (!de) return void mal(`«${rubro}» no está en la lista de rubros ${tipo === "personal" ? "personales" : "de gasto"} (Gerencia → Cuentas y gastos → Rubros de gasto).`);
       rubro = de;
     }
     const sucursal = pelado(celda("sucursal")) ? sucursalDeExcel(celda("sucursal")) : (p?.sucursal ?? null);

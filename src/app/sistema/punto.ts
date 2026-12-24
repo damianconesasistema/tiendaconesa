@@ -701,6 +701,22 @@ tr.mov-eliminado td:last-child{opacity:1}
 #tbPg tr.pg-grupo td{background:var(--surface-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase; padding-top:10px; padding-bottom:8px; border-top:2px solid var(--line)}
 #tbPg tr.pg-grupo td span{float:right; text-transform:none; letter-spacing:0; color:var(--ink-2); font-weight:600}
 @media (max-width:700px){ #tbPg tr.pg-grupo td span{float:none; display:block; margin-top:2px} }
+/* V.0.12.152 (Damián: "separado, que sea gastos personales y gastos del negocio
+   y proveedores"): tres partes, cada una con su color (los del calendario). */
+#tbPg tr.pg-sec td{background:var(--sec-f); border-left:6px solid var(--sec-c); border-top:0; border-bottom:1px solid var(--line); padding:12px 12px}
+#tbPg tr.pg-sec .pg-sec-h{display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap}
+#tbPg tr.pg-sec .b3{background:var(--surface)}
+#tbPg tr.pg-sec b{font-size:15.5px; color:var(--ink)}
+#tbPg tr.pg-sec small{font-size:12.5px; color:var(--ink-2); display:inline; margin:0}
+#tbPg tr.pg-sec .pg-sec-t{margin-left:auto; font-size:15px; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums}
+#tbPg tr.pg-sec-f td:first-child, #tbPg tr.pg-sec-v td{border-left:6px solid var(--sec-c)}
+#tbPg tr.pg-sec-v td{color:var(--ink-2); font-size:13px; padding:12px}
+#tbPg tr.pg-sep td{height:22px; padding:0; border:0; background:transparent}
+/* En el celular la tabla se corre de costado: el título y su total quedan a la vista. */
+@media (max-width:700px){ #tbPg .pg-sec-h{position:sticky; left:12px; width:calc(100vw - 64px)} #tbPg tr.pg-sec .pg-sec-t{margin-left:0} }
+#tbPg tr[data-sec="pago-proveedor"]{--sec-c:#3d7fc1; --sec-f:#dce9f7}
+#tbPg tr[data-sec="gasto"]{--sec-c:#dd8a00; --sec-f:#ffe8c2}
+#tbPg tr[data-sec="personal"]{--sec-c:#8653b5; --sec-f:#e8dcf4}
 /* V.0.12.86: la ventana Lista de precios. */
 .lp-cuerpo{padding:4px 16px 0}
 .lp-b{padding:11px 0; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-size:13.5px}
@@ -3375,7 +3391,7 @@ footer{
       <select id="pgTipo" aria-label="qué pagos" style="margin-left:auto">
         <option value="">Proveedores y gastos</option>
         <option value="pago-proveedor">Solo proveedores</option>
-        <option value="gasto">Solo gastos</option>
+        <option value="gasto">Solo gastos del negocio</option>
         <option value="personal" id="pgTipoPers" hidden>Solo gastos personales</option>
       </select>
       <select id="pgVer" aria-label="qué pagos ver">
@@ -3395,11 +3411,11 @@ footer{
            gastos también se pueda exportar por Excel y PDF y poder subir si
            modifico algo"). Baja lo que se está viendo, con los filtros. -->
       <button class="b3" id="pgXlsx" type="button" style="padding:5px 14px;margin-left:auto" title="Baja a Excel los pagos que estás viendo">Excel</button>
-      <button class="b3" id="pgCal" type="button" style="padding:5px 14px" title="Un Excel armado como calendario, una hoja por mes, con los pagos que estás viendo">Calendario</button>
+      <button class="b3" id="pgCal" type="button" style="padding:5px 14px" title="Un Excel armado como calendario, una hoja por mes y otra con el total de todos, con los pagos que estás viendo">Calendario</button>
       <button class="b3" id="pgPdf" type="button" style="padding:5px 14px" title="Los pagos que estás viendo, para imprimir o guardar en PDF">PDF</button>
       <button class="b2" id="pgSubir" type="button" style="padding:5px 14px" title="Subí el Excel de la agenda con tus cambios: los ves antes de que se guarden">Subir Excel</button>
     </div>
-    <div class="tabla-wrap" style="max-height:46vh;overflow-y:auto"><table class="densa"><thead><tr>
+    <div class="tabla-wrap" style="max-height:70vh;overflow-y:auto"><table class="densa"><thead><tr>
       <th>Vence</th><th>A quién</th><th>Concepto</th><th>Paga</th><th>Forma</th><th class="r">Monto</th><th>Situación</th><th></th>
     </tr></thead><tbody id="tbPg"></tbody></table></div>
   </div></div>
@@ -3880,6 +3896,11 @@ footer{
         <div class="card-h"><h3>Rubros de gasto</h3>
           <button class="b3" type="button" id="btnRubros" style="margin-left:auto;padding:5px 12px">Cambiar</button></div>
         <p class="nota" id="ctaRubrosLista" style="padding:12px 14px;margin:0"></p>
+        <div id="ctaRubPers" style="padding:0 14px 12px" hidden>
+          <div style="display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:10px"><b style="font-size:13.5px">Los de gastos personales</b>
+            <button class="b3" type="button" id="btnRubPers" style="margin-left:auto;padding:5px 12px">Cambiar</button></div>
+          <p class="nota" id="ctaRubPersLista" style="margin:6px 0 0"></p>
+        </div>
       </div>
       <div class="card" id="ctaDestCard" style="margin-top:16px">
         <div class="card-h"><h3>A quién se le pagan los gastos</h3>
@@ -13658,6 +13679,8 @@ async function pintarCuentas(){
   document.getElementById("tbCtaMov").innerHTML = movs.length ? movs.map(filaMov).join("")
     : '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">No hay movimientos ' + nombre + '.</td></tr>';
   document.getElementById("ctaRubrosLista").textContent = d.rubros.join(" · ");
+  document.getElementById("ctaRubPers").hidden = !d.puedeTodo;
+  document.getElementById("ctaRubPersLista").textContent = (d.rubrosPersonales || []).join(" · ");
   document.getElementById("btnNuevaCuenta").hidden = document.getElementById("btnRubros").hidden = !d.puedeTodo;
   document.getElementById("ctaDestCard").hidden = !d.puedeTodo || !puede("pagos");
 }
@@ -13829,14 +13852,17 @@ function abrirCuenta(c){
     pintarCuentas();
   });
 }
-document.getElementById("btnRubros").addEventListener("click", async () => {
+async function cambiarRubros(personal){
   if(!PLATA.d) return;
-  const t = prompt("Los rubros de gasto, separados por coma (los que se saquen siguen leyéndose en los gastos viejos):", PLATA.d.rubros.join(", "));
+  const t = prompt("Los rubros de " + (personal ? "gastos personales" : "gasto") + ", separados por coma (los que se saquen siguen leyéndose en los gastos viejos):",
+    ((personal ? PLATA.d.rubrosPersonales : PLATA.d.rubros) || []).join(", "));
   if(t == null) return;
-  const { d } = await pedirSrv(CTA_URL, { accion:"rubros", rubros: t.split(",").map(x => x.trim()).filter(Boolean) });
+  const { d } = await pedirSrv(CTA_URL, { accion:"rubros", personal, rubros: t.split(",").map(x => x.trim()).filter(Boolean) });
   if(!d || d.error){ toast("No se guardó: " + ((d && d.error) || "probá de nuevo.")); return; }
-  toast("Rubros guardados."); pintarCuentas();
-});
+  toast("Rubros guardados."); pintarCuentas(); pintarPagos();
+}
+document.getElementById("btnRubros").addEventListener("click", () => cambiarRubros(false));
+document.getElementById("btnRubPers").addEventListener("click", () => cambiarRubros(true));
 
 /* =================================================== GERENCIA */
 function pintarGerencia(){
@@ -24925,6 +24951,25 @@ function pgSitTxt(p, hoy){
 /** Puede deshacer: gerencia (Cuentas y gastos), o el que lo pagó hoy. */
 const pgPuedeDeshacer = (p, hoy) => puede("cuentas") || (p.pagadoPor === soyYo() && p.pagadoDia === hoy);
 
+/* [secpg:ini] */
+/** V.0.12.152: la agenda en sus tres partes, los gastos por rubro (Internet del
+    negocio y el de la casa son dos: "va a estar duplicado, quiero que me lo
+    diferencies").
+    Una parte sin nada va igual; la personal, solo para el que la ve. */
+function pgSecciones(lista, montoDe, conPersonal, tipo){
+  const suma = l => l.reduce((x, p) => x + Math.round(montoDe(p) * 100), 0) / 100;
+  return ["pago-proveedor", "gasto", "personal"].filter(k => (!tipo || k === tipo) && (k !== "personal" || conPersonal)).map(k => {
+    const l = lista.filter(p => (p.tipo || "pago-proveedor") === k), de = new Map();
+    for(const p of l){ const g = k === "gasto" ? p.rubro || "Sin rubro" : k === "personal" ? p.rubro || "Otros" : ""; if(!de.has(g)) de.set(g, []); de.get(g).push(p); }
+    return { k, n: l.length, tot: suma(l), grupos: [...de.keys()].sort((a, b) => COLL_ES.compare(a, b)).map(g => ({ n: g, l: de.get(g), tot: suma(de.get(g)) })) };
+  });
+}
+/* [secpg:fin] */
+const PG_SEC = {
+  "pago-proveedor": { n:"Proveedores", d:"la mercadería", mas:"Pago a proveedor", nada:"No hay pagos a proveedores agendados." },
+  gasto: { n:"Gastos del negocio", d:"alquiler, servicios, impuestos…", mas:"Gasto del negocio", nada:"No hay gastos del negocio agendados." },
+  personal: { n:"Gastos personales", d:"no son del negocio", mas:"Gasto personal", nada:"No hay gastos personales agendados." }
+};
 async function pintarPagos(){
   const card = document.getElementById("pgCard"); if(!card) return;
   card.hidden = !puede("pagos");
@@ -24956,14 +25001,15 @@ function pintarListaPg(){
   if(ag){ ag.hidden = !PG.d.puedeTodo; if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
   if(!PG.pushVisto){ PG.pushVisto = true; pgPushPintar(); }
   const todos = (PG.d.pagos || []).filter(p => (!PG.suc || p.sucursal === PG.suc) && (!PG.tipo || (p.tipo || "pago-proveedor") === PG.tipo));
-  const r = { vencido:{ n:0, c:0 }, hoy:{ n:0, c:0 }, pronto:{ n:0, c:0 }, despues:{ n:0, c:0 } };
-  for(const p of todos) if(p.estado === "pendiente"){ const s = pgSituacion(p, hoy); r[s].n++; r[s].c += Math.round(p.monto * 100); }
+  const r = { vencido:{ n:0, c:0, per:0 }, hoy:{ n:0, c:0, per:0 }, pronto:{ n:0, c:0, per:0 }, despues:{ n:0, c:0, per:0 } };
+  for(const p of todos) if(p.estado === "pendiente"){ const s = pgSituacion(p, hoy), c = Math.round(p.monto * 100); r[s].n++; r[s].c += c; if(p.tipo === "personal") r[s].per += c; }
   tiles.innerHTML = ["vencido", "hoy", "pronto", "despues"].map(k =>
     '<div class="tile' + ((k === "vencido" || k === "hoy") && r[k].n ? " alerta" : "") + (PG.ver === "pend" && PG.sit === k ? " sel" : "") +
       '" data-pg-sit="' + k + '" role="button" tabindex="0" title="Tocá para ver solo estos (otra vez, todos)">' +
       '<div class="k">' + PG_SIT[k] + '</div><div class="v">' + fmt2(r[k].c / 100) + '</div>' +
       '<div class="d">' + (r[k].n ? r[k].n + (r[k].n === 1 ? " pago" : " pagos") : "ninguno") +
-        (k === "pronto" ? " · dentro de los días de aviso" : k === "despues" ? " · todavía no avisa" : "") + '</div></div>').join("");
+        (k === "pronto" ? " · dentro de los días de aviso" : k === "despues" ? " · todavía no avisa" : "") +
+        (r[k].per ? r[k].per === r[k].c ? '<br>es personal' : '<br>de eso, ' + fmt2(r[k].per / 100) + ' es personal' : '') + '</div></div>').join("");
   const toks = plano(PG.busca).split(/\\s+/).filter(Boolean);
   const quiere = PG.ver === "pagados" ? "pagado" : PG.ver === "anulados" ? "anulado" : "pendiente";
   let lista = todos.filter(p => p.estado === quiere);
@@ -24990,7 +25036,7 @@ function pintarListaPg(){
   }
   const cuentaN = id => { const c = (PG.d.cuentas || []).find(x => x.id === id); return c ? c.nombre : ""; };
   const fila = p => {
-    const s = pgSituacion(p, hoy), id = atrib(p.id);
+    const s = pgSituacion(p, hoy), id = atrib(p.id), sec = p.tipo || "pago-proveedor";
     const acc = p.estado === "pendiente"
       ? '<button class="b1" type="button" data-pg-pagar="' + id + '">Pagar</button> <button class="b3" type="button" data-pg-ed="' + id + '">Editar</button> ' +
         '<button class="b3" type="button" data-pg-anu="' + id + '" title="No se va a pagar">Anular</button>'
@@ -25007,7 +25053,7 @@ function pintarListaPg(){
     const det = p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : " · sin anotar en una cuenta")
       : p.estado === "anulado" ? "Anuló " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
       : p.nota ? txt(p.nota) : "Lo agendó " + txt(p.creadoPor);
-    return '<tr' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' class="pg-' + s + '"' : '') + '>' +
+    return '<tr data-sec="' + sec + '" class="pg-sec-f' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' pg-' + s : '') + '">' +
       '<td>' + pgDia(p.vence) + '</td>' +
       '<td class="nom">' + txt(p.proveedor) + '<small>' + det + '</small></td>' +
       '<td>' + txt(p.concepto || "—") + (p.cuotas > 1 ? ' <span class="pill p-n">cuota ' + p.cuota + '/' + p.cuotas + '</span>' : '') +
@@ -25022,22 +25068,22 @@ function pintarListaPg(){
   // V.0.12.66 (Damián: "que esté por rubro... si vos ves todo junto no
   // entendés mucho"): primero los pagos a proveedores y después cada rubro de
   // gasto, cada uno con su título y su total.
-  const grupos = new Map();
-  for(const p of lista){
-    const k = p.tipo === "gasto" ? "g:" + (p.rubro || "Sin rubro") : p.tipo === "personal" ? "z" : "p";
-    if(!grupos.has(k)) grupos.set(k, []);
-    grupos.get(k).push(p);
-  }
-  const orden = k => k === "p" ? 0 : k === "z" ? 2 : 1;
-  const claves = [...grupos.keys()].sort((a, b) => orden(a) - orden(b) || COLL_ES.compare(a, b));
+  // V.0.12.152: en tres partes que no se confundan. Con un filtro puesto, solo
+  // las que tienen algo.
+  const cuantos = (n, tot) => n + (n === 1 ? " pago" : " pagos") + " · " + fmt2(tot);
+  const secs = pgSecciones(lista, montoDe, !!PG.d.puedeTodo || lista.some(p => p.tipo === "personal"), PG.tipo)
+    .filter(s => s.n || (quiere === "pendiente" && !PG.sit && !toks.length));
   // V.0.12.85: lo que se ve es lo que se baja a Excel o PDF.
-  PG.grupos = claves.map(k => {
-    const l = grupos.get(k), tot = l.reduce((x, p) => x + Math.round(montoDe(p) * 100), 0) / 100;
-    return { n: k === "p" ? "Pagos a proveedores" : k === "z" ? "Gastos personales · no son del negocio" : "Gastos · " + k.slice(2), l, tot,
-      cuantos: l.length + (l.length === 1 ? " pago" : " pagos") + " · " + fmt2(tot) };
-  });
-  tb.innerHTML = PG.grupos.map(g =>
-    '<tr class="pg-grupo"><td colspan="8"><b>' + txt(g.n) + '</b><span>' + g.cuantos + '</span></td></tr>' + g.l.map(fila).join("")).join("");
+  PG.grupos = secs.flatMap(s => s.grupos.map(g => ({ l: g.l, tot: g.tot, cuantos: cuantos(g.l.length, g.tot),
+    n: s.k === "gasto" ? "Gastos · " + g.n : s.k === "personal" ? "Gastos personales · " + g.n : "Pagos a proveedores" })));
+  tb.innerHTML = secs.map(s => {
+    const q = PG_SEC[s.k], de = ' data-sec="' + s.k + '"';
+    return '<tr class="pg-sec"' + de + '><td colspan="8"><div class="pg-sec-h"><b>' + q.n + '</b><small>' + q.d + '</small>' +
+        '<button class="b3" type="button" data-pg-mas="' + s.k + '">+ ' + q.mas + '</button>' +
+        '<span class="pg-sec-t">' + (s.n ? cuantos(s.n, s.tot) : "") + '</span></div></td></tr>' +
+      (s.n ? s.grupos.map(g => (s.k !== "pago-proveedor" ? '<tr class="pg-grupo pg-sec-f"' + de + '><td colspan="8"><b>' + txt(g.n) + '</b><span>' + cuantos(g.l.length, g.tot) + '</span></td></tr>' : '') +
+        g.l.map(fila).join("")).join("") : '<tr class="pg-sec-v"' + de + '><td colspan="8">' + q.nada + '</td></tr>');
+  }).join('<tr class="pg-sep"><td colspan="8"></td></tr>');
 }
 
 /* V.0.12.85 (Damián: "que la agenda de pago de proveedores y de todo de gastos
@@ -25076,7 +25122,8 @@ document.getElementById("pgPdf").addEventListener("click", () => {
   imprimirLista("Agenda de pagos y vencimientos", ["Sanitarios Conesa", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · "), cols, filas);
 });
 /* V.0.12.150 (Damián: "además del Excel, armalo como un calendario"): un Excel
-   con una hoja por mes, de lunes a domingo, y cada pago en su día. Los montos
+   con una hoja por mes, de lunes a domingo, y cada pago en su día (y la solapa
+   Total, V.0.12.152). Los montos
    son números: el total de la semana y el del mes son sumas de Excel. Es para
    mirar o imprimir; para corregir y volver a subir está el otro Excel. */
 /* [calpg:ini] */
@@ -25107,6 +25154,14 @@ function pgCalendario(pagos, hoy, pag){
     return { mes, titulo: PG_MESES[n - 1] + " " + a, n: todos.length, total: suma(todos), semanas, todos };
   });
 }
+/** V.0.12.152 (Damián: "que sume el total de todos los meses también en otra
+    solapa"): cada mes con lo suyo, y el total. Solo los tipos que hay. */
+function pgTotalMeses(meses){
+  const suma = l => l.reduce((x, y) => x + Math.round(y.monto * 100), 0) / 100, tipoDe = x => x.p.tipo || "pago-proveedor";
+  const todos = meses.flatMap(m => m.todos), tipos = ["pago-proveedor", "gasto", "personal"].filter(t => todos.some(x => tipoDe(x) === t));
+  const por = l => Object.fromEntries(tipos.map(t => [t, suma(l.filter(x => tipoDe(x) === t))]));
+  return { tipos, filas: meses.map(m => ({ titulo: m.titulo, n: m.n, total: m.total, por: por(m.todos) })), n: todos.length, total: suma(todos), por: por(todos) };
+}
 /* [calpg:fin] */
 /** Los colores: lo vencido y lo pagado mandan sobre lo que es. */
 const PG_CAL_COLOR = { vencido:["FFF6BDB6", "Vencido"], pagado:["FFD3EDD8", "Pagado"], anulado:["FFE3E1DD", "Anulado"],
@@ -25132,6 +25187,8 @@ function armarCalendarioPg(meses, sub, hoy){
   const plata = (c, r, s, v, f) => '<c r="' + colLetra(c) + r + '" s="' + s + '">' + (f ? '<f>' + f + '</f>' : '') + '<v>' + v + '</v></c>';
   const siete = [0, 1, 2, 3, 4, 5, 6], ocho = siete.concat([7]);
   const conPagos = Math.max(0, meses.findIndex(m => m.n));
+  // En qué celda quedó cada monto, para que la solapa del total los sume.
+  const donde = meses.map(() => ({}));
   const hojas = meses.map((m, k) => {
     const filas = [], unidas = ["A1:H1", "A2:H2", "A3:F3"];
     const fila = (r, alto, celdas) => filas.push('<row r="' + r + '" ht="' + alto + '" customHeight="1">' + celdas + '</row>');
@@ -25163,6 +25220,7 @@ function armarCalendarioPg(meses, sub, hoy){
         }).join("") + vacia(7, rt, tot));
         fila(rm, 18, x.map((y, c) => {
           const e = est({ b:1, sz:11, plata:1, h:"right", borde: i === alto - 1 ? "lrb" : "lr", fondo: color(y, c) });
+          if(y){ const t = y.p.tipo || "pago-proveedor"; (donde[k][t] = donde[k][t] || []).push("'" + m.titulo + "'!" + colLetra(c) + rm); }
           return y ? plata(c, rm, e, y.monto) : vacia(c, rm, e);
         }).join("") + vacia(7, rm, tot));
       }
@@ -25184,14 +25242,44 @@ function armarCalendarioPg(meses, sub, hoy){
       '<printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>' +
       '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/></worksheet>';
   });
+  // V.0.12.152: la solapa «Total», con todos los meses. Suma lo de cada hoja.
+  const T = pgTotalMeses(meses), hojaTotal = () => {
+    const filas = [], cols = T.tipos.length + 3, ult = cols - 1, idx = [...Array(cols).keys()], rFin = 5 + T.filas.length;
+    const fila = (r, alto, celdas) => filas.push('<row r="' + r + '" ht="' + alto + '" customHeight="1">' + celdas + '</row>');
+    const rojo = est({ b:1, sz:20, color:"FFFFFFFF", fondo:"FFE63022", h:"center" }), neg = est({ b:1, sz:11, color:"FFFFFFFF", fondo:"FF2B2925", h:"center", wrap:1 });
+    fila(1, 36, texto(0, 1, rojo, "TOTAL DE TODOS LOS MESES") + idx.slice(1).map(c => vacia(c, 1, rojo)).join(""));
+    fila(2, 32, texto(0, 2, est({ sz:10, color:"FF6B675F", h:"center", wrap:1 }), sub));
+    fila(4, 24, ["Mes", "Pagos"].concat(T.tipos.map(t => PG_SEC[t].n), "Total del mes").map((t, c) => texto(c, 4, neg, t)).join(""));
+    T.filas.forEach((f, i) => {
+      const r = 5 + i, apagado = f.n ? "FF1F1D1A" : "FF9A958C";
+      fila(r, 22, texto(0, r, est({ b:1, sz:12, borde:"lrtb", color: apagado }), f.titulo) + '<c r="B' + r + '" s="' + est({ sz:12, borde:"lrtb", h:"center", color: apagado }) + '"><v>' + f.n + '</v></c>' +
+        T.tipos.map((t, j) => {
+          const l = donde[i][t] || [];
+          return plata(2 + j, r, est({ sz:12, plata:1, h:"right", borde:"lrtb", fondo: f.por[t] ? PG_CAL_COLOR[t][0] : "", color: apagado }), f.por[t], l.length && l.length <= 250 ? "SUM(" + l.join(",") + ")" : "");
+        }).join("") + plata(ult, r, est({ b:1, sz:12, plata:1, h:"right", borde:"lrtb", fondo:"FFF6F4F0", color: apagado }), f.total, "'" + f.titulo + "'!H3"));
+    });
+    const fin = est({ b:1, sz:14, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb" }), finC = est({ b:1, sz:14, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb", h:"center" }), finP = est({ b:1, sz:14, plata:1, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb", h:"right" });
+    const col = c => "SUM(" + colLetra(c) + "5:" + colLetra(c) + (rFin - 1) + ")";
+    fila(rFin, 30, texto(0, rFin, fin, "TOTAL") + '<c r="B' + rFin + '" s="' + finC + '"><f>' + col(1) + '</f><v>' + T.n + '</v></c>' +
+      T.tipos.map((t, j) => plata(2 + j, rFin, finP, T.por[t], col(2 + j))).join("") + plata(ult, rFin, finP, T.total, col(ult)));
+    const L = colLetra(ult);
+    return cab + '<worksheet ' + ns + '><sheetPr><tabColor rgb="FF2B2925"/><pageSetUpPr fitToPage="1"/></sheetPr>' +
+      '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+      '<cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="10" customWidth="1"/><col min="3" max="' + cols + '" width="24" customWidth="1"/></cols>' +
+      '<sheetData>' + filas.join("") + '</sheetData><mergeCells count="2"><mergeCell ref="A1:' + L + '1"/><mergeCell ref="A2:' + L + '2"/></mergeCells>' +
+      '<printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>' +
+      '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  };
+  hojas.unshift(hojaTotal());
+  const nombres = ["Total"].concat(meses.map(m => m.titulo));
   const ofi = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", paq = "http://schemas.openxmlformats.org/package/2006/", mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
   const archivos = [
     { nombre:"[Content_Types].xml", texto: cab + '<Types xmlns="' + paq + 'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/xl/workbook.xml" ContentType="' + mime + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + mime + 'styles+xml"/>' +
       hojas.map((h, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + mime + 'worksheet+xml"/>').join("") + '</Types>' },
     { nombre:"_rels/.rels", texto: cab + '<Relationships xmlns="' + paq + 'relationships"><Relationship Id="rId1" Type="' + ofi + '/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
-    { nombre:"xl/workbook.xml", texto: cab + '<workbook ' + ns + ' xmlns:r="' + ofi + '"><bookViews><workbookView activeTab="' + conPagos + '"/></bookViews><sheets>' +
-      meses.map((m, i) => '<sheet name="' + m.titulo + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join("") + '</sheets></workbook>' },
+    { nombre:"xl/workbook.xml", texto: cab + '<workbook ' + ns + ' xmlns:r="' + ofi + '"><bookViews><workbookView activeTab="' + (conPagos + 1) + '"/></bookViews><sheets>' +
+      nombres.map((n, i) => '<sheet name="' + n + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join("") + '</sheets></workbook>' },
     { nombre:"xl/_rels/workbook.xml.rels", texto: cab + '<Relationships xmlns="' + paq + 'relationships">' +
       hojas.map((h, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + ofi + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join("") +
       '<Relationship Id="rId' + (hojas.length + 1) + '" Type="' + ofi + '/styles" Target="styles.xml"/></Relationships>' },
@@ -25208,7 +25296,7 @@ document.getElementById("pgCal").addEventListener("click", () => {
   const sub = ["Sanitarios Conesa · Agenda de pagos", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · ");
   const nombre = "Calendario-de-pagos-Conesa-" + hoyArchivo() + ".xlsx";
   bajarBlob(nombre, armarCalendarioPg(meses, sub, hoy));
-  toast("Bajó " + nombre + ": una hoja por mes.");
+  toast("Bajó " + nombre + ": una hoja por mes y la solapa Total con la suma de todos.");
 });
 /** Subir el Excel corregido: se elige, se revisa y se aplica lo tildado. */
 function abrirSubirPg(){
@@ -25342,8 +25430,9 @@ function abrirDestinosPg(rubroIni){
     '<div class="campos">' +
       '<div class="campo ancho"><label for="pgdNom">A quién se le paga *</label><input id="pgdNom" type="text" maxlength="120" autocomplete="off" placeholder="El dueño del local, la cooperativa de luz, el contador…"></div>' +
       '<div class="campo"><label for="pgdRub">Rubro</label><select id="pgdRub"><option value="">Cualquiera</option>' +
-        ((PG.d && PG.d.rubros) || []).map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") +
-        '<option value="' + PERS + '">Gasto personal (no es del negocio)</option></select></div>' +
+        '<optgroup label="Gastos del negocio">' + ((PG.d && PG.d.rubros) || []).map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") + '</optgroup>' +
+        '<optgroup label="Gastos personales"><option value="' + PERS + '">Personal, cualquiera</option>' +
+          ((PG.d && PG.d.rubrosPersonales) || []).map(r => '<option value="' + atrib(PERS + ":" + r) + '">Personal: ' + txt(r) + '</option>').join("") + '</optgroup></select></div>' +
       '<div class="campo"><label for="pgdSuc">Lo paga</label><select id="pgdSuc"><option value="">Cualquiera</option>' +
         SUCURSALES.map(s => '<option value="' + s.id + '">' + txt(s.n) + '</option>').join("") + '</select></div>' +
     '</div>' +
@@ -25354,7 +25443,7 @@ function abrirDestinosPg(rubroIni){
   const lista = () => (PG.d && PG.d.destinos) || [];
   const pintar = () => {
     $("pgdLista").innerHTML = lista().length ? lista().map((d, i) => '<tr><td><b>' + txt(d.nombre) + '</b><small style="display:block;color:var(--ink-3)">' +
-        txt([d.tipo === "personal" ? "Gasto personal" : d.rubro || "Cualquier rubro", d.sucursal ? sucDe(d.sucursal).n : ""].filter(Boolean).join(" · ")) + '</small></td>' +
+        txt([d.tipo === "personal" ? "Gasto personal" + (d.rubro ? ": " + d.rubro : "") : d.rubro || "Cualquier rubro", d.sucursal ? sucDe(d.sucursal).n : ""].filter(Boolean).join(" · ")) + '</small></td>' +
         '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-pgd-ed="' + i + '" style="padding:5px 12px">Cambiar</button> ' +
         '<button class="b3" type="button" data-pgd-qui="' + i + '" style="padding:5px 12px">Quitar</button></td></tr>').join("")
       : '<tr><td class="nota">Todavía no hay nadie. Agregá el primero arriba.</td></tr>';
@@ -25364,8 +25453,9 @@ function abrirDestinosPg(rubroIni){
   const poner = d => {
     edita = d;
     $("pgdNom").value = d ? d.nombre : "";
-    if(d && d.rubro && ![...$("pgdRub").options].some(o => o.value === d.rubro)) $("pgdRub").add(new Option(d.rubro, d.rubro));
-    $("pgdRub").value = d ? (d.tipo === "personal" ? PERS : d.rubro) : "";
+    const v = !d ? "" : d.tipo === "personal" ? PERS + (d.rubro ? ":" + d.rubro : "") : d.rubro;
+    if(v && ![...$("pgdRub").options].some(o => o.value === v)) $("pgdRub").add(new Option(d.rubro, v));
+    $("pgdRub").value = v;
     $("pgdSuc").value = d ? d.sucursal : "";
     pintar(); $("pgdNom").focus();
   };
@@ -25393,10 +25483,10 @@ function abrirDestinosPg(rubroIni){
       return;
     }
     if(!t.closest("#pgdOk")) return;
-    const nombre = $("pgdNom").value.replace(/\\s+/g, " ").trim(), rub = $("pgdRub").value;
+    const nombre = $("pgdNom").value.replace(/\\s+/g, " ").trim(), rub = $("pgdRub").value, esPers = rub.indexOf(PERS) === 0;
     if(!nombre){ toast("Escribí a quién se le paga."); $("pgdNom").focus(); return; }
     const b = $("pgdOk"); b.disabled = true;
-    const bien = await mandar(edita, { nombre, tipo: rub === PERS ? "personal" : "gasto", rubro: rub === PERS ? "" : rub, sucursal: $("pgdSuc").value },
+    const bien = await mandar(edita, { nombre, tipo: esPers ? "personal" : "gasto", rubro: esPers ? rub.slice(PERS.length + 1) : rub, sucursal: $("pgdSuc").value },
       edita ? "Cambiado: " + nombre + "." : nombre + " quedó en la lista de gastos.");
     b.disabled = false;
     if(bien) poner(null);
@@ -25417,8 +25507,8 @@ document.getElementById("btnDestinos").addEventListener("click", async () => {
 const sucsDePago = (sucs, actual, p) =>
   actual === "tsl" && (!p || p.sucursal === "tsl") && sucs.some(s => s.id === "tsl") ? sucs.filter(s => s.id === "tsl") : sucs;
 /* [sucpago:fin] */
-/** Cargar uno nuevo (p = null) o cambiar uno pendiente. */
-async function abrirFormPg(p){
+/** Cargar uno nuevo (p = null; tipo: el que viene elegido) o cambiar uno pendiente. */
+async function abrirFormPg(p, tipo){
   if(!puede("pagos")){ toast("Tu usuario no tiene la agenda de pagos."); return; }
   const viejo = document.getElementById("pgForm"); if(viejo) viejo.remove();
   try{ await cargarPrvSiFalta(); }catch(e){}
@@ -25429,9 +25519,7 @@ async function abrirFormPg(p){
   const prvs = (PRV.lista || []).filter(x => x && !x.inactivo);
   // V.0.12.66: un pago a proveedor o un gasto (con su rubro). Desde Cuentas y
   // gastos arranca en gasto; desde Proveedores, en pago a proveedor.
-  const tipoIni = p ? (p.tipo || "pago-proveedor") : (pgEnCuentas() ? "gasto" : "pago-proveedor");
-  const rubros = ((PG.d && PG.d.rubros) || []).slice();
-  if(p && p.rubro && rubros.indexOf(p.rubro) < 0) rubros.push(p.rubro);
+  const tipoIni = p ? (p.tipo || "pago-proveedor") : tipo || (pgEnCuentas() ? "gasto" : "pago-proveedor");
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "pgForm";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(680px,100%)" role="dialog" aria-label="Pago agendado">' +
@@ -25447,8 +25535,9 @@ async function abrirFormPg(p){
         // V.0.12.68: lo personal, solo Gerencia. Al pagarlo va como retiro.
         ((PG.d && PG.d.puedeTodo) || tipoIni === "personal" ? '<option value="personal"' + (tipoIni === "personal" ? ' selected' : '') + '>Gasto personal (no es del negocio)</option>' : '') +
         '</select></div>' +
-      '<div class="campo" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"><option value="">Elegí el rubro…</option>' +
-        rubros.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") + '</select></div>' +
+      '<div class="campo" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"></select>' +
+        // V.0.12.152 (Damián: "que se pueda agregar manualmente").
+        '<input id="pgfRubNuevo" type="text" maxlength="40" autocomplete="off" placeholder="Escribí el rubro: queda en la lista" aria-label="rubro nuevo" style="display:none;margin-top:6px"></div>' +
       '<div class="campo ancho"><label for="pgfPrv" id="pgfPrvEt">Proveedor *</label><input id="pgfPrv" type="text" maxlength="120" autocomplete="off" placeholder="Escribí y elegilo de la lista (o uno que no esté)">' +
         // V.0.12.148: los gastos tienen su lista, aparte de los proveedores.
         '<span class="por" id="pgfDestAy" hidden>Si no está en la lista, escribilo: queda agregado al agendar.' +
@@ -25489,7 +25578,10 @@ async function abrirFormPg(p){
       if(d.sucursal && !sucTocada && [...$("pgfSuc").options].some(o => o.value === d.sucursal)){ $("pgfSuc").value = d.sucursal; ponerForma(); }
     }
   });
-  if($("pgfDestBt")) $("pgfDestBt").addEventListener("click", () => abrirDestinosPg($("pgfTipo").value === "personal" ? "__personal" : $("pgfRubro").value));
+  if($("pgfDestBt")) $("pgfDestBt").addEventListener("click", () => {
+    const r = $("pgfRubro").value === "__nuevo" ? "" : $("pgfRubro").value;
+    abrirDestinosPg($("pgfTipo").value === "personal" ? "__personal" + (r ? ":" + r : "") : r);
+  });
   // V.0.11.285: las facturas del proveedor elegido, para el concepto.
   const FX = { prv: "", lista: [] };
   const cargarFacts = async () => {
@@ -25526,9 +25618,25 @@ async function abrirFormPg(p){
       if(f.agenda) toast(f.agenda === "pagado" ? "Ojo: esa factura ya figura pagada." : "Ojo: esa factura ya tiene un pago agendado.");
     }
   });
+  // V.0.12.152: los rubros del negocio o los personales, según qué es, y uno
+  // nuevo escrito a mano (solo Gerencia).
+  const pintarRubros = elegido => {
+    const s = $("pgfRubro"), t = $("pgfTipo").value, va = elegido == null ? s.value : elegido;
+    const l = ((PG.d && (t === "personal" ? PG.d.rubrosPersonales : PG.d.rubros)) || []).slice();
+    if(p && p.rubro && p.tipo === t && l.indexOf(p.rubro) < 0) l.push(p.rubro);
+    s.innerHTML = '<option value="">' + (t === "gasto" ? "Elegí el rubro…" : "Sin rubro (opcional)") + '</option>' +
+      l.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") +
+      (PG.d && PG.d.puedeTodo ? '<option value="__nuevo">+ Agregar un rubro…</option>' : '');
+    s.value = va && [...s.options].some(o => o.value === va) ? va : "";
+    verRubNuevo();
+  };
+  const verRubNuevo = () => { $("pgfRubNuevo").style.display = $("pgfRubro").value === "__nuevo" ? "" : "none"; };
+  $("pgfRubro").addEventListener("change", () => { verRubNuevo(); if($("pgfRubro").value === "__nuevo") $("pgfRubNuevo").focus(); });
   const pintarTipo = () => {
     const t = $("pgfTipo").value, g = t === "gasto", prv = t === "pago-proveedor";
-    $("pgfRubroC").style.display = g ? "" : "none";
+    $("pgfRubroC").style.display = prv ? "none" : "";
+    $("pgfRubroC").querySelector("label").textContent = g ? "Rubro *" : "Rubro";
+    pintarRubros();
     $("pgfPrvEt").textContent = prv ? "Proveedor *" : "A quién se paga *";
     $("pgfPrv").placeholder = g ? "EPEC, ARCA, la municipalidad, el dueño del local…" : prv ? "Escribí y elegilo de la lista (o uno que no esté)" : "El colegio, la prepaga, la tarjeta personal…";
     if($("pgfDto")) $("pgfDto").closest(".campo").style.display = prv ? "" : "none";
@@ -25553,7 +25661,7 @@ async function abrirFormPg(p){
   $("pgfSuc").addEventListener("change", () => { sucTocada = true; ponerForma(); });
   if(nuevo) $("pgfForma").value = pgFormaDe(sucIni);
   if(p){
-    $("pgfRubro").value = p.rubro || "";
+    pintarRubros(p.rubro || "");
     $("pgfRep").value = p.repetir ? "1" : "";
     $("pgfPrv").value = p.proveedor; $("pgfForma").value = p.forma || ""; $("pgfConc").value = p.concepto || "";
     $("pgfMonto").value = plata2(p.monto); $("pgfVence").value = p.vence; $("pgfAvisar").value = String(p.avisar); $("pgfNota").value = p.nota || "";
@@ -25590,7 +25698,9 @@ async function abrirFormPg(p){
       proveedorId: elegido ? elegido.id : !esPrv && p && pgMismoNom(p.proveedor, escrito) ? p.proveedorId || null : null,
       sucursal: $("pgfSuc").value, forma: $("pgfForma").value, concepto: $("pgfConc").value, monto: aNum($("pgfMonto").value) || 0,
       vence: $("pgfVence").value, avisar: $("pgfAvisar").value === "" ? pgAvisarGen() : +$("pgfAvisar").value, nota: $("pgfNota").value,
-      tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "gasto" ? $("pgfRubro").value : "", repetir: $("pgfRep").value === "1" };
+      tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "pago-proveedor" ? "" : $("pgfRubro").value, repetir: $("pgfRep").value === "1" };
+    const rubNuevo = cuerpo.rubro === "__nuevo" ? $("pgfRubNuevo").value.replace(/\\s+/g, " ").trim() : "";
+    if(cuerpo.rubro === "__nuevo" && !rubNuevo){ toast("Escribí el nombre del rubro nuevo."); $("pgfRubNuevo").focus(); return; }
     if(cuerpo.tipo === "gasto" && !cuerpo.rubro){ toast("Elegí el rubro del gasto."); $("pgfRubro").focus(); return; }
     if(!cuerpo.proveedor){ toast(cuerpo.tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle."); $("pgfPrv").focus(); return; }
     if(!(cuerpo.monto > 0)){ toast("Poné el monto."); $("pgfMonto").focus(); return; }
@@ -25608,6 +25718,12 @@ async function abrirFormPg(p){
       cuerpo.nota = ("Total de la factura " + fmt2(total) + " con " + pTxt(dto) + " % de descuento por pago en término" + (cuerpo.nota ? " · " + cuerpo.nota : "")).slice(0, 300);
     }
     const ok = $("pgfOk"); ok.disabled = true; ok.textContent = "Guardando…";
+    if(rubNuevo){
+      const x = await pedirJson("POST", PG_URL, { accion:"rubro", yo: soyYo(), tipo: cuerpo.tipo, nombre: rubNuevo });
+      if(x.error){ ok.disabled = false; ok.textContent = nuevo ? "Agendar" : "Guardar"; toast("No se agregó el rubro: " + x.error); return; }
+      if(PG.d) PG.d[cuerpo.tipo === "personal" ? "rubrosPersonales" : "rubros"] = x.rubros;
+      cuerpo.rubro = x.rubro; pintarRubros(x.rubro);
+    }
     const r = await pedirJson("POST", PG_URL, cuerpo);
     if(r.error){ ok.disabled = false; ok.textContent = nuevo ? "Agendar" : "Guardar"; toast("No se guardó: " + r.error); return; }
     fin();
@@ -26271,6 +26387,7 @@ document.getElementById("pgTiles").addEventListener("keydown", e => {
   const t = e.target.closest("[data-pg-sit]"); if(t && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); elegirSitPg(t); }
 });
 document.getElementById("tbPg").addEventListener("click", e => {
+  const mas = e.target.closest("[data-pg-mas]"); if(mas){ abrirFormPg(null, mas.dataset.pgMas); return; }
   const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-fact]"); if(!b || !PG.d) return;
   const id = b.dataset.pgPagar || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
   const p = (PG.d.pagos || []).find(x => x.id === id); if(!p) return;

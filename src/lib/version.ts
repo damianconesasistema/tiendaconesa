@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.151";
+export const APP_VERSION = "V.0.12.152";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.152",
+    date: "2026-12-24",
+    changes: [
+      "Agenda de pagos: ahora va en tres partes bien separadas, cada una con su color y su total: Proveedores, Gastos del negocio (por rubro) y Gastos personales. Cada parte tiene su botón para agendar ahí directo.",
+      "Un gasto personal también puede llevar rubro: el Internet del negocio va en Gastos del negocio y el de la casa en Gastos personales, cada uno con su total. La lista de rubros personales es aparte y ya trae Obra social. Al pagarlo, el personal sigue yendo como retiro y no como gasto del negocio.",
+      "Al agendar un gasto, si el rubro no está, Gerencia elige «+ Agregar un rubro…» y lo escribe: queda en la lista para la próxima. También se pueden cambiar en Cuentas y gastos → Rubros de gasto.",
+      "Calendario de pagos en Excel: suma la solapa Total, con todos los meses, lo de proveedores, lo del negocio y lo personal aparte, y el total general.",
+      "Arriba, en Vencidos, Vencen hoy, Por vencer y Más adelante, dice cuánto de ese total es personal.",
+    ],
+  },
   {
     version: "V.0.12.151",
     date: "2026-12-24",

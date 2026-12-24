@@ -1,7 +1,7 @@
 import { registrar } from "@/lib/actividad";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
-import { cuentaPorId, leerRubros, listarCuentas } from "@/lib/punto-cuentas";
-import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, puedeMover } from "@/lib/punto-cuentas-reglas";
+import { cuentaPorId, guardarRubros, leerRubros, listarCuentas } from "@/lib/punto-cuentas";
+import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, puedeMover, sumarRubro } from "@/lib/punto-cuentas-reglas";
 import { limpiarNros } from "@/lib/punto-facturas-prv-reglas";
 import {
   anularPago,
@@ -113,8 +113,10 @@ const otraSucursal = (yo: YoPunto, suc: string): string | null =>
 // V.0.12.68: un gasto personal lo ve y lo toca solo Gerencia.
 const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) => ocultoPara(yo.permisos, p);
 const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-/** El rubro de un gasto agendado: uno de la lista (como está escrito ahí). */
-const rubroValido = async (yo: YoPunto, rubro: string) => rubroEnLista(yo, rubro, await leerRubros());
+/** El rubro de un gasto agendado: uno de la lista (como está escrito ahí).
+ *  V.0.12.152: los personales tienen la suya. */
+const rubroValido = async (yo: YoPunto, d: { tipo: string; rubro: string }) =>
+  rubroEnLista(yo, d.rubro, await leerRubros(d.tipo === "personal" ? "personal" : "gasto"));
 function rubroEnLista(yo: YoPunto, rubro: string, rubros: readonly string[]): string | { error: string } {
   const r = rubros.find((x) => plano(x) === plano(rubro));
   if (!r) return { error: `El rubro "${rubro}" no está en la lista de rubros de gasto (Gerencia → Cuentas y gastos → Rubros de gasto).` };
@@ -122,7 +124,7 @@ function rubroEnLista(yo: YoPunto, rubro: string, rubros: readonly string[]): st
   return r;
 }
 const queEs = (p: Pick<Pago, "tipo" | "rubro">) =>
-  p.tipo === "gasto" ? `un gasto (${p.rubro})` : p.tipo === "personal" ? "un gasto personal" : "un pago a proveedor";
+  p.tipo === "gasto" ? `un gasto (${p.rubro})` : p.tipo === "personal" ? `un gasto personal${p.rubro ? ` (${p.rubro})` : ""}` : "un pago a proveedor";
 const quePago = (p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas" | "vence">) =>
   `${p.proveedor}${p.concepto ? ` · ${p.concepto}` : ""}${p.cuotas > 1 ? ` · cuota ${p.cuota}/${p.cuotas}` : ""} · vence ${p.vence.split("-").reverse().join("/")}`;
 const motivoDe = (x: unknown) =>
@@ -163,8 +165,8 @@ export async function GET(req: Request): Promise<Response> {
     }
     if (!tiene) return json({ error: "Tu usuario no tiene la agenda de pagos. Pedíselo a quien administra los usuarios." });
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
-    const [lista, cuentas, rubros, avisarGeneral, destinos] = await Promise.all([
-      listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerAvisarGeneral(), leerDestinos(),
+    const [lista, cuentas, rubros, rubrosPersonales, avisarGeneral, destinos] = await Promise.all([
+      listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerRubros("personal"), leerAvisarGeneral(), leerDestinos(),
     ]);
     const pagos = lista.pagos.filter((p) => !oculto(yo, p));
     return json({
@@ -174,6 +176,7 @@ export async function GET(req: Request): Promise<Response> {
       quienes: quienesAviso(pagos, hoy),
       // V.0.12.66: los rubros para agendar un gasto.
       rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
+      rubrosPersonales: puedeTodo(yo) ? rubrosPersonales : [],
       // V.0.12.148: a quién se le pagan los gastos, aparte de los proveedores
       // (con la misma regla: lo de Gerencia y lo de otra razón social, no).
       destinos: destinos.filter((d) => !oculto(yo, d) && !(d.sucursal && otraSucursal(yo, d.sucursal))),
@@ -256,7 +259,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof antes === "string") return json({ error: antes });
       if (typeof nuevo === "string") return json({ error: nuevo });
       if (nuevo?.rubro) {
-        const rb = await rubroValido(yo, nuevo.rubro);
+        const rb = await rubroValido(yo, nuevo);
         if (typeof rb !== "string") return json(rb);
         nuevo.rubro = rb;
       }
@@ -273,6 +276,21 @@ export async function POST(req: Request): Promise<Response> {
       return json({ ok: true, destinos: l });
     }
 
+    // V.0.12.152 (Damián: "poneme que se pueda agregar manualmente"): un rubro
+    // nuevo, escrito al agendar un gasto.
+    if (cuerpo.accion === "rubro") {
+      if (!puedeTodo(yo)) return json({ error: "Los rubros los agrega Gerencia." });
+      const de = cuerpo.tipo === "personal" ? "personal" : "gasto";
+      const x = sumarRubro(await leerRubros(de), cuerpo.nombre);
+      if (typeof x === "string") return json({ error: x });
+      if (x.nuevo) {
+        const l = await guardarRubros(x.rubros, de);
+        if (typeof l === "string") return json({ error: l });
+        await registrar(`Punto: agregó un rubro de ${de === "personal" ? "gastos personales" : "gasto"}`, x.rubro, quien);
+      }
+      return json({ ok: true, rubro: x.rubro, rubros: x.rubros });
+    }
+
     if (cuerpo.accion === "cargar") {
       // V.0.12.69: sin decir cuándo avisar, el aviso general.
       if (cuerpo.avisar == null || cuerpo.avisar === "") cuerpo.avisar = await leerAvisarGeneral();
@@ -281,8 +299,8 @@ export async function POST(req: Request): Promise<Response> {
       const mal = otraSucursal(yo, p.sucursal);
       if (mal) return json({ error: mal });
       if (oculto(yo, p)) return json({ error: "Un gasto personal lo agenda Gerencia." });
-      if (p.tipo === "gasto") {
-        const rb = await rubroValido(yo, p.rubro);
+      if (p.rubro) {
+        const rb = await rubroValido(yo, p);
         if (typeof rb !== "string") return json(rb);
         p.rubro = rb;
       }
@@ -307,8 +325,9 @@ export async function POST(req: Request): Promise<Response> {
       const mal = otraSucursal(yo, antes.sucursal) || otraSucursal(yo, c.sucursal);
       if (mal) return json({ error: mal });
       if (oculto(yo, antes) || oculto(yo, c)) return json({ error: "Ese pago lo maneja Gerencia." });
-      if (c.tipo === "gasto") {
-        const rb = await rubroValido(yo, c.rubro);
+      // El que ya tenía queda, aunque lo hayan sacado de la lista.
+      if (c.rubro && !(antes.tipo === c.tipo && antes.rubro === c.rubro)) {
+        const rb = await rubroValido(yo, c);
         if (typeof rb !== "string") return json(rb);
         c.rubro = rb;
       }
@@ -327,12 +346,13 @@ export async function POST(req: Request): Promise<Response> {
     // V.0.12.85 (Damián: "poder subir si modifico algo también"): el Excel de
     // la agenda, corregido. Primero la revisión; después, lo tildado.
     if (cuerpo.accion === "excel-revisar") {
-      const [lista, rubros, avisar] = await Promise.all([
-        listarPagos({ sucursales: yo.sucursales, dias: 366 }), leerRubros(), leerAvisarGeneral(),
+      const [lista, rubros, rubrosPersonales, avisar] = await Promise.all([
+        listarPagos({ sucursales: yo.sucursales, dias: 366 }), leerRubros(), leerRubros("personal"), leerAvisarGeneral(),
       ]);
       const r = revisarExcelPagos(cuerpo.filas, {
         pagos: lista.pagos.filter((p) => !oculto(yo, p)),
         rubros: puedeTodo(yo) ? rubros : rubros.filter((x) => !esRubroDeGerencia(x)),
+        rubrosPersonales: puedeTodo(yo) ? rubrosPersonales : [],
         avisar,
         noPuede: (p) => otraSucursal(yo, p.sucursal) ?? (oculto(yo, p) ? "Ese pago lo maneja Gerencia." : null),
       });
@@ -342,7 +362,7 @@ export async function POST(req: Request): Promise<Response> {
     if (cuerpo.accion === "excel") {
       const x = limpiarExcelPagos(cuerpo);
       if (typeof x === "string") return json({ error: x });
-      const [antes, rubros] = await Promise.all([pagosPorIds(x.cambios.map((c) => c.id)), leerRubros()]);
+      const [antes, rubros, rubrosPersonales] = await Promise.all([pagosPorIds(x.cambios.map((c) => c.id)), leerRubros(), leerRubros("personal")]);
       for (const c of [...x.cambios, ...x.nuevos]) {
         const a = "id" in c ? antes.get(c.id) : undefined;
         if ("id" in c && !a) return json({ error: `${c.proveedor}: ese pago ya no está. No se cambió ninguno.` });
@@ -350,8 +370,8 @@ export async function POST(req: Request): Promise<Response> {
         if (mal) return json({ error: `${c.proveedor}: ${mal}` });
         if ((a && oculto(yo, a)) || oculto(yo, c)) return json({ error: `${c.proveedor}: ese pago lo maneja Gerencia.` });
         // El rubro que ya tenía queda, aunque lo hayan sacado de la lista.
-        if (c.tipo === "gasto" && !(a && a.tipo === "gasto" && a.rubro === c.rubro)) {
-          const rb = rubroEnLista(yo, c.rubro, rubros);
+        if (c.rubro && !(a && a.tipo === c.tipo && a.rubro === c.rubro)) {
+          const rb = rubroEnLista(yo, c.rubro, c.tipo === "personal" ? rubrosPersonales : rubros);
           if (typeof rb !== "string") return json({ error: `${c.proveedor}: ${rb.error}` });
           c.rubro = rb;
         }

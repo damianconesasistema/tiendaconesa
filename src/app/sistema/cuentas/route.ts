@@ -181,6 +181,7 @@ export async function GET(req: Request): Promise<Response> {
       truncado,
       resumen: puedeTodo(yo) ? resumenGastos(gastos, todas, desde, hasta) : { porSucursal: {} },
       rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
+      rubrosPersonales: puedeTodo(yo) ? await leerRubros("personal") : [],
       puedeTodo: puedeTodo(yo),
       sucursal: yo.sucursal,
       hoy,
@@ -372,9 +373,10 @@ export async function POST(req: Request): Promise<Response> {
     if (cuerpo.accion === "rubros") {
       if (!puedeTodo(yo)) return json({ error: "Los rubros se cambian desde Gerencia → Cuentas y gastos." });
       if (!Array.isArray(cuerpo.rubros)) return json({ error: "No llegó la lista de rubros." });
-      const r = await guardarRubros(cuerpo.rubros);
+      const personal = cuerpo.personal === true;
+      const r = await guardarRubros(cuerpo.rubros, personal ? "personal" : "gasto");
       if (typeof r === "string") return json({ error: r });
-      await registrar("Punto: cambió los rubros de gasto", r.join(", ").slice(0, 400), quien);
+      await registrar(personal ? "Punto: cambió los rubros de gastos personales" : "Punto: cambió los rubros de gasto", r.join(", ").slice(0, 400), quien);
       return json({ ok: true, rubros: r });
     }
 
