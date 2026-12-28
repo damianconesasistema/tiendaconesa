@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.159";
+export const APP_VERSION = "V.0.12.160";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.160",
+    date: "2026-12-28",
+    changes: [
+      "Punto lee la lista de precios de BRAGANZA (Proveedores → Lista de precios del proveedor): el Excel trae muchas hojas y va directo a la que tiene todos los códigos. No usa la hoja oculta, que trae artículos que ya no publican.",
+      "El hidrobronce y el cobre que la lista trae por tira de 5 m, por rollo de 15 m o por kilo, y que en Punto están por metro, se pasan a metro solos. Se avisa en cada renglón y se puede destildar.",
+    ],
+  },
   {
     version: "V.0.12.159",
     date: "2026-12-28",

@@ -27,7 +27,7 @@ const AYUDAS = ANUM + `
 `;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const L: any = new Function(AYUDAS + trozo("listas-prov") +
-  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero, cxConDescr, codigosPdf, cxIndiceFab, cxArtsDeCodigo, cxAdivinarCols, cxBolsaDeDto };")();
+  "; return { cxFabSinCaja, cxCajaDeDescr, cxBolsaDeTit, cxCajaDeLista, cxSinTitulos, cxMarcaPorCodigos, cxCruzarPorPrecio, renglonesPdf, cxHayCabecera, cxReCabeceras, cxFabsDe, cxDtoEnFraccion, cxDtosAjenos, cxNombraMarca, cxCruzarPorNumero, cxConDescr, codigosPdf, cxIndiceFab, cxArtsDeCodigo, cxAdivinarCols, cxBolsaDeDto, cxHojaCompleta, cxMetrosDeLista };")();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { filasXls } = new Function(trozo("xls") + "; return { filasXls };")() as { filasXls: (b: Uint8Array) => any[][] };
 
@@ -343,13 +343,13 @@ const X: any = new Function(
   trozo("xlsx") + "; return { filasXlsx };")();
 
 /** Un .xlsx de verdad (un zip sin comprimir), con las hojas que se le den. */
-function xlsx(hojas: { nombre: string; filas: (string | number)[][] }[], extra: Record<string, string> = {}): ArrayBuffer {
+function xlsx(hojas: { nombre: string; filas: (string | number)[][]; estado?: string }[], extra: Record<string, string> = {}): ArrayBuffer {
   const cel = (v: string | number, ref: string) => typeof v === "number" ? `<c r="${ref}"><v>${v}</v></c>`
     : `<c r="${ref}" t="inlineStr"><is><t>${v.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</t></is></c>`;
   const hojaXml = (filas: (string | number)[][]) => "<worksheet><sheetData>" + filas.map((f, i) => `<row r="${i + 1}">` +
     f.map((v, j) => v === "" ? "" : cel(v, String.fromCharCode(65 + j) + (i + 1))).join("") + "</row>").join("") + "</sheetData></worksheet>";
   const archivos: Record<string, string> = {
-    "xl/workbook.xml": "<workbook><sheets>" + hojas.map((h, i) => `<sheet name="${h.nombre}" sheetId="${9 - i}" r:id="rId${i + 1}"/>`).join("") + "</sheets></workbook>",
+    "xl/workbook.xml": "<workbook><sheets>" + hojas.map((h, i) => `<sheet name="${h.nombre}" sheetId="${9 - i}"${h.estado ? ` state="${h.estado}"` : ""} r:id="rId${i + 1}"/>`).join("") + "</sheets></workbook>",
     "xl/_rels/workbook.xml.rels": "<Relationships>" + hojas.map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("") + "</Relationships>",
   };
   hojas.forEach((h, i) => { archivos[`xl/worksheets/sheet${i + 1}.xml`] = hojaXml(h.filas); });
@@ -723,4 +723,48 @@ test("HEINEKEN: cada termotanque va con el suyo (litros, gas o eléctrico, alta 
 test("HEINEKEN: si a un modelo le falta un precio, o la lista es de otro, no se adivina", () => {
   assert.deepEqual(H.heinekenPdf(HK_COMUN.map((f) => (f[0].startsWith("120 LITROS") ? ["120 LITROS 1.120,00"] : f))), []);
   assert.deepEqual(H.heinekenPdf(HK_COMUN.map((f) => f.map((c) => c.replace("HEINEKEN", "OTRA").replace("TERMOPAL", "OTRA")))), []);
+});
+
+/* ------------------------------------------------ V.0.12.160: la lista de BRAGANZA
+   Damián, 28/12/2026: "esta es la lista de braganza que tambien tenes que
+   aprender a leearla para futuros cambios de precios". Un Excel de 13 hojas:
+   una base oculta (con artículos que ya no publican), las del catálogo en
+   grilla y, al final, "CODIGO" con todo en renglones. Datos inventados. */
+const BZ_BASE = { nombre: "Precio Base", estado: "hidden", filas: [["COD_ARTIC", "DESCRIP", "Lista cliente"],
+  ["09000101", "TUBO INVENTADO 1/2", 1311], ["09000102", "TUBO INVENTADO 3/4", 1723], ["09000201", "NUDO INVENTADO 1/2", 419], ["09000202", "NUDO INVENTADO 3/4", 523], ["09000999", "NUDO QUE YA NO PUBLICAN", 777]] };
+const BZ_TUBOS = { nombre: "TUBOS", filas: [["TUBOS INVENTADOS"], ["", "Diámetro", "Precio   ", "Código", "Precio   ", "Código"],
+  ["", '1/2"', 1311, "09000101", 1500, "09000501"], ["", '3/4"', 1723, "09000102", 1900, "09000502"]] };
+const BZ_CODIGO = { nombre: "CODIGO", filas: [["COD_ARTIC", "DESCRIP", "Lista cliente"],
+  ["09000101", "TUBO INVENTADO 1/2", 1311], ["09000102", "TUBO INVENTADO 3/4", 1723], ["09000201", "NUDO INVENTADO 1/2", 419], ["09000202", "NUDO INVENTADO 3/4", 523]] };
+const bzLeer = async (hojas: Parameters<typeof xlsx>[0]) => Array.from(await X.filasXlsx(xlsx(hojas), true, L.cxHayCabecera, L.cxHojaCompleta));
+
+test("BRAGANZA: ni la base oculta ni una hoja del catálogo: la que tiene todos los códigos", async () => {
+  assert.deepEqual(await bzLeer([BZ_BASE, BZ_TUBOS, BZ_CODIGO]), BZ_CODIGO.filas);
+  assert.deepEqual(await bzLeer([BZ_TUBOS, BZ_CODIGO]), BZ_CODIGO.filas);
+  assert.deepEqual(await bzLeer([{ ...BZ_BASE, estado: "veryHidden" }, BZ_CODIGO]), BZ_CODIGO.filas);
+});
+test("otra hoja con otros precios, o con menos códigos, no le gana a la primera", async () => {
+  const vieja = { nombre: "NOVIEMBRE", filas: BZ_CODIGO.filas.map((f, i) => (i ? [f[0], f[1], +f[2] * 0.9] : f)).concat([["09000300", "OTRO INVENTADO", 90]]) };
+  assert.deepEqual(await bzLeer([BZ_CODIGO, vieja]), BZ_CODIGO.filas, "la lista vieja, aunque tenga más");
+  assert.deepEqual(await bzLeer([BZ_CODIGO, BZ_TUBOS]), BZ_CODIGO.filas, "la hoja del catálogo, que tiene menos");
+});
+test("si la única lista está en una hoja oculta, se lee esa, como antes", async () => {
+  assert.deepEqual(await bzLeer([BZ_BASE, { nombre: "TAPA", filas: [["nada"], ["que ver"]] }]), BZ_BASE.filas);
+});
+test("BRAGANZA: el cobre viene por tira, por rollo o por kilo y en Punto está por metro", () => {
+  const m = L.cxMetrosDeLista;
+  assert.deepEqual(m("METRO CAÑO HIDROBRONZ Ø 25 MM", 'H.B. QUIMETAL 1" Tira', 1000, 5250), { n: 5, de: "la tira de 5 m" });
+  assert.deepEqual(m("METRO CAÑO HIDROBRONZ Ø 100 MM", 'MTS H.B. QUIMETAL 4"', 1000, 5250), { n: 5, de: "la tira de 5 m" });
+  assert.deepEqual(m("METRO CAÑO HIDROBRONZ Ø 9 MM", "H.B.QUIMETAL 3/8 Mts.En Rollo", 1000, 15750), { n: 15, de: "el rollo de 15 m" });
+  assert.deepEqual(m("METRO CAÑO HIDROBRONZ Ø 19 MM", "Hidrobronce  3/4 Mts.25 Rollo", 1000, 26250), { n: 25, de: "el rollo de 25 m" });
+  assert.deepEqual(m("METRO CAÑO COBRE 3/16 (D4.76) M/K 12.66", "CAÑO DE COBRE EL KG.3/16", 1000, 13293), { n: 12.66, de: "el kilo (12,66 m)" });
+});
+test("BRAGANZA: lo que ya está igual que en la lista, o no es por metro, no se divide", () => {
+  const m = L.cxMetrosDeLista;
+  assert.equal(m("METRO CAÑO HIDROBRONZ Ø 25 MM", 'H.B. QUIMETAL 1" Tira', 1000, 1050), null, "la lista ya viene por metro");
+  assert.equal(m("CAÑO HIDROBRONZ 25 MM TIRA", 'H.B. QUIMETAL 1" Tira', 1000, 5250), null, "acá se vende la tira");
+  assert.equal(m("METRO CAÑO COBRE 3/16", "CAÑO DE COBRE EL KG.3/16", 1000, 13293), null, "sin los metros por kilo no se adivina");
+  assert.equal(m("METRO CADENA INVENTADA", "CADENA INVENTADA X ROLLO", 1000, 15750), null, "otro rollo no se sabe de cuántos metros es");
+  assert.equal(m("METRO CAÑO HIDROBRONZ Ø 25 MM", 'H.B. QUIMETAL 1" Tira', 0, 5250), null, "sin precio de hoy no se confirma");
+  assert.equal(m("METRO CAÑO HIDROBRONZ Ø 25 MM", 'H.B. QUIMETAL 1" Tira', 1000, 40000), null, "ni dividido se parece al de hoy");
 });

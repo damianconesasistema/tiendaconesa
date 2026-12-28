@@ -9844,8 +9844,12 @@ const letraACol = r => { let n = 0; for(const c of r) n = n*26 + (c.charCodeAt(0
 /** V.0.12.114: con "elegir" (filas => sí o no), de las hojas del libro la
     primera que sirve (la lista de Franco trae primero la versión vieja, en
     grilla y sin códigos, y después "LISTA CON CODIGOS"). Sin elegir, o si
-    ninguna sirve, la primera, como siempre. */
-async function filasXlsx(buf, tipado, elegir){
+    ninguna sirve, la primera, como siempre.
+    V.0.12.160 (BRAGANZA): al elegir, primero las hojas que se ven; la oculta,
+    solo si ninguna sirve (la suya trae artículos que ya no publican). Y con
+    "completa" (a, b => sí o no), si otra de las que se ven trae todo lo de la
+    elegida y más ("CODIGO", después de las hojas del catálogo), gana esa. */
+async function filasXlsx(buf, tipado, elegir, completa){
   const zip = await abrirZip(buf);
   // GBP escribe las etiquetas con prefijo (<x:row>, <x:c>, <x:t>) y no se
   // leia ningun renglon: "Ese Excel está vacío". Se le saca el prefijo a la
@@ -9872,10 +9876,11 @@ async function filasXlsx(buf, tipado, elegir){
     const n = destino ? destino.replace(/^\\//, "").replace(/^(?!xl\\/)/, "xl/") : "";
     return zip[n] ? n : "";
   };
-  const etiquetas = (libro.match(/<sheet\\b[^>]*>/g) || []).map(t => ({ nombre: (t.match(/\\bname="([^"]*)"/) || [])[1] || "", rid: (t.match(/\\br:id="([^"]+)"/) || [])[1] }));
+  const etiquetas = (libro.match(/<sheet\\b[^>]*>/g) || []).map(t => ({ nombre: (t.match(/\\bname="([^"]*)"/) || [])[1] || "", rid: (t.match(/\\br:id="([^"]+)"/) || [])[1], oculta: /\\bstate="(?:hidden|veryHidden)"/.test(t) }));
   // V.0.12.90: la hoja oculta con cómo estaba cada artículo no es la de los datos.
   const etFoto = etiquetas.find(t => t.nombre === FOTO_HOJA);
-  hojas = etiquetas.filter(t => t.rid && t !== etFoto).map(t => rutaDe(t.rid)).filter(Boolean);
+  const conRuta = etiquetas.filter(t => t.rid && t !== etFoto).map(t => ({ ruta: rutaDe(t.rid), oculta: t.oculta })).filter(t => t.ruta);
+  hojas = conRuta.map(t => t.ruta);
   if(!hojas.length) hojas = Object.keys(zip).filter(n=>/^xl\\/worksheets\\/[^\\/]+\\.xml$/.test(n))
     .sort((x, y) => x.localeCompare(y, "en", { numeric: true }));
   if(!hojas.length) throw new Error("Ese Excel no tiene ninguna hoja.");
@@ -9909,8 +9914,16 @@ async function filasXlsx(buf, tipado, elegir){
   };
   const llenas = filas => filas.filter(x => x.some(c => String(c).trim()));
   let filas = leerHoja(await texto(hojas[0]));
-  if(elegir && hojas.length > 1 && !elegir(llenas(filas)))
-    for(const h of hojas.slice(1)){ const otra = leerHoja(await texto(h)); if(elegir(llenas(otra))){ filas = otra; break; } }
+  if(elegir && hojas.length > 1){
+    const ocultas = conRuta.filter(t => t.oculta).map(t => t.ruta), aLaVista = hojas.filter(h => !ocultas.includes(h));
+    let elegida = null;
+    for(const h of aLaVista.concat(ocultas)){
+      if(elegida && (!completa || ocultas.includes(h))) break;
+      const otra = h === hojas[0] ? filas : leerHoja(await texto(h));
+      if(elegir(llenas(otra)) && (!elegida || completa(llenas(elegida), llenas(otra)))) elegida = otra;
+    }
+    if(elegida) filas = elegida;
+  }
   if(!filas.length) throw new Error("Ese Excel está vacío.");
   const salen = arreglarRotos(llenas(filas));
   const rutaFoto = tipado && etFoto ? rutaDe(etFoto.rid) : "";
@@ -21865,6 +21878,26 @@ function cxCajaDeLista(nC, tit, hoy, lista){
   return k && lejos(lista / nC * k) < lejos(lista) ? nC : 0;
 }
 
+/** V.0.12.160: el caño que la lista trae por tira, por rollo o por kilo y en
+    Punto está por metro ("METRO CAÑO …"). La lista de BRAGANZA lo dice en sus
+    hojas: el hidrobronce va en tiras de 5 m o en rollos de 15 m; el cobre para
+    gas, por kilo, y los metros de un kilo están en el nombre del artículo
+    ("M/K 12.66"). { n, de } o null. Lo confirma el precio de hoy, como la caja. */
+function cxMetrosDeLista(tit, descr, hoy, lista){
+  const t = plano(cxT(tit)), d = plano(cxT(descr));
+  if(!/^(metro|mts?)\\b/.test(t) || !(hoy > 0) || !(lista > 0)) return null;
+  let n = 0, de = "";
+  if(/\\bkg\\b/.test(d)){
+    const k = /\\bm\\/k\\s*(\\d+(?:[.,]\\d+)?)/.exec(t);
+    n = k ? +k[1].replace(",", ".") : 0; de = "el kilo (" + String(n).replace(".", ",") + " m)";
+  } else if(/\\bh\\. ?b\\.|\\bhidrobronce\\b/.test(d)){
+    const r = /\\b(\\d{1,3}) *rollo/.exec(d);
+    n = r ? +r[1] : /rollo/.test(d) ? 15 : 5; de = (/rollo/.test(d) ? "el rollo de " : "la tira de ") + n + " m";
+  }
+  const lejos = v => Math.abs(Math.log(hoy / v));
+  return n > 1 && lejos(lista / n) < lejos(lista) && lejos(lista / n) < Math.log(1.65) ? { n, de } : null;
+}
+
 /** Una lista sin renglón de títulos: las columnas por lo que traen. El
     código es la que tiene más códigos de Punto (conocido(texto) da el
     artículo o null), contando artículos distintos (V.0.12.116: la cantidad
@@ -22116,6 +22149,27 @@ function cxEsCabecera(f){
 function cxHayCabecera(filas){
   for(let i = 0; i < Math.min(40, (filas || []).length); i++) if(cxEsCabecera(filas[i])) return true;
   return false;
+}
+
+/** V.0.12.160: la hoja b trae lo de la hoja a, al mismo precio, y más códigos
+    (en la de BRAGANZA, "CODIGO" trae lo de todas las hojas del catálogo). La
+    misma lista con otros precios (la del mes pasado) no es. */
+function cxHojaCompleta(a, b){
+  const precios = filas => {
+    const m = new Map(), i = filas.slice(0, 40).findIndex(cxEsCabecera);
+    if(i < 0) return m;
+    const col = cxAdivinarCols(filas, i + 1), dato = Object.assign({ fila: i + 1 }, col);
+    for(const f of cxReCabeceras(filas, dato).slice(i + 1)){
+      const c = cxT(f[col.cod]).toUpperCase(), v = cxN(f[col.precio]);
+      if(/\\d/.test(c) && v > 0 && !m.has(c)) m.set(c, v);
+    }
+    return m;
+  };
+  const A = precios(a), B = precios(b);
+  if(!A.size || B.size <= A.size) return false;
+  let igual = 0;
+  for(const [c, v] of A) if(B.has(c) && Math.abs(B.get(c) - v) <= Math.max(0.01, v * 0.0001)) igual++;
+  return igual >= A.size * 0.9;
 }
 
 /** V.0.12.114 (la lista Klingspor de SyR): los títulos se repiten en cada
@@ -22482,6 +22536,12 @@ function cxRevisarProveedor(m){
         r.caja = nC;
         if(!m.cajaNo[a.cod]) lista = lista / nC;
       }
+      // V.0.12.160: por tira, por rollo o por kilo en la lista, y acá por metro.
+      const mt = nC ? null : cxMetrosDeLista(a.tit, descrIx >= 0 ? f[descrIx] : "", +a.lista, lista);
+      if(mt){
+        r.caja = mt.n; r.metros = mt.de;
+        if(!m.cajaNo[a.cod]) lista = lista / mt.n;
+      }
       // V.0.12.112: y la bolsita de Conesa ("ARANDELA … X 10 UNID."): la lista
       // viene por unidad y acá se vende de a 10. Lo dice el nombre y lo
       // confirma el precio de hoy.
@@ -22591,7 +22651,8 @@ function cxCompletar(r, m){
   // V.0.12.113: con la caja y la bolsa a la vez (la caja de 20 que acá se vende
   // de a 10), primero la caja y después "acá se vende de a 10".
   const ambas = r.caja && r.bolsa;
-  if(r.caja) r.avisos.push((m.cajaNo || {})[r.a.cod] ? "la lista trae la caja de " + r.caja + (ambas ? "" : " y acá está por unidad") + ": la dejaste tal cual"
+  if(r.metros) r.avisos.push("la lista trae " + r.metros + " y acá está por metro: " + ((m.cajaNo || {})[r.a.cod] ? "la dejaste tal cual" : "se divide por " + pTxt(r.caja)));
+  else if(r.caja) r.avisos.push((m.cajaNo || {})[r.a.cod] ? "la lista trae la caja de " + r.caja + (ambas ? "" : " y acá está por unidad") + ": la dejaste tal cual"
     : "la lista trae el precio de la caja de " + r.caja + (ambas ? "" : " y acá está por unidad") + ": se divide por " + r.caja);
   if(r.bolsa) r.avisos.push(m.bolsaNo[r.a.cod] ? (ambas ? "acá se vende de a " + r.bolsa : "la lista parece por unidad y acá está por bolsa de " + r.bolsa) + ": la dejaste tal cual"
     : (ambas ? "acá se vende de a " + r.bolsa : "la lista viene por unidad y acá está por bolsa de " + r.bolsa) + ": se multiplica por " + r.bolsa);
@@ -22714,7 +22775,8 @@ async function cxLeer(file){
       if(!filas || filas.length < 2) throw new Error("no encontré ninguna lista de precios adentro. Si es un catálogo largo, mandá solo las hojas con los precios.");
     } else if(xls) filas = arreglarRotos(filasXls(await file.arrayBuffer()));
     // V.0.12.114: de las hojas, la que tiene los títulos de una lista (Franco).
-    else filas = await filasXlsx(await file.arrayBuffer(), true, cxHayCabecera);
+    // V.0.12.160: y de esas, la que trae todos los códigos (BRAGANZA).
+    else filas = await filasXlsx(await file.arrayBuffer(), true, cxHayCabecera, cxHojaCompleta);
   }
   catch(e){ cxPintar(); toast("No pude leer " + file.name + ": " + (e && e.message ? e.message : (pdf ? "¿es un PDF?" : "¿es un Excel?"))); return; }
   m.filas = filas; m.archivo = file.name; m.tilde = {}; m.mk = {}; m.bolsaNo = {}; m.cajaNo = {}; m.resultado = null; m.hecho = false; m.avisado = false;
@@ -22773,7 +22835,8 @@ function cxResumen(m){
   if(orden.length > tope){ const resto = orden.slice(tope).reduce((s, g) => s + g[1], 0); partes.push(resto + " con otros porcentajes"); }
   return { n: camb.length, partes,
     saltos: camb.filter(r => r.salto).length,
-    cajas: camb.filter(r => r.caja && !(m.cajaNo || {})[r.a.cod]).length,
+    cajas: camb.filter(r => r.caja && !r.metros && !(m.cajaNo || {})[r.a.cod]).length,
+    metros: camb.filter(r => r.metros && !(m.cajaNo || {})[r.a.cod]).length,
     bolsas: camb.filter(r => r.bolsa && !(m.bolsaNo || {})[r.a.cod]).length,
     errores: rs.filter(r => r.estado === "error").length,
     igual: rs.filter(r => r.estado === "igual").length,
@@ -22821,6 +22884,7 @@ function cxResumenHtml(m){
   const prorr = (m.renglones || []).filter(r => r.estado === "cambia" && (r.avisos || []).some(t => /11 por cada 10/.test(t))).length;
   if(prorr) li.push('<li>' + n(prorr, "tanque va", "tanques van") + ' × 10 ÷ 11: vienen 11 por cada 10 (regla de ROTAR).</li>');
   if(s.cajas) li.push('<li>' + n(s.cajas, "viene", "vienen") + ' por caja en la lista y acá está por unidad: se divide por la cantidad de la caja.</li>');
+  if(s.metros) li.push('<li>' + n(s.metros, "viene", "vienen") + ' por tira, por rollo o por kilo en la lista y acá está por metro: se divide por los metros.</li>');
   if(s.bolsas) li.push('<li>' + n(s.bolsas, "viene", "vienen") + ' por unidad y acá está por bolsa: se multiplica por la cantidad.</li>');
   if(s.errores) li.push('<li class="mal">' + n(s.errores, "renglón con errores", "renglones con errores") + ': mirá la pestaña «Con errores».</li>');
   if(s.igual) li.push('<li>' + n(s.igual, "queda igual", "quedan iguales") + '.</li>');
@@ -22968,7 +23032,7 @@ function cxTablaHtml(){
     const bolsa = (r.bolsa ? '<label class="cx-av" style="display:flex;gap:5px;align-items:center"><input type="checkbox" data-cx-bolsa="' + atrib(a.cod) + '"' +
       (m.bolsaNo[a.cod] ? '' : ' checked') + '> multiplicar por ' + r.bolsa + ' (bolsa)</label>' : '') +
       (r.caja ? '<label class="cx-av" style="display:flex;gap:5px;align-items:center"><input type="checkbox" data-cx-caja="' + atrib(a.cod) + '"' +
-      ((m.cajaNo || {})[a.cod] ? '' : ' checked') + '> dividir por ' + r.caja + ' (caja)</label>' : '');
+      ((m.cajaNo || {})[a.cod] ? '' : ' checked') + '> dividir por ' + (r.metros ? pTxt(r.caja) + ' (metros)' : r.caja + ' (caja)') + '</label>' : '');
     return '<tr><td>' + (cambia ? '<input type="checkbox" data-cx-t="' + atrib(a.cod) + '"' + (m.tilde[a.cod] ? ' checked' : '') + ' aria-label="aplicar ' + atrib(a.cod) + '">' : '') + '</td>' +
       '<td class="nom">' + txt(a.cod) + '<small>' + txt(r.d && r.d.tit ? r.d.tit : a.tit) + '</small>' +
         (r.porFab ? '<small>en la lista: ' + txt(r.porFab) + ' (cód. de fabricante)</small>' : '') +
@@ -23380,7 +23444,7 @@ async function cxAplicarYa(){
   const van = m.renglones.filter(r => r.estado === "cambia" && m.tilde[r.a.cod]);
   if(!van.length || apliFichaAbierta(van)) return;
   const saltos = van.filter(r => r.salto).length, bolsas = van.filter(r => r.bolsa && !m.bolsaNo[r.a.cod]).length;
-  const cajas = van.filter(r => r.caja && !(m.cajaNo || {})[r.a.cod]).length;
+  const cajas = van.filter(r => r.caja && !r.metros && !(m.cajaNo || {})[r.a.cod]).length, metros = van.filter(r => r.metros && !(m.cajaNo || {})[r.a.cod]).length;
   m.aplicando = true; cxPintarPie();
   const freno = await ecFreno();
   m.aplicando = false; cxPintarPie();
@@ -23389,6 +23453,7 @@ async function cxAplicarYa(){
       (saltos ? "\\n\\nOJO: " + saltos + " tienen un salto de costo de más del " + CX_SALTO + " %." : "") +
       (bolsas ? "\\n" + bolsas + " son bolsas: el precio de la lista se multiplica por la cantidad de la bolsa." : "") +
       (cajas ? "\\n" + cajas + " vienen por caja en la lista: el precio se divide por la cantidad de la caja." : "") +
+      (metros ? "\\n" + metros + " vienen por tira, por rollo o por kilo en la lista: el precio se divide por los metros." : "") +
       (van.some(r => r.choque || r.viejo) ? "\\n\\nOJO: " + van.filter(r => r.choque || r.viejo).length + " ya habían cambiado en Punto después de que bajaste el Excel: se pisa lo de hoy con lo tuyo." : "") +
       (m.acompanar ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo markup)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el markup).") +
       ecOjo() +
