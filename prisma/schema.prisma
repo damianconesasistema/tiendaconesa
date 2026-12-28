@@ -929,6 +929,13 @@ model PuntoPago {
   rubro         String    @default("")
   /// V.0.12.68: se repite todos los meses (al pagarlo se agenda el siguiente).
   repetir       Boolean   @default(false)
+  /// V.0.12.162 (migracion 95): se repite todos los meses, pagado por semana.
+  /// Cada semana es una fila del mismo grupo (cuota 2 de 5). El mes que se
+  /// reparte ("2027-01"), el dia (0 domingo a 6 sabado) y el total del mes.
+  /// Los tres en null = no va por semana.
+  semanaMes     String?
+  semanaDia     Int?
+  semanaTotal   Float?
   /// Cuantos dias antes del vencimiento empieza a avisar.
   avisar        Int       @default(3)
   nota          String    @default("")

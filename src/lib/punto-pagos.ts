@@ -23,6 +23,10 @@ import {
   hoyAR,
   limpiarAvisarGeneral,
   mesSiguiente,
+  planSemanas,
+  semanasDelMes,
+  semanasDesde,
+  type SemanaPago,
   PARTES_MAXIMO,
   pesosTxt,
   plataTxt,
@@ -45,6 +49,10 @@ import { GRUPO_SUELDOS } from "@/lib/punto-sueldos-reglas";
 //   en la cuenta y, si se pago menos, el resto queda pendiente. O todo o nada.
 // - Nada se borra: anular marca; deshacer un pago anula su movimiento.
 
+const semanaDe = (p: Pick<PuntoPago, "semanaMes" | "semanaDia" | "semanaTotal">): SemanaPago | null =>
+  p.semanaMes != null && p.semanaDia != null && p.semanaTotal != null ? { mes: p.semanaMes, dia: p.semanaDia, total: p.semanaTotal } : null;
+const columnasSemana = (s: SemanaPago | null | undefined) => ({ semanaMes: s?.mes ?? null, semanaDia: s?.dia ?? null, semanaTotal: s?.total ?? null });
+
 const pagoDe = (p: PuntoPago): Pago => ({
   id: p.id,
   grupo: p.grupo,
@@ -62,6 +70,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   tipo: p.tipo === "gasto" || p.tipo === "personal" ? p.tipo : "pago-proveedor",
   rubro: p.rubro,
   repetir: p.repetir,
+  semana: semanaDe(p),
   avisar: p.avisar,
   nota: p.nota,
   estado: p.estado as EstadoPago,
@@ -181,6 +190,7 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
             tipo: p.tipo,
             rubro: p.rubro,
             repetir: p.repetir,
+            ...columnasSemana(p.semana),
             avisar: p.avisar,
             nota: p.nota,
             creadoPor: quien,
@@ -263,14 +273,126 @@ export async function aplicarExcelPagos(cambios: CambioPago[], nuevos: PedidoPag
   }
 }
 
-/** Cambia uno pendiente (fecha, monto, a quien...). */
-export async function cambiarPago(c: CambioPago): Promise<Pago | string> {
+/** Cambia uno pendiente (fecha, monto, a quien...). otros: cuántos más
+ *  quedaron agendados o cambiados con él (V.0.12.162, por semana). */
+export async function cambiarPago(c: CambioPago, quien: string): Promise<{ pago: Pago; otros: number } | string> {
+  const antes = await prisma.puntoPago.findUnique({ where: { id: c.id } });
+  if (!antes) return "Ese pago ya no está.";
+  const eraSemanal = !!semanaDe(antes);
+  if (eraSemanal ? c.siguen : c.porSemana) return cambiarSemanas(antes, c, quien);
   const r = await prisma.puntoPago.updateMany({
     where: { id: c.id, estado: "pendiente", version: c.version },
-    data: { ...datosDe(c), version: { increment: 1 } },
+    // V.0.12.162: solo este de los del mes: el reparto y el mes que viene siguen igual.
+    data: { ...datosDe(c), ...(eraSemanal ? { repetir: antes.repetir } : {}), version: { increment: 1 } },
   });
   if (r.count !== 1) return porQueNo(c.id, "pendiente");
-  return (await pagoPorId(c.id)) ?? "Ese pago ya no está.";
+  const pago = await pagoPorId(c.id);
+  return pago ? { pago, otros: 0 } : "Ese pago ya no está.";
+}
+
+/** De a uno por grupo: si se cierran dos a la vez, el segundo ve al primero. */
+async function trabarGrupo(tx: Prisma.TransactionClient, grupo: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${"pago:" + grupo}))`;
+}
+
+/** V.0.12.162: pasa uno de todos los meses a pagarse por semana, o cambia (o
+ *  deja de repartir) el que ya iba así, desde este en adelante. Lo pagado y lo
+ *  que vence antes no se toca. */
+async function cambiarSemanas(antes: PuntoPago, c: CambioPago, quien: string): Promise<{ pago: Pago; otros: number } | string> {
+  const era = semanaDe(antes);
+  if (!era && antes.cuotas > 1) return "Ese pago es una cuota de otra carga: para pagarlo por semana, agendá uno nuevo.";
+  if (era && c.porSemana && c.vence.slice(0, 7) !== era.mes)
+    return `Lo que se reparte es el mes ${era.mes.split("-").reverse().join("/")}: poné una fecha de ese mes.`;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await trabarGrupo(tx, antes.grupo);
+      const r = await tx.puntoPago.updateMany({ where: { id: c.id, estado: "pendiente", version: c.version }, data: { version: { increment: 1 } } });
+      if (r.count !== 1) throw new NoSePudo(await porQueNo(c.id, "pendiente"));
+      const otras = await tx.puntoPago.findMany({ where: { grupo: antes.grupo, id: { not: antes.id } } });
+      const siguen = era ? otras.filter((f) => f.estado === "pendiente" && f.cuota > antes.cuota) : [];
+      const quedan = otras.filter((f) => f.estado !== "anulado" && !siguen.includes(f));
+      const sacar = (f: PuntoPago, motivo: string) =>
+        tx.puntoPago.update({ where: { id: f.id }, data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo, version: { increment: 1 } } });
+      if (!c.porSemana) {
+        for (const f of siguen) await sacar(f, "Se dejó de pagar por semana.");
+        if (quedan.length) await tx.puntoPago.updateMany({ where: { id: { in: quedan.map((f) => f.id) } }, data: { repetir: false } });
+        const fila = await tx.puntoPago.update({ where: { id: antes.id }, data: { ...datosDe(c), cuotas: antes.cuota, ...columnasSemana(null) } });
+        return { pago: pagoDe(fila), otros: siguen.length };
+      }
+      const plan = planSemanas(c.monto, semanasDesde(c.vence), quedan, antes.cuota, c.moneda);
+      if (typeof plan === "string") throw new NoSePudo(plan);
+      const semana = columnasSemana({ mes: c.vence.slice(0, 7), dia: new Date(c.vence + "T12:00:00Z").getUTCDay(), total: c.monto });
+      const cuotas = Math.max(...plan.map((x) => x.cuota), ...quedan.map((f) => f.cuota));
+      const [primero, ...resto] = plan;
+      const fila = await tx.puntoPago.update({
+        where: { id: antes.id },
+        data: { ...datosDe(c), cuotas, monto: primero.monto, vence: primero.vence, ...semana },
+      });
+      for (const x of resto) {
+        // El número es único en el grupo: si ya hubo uno, se usa esa fila.
+        const ya = otras.find((f) => f.cuota === x.cuota);
+        const datos = { ...datosDe(c), cuotas, monto: x.monto, vence: x.vence, ...semana, nroCheque: ya && ya.estado === "pendiente" ? ya.nroCheque : "" };
+        if (ya)
+          await tx.puntoPago.update({
+            where: { id: ya.id },
+            data: { ...datos, estado: "pendiente", anuladoEn: null, anuladoPor: null, motivo: null, version: { increment: 1 } },
+          });
+        else await tx.puntoPago.create({ data: { ...datos, grupo: antes.grupo, cuota: x.cuota, creadoPor: quien } });
+      }
+      for (const f of siguen) if (!plan.some((x) => x.cuota === f.cuota)) await sacar(f, "Se cambió cómo se reparte el mes.");
+      // Lo de antes queda como estaba, pero el mes que viene sale de lo nuevo.
+      if (quedan.length) await tx.puntoPago.updateMany({ where: { id: { in: quedan.map((f) => f.id) } }, data: { cuotas, ...semana } });
+      return { pago: pagoDe(fila), otros: resto.length };
+    });
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
+    throw e;
+  }
+}
+
+/** V.0.12.162: se cerró (pagado o anulado) uno de los del mes. Si era el
+ *  último, agenda los del mes que viene, con el total entero. */
+async function agendarMesQueViene(tx: Prisma.TransactionClient, p: PuntoPago, grupo: string, quien: string): Promise<PuntoPago[]> {
+  await trabarGrupo(tx, p.grupo);
+  // De nuevo, ya trabado: pudo cambiar el total o cortarse recién.
+  const filas = await tx.puntoPago.findMany({ where: { grupo: p.grupo } });
+  const este = filas.find((f) => f.id === p.id);
+  const s = este ? semanaDe(este) : null;
+  if (!este || !s || !este.repetir) return [];
+  if (filas.some((f) => f.estado === "pendiente" && f.cuota > este.cuota)) return [];
+  // ¿Ya los agendó otro? (se pagó el último antes que uno del medio).
+  const de = filas.flatMap((f) => (f.id === este.id ? [] : [`x-${f.id}`, ...(f.marcaPago ? [`m-${f.marcaPago}`] : [])]));
+  if (de.length && (await tx.puntoPago.findFirst({ where: { grupo: { in: de } }, select: { id: true } }))) return [];
+  const mes = mesSiguiente(s.mes + "-01").slice(0, 7);
+  const plan = planSemanas(s.total, semanasDelMes(mes, s.dia), [], 1, este.moneda === "USD" ? "USD" : "ARS");
+  if (typeof plan === "string") throw new NoSePudo(plan);
+  const l: PuntoPago[] = [];
+  for (const x of plan)
+    l.push(
+      await tx.puntoPago.create({
+        data: {
+          grupo,
+          cuota: x.cuota,
+          cuotas: plan.length,
+          proveedorId: este.proveedorId,
+          proveedor: este.proveedor,
+          sucursal: este.sucursal,
+          concepto: este.concepto,
+          monto: x.monto,
+          moneda: este.moneda,
+          vence: x.vence,
+          forma: este.forma,
+          tipo: este.tipo,
+          rubro: este.rubro,
+          repetir: true,
+          ...columnasSemana({ ...s, mes }),
+          avisar: este.avisar,
+          nota: este.nota.startsWith("Resto:") ? "" : este.nota,
+          creadoPor: quien,
+        },
+      }),
+    );
+  return l;
 }
 
 /** V.0.12.69: cuántos días antes avisa, en general (Gerencia lo elige). */
@@ -337,6 +459,33 @@ export async function anularPago(id: string, version: number, quien: string, mot
   return (await pagoPorId(id)) ?? "Ese pago ya no está.";
 }
 
+/** V.0.12.162: anula uno de los que van por semana. siguen: este y los que
+ *  faltan del mes, y no se agenda más (se corta). Si no, esa semana no se paga
+ *  y lo demás sigue igual. */
+export async function anularSemana(
+  id: string, version: number, quien: string, motivo: string, siguen: boolean,
+): Promise<{ pago: Pago; anulados: number; siguiente: Pago | null } | string> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const p = await tx.puntoPago.findUnique({ where: { id } });
+      if (!p) throw new NoSePudo("Ese pago ya no está.");
+      await trabarGrupo(tx, p.grupo);
+      const anulado = { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo, version: { increment: 1 } };
+      const r = await tx.puntoPago.updateMany({ where: { id, estado: "pendiente", version }, data: anulado });
+      if (r.count !== 1) throw new NoSePudo(await porQueNo(id, "pendiente"));
+      let anulados = 1, siguiente: PuntoPago | null = null;
+      if (siguen) {
+        anulados += (await tx.puntoPago.updateMany({ where: { grupo: p.grupo, estado: "pendiente", cuota: { gt: p.cuota } }, data: anulado })).count;
+        await tx.puntoPago.updateMany({ where: { grupo: p.grupo }, data: { repetir: false } });
+      } else siguiente = (await agendarMesQueViene(tx, p, `x-${p.id}`, quien))[0] ?? null;
+      return { pago: pagoDe(await tx.puntoPago.findUniqueOrThrow({ where: { id } })), anulados, siguiente: siguiente ? pagoDe(siguiente) : null };
+    });
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
+    throw e;
+  }
+}
+
 /** V.0.12.74: las facturas del proveedor que paga uno pendiente o pagado
  *  (no mueve plata: solo los une). */
 export async function asociarFacturas(id: string, version: number, facturas: string[]): Promise<Pago | string> {
@@ -371,7 +520,7 @@ export async function pagarPago(
    *  en ese monto y no deja un resto. V.0.12.155: también la boleta que vino con
    *  otro valor (la luz); el del mes que viene se agenda con ese. */
   montoFinal = false,
-): Promise<{ pago: Pago; resto: Pago | null; siguiente?: Pago | null; yaEstaba: boolean } | string> {
+): Promise<{ pago: Pago; resto: Pago | null; siguiente?: Pago | null; /** V.0.12.162: por semana, cuántos del mes que viene. */ siguientes?: number; yaEstaba: boolean } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: pp.id } });
   if (!antes) return "Ese pago ya no está.";
   const grupoResto = "r-" + pp.idLocal;
@@ -494,8 +643,12 @@ export async function pagarPago(
           },
         });
       // V.0.12.68: si se repite todos los meses, queda agendado el siguiente.
-      let siguiente: PuntoPago | null = null;
-      if (antes.repetir)
+      let siguiente: PuntoPago | null = null, siguientes = 0;
+      if (semanaDe(antes)) {
+        const l = await agendarMesQueViene(tx, antes, "m-" + pp.idLocal, quien);
+        siguiente = l[0] ?? null;
+        siguientes = l.length;
+      } else if (antes.repetir)
         siguiente = await tx.puntoPago.create({
           data: {
             grupo: "m-" + pp.idLocal,
@@ -518,7 +671,7 @@ export async function pagarPago(
           },
         });
       const ahora = await tx.puntoPago.findUniqueOrThrow({ where: { id: pp.id } });
-      return { pago: pagoDe(ahora), resto: nuevo ? pagoDe(nuevo) : null, siguiente: siguiente ? pagoDe(siguiente) : null, yaEstaba: false };
+      return { pago: pagoDe(ahora), resto: nuevo ? pagoDe(nuevo) : null, siguiente: siguiente ? pagoDe(siguiente) : null, siguientes, yaEstaba: false };
     });
   } catch (e) {
     if (e instanceof NoSePudo) return e.message;
@@ -604,7 +757,8 @@ export async function corregirPago(c: Correccion, quien: string): Promise<{ pago
           where: { id: resto.id },
           data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Se corrigió el monto del pago del que era el resto.", version: { increment: 1 } },
         });
-      const cambiaSig = sig && sig.estado === "pendiente" && aCentavos(sig.monto) === aCentavos(antes.monto) && aCentavos(sig.monto) !== aCentavos(c.monto);
+      // V.0.12.162: por semana, el mes que viene sale del total del mes.
+      const cambiaSig = sig && !semanaDe(sig) && sig.estado === "pendiente" && aCentavos(sig.monto) === aCentavos(antes.monto) && aCentavos(sig.monto) !== aCentavos(c.monto);
       const siguiente = cambiaSig
         ? await tx.puntoPago.update({ where: { id: sig.id }, data: { monto: c.monto, version: { increment: 1 } } })
         : null;
@@ -635,12 +789,13 @@ export async function deshacerPago(id: string, version: number, quien: string, m
             data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Se deshizo el pago del que era el resto.", version: { increment: 1 } },
           });
         // V.0.12.68: el del mes siguiente que se había agendado solo.
-        const sig = await tx.puntoPago.findFirst({ where: { grupo: "m-" + marca } });
-        if (sig && sig.estado === "pagado")
-          throw new NoSePudo("El del mes siguiente ya se pagó: deshacé primero ese pago.");
-        if (sig && sig.estado === "pendiente")
-          await tx.puntoPago.update({
-            where: { id: sig.id },
+        // V.0.12.162: por semana son varios.
+        const sigs = await tx.puntoPago.findMany({ where: { grupo: "m-" + marca } });
+        if (sigs.some((x) => x.estado === "pagado"))
+          throw new NoSePudo(sigs.length > 1 ? "Ya se pagó uno del mes siguiente: deshacé primero ese pago." : "El del mes siguiente ya se pagó: deshacé primero ese pago.");
+        if (sigs.length)
+          await tx.puntoPago.updateMany({
+            where: { grupo: "m-" + marca, estado: "pendiente" },
             data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Se deshizo el pago del mes anterior.", version: { increment: 1 } },
           });
         await tx.puntoMovimiento.updateMany({

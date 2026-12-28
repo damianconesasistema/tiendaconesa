@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.161";
+export const APP_VERSION = "V.0.12.162";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.162",
+    date: "2026-12-28",
+    changes: [
+      "Agenda de pagos: un gasto de todos los meses se puede pagar por semana. En Se repite se elige Cada mes, por semana, con el total del mes y la fecha del primer pago. El mes suma siempre lo mismo: se reparte en 4 o 5 pagos según cuántos sábados (o el día que sea) tenga, y antes de guardar se ve cada fecha con su monto.",
+      "Sirve para uno nuevo y para uno que ya estaba cargado, con Editar. Al pagar el último del mes se agendan solos los del mes que viene.",
+      "En los que van por semana, Editar y Anular dejan elegir: solo ese pago, o ese y los que siguen.",
+      "Débito automático como forma de pago, también en el filtro y en el Excel. Al pagarlo propone la cuenta del banco.",
+    ],
+  },
   {
     version: "V.0.12.161",
     date: "2026-12-28",

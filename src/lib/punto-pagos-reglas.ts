@@ -14,7 +14,8 @@
 export const SUCURSALES_PAGO = ["srl", "cnc", "tsl"] as const;
 /** Como se piensa pagar ("" = sin decir). */
 // V.0.12.65: también Mercado Pago (así "Pagar" propone la cuenta de Mercado Pago).
-export const FORMAS_PAGO = ["transferencia", "efectivo", "mercadopago", "cheque", "echeq", "otro"] as const;
+// V.0.12.162 (Damián: "falta el débito automático como forma de pago").
+export const FORMAS_PAGO = ["transferencia", "debito", "efectivo", "mercadopago", "cheque", "echeq", "otro"] as const;
 export type FormaPago = (typeof FORMAS_PAGO)[number] | "";
 /** V.0.12.66: qué se agenda. Un pago a proveedor (la mercadería: no es gasto)
  *  o un gasto con su rubro (alquiler, luz, impuestos, sueldos). Al pagarlo se
@@ -34,6 +35,44 @@ export function mesSiguiente(dia: string): string {
   const anio = m === 12 ? a + 1 : a, mes = m === 12 ? 1 : m + 1;
   const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
   return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
+/** V.0.12.162 (Damián: "hacerlo en 4 cuotas o más y que sea semanal"; eligió
+ *  que el mes sume siempre lo mismo): un pago de todos los meses repartido en
+ *  las semanas del mes. mes: el que se reparte; dia: 0 domingo a 6 sábado;
+ *  total: el del mes entero. */
+export type SemanaPago = { mes: string; dia: number; total: number };
+const diaDeSemana = (d: string): number => new Date(d + "T12:00:00Z").getUTCDay();
+/** Ese día y el mismo de las semanas que siguen, hasta fin de su mes. */
+export function semanasDesde(desde: string): string[] {
+  const l = [desde];
+  for (let d = sumarDias(desde, 7); d.slice(0, 7) === desde.slice(0, 7); d = sumarDias(d, 7)) l.push(d);
+  return l;
+}
+/** Todos los sábados (o el día que sea) de ese mes: 4 o 5. */
+export function semanasDelMes(mes: string, dia: number): string[] {
+  const uno = mes + "-01";
+  return semanasDesde(sumarDias(uno, (dia - diaDeSemana(uno) + 7) % 7));
+}
+/** Reparte lo que falta del mes en esas fechas. "otros": lo del mes que no se
+ *  toca (lo pagado y lo que vence antes). String = el error. */
+export function planSemanas(
+  total: number,
+  fechas: readonly string[],
+  otros: readonly { cuota: number; monto: number; vence: string }[],
+  cuota: number,
+  moneda: MonedaPago,
+): { cuota: number; monto: number; vence: string }[] | string {
+  const libres = fechas.filter((f) => !otros.some((o) => o.vence === f));
+  if (!libres.length) return "Ese día ya tiene otro pago de este mes: elegí otra fecha.";
+  const ya = otros.reduce((s, o) => s + aCentavos(o.monto), 0), falta = aCentavos(total) - ya;
+  if (falta < libres.length)
+    return ya ? `De ese mes ya hay ${plataTxt(dePesos(ya), moneda)} pagados o que vencen antes: el total tiene que ser más que eso.` : "El monto no alcanza para repartirlo por semana.";
+  const base = Math.floor(falta / libres.length);
+  let n = cuota - 1;
+  return libres.map((vence, i) => {
+    do n++; while (otros.some((o) => o.cuota === n));
+    return { cuota: n, monto: dePesos(i === libres.length - 1 ? falta - base * (libres.length - 1) : base), vence };
+  });
 }
 export type EstadoPago = "pendiente" | "pagado" | "anulado";
 /** V.0.12.157 (Damián: "se puede agendar pagos en dólares si hay deuda en
@@ -82,6 +121,9 @@ export type Pago = {
   rubro: string;
   /** V.0.12.68: se repite todos los meses (al pagarlo se agenda el siguiente). */
   repetir: boolean;
+  /** V.0.12.162: el mes va repartido por semana (este es uno de sus pagos). Al
+   *  cerrarse el último se agendan los del mes siguiente. */
+  semana?: SemanaPago | null;
   /** Cuantos dias antes empieza a avisar. */
   avisar: number;
   nota: string;
@@ -135,6 +177,8 @@ export type PedidoPago = {
   nrosCheque: string[];
   /** Cada cuantos dias vence la siguiente cuota. */
   cada: number;
+  /** V.0.12.162: por semana; cuotas y cada salen de la fecha. */
+  semana?: SemanaPago;
 };
 
 /** Lo que se puede cambiar de uno pendiente. */
@@ -155,6 +199,10 @@ export type CambioPago = {
   repetir: boolean;
   avisar: number;
   nota: string;
+  /** V.0.12.162: repartido por semana (el monto es el total del mes). */
+  porSemana?: true;
+  /** De uno que ya va por semana: el cambio va a este y a los que siguen. */
+  siguen?: true;
 };
 
 /** V.0.12.71 (Damián: "se hacen 3 cheques, son 3 comprobantes de eCheq con
@@ -388,6 +436,7 @@ export function cambiarDestino(
   return enOrden([...resto, nuevo]);
 }
 
+const esSi = (x: unknown) => x === true || x === "true";
 /** Lo que viene de la pagina para cargar un pago. String = el error. */
 export function limpiarPedidoPago(x: unknown): PedidoPago | string {
   if (!x || typeof x !== "object") return "No entendí el pago.";
@@ -396,6 +445,16 @@ export function limpiarPedidoPago(x: unknown): PedidoPago | string {
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(idLocal)) return "Falta la marca del pago: recargá la página.";
   const d = limpiarDatos(o);
   if (typeof d === "string") return d;
+  // V.0.12.162: por semana. Las fechas salen de la primera: el mismo día de
+  // cada semana, hasta fin de mes.
+  if (d.repetir && esSi(o.porSemana)) {
+    const fechas = semanasDesde(d.vence);
+    if (aCentavos(d.monto) < 5) return "El monto no alcanza para repartirlo por semana.";
+    return {
+      idLocal, ...d, cuotas: fechas.length, nrosCheque: fechas.map((_, i) => (i ? "" : d.nroCheque)), cada: 7,
+      semana: { mes: d.vence.slice(0, 7), dia: diaDeSemana(d.vence), total: d.monto },
+    };
+  }
   const cuotas = enteroDe(o.cuotas, 1);
   if (!Number.isInteger(cuotas) || cuotas < 1 || cuotas > CUOTAS_MAXIMO) return `Las cuotas van de 1 a ${CUOTAS_MAXIMO}.`;
   const cada = enteroDe(o.cada, 30);
@@ -420,7 +479,8 @@ export function limpiarCambioPago(x: unknown): CambioPago | string {
   if (!Number.isInteger(version) || version < 1) return "Falta la versión del pago: recargá la página.";
   const d = limpiarDatos(o);
   if (typeof d === "string") return d;
-  return { id, version, ...d };
+  if (d.repetir && esSi(o.porSemana) && aCentavos(d.monto) < 5) return "El monto no alcanza para repartirlo por semana.";
+  return { id, version, ...d, ...(d.repetir && esSi(o.porSemana) ? { porSemana: true as const } : {}), ...(esSi(o.siguen) ? { siguen: true as const } : {}) };
 }
 
 /** Lo que viene de la pagina para marcarlo pagado. String = el error. */
@@ -620,8 +680,8 @@ export function avisoPush(
 export const restoDe = (agendado: number, pagado: number): number => dePesos(Math.max(0, aCentavos(agendado) - aCentavos(pagado)));
 
 /** El detalle del movimiento en la cuenta: "PROVEEDOR · concepto · cuota 2/3". */
-export function detalleMovimiento(p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas">, extra: string): string {
-  return [p.proveedor, p.concepto, p.cuotas > 1 ? `cuota ${p.cuota}/${p.cuotas}` : "", extra]
+export function detalleMovimiento(p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas"> & { semanaMes?: string | null }, extra: string): string {
+  return [p.proveedor, p.concepto, p.semanaMes || p.cuotas > 1 ? `${p.semanaMes ? "semana" : "cuota"} ${p.cuota}/${p.cuotas}` : "", extra]
     .filter(Boolean)
     .join(" · ")
     .slice(0, 200);
@@ -676,7 +736,7 @@ const pelado = (v: unknown): string =>
 
 const QUE_EXCEL: Record<TipoAgenda, string> = { "pago-proveedor": "Proveedor", gasto: "Gasto", personal: "Personal" };
 const FORMA_EXCEL: Record<FormaPago, string> = {
-  "": "Sin decir", transferencia: "Transferencia", efectivo: "Efectivo", mercadopago: "Mercado Pago", cheque: "Cheque", echeq: "eCheq", otro: "Otro",
+  "": "Sin decir", transferencia: "Transferencia", debito: "Débito automático", efectivo: "Efectivo", mercadopago: "Mercado Pago", cheque: "Cheque", echeq: "eCheq", otro: "Otro",
 };
 const PAGA_EXCEL: Record<string, string> = { srl: "CONESA SRL", cnc: "SANITARIOS CNC", tsl: "TRASLASIERRA" };
 
@@ -710,7 +770,7 @@ function siNoDeExcel(v: unknown): boolean | null {
 }
 
 /** Lo que se puede tocar por Excel: lo mismo que en el formulario. */
-export type DatosPago = Omit<CambioPago, "id" | "version">;
+export type DatosPago = Omit<CambioPago, "id" | "version" | "porSemana" | "siguen">;
 export type CampoCambiado = { campo: string; antes: string; ahora: string };
 const diaTxt = (d: string) => d.split("-").reverse().join("/");
 /** Qué cambia de un pago a otro, en palabras (la revisión y la Actividad). */
@@ -841,6 +901,7 @@ export function revisarExcelPagos(
       return void mal(`Tiene N° de cheque («${nroCheque}») pero la forma no es eCheq ni Cheque: corregí una de las dos.`);
     const repetir = hay("repetir") ? siNoDeExcel(celda("repetir")) : (p?.repetir ?? false);
     if (repetir == null) return void mal(`No entiendo «Se repite» («${t("repetir", 30)}»): va sí o no.`);
+    if (p?.semana && repetir !== p.repetir) return void mal("Ese gasto se paga por semana: cómo se repite se cambia con Editar o Anular en la agenda.");
     const avisarEsc = t("avisar", 20);
     const avisar = avisarEsc ? Number((/^\d+/.exec(avisarEsc) ?? ["x"])[0]) : (p?.avisar ?? ctx.avisar);
     const d = limpiarDatos({

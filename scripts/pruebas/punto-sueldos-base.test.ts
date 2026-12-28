@@ -71,7 +71,7 @@ const mov = tabla({ anuladoEn: null }, (f) => String(f.idLocal));
 const adj = tabla({}, (f) => String(f.grupo));
 const conf = tabla({}, (f) => String(f.key));
 const prisma = {
-  puntoPago: pago, puntoMovimiento: mov, puntoMovimientoAdjunto: adj, setting: conf,
+  puntoPago: pago, puntoMovimiento: mov, puntoMovimientoAdjunto: adj, setting: conf, $queryRaw: async () => [],
   $transaction: async (x: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) => (typeof x === "function" ? x(prisma) : Promise.all(x)),
 };
 (globalThis as unknown as { __P: typeof prisma }).__P = prisma;
@@ -213,8 +213,8 @@ test("agendar tres eCheq: cada cuota queda con su número; el resto y el mes que
   // El que faltaba se carga después, con Editar.
   const c = RP.limpiarCambioPago({ ...tres[2], nroCheque: "103" });
   assert.ok(typeof c === "object", String(c));
-  const r3 = await PG.cambiarPago(c);
-  assert.ok(typeof r3 === "object" && r3.nroCheque === "103");
+  const r3 = await PG.cambiarPago(c, "ana");
+  assert.ok(typeof r3 === "object" && r3.pago.nroCheque === "103" && r3.otros === 0);
   // Se paga menos: lo que falta va con otro cheque.
   const f = pago.filas.find((x) => x.id === tres[0].id) as Fila;
   const r = await PG.pagarPago(pedido(f, 60, "marca-cheque"), caja, "ana");
@@ -333,8 +333,8 @@ test("dólares: la deuda queda en dólares; la misma carga en pesos no es la mis
   const otra = RD.limpiarPedidoPago({ idLocal: "deuda-usd-1", proveedor: "Importador", sucursal: "srl", monto: 1000, vence: SABADO });
   assert.match(String(await PG.cargarPagos(otra as never, "ana")), /otros datos/);
   const c = RD.limpiarCambioPago({ ...f, moneda: "ARS", monto: 1_500_000 });
-  const r = await PG.cambiarPago(c as never);
-  assert.ok(typeof r === "object" && r.moneda === "ARS");
+  const r = await PG.cambiarPago(c as never, "ana");
+  assert.ok(typeof r === "object" && r.pago.moneda === "ARS");
 });
 
 test("dólares: de la cuenta salen los pesos, y lo que falta queda en dólares", async () => {
@@ -396,4 +396,90 @@ test("dólares: un gasto de todos los meses sigue en dólares, y se corrige con 
   assert.doesNotMatch(String(vivo[0].detalle), /1\.500,00/);
   // Si solo se corrigen los dólares, hay que decir los pesos.
   assert.match(String(await corr({ monto: 120 })), /pesos/);
+});
+
+// V.0.12.162 (Damián: "hacerlo en 4 cuotas o más y que sea semanal"): el total
+// del mes repartido por semana, contra la misma base. Montos inventados.
+const MES = { proveedor: "Gasto Inventado", sucursal: "tsl", monto: 80000, vence: "2027-01-30", tipo: "gasto", rubro: "Mantenimiento", forma: "efectivo", repetir: true };
+const vivosDe = (grupo: unknown) => pago.filas.filter((f) => f.grupo === grupo && f.estado !== "anulado").sort((a, b) => String(a.vence).localeCompare(String(b.vence)));
+const resumen = (l: Fila[]) => l.map((f) => `${f.vence} ${f.monto} ${f.cuota}/${f.cuotas}`);
+const sumaDe = (l: Fila[]) => l.reduce((s, f) => s + Math.round((f.monto as number) * 100), 0) / 100;
+const cambiarSem = async (f: Fila, x: object) => {
+  const c = RD.limpiarCambioPago({ ...MES, id: f.id, version: f.version, avisar: 3, ...x });
+  assert.ok(typeof c === "object", String(c));
+  return PG.cambiarPago(c, "ana");
+};
+const semanal = async (x: object = {}) => {
+  const p = RD.limpiarPedidoPago({ ...MES, idLocal: "por-semana", avisar: 3, vence: "2027-01-02", porSemana: true, ...x });
+  assert.ok(typeof p === "object", String(p));
+  await PG.cargarPagos(p, "ana");
+  return vivosDe("por-semana");
+};
+let nroPago = 0;
+const pagarSem = async (f: Fila) => {
+  const r = await PG.pagarPago(pedido(f, f.monto as number, "marca-sem-" + ++nroPago), caja, "ana");
+  assert.ok(typeof r === "object", String(r));
+  return r;
+};
+
+test("por semana: uno mensual ya cargado se reparte en los sábados; al pagar el último sale el mes que viene, una sola vez", async () => {
+  const p = RD.limpiarPedidoPago({ ...MES, idLocal: "mensual-uno", avisar: 3 });
+  await PG.cargarPagos(p as never, "ana");
+  const r = await cambiarSem(vivosDe("mensual-uno")[0], { vence: "2027-01-02", porSemana: true });
+  assert.ok(typeof r === "object" && r.otros === 4, String(r));
+  const enero = vivosDe("mensual-uno");
+  assert.deepEqual(resumen(enero), ["02", "09", "16", "23", "30"].map((d, i) => `2027-01-${d} 16000 ${i + 1}/5`));
+  // En desorden: el del 16 queda para después del último.
+  for (const i of [0, 1, 3]) assert.equal((await pagarSem(enero[i])).siguiente, null);
+  const u = await pagarSem(enero[4]);
+  assert.equal(u.siguientes, 4);
+  const febrero = u.siguiente?.grupo;
+  assert.deepEqual(resumen(vivosDe(febrero)), ["06", "13", "20", "27"].map((d, i) => `2027-02-${d} 20000 ${i + 1}/4`));
+  assert.equal((await pagarSem(enero[2])).siguiente, null, "febrero ya estaba");
+  // Deshacer el último saca febrero; pagarlo de nuevo lo trae otra vez.
+  await PG.deshacerPago(String(enero[4].id), Number(enero[4].version), "ana", "prueba");
+  assert.equal(vivosDe(febrero).length, 0);
+  assert.equal((await pagarSem(enero[4])).siguientes, 4);
+  assert.equal(pago.filas.filter((f) => f.semanaMes === "2027-02" && f.estado !== "anulado").length, 4);
+});
+
+test("por semana: «solo este» no toca los demás; «este y los que siguen» reparte lo que falta", async () => {
+  const l = await semanal();
+  await pagarSem(l[0]);
+  assert.ok(typeof (await cambiarSem(l[1], { vence: "2027-01-11", monto: 25000 })) === "object");
+  assert.deepEqual(vivosDe("por-semana").map((f) => f.monto), [16000, 25000, 16000, 16000, 16000]);
+  assert.ok(l.every((f) => f.semanaTotal === 80000 && f.repetir));
+  assert.ok(typeof (await cambiarSem(l[1], { vence: "2027-01-15", monto: 106000, porSemana: true, siguen: true })) === "object");
+  assert.deepEqual(resumen(vivosDe("por-semana")), ["2027-01-02 16000 1/4", "2027-01-15 30000 2/4", "2027-01-22 30000 3/4", "2027-01-29 30000 4/4"]);
+  assert.match(String(await cambiarSem(l[1], { vence: "2027-01-15", monto: 10000, porSemana: true, siguen: true })), /ya hay/);
+  // El mes que viene, con el día y el total nuevos.
+  for (const f of vivosDe("por-semana").slice(1, 3)) await pagarSem(f);
+  const r = await pagarSem(vivosDe("por-semana")[3]);
+  assert.equal(r.siguiente?.vence, "2027-02-05");
+  assert.equal(sumaDe(vivosDe(r.siguiente?.grupo)), 106000);
+});
+
+test("por semana: anular una sola no corta; «este y los que siguen» sí, y editar lo que quedó no lo revive", async () => {
+  const l = await semanal();
+  for (const f of l.slice(0, 4)) await pagarSem(f);
+  const una = await PG.anularSemana(String(l[4].id), Number(l[4].version), "ana", "esa no", false);
+  assert.ok(typeof una === "object" && una.siguiente?.vence === "2027-02-06", String(una));
+  const feb = vivosDe(una.siguiente.grupo);
+  const corte = await PG.anularSemana(String(feb[1].id), 1, "ana", "se terminó", true);
+  assert.ok(typeof corte === "object" && corte.anulados === 3);
+  assert.equal(vivosDe(feb[0].grupo).length, 1);
+  assert.ok(typeof (await cambiarSem(feb[0], { vence: "2027-02-08", monto: 20000 })) === "object");
+  assert.equal((await pagarSem(feb[0])).siguiente, null);
+  assert.equal(pago.filas.filter((f) => f.semanaMes === "2027-03").length, 0);
+});
+
+test("por semana: volver a «todos los meses» deja uno solo, y las cuotas comunes no se mezclan", async () => {
+  const l = await semanal();
+  const r = await cambiarSem(l[0], { vence: "2027-01-02", siguen: true });
+  assert.ok(typeof r === "object" && r.pago.semana === null && r.otros === 4);
+  assert.equal(vivosDe("por-semana").length, 1);
+  const s = await pagarSem(l[0]);
+  assert.deepEqual([s.siguiente?.vence, s.siguiente?.monto, s.siguientes], ["2027-02-02", 80000, 0]);
+  await PG.cargarPagos(RD.limpiarPedidoPago({ ...MES, idLocal: "cuatro-cuotas", repetir: false, cuotas: 4, cada: 7 }) as never, "ana");
+  assert.match(String(await cambiarSem(vivosDe("cuatro-cuotas")[0], { porSemana: true })), /cuota de otra carga/);
 });

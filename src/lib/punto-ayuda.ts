@@ -503,6 +503,8 @@ export const AYUDA: TemaAyuda[] = [
       "En **Agenda de pagos**, **Nuevo pago** y **Agendar**: queda con su fecha.",
       "Si se paga con **eCheq** o **cheque**, elegilo en **Cómo se paga** y poné el **N°**. En cuotas hay un casillero para cada uno. Si todavía no lo tenés, se carga después con **Editar**.",
       "Si es un **gasto** (alquiler, luz, impuestos), en **Qué es** elegí Gasto del negocio: **A quién se paga** muestra la lista de los gastos, aparte de los proveedores. Si no está, escribilo y queda agregado.",
+      "Si es un gasto de **todos los meses que se paga por semana**: en **Se repite** elegí **Cada mes, por semana**, poné el total del mes y la fecha del primer pago. Se reparte solo en 4 o 5 pagos, según el mes, y abajo se ve cada fecha con su monto. Al pagar el último se agendan los del mes que viene.",
+      "Si querés cambiar uno que va por semana, **Editar** deja elegir **Solo este pago** o **Este y los que siguen**.",
       "Si el rubro de un gasto no está en la lista, Gerencia elige **+ Agregar un rubro…** y lo escribe: queda para la próxima.",
       "Para ver solo un tipo de pago, tocá el título de la columna: en **Forma** tildá **eCheq** y quedan solo esos, con su total. También se filtra por mes, a quién, quién paga, moneda y situación, y se ordena. El filtro queda escrito al lado del buscador: tocalo para sacarlo.",
       "Para bajar la agenda: **Excel** (se puede corregir y volver a subir con Subir Excel), **Calendario** (un Excel con una hoja por mes, cada pago en su día, y la solapa Total con la suma de todos los meses) o **PDF**.",

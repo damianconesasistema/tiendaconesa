@@ -5,6 +5,7 @@ import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, puedeMover, suma
 import { limpiarNros } from "@/lib/punto-facturas-prv-reglas";
 import {
   anularPago,
+  anularSemana,
   aplicarExcelPagos,
   asociarFacturas,
   cambiarPago,
@@ -134,8 +135,8 @@ function rubroEnLista(yo: YoPunto, rubro: string, rubros: readonly string[]): st
 }
 const queEs = (p: Pick<Pago, "tipo" | "rubro">) =>
   p.tipo === "gasto" ? `un gasto (${p.rubro})` : p.tipo === "personal" ? `un gasto personal${p.rubro ? ` (${p.rubro})` : ""}` : "un pago a proveedor";
-const quePago = (p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas" | "vence">) =>
-  `${p.proveedor}${p.concepto ? ` · ${p.concepto}` : ""}${p.cuotas > 1 ? ` · cuota ${p.cuota}/${p.cuotas}` : ""} · vence ${p.vence.split("-").reverse().join("/")}`;
+const quePago = (p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas" | "vence" | "semana">) =>
+  `${p.proveedor}${p.concepto ? ` · ${p.concepto}` : ""}${p.semana || p.cuotas > 1 ? ` · ${p.semana ? "semana" : "cuota"} ${p.cuota}/${p.cuotas}` : ""} · vence ${p.vence.split("-").reverse().join("/")}`;
 const motivoDe = (x: unknown) =>
   typeof x === "string" ? x.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 200) : "";
 const idDe = (x: unknown) => (typeof x === "string" ? x.trim().slice(0, 40) : "");
@@ -321,7 +322,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!r.yaEstaba)
         await registrar(
           `Punto: agendó ${queEs(p)}`,
-          `${p.proveedor} · ${plataTxt(p.monto, p.moneda)}${p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
+          `${p.proveedor} · ${plataTxt(p.monto, p.moneda)}${p.semana ? ` por mes, en ${p.cuotas} pagos por semana` : p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
             ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}` +
             `${p.nrosCheque.some(Boolean) ? ` · ${p.forma === "echeq" ? "eCheq" : "cheque"} N° ${p.nrosCheque.filter(Boolean).join(", ")}` : ""}`,
           quien,
@@ -346,17 +347,21 @@ export async function POST(req: Request): Promise<Response> {
         if (typeof rb !== "string") return json(rb);
         c.rubro = rb;
       }
-      const r = await cambiarPago(c);
-      if (typeof r === "string") return json({ error: r });
+      const x = await cambiarPago(c, quien);
+      if (typeof x === "string") return json({ error: x });
+      const r = x.pago;
       const cambios = [
         antes.vence !== r.vence ? `vence ${antes.vence.split("-").reverse().join("/")} → ${r.vence.split("-").reverse().join("/")}` : "",
         antes.monto !== r.monto || antes.moneda !== r.moneda ? `${plataTxt(antes.monto, antes.moneda)} → ${plataTxt(r.monto, r.moneda)}` : "",
         antes.proveedor !== r.proveedor ? `proveedor ${antes.proveedor} → ${r.proveedor}` : "",
         antes.nroCheque !== r.nroCheque ? `N° de cheque ${antes.nroCheque || "—"} → ${r.nroCheque || "—"}` : "",
+        // V.0.12.162
+        r.semana && (c.siguen || !antes.semana) ? `por semana: ${plataTxt(r.semana.total, r.moneda)} por mes, con ${x.otros} pagos más este mes` : "",
+        antes.semana && !r.semana ? "se dejó de pagar por semana" : "",
       ].filter(Boolean);
       await registrar("Punto: cambió un pago agendado", `${quePago(r)}${cambios.length ? ` · ${cambios.join(" · ")}` : ""}`, quien);
       await recordarDestinos([c]);
-      return json({ ok: true, pago: r });
+      return json({ ok: true, pago: r, otros: x.otros });
     }
 
     // V.0.12.85 (Damián: "poder subir si modifico algo también"): el Excel de
@@ -421,6 +426,17 @@ export async function POST(req: Request): Promise<Response> {
       const mal = otraSucursal(yo, antes.sucursal);
       if (mal) return json({ error: mal });
       if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
+      // V.0.12.162: uno de los que van por semana (esa semana, o cortarlo).
+      if (antes.semana) {
+        const x = await anularSemana(id, version, quien, motivo, cuerpo.siguen === true);
+        if (typeof x === "string") return json({ error: x });
+        await registrar(
+          cuerpo.siguen === true ? "Punto: cortó un gasto que iba por semana" : "Punto: anuló un pago agendado",
+          `${quePago(x.pago)} · ${plataTxt(x.pago.monto, x.pago.moneda)}${x.anulados > 1 ? ` y ${x.anulados - 1} más del mes` : ""} · ${motivo}`,
+          quien,
+        );
+        return json({ ok: true, ...x });
+      }
       const r = await anularPago(id, version, quien, motivo);
       if (typeof r === "string") return json({ error: r });
       await registrar("Punto: anuló un pago agendado", `${quePago(r)} · ${plataTxt(r.monto, r.moneda)} · ${motivo}`, quien);
@@ -520,7 +536,7 @@ export async function POST(req: Request): Promise<Response> {
             `${ap.some(Boolean) ? ` · con ${ap.filter(Boolean).length} comprobantes de eCheq` : ""}` +
             `${a ? ` · con comprobante (${a.nombre}, ${Math.round(a.bytes / 1024)} KB)` : ""}` +
             `${r.resto ? ` · quedan ${plataTxt(r.resto.monto, r.resto.moneda)} pendientes` : ""}` +
-            `${r.siguiente ? ` · agendado el del mes siguiente (vence ${r.siguiente.vence.split("-").reverse().join("/")})` : ""}`,
+            `${r.siguiente ? ` · ${r.siguientes ? `agendados los ${r.siguientes} del mes siguiente (el primero ` : "agendado el del mes siguiente ("}vence ${r.siguiente.vence.split("-").reverse().join("/")})` : ""}`,
           quien,
         );
       return json({ ok: true, ...r });
