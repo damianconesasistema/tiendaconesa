@@ -693,8 +693,19 @@ tr.mov-eliminado td:last-child{opacity:1}
 .pgp-final[hidden]{display:none}
 .pgp-final input{flex:none; margin-top:2px}
 /* V.0.12.154: el N° de cada cheque al agendar. */
-.pgf-nros{display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px 14px}
+.pgf-nros.varias{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 14px}
 .pgf-nro{display:block} .pgf-nro span{display:block; font-size:12px; color:var(--ink-3); margin-bottom:3px}
+/* V.0.12.156 (Damián: "alineame los campos porque sale desorganizado"): tres
+   columnas fijas y todas las filas completas (los que van solos ocupan dos o
+   las tres), con los casilleros del mismo alto. */
+#pgForm .campos{grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start}
+#pgForm .campo.dos{grid-column:span 2}
+#pgForm .campo > label{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.35}
+#pgForm .campo select, #pgForm .campo input{height:38px; text-align:left}
+@media (max-width:640px){
+  #pgForm .campos, .pgf-nros.varias{grid-template-columns:minmax(0,1fr)}
+  #pgForm .campo.dos{grid-column:auto}
+}
 /* V.0.12.71: un pago en varios eCheq, uno por comprobante. */
 .pgp-partes{margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--surface-2)}
 .pgp-partes-h{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px}
@@ -25588,11 +25599,11 @@ async function abrirFormPg(p, tipo){
       // V.0.11.284: la lista se abre acá adentro (listaEnVentana), no la del navegador.
       '<div class="campo"><label for="pgfTipo">Qué es *</label><select id="pgfTipo">' +
         '<option value="pago-proveedor"' + (tipoIni === "gasto" ? '' : ' selected') + '>Pago a proveedor</option>' +
-        '<option value="gasto"' + (tipoIni === "gasto" ? ' selected' : '') + '>Gasto del negocio (alquiler, servicios, impuestos…)</option>' +
+        '<option value="gasto"' + (tipoIni === "gasto" ? ' selected' : '') + '>Gasto del negocio</option>' +
         // V.0.12.68: lo personal, solo Gerencia. Al pagarlo va como retiro.
-        ((PG.d && PG.d.puedeTodo) || tipoIni === "personal" ? '<option value="personal"' + (tipoIni === "personal" ? ' selected' : '') + '>Gasto personal (no es del negocio)</option>' : '') +
+        ((PG.d && PG.d.puedeTodo) || tipoIni === "personal" ? '<option value="personal"' + (tipoIni === "personal" ? ' selected' : '') + '>Gasto personal</option>' : '') +
         '</select></div>' +
-      '<div class="campo" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"></select>' +
+      '<div class="campo dos" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"></select>' +
         // V.0.12.152 (Damián: "que se pueda agregar manualmente").
         '<input id="pgfRubNuevo" type="text" maxlength="40" autocomplete="off" placeholder="Escribí el rubro: queda en la lista" aria-label="rubro nuevo" style="display:none;margin-top:6px"></div>' +
       '<div class="campo ancho"><label for="pgfPrv" id="pgfPrvEt">Proveedor *</label><input id="pgfPrv" type="text" maxlength="120" autocomplete="off" placeholder="Escribí y elegilo de la lista (o uno que no esté)">' +
@@ -25606,20 +25617,20 @@ async function abrirFormPg(p, tipo){
       // V.0.12.154 (Damián: "cuando es por eCheq agregar el número de cheque o
       // eCheq"): uno, o uno por cuota (cada cuota es otro cheque).
       '<div class="campo" id="pgfNroC" style="display:none"><label id="pgfNroEt" for="pgfNro0"></label><div class="pgf-nros" id="pgfNros"></div>' +
-        '<span class="por">Si todavía no lo tenés, dejalo vacío: se carga después con Editar.</span></div>' +
+        '<span class="por" id="pgfNroAy">Los que todavía no tengas, dejalos vacíos: se cargan después con Editar.</span></div>' +
       // V.0.11.285: las facturas del proveedor se eligen de la lista.
       '<div class="campo ancho"><label for="pgfConc">Concepto <span class="por" id="pgfFactAyuda" style="text-transform:none;letter-spacing:0;font-weight:500"></span></label>' +
         '<input id="pgfConc" type="text" maxlength="120" autocomplete="off" placeholder="Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo…"></div>' +
       '<div class="campo"><label for="pgfMonto">' + (nuevo ? "Monto total *" : "Monto *") + '</label><input id="pgfMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>' +
       '<div class="campo"><label for="pgfVence">' + (nuevo ? "Vence (la primera) *" : "Vence *") + '</label><input id="pgfVence" type="date"></div>' +
+      // V.0.11.285: el descuento por pago en término de la factura.
+      (nuevo ? '<div class="campo"><label for="pgfDto">Desc. por pago en término %</label><input id="pgfDto" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>' : '') +
       (nuevo ? '<div class="campo"><label for="pgfCuotas">Cuotas</label><input id="pgfCuotas" type="number" min="1" max="36" step="1" value="1"></div>' +
         '<div class="campo"><label for="pgfCada">Cada cuántos días</label><input id="pgfCada" type="number" min="1" max="366" step="1" value="30"></div>' : '') +
       // V.0.12.68: los servicios y gastos fijos se agendan solos cada mes.
       '<div class="campo"><label for="pgfRep">Se repite</label><select id="pgfRep"><option value="">No, es una vez</option>' +
         '<option value="1">Todos los meses</option></select></div>' +
       '<div class="campo"><label for="pgfAvisar">Avisar</label><select id="pgfAvisar">' + pgAvisarOps(p ? p.avisar : pgAvisarGen()) + '</select></div>' +
-      // V.0.11.285: el descuento por pago en término de la factura.
-      (nuevo ? '<div class="campo"><label for="pgfDto">Desc. por pago en término %</label><input id="pgfDto" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>' : '') +
       '<div class="campo ancho"><label for="pgfNota">Nota</label><input id="pgfNota" type="text" maxlength="300" autocomplete="off" placeholder="opcional"></div>' +
     '</div>' +
     '<div class="pg-cuotas" id="pgfVer"></div>' +
@@ -25701,6 +25712,10 @@ async function abrirFormPg(p, tipo){
     $("pgfPrvEt").textContent = prv ? "Proveedor *" : "A quién se paga *";
     $("pgfPrv").placeholder = g ? "EPEC, ARCA, la municipalidad, el dueño del local…" : prv ? "Escribí y elegilo de la lista (o uno que no esté)" : "El colegio, la prepaga, la tarjeta personal…";
     if($("pgfDto")) $("pgfDto").closest(".campo").style.display = prv ? "" : "none";
+    // V.0.12.156: que no quede ningún hueco en la fila.
+    const cp = $("pgfPrv").closest(".campo"), cn = $("pgfNota").closest(".campo"), notaSola = nuevo && !prv;
+    cp.classList.toggle("dos", prv); cp.classList.toggle("ancho", !prv);
+    cn.classList.toggle("dos", !notaSola); cn.classList.toggle("ancho", notaSola);
     $("pgfDestAy").hidden = prv;
     $("pgfConc").placeholder = prv ? "Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo…" : "Alquiler de enero, factura de luz, cuota 3…";
     cargarFacts();
@@ -25726,12 +25741,16 @@ async function abrirFormPg(p, tipo){
   const verNros = () => {
     const f = $("pgfForma").value, va = f === "echeq" || f === "cheque", n = cuotasDe(), caja = $("pgfNros"), q = f === "echeq" ? "eCheq" : "cheque";
     $("pgfNroC").style.display = va ? "" : "none";
+    $("pgfForma").closest(".campo").classList.toggle("dos", !va || n > 1);
     if(!va) return;
-    $("pgfNroC").classList.toggle("ancho", n > 1);
+    $("pgfNroC").classList.toggle("ancho", n > 1); caja.classList.toggle("varias", n > 1);
+    $("pgfNroAy").style.display = n > 1 ? "" : "none";
     $("pgfNroEt").textContent = n > 1 ? "N° de cada " + q : "N° de " + q;
     if(caja.children.length !== n)
-      caja.innerHTML = Array.from({ length:n }, (_, i) => '<label class="pgf-nro"' + (n > 1 ? '' : ' style="display:contents"') + '><span' + (n > 1 ? '' : ' hidden') + '></span>' +
-        '<input data-nro="' + i + '" id="pgfNro' + i + '" type="text" maxlength="40" autocomplete="off" placeholder="opcional" value="' + atrib(NRO[i] || "") + '"></label>').join("");
+      caja.innerHTML = Array.from({ length:n }, (_, i) => {
+        const c = '<input data-nro="' + i + '" id="pgfNro' + i + '" type="text" maxlength="40" autocomplete="off" placeholder="' + (n > 1 ? "opcional" : "se puede cargar después") + '" value="' + atrib(NRO[i] || "") + '">';
+        return n > 1 ? '<label class="pgf-nro"><span></span>' + c + '</label>' : c;
+      }).join("");
     if(n > 1){
       const v = $("pgfVence").value, cada = Math.max(1, Math.floor(+$("pgfCada").value || 30));
       Array.from(caja.children).forEach((l, i) => { l.firstElementChild.textContent = "Cuota " + (i + 1) + (v ? " · " + pgDia(pgSumarDias(v, i * cada)) : ""); });

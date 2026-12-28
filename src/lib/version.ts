@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.155";
+export const APP_VERSION = "V.0.12.156";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.156",
+    date: "2026-12-28",
+    changes: [
+      "Agendar un pago: los campos quedan alineados en tres columnas, del mismo alto y sin huecos; el N° de eCheq ya no aparece corrido hacia abajo.",
+    ],
+  },
   {
     version: "V.0.12.155",
     date: "2026-12-28",
