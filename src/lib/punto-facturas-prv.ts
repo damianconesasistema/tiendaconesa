@@ -45,13 +45,15 @@ export type FacturaVista = FacturaPrv & {
 };
 
 /** V.0.12.74: un pago a ese proveedor ya pagado que no tiene ninguna factura. */
-export type PagoSinFactura = { id: string; version: number; dia: string; forma: string; monto: number; sucursal: string; concepto: string };
+export type PagoSinFactura = { id: string; version: number; dia: string; forma: string; monto: number; moneda?: "USD"; sucursal: string; concepto: string };
 
 export type FacturasDelProveedor = {
   facturas: FacturaVista[];
   sinFactura: PagoSinFactura[];
-  aFavor: { id: string; monto: number; dia: string; forma: string }[];
+  aFavor: { id: string; monto: number; moneda?: "USD"; dia: string; forma: string }[];
 };
+
+const enUsd = (moneda: string): { moneda?: "USD" } => (moneda === "USD" ? { moneda: "USD" } : {});
 
 /** Las facturas de un proveedor, la más nueva primero. Suma las facturas de
  *  compra subidas en Adjuntar que todavía no están, y reparte entre ellas los
@@ -70,7 +72,7 @@ export async function listarFacturasPrv(
     prisma.puntoPago.findMany({
       where: { tipo: "pago-proveedor", estado: { in: ["pendiente", "pagado"] } },
       select: {
-        id: true, version: true, estado: true, monto: true, montoPagado: true, pagadoDia: true, vence: true,
+        id: true, version: true, estado: true, monto: true, moneda: true, pesos: true, montoPagado: true, pagadoDia: true, vence: true,
         forma: true, concepto: true, facturas: true, sucursal: true, proveedor: true,
       },
     }),
@@ -126,11 +128,11 @@ export async function listarFacturasPrv(
   const sinFactura: PagoSinFactura[] = r.sinFactura
     .map((id) => sucDe.get(id))
     .filter((p): p is (typeof pagos)[number] => !!p && suyo(p.sucursal))
-    .map((p) => ({ id: p.id, version: p.version, dia: p.pagadoDia || "", forma: p.forma, monto: p.montoPagado ?? p.monto, sucursal: p.sucursal, concepto: p.concepto }));
+    .map((p) => ({ id: p.id, version: p.version, dia: p.pagadoDia || "", forma: p.forma, monto: p.montoPagado ?? p.monto, ...enUsd(p.moneda), sucursal: p.sucursal, concepto: p.concepto }));
   const aFavor = Object.entries(r.aFavor)
     .map(([id, monto]) => ({ p: sucDe.get(id), monto }))
     .filter((x) => !!x.p && suyo(x.p.sucursal))
-    .map((x) => ({ id: x.p!.id, monto: x.monto, dia: x.p!.pagadoDia || "", forma: x.p!.forma }));
+    .map((x) => ({ id: x.p!.id, monto: x.monto, ...enUsd(x.p!.moneda), dia: x.p!.pagadoDia || "", forma: x.p!.forma }));
   facturas.sort((a, b) => (b.fecha || b.creado).localeCompare(a.fecha || a.creado));
   return { facturas, sinFactura, aFavor };
 }
@@ -157,6 +159,8 @@ export async function cargarFacturaPrv(
         const v = p[c];
         if (v && (extra.pisar || !(ya as PedidoFactura)[c])) (ya as PedidoFactura)[c] = v;
       };
+      // V.0.12.157: la moneda va con el total: no cambia la de un total ya cargado.
+      if (p.monto && (extra.pisar || !ya.monto)) ya.moneda = p.moneda;
       (["tipo", "monto", "vence", "fecha", "dtoPago", "proveedorId", "neto", "iva", "cuitEmisor", "cuitCliente"] as const).forEach(poner);
       if (extra.pisar && p.nota) ya.nota = p.nota;
       factura = ya;

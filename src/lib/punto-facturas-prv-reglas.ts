@@ -29,6 +29,8 @@ export type FacturaPrv = {
   vence: string;
   /** El total de la factura. 0 = no se dijo. */
   monto: number;
+  /** V.0.12.157: en qué está hecha. Las cargadas antes no lo tienen: pesos. */
+  moneda?: "ARS" | "USD";
   /** Descuento por pago en término, en %. 0 = no tiene. */
   dtoPago: number;
   nota: string;
@@ -99,7 +101,8 @@ export const conceptoDeFactura = (f: Pick<FacturaPrv, "tipo" | "nro">): string =
 export const mismaFactura = (a: Pick<FacturaPrv, "proveedor" | "tipo" | "nro">, b: Pick<FacturaPrv, "proveedor" | "tipo" | "nro">): boolean =>
   clavePrv(a.proveedor) === clavePrv(b.proveedor) && a.nro === b.nro && (a.tipo === b.tipo || !a.tipo || !b.tipo);
 
-export type PedidoFactura = Omit<FacturaPrv, "id" | "por" | "creado" | "archivo" | "neto" | "iva" | "cuitEmisor" | "cuitCliente"> & {
+export type PedidoFactura = Omit<FacturaPrv, "id" | "por" | "creado" | "archivo" | "moneda" | "neto" | "iva" | "cuitEmisor" | "cuitCliente"> & {
+  moneda: "ARS" | "USD";
   neto: number;
   iva: number;
   cuitEmisor: string;
@@ -121,6 +124,8 @@ export function limpiarFactura(x: unknown): PedidoFactura | string {
   if (vence == null) return "El vencimiento de la factura no se entiende.";
   const monto = o.monto == null || o.monto === "" ? 0 : typeof o.monto === "number" ? o.monto : Number.NaN;
   if (!Number.isFinite(monto) || monto < 0 || monto >= 1e12) return "El total de la factura tiene que ser un número (o nada).";
+  const moneda = o.moneda == null || o.moneda === "" ? "ARS" : o.moneda;
+  if (moneda !== "ARS" && moneda !== "USD") return "Elegí si la factura es en pesos o en dólares.";
   const dtoPago = o.dtoPago == null || o.dtoPago === "" ? 0 : typeof o.dtoPago === "number" ? o.dtoPago : Number.NaN;
   if (!Number.isFinite(dtoPago) || dtoPago < 0 || dtoPago >= 100) return "El descuento por pago en término va de 0 a 99,99 %.";
   const plata = (v: unknown): number => (v == null || v === "" ? 0 : typeof v === "number" ? v : Number.NaN);
@@ -140,6 +145,7 @@ export function limpiarFactura(x: unknown): PedidoFactura | string {
     fecha,
     vence,
     monto: Math.round(monto * 100) / 100,
+    moneda,
     dtoPago: Math.round(dtoPago * 100) / 100,
     nota: texto(o.nota, 200),
     neto: Math.round(neto * 100) / 100,
@@ -188,6 +194,9 @@ export type PagoParaReparto = {
   /** pendiente | pagado | anulado */
   estado: string;
   monto: number;
+  /** V.0.12.157: "USD" = en dólares; pesos: los que salieron al pagarlo. */
+  moneda?: string;
+  pesos?: number | null;
   montoPagado: number | null;
   pagadoDia: string | null;
   vence: string;
@@ -205,7 +214,18 @@ export function facturasDelPago(p: Pick<PagoParaReparto, "concepto" | "facturas"
   return [...new Set(nros.filter(Boolean))];
 }
 
-export type PagoDeFactura = { id: string; estado: "pendiente" | "pagado"; dia: string; forma: string; monto: number };
+export type PagoDeFactura = {
+  id: string;
+  estado: "pendiente" | "pagado";
+  dia: string;
+  forma: string;
+  monto: number;
+  /** Solo si el monto es en dólares. */
+  moneda?: "USD";
+  /** V.0.12.157: es en la otra moneda y no se sabe a cuánto: se nombra, pero
+   *  no descuenta de lo que falta. */
+  aparte?: true;
+};
 export type EstadoFactura = {
   /** El total, o el total con el descuento por pago en término. 0 = sin total. */
   aPagar: number;
@@ -220,18 +240,21 @@ export type EstadoFactura = {
  *  de la más vieja a la más nueva (las sin total al final, con lo que quede);
  *  los pagados por el día de pago y después los pendientes por vencimiento.
  *  Lo que sobra de un pagado queda a favor. Una diferencia de hasta $ 1
- *  cuenta como pagada. Todo en centavos. */
+ *  cuenta como pagada (en dólares, tiene que dar justo). Todo en centavos.
+ *  V.0.12.157: cada pago va primero a las facturas de su moneda. Uno en dólares
+ *  cubre una en pesos por los pesos que salieron de la cuenta; si no se sabe a
+ *  cuánto, va aparte. */
 export function repartirPagos(
-  facturas: Pick<FacturaPrv, "nro" | "fecha" | "creado" | "monto" | "dtoPago">[],
+  facturas: Pick<FacturaPrv, "nro" | "fecha" | "creado" | "monto" | "moneda" | "dtoPago">[],
   pagos: PagoParaReparto[],
 ): { porNro: Record<string, EstadoFactura>; aFavor: Record<string, number>; sinFactura: string[] } {
   const c = (n: number) => Math.round((Number.isFinite(n) ? n : 0) * 100);
-  type Cuenta = { aPagar: number; pagado: number; agendado: number; pagos: PagoDeFactura[]; orden: string };
+  type Cuenta = { aPagar: number; pagado: number; agendado: number; pagos: PagoDeFactura[]; orden: string; usd: boolean };
   const cuentas = new Map<string, Cuenta>();
   for (const f of facturas) {
     if (!f.nro || cuentas.has(f.nro)) continue;
     const aPagar = f.dtoPago > 0 ? c(conDescuentoPago(f.monto, f.dtoPago)) : c(f.monto);
-    cuentas.set(f.nro, { aPagar: Math.max(0, aPagar), pagado: 0, agendado: 0, pagos: [], orden: (f.fecha || f.creado || "") + " " + f.nro });
+    cuentas.set(f.nro, { aPagar: Math.max(0, aPagar), pagado: 0, agendado: 0, pagos: [], orden: (f.fecha || f.creado || "") + " " + f.nro, usd: f.moneda === "USD" });
   }
   const vivos = pagos.filter((p) => p.estado === "pagado" || p.estado === "pendiente");
   const clave = (p: PagoParaReparto) => (p.estado === "pagado" ? "0 " + (p.pagadoDia || "") : "1 " + (p.vence || "")) + " " + p.id;
@@ -248,21 +271,34 @@ export function repartirPagos(
     const suyas = nros.map((n) => cuentas.get(n)).filter((x): x is Cuenta => !!x);
     if (!suyas.length) continue;
     suyas.sort((a, b) => (a.aPagar > 0 ? 0 : 1) - (b.aPagar > 0 ? 0 : 1) || (a.orden < b.orden ? -1 : a.orden > b.orden ? 1 : 0));
-    let resto = c(pagado && p.montoPagado != null ? p.montoPagado : p.monto);
+    const usd = p.moneda === "USD", total = c(pagado && p.montoPagado != null ? p.montoPagado : p.monto);
+    const cambio = usd && pagado && p.pesos && total > 0 ? c(p.pesos) / total : 0;
+    suyas.sort((a, b) => (a.usd === usd ? 0 : 1) - (b.usd === usd ? 0 : 1));
+    let resto = total, enPesos = false, aparte = false;
     for (const f of suyas) {
       if (resto <= 0) break;
+      if (f.usd !== usd && !cambio) {
+        f.pagos.push({ id: p.id, estado: pagado ? "pagado" : "pendiente", dia: (pagado ? p.pagadoDia : p.vence) || "", forma: p.forma, monto: resto / 100, ...(usd ? { moneda: "USD" as const } : {}), aparte: true });
+        aparte = true;
+        continue;
+      }
+      if (f.usd !== usd && !enPesos) {
+        resto = Math.round(resto * cambio);
+        enPesos = true;
+      }
       const toma = f.aPagar > 0 ? Math.min(resto, Math.max(0, f.aPagar - f.pagado - f.agendado)) : resto;
       if (toma <= 0) continue;
       if (pagado) f.pagado += toma;
       else f.agendado += toma;
-      f.pagos.push({ id: p.id, estado: pagado ? "pagado" : "pendiente", dia: (pagado ? p.pagadoDia : p.vence) || "", forma: p.forma, monto: toma / 100 });
+      f.pagos.push({ id: p.id, estado: pagado ? "pagado" : "pendiente", dia: (pagado ? p.pagadoDia : p.vence) || "", forma: p.forma, monto: toma / 100, ...(f.usd ? { moneda: "USD" as const } : {}) });
       resto -= toma;
     }
-    if (pagado && resto > 0) aFavor[p.id] = resto / 100;
+    if (enPesos) resto = Math.round(resto / cambio);
+    if (pagado && resto > 0 && !aparte) aFavor[p.id] = resto / 100;
   }
   const porNro: Record<string, EstadoFactura> = {};
   for (const [nro, f] of cuentas) {
-    const falta = f.aPagar > 0 ? (f.aPagar - f.pagado <= 100 ? 0 : f.aPagar - f.pagado) / 100 : null;
+    const falta = f.aPagar > 0 ? (f.aPagar - f.pagado <= (f.usd ? 0 : 100) ? 0 : f.aPagar - f.pagado) / 100 : null;
     porNro[nro] = { aPagar: f.aPagar / 100, pagado: f.pagado / 100, agendado: f.agendado / 100, falta, pagos: f.pagos };
   }
   return { porNro, aFavor, sinFactura };

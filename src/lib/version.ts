@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.156";
+export const APP_VERSION = "V.0.12.157";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.157",
+    date: "2026-12-28",
+    changes: [
+      "Agenda de pagos en dólares: al agendar se elige la moneda (pesos o dólares), y los totales de cada moneda van aparte en la agenda, los avisos, el Excel, el PDF y el calendario.",
+      "Al pagar una deuda en dólares se elige con qué: en pesos, al dólar del día (Banco Nación venta, o el Blue con un toque, y se puede cambiar), y de la cuenta salen los pesos; o en dólares, sin tocar las cuentas, que son en pesos. Queda anotado a cuánto se tomó.",
+      "Lo que falta pagar queda en dólares, y un gasto en dólares de todos los meses se vuelve a agendar en dólares. Corregir monto también corrige los pesos.",
+      "Las facturas de proveedor también pueden ser en dólares.",
+      "Un proveedor se puede buscar por la marca: escribiendo la marca aparece la razón social que la vende, y dice por qué marca es. Anda en Proveedores, en las compras, al agendar un pago y al cambiar el proveedor de los artículos.",
+    ],
+  },
   {
     version: "V.0.12.156",
     date: "2026-12-28",

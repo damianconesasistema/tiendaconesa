@@ -888,7 +888,10 @@ model PuntoPago {
   /// srl | cnc | tsl: la razon social que paga.
   sucursal      String
   concepto      String    @default("")
+  /// En la moneda del pago (como montoPagado).
   monto         Float
+  /// V.0.12.157 (migracion 91): ARS | USD
+  moneda        String    @default("ARS")
   /// YYYY-MM-DD
   vence         String
   /// transferencia | efectivo | mercadopago | cheque | echeq | otro | "" (sin decir)
@@ -917,6 +920,8 @@ model PuntoPago {
   pagadoEn      DateTime?
   pagadoPor     String?
   montoPagado   Float?
+  /// V.0.12.157: pagado en dolares, los pesos que salieron de la cuenta.
+  pesos         Float?
   /// La cuenta de donde salio (null = se marco sin anotarlo en una cuenta).
   cuentaId      String?
   /// La marca del pago: el idLocal (y el grupo) del movimiento en la cuenta.

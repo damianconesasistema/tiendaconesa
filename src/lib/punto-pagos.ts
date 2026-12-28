@@ -9,6 +9,7 @@ import {
   type DatosPago,
   type EstadoPago,
   type FormaPago,
+  type MonedaPago,
   type TipoAgenda,
   type Pago,
   type PedidoPagar,
@@ -18,11 +19,13 @@ import {
   armarCuotas,
   destinosGuardados,
   detalleMovimiento,
+  dolaresTxt,
   hoyAR,
   limpiarAvisarGeneral,
   mesSiguiente,
   PARTES_MAXIMO,
   pesosTxt,
+  plataTxt,
   repartirIva,
   restoDe,
   sumarDestinos,
@@ -52,6 +55,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   sucursal: p.sucursal,
   concepto: p.concepto,
   monto: p.monto,
+  moneda: p.moneda === "USD" ? "USD" : "ARS",
   vence: p.vence,
   forma: p.forma as FormaPago,
   nroCheque: p.nroCheque,
@@ -67,6 +71,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   pagadoDia: p.pagadoDia,
   pagadoPor: p.pagadoPor,
   montoPagado: p.montoPagado,
+  pesos: p.pesos,
   cuentaId: p.cuentaId,
   marcaPago: p.marcaPago,
   anuladoPor: p.anuladoPor,
@@ -137,8 +142,8 @@ export async function pendientesParaAviso(sucursales: readonly string[] | null) 
     // V.0.11.284: con el proveedor, para nombrarlo en el aviso.
     // V.0.12.66: con el tipo y el rubro, para no avisarle a cualquiera de un gasto de Gerencia.
     // V.0.12.153: con el grupo y la sucursal, para juntar los sueldos de un mismo día.
-    select: { estado: true, vence: true, avisar: true, monto: true, proveedor: true, tipo: true, rubro: true, grupo: true, sucursal: true },
-  }) as Promise<{ estado: EstadoPago; vence: string; avisar: number; monto: number; proveedor: string; tipo: TipoAgenda; rubro: string; grupo: string; sucursal: string }[]>;
+    select: { estado: true, vence: true, avisar: true, monto: true, moneda: true, proveedor: true, tipo: true, rubro: true, grupo: true, sucursal: true },
+  }) as Promise<{ estado: EstadoPago; vence: string; avisar: number; monto: number; moneda: MonedaPago; proveedor: string; tipo: TipoAgenda; rubro: string; grupo: string; sucursal: string }[]>;
 }
 
 export async function pagoPorId(id: string): Promise<Pago | null> {
@@ -152,7 +157,7 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
   const yaEstaban = async () =>
     (await prisma.puntoPago.findMany({ where: { grupo: p.idLocal }, orderBy: { cuota: "asc" } })).map(pagoDe);
   const mismo = (ya: Pago[]) =>
-    ya.length === p.cuotas && ya[0].proveedor === p.proveedor && ya.reduce((s, x) => s + aCentavos(x.monto), 0) === aCentavos(p.monto);
+    ya.length === p.cuotas && ya[0].proveedor === p.proveedor && ya[0].moneda === p.moneda && ya.reduce((s, x) => s + aCentavos(x.monto), 0) === aCentavos(p.monto);
   const otro = "Ese pago ya se había guardado con otros datos: cerrá el formulario y cargalo de nuevo.";
   const antes = await yaEstaban();
   if (antes.length) return mismo(antes) ? { pagos: antes, yaEstaba: true } : otro;
@@ -169,6 +174,7 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
             sucursal: p.sucursal,
             concepto: p.concepto,
             monto: c.monto,
+            moneda: p.moneda,
             vence: c.vence,
             forma: p.forma,
             nroCheque: p.nrosCheque[c.cuota - 1] ?? "",
@@ -209,6 +215,7 @@ const datosDe = (c: DatosPago) => ({
   sucursal: c.sucursal,
   concepto: c.concepto,
   monto: c.monto,
+  moneda: c.moneda,
   vence: c.vence,
   forma: c.forma,
   nroCheque: c.nroCheque,
@@ -372,6 +379,14 @@ export async function pagarPago(
     const resto = await prisma.puntoPago.findFirst({ where: { grupo: grupoResto } });
     return { pago: pagoDe(antes), resto: resto ? pagoDe(resto) : null, yaEstaba: true };
   }
+  // V.0.12.157: la deuda en dólares; de la cuenta salen pesos.
+  const moneda: MonedaPago = antes.moneda === "USD" ? "USD" : "ARS";
+  if (moneda === "ARS" && pp.pesos != null) return "Ese pago es en pesos: recargá la agenda.";
+  if (moneda === "USD" && cuenta && pp.pesos == null)
+    return "Es un pago en dólares: poné a cuánto se tomó el dólar, así de la cuenta salen los pesos. Si no ves dónde, recargá la página.";
+  // Sin pesos: se pagó con dólares (las cuentas de Punto son en pesos: no sale de ninguna).
+  const pesos = moneda === "USD" ? (pp.pesos ?? null) : null;
+  const enDolares = pesos == null ? "" : dolaresTxt(pp.monto, pesos);
   const hoy = hoyAR();
   const dia = pp.dia ?? hoy;
   // Con otro dia, el movimiento va al mediodia de ese dia en Argentina. V.0.12.67:
@@ -389,6 +404,7 @@ export async function pagarPago(
           pagadoEn: new Date(),
           pagadoPor: quien,
           montoPagado: pp.monto,
+          pesos,
           ...(montoFinal ? { monto: pp.monto } : {}),
           cuentaId: cuenta?.id ?? null,
           marcaPago: pp.idLocal,
@@ -418,6 +434,7 @@ export async function pagarPago(
               monto: -x.monto,
               detalle: detalleMovimiento(antes, [
                 `eCheq ${i + 1}/${n}`,
+                enDolares,
                 x.cobro ? `se debita el ${x.cobro.split("-").reverse().join("/")}` : "",
                 x.detalle || pp.detalle,
               ].filter(Boolean).join(" · ")),
@@ -440,8 +457,8 @@ export async function pagarPago(
             rubro: antes.tipo === "gasto" ? antes.rubro : "",
             iva: antes.tipo === "gasto" ? pp.iva : 0,
             cuentaId: cuenta.id,
-            monto: -pp.monto,
-            detalle: detalleMovimiento(antes, [debita, pp.detalle].filter(Boolean).join(" · ")),
+            monto: -(pesos ?? pp.monto),
+            detalle: detalleMovimiento(antes, [enDolares, debita, pp.detalle].filter(Boolean).join(" · ")),
           },
         });
       if (cuenta && adjunto && !pp.partes.length)
@@ -460,6 +477,7 @@ export async function pagarPago(
             sucursal: antes.sucursal,
             concepto: antes.concepto,
             monto: resto,
+            moneda,
             vence: antes.vence,
             forma: antes.forma,
             tipo: antes.tipo,
@@ -471,7 +489,7 @@ export async function pagarPago(
             // mes siguiente no: es otra factura).
             facturas: antes.facturas,
             avisar: antes.avisar,
-            nota: (`Resto: de ${pesosTxt(antes.monto)} se pagaron ${pesosTxt(pp.monto)} el ${dia.split("-").reverse().join("/")}. ` + antes.nota).slice(0, 300),
+            nota: (`Resto: de ${plataTxt(antes.monto, moneda)} se pagaron ${plataTxt(pp.monto, moneda)} el ${dia.split("-").reverse().join("/")}. ` + antes.nota).slice(0, 300),
             creadoPor: quien,
           },
         });
@@ -488,6 +506,7 @@ export async function pagarPago(
             sucursal: antes.sucursal,
             concepto: antes.concepto,
             monto: montoFinal ? pp.monto : antes.monto,
+            moneda,
             vence: mesSiguiente(antes.vence),
             forma: antes.forma,
             tipo: antes.tipo,
@@ -528,8 +547,15 @@ export async function corregirPago(c: Correccion, quien: string): Promise<{ pago
   if (antes.grupo.startsWith(GRUPO_SUELDOS)) return "Un sueldo se corrige en Sueldos.";
   if (antes.tipo !== "gasto" && antes.tipo !== "personal") return "Un pago a proveedor se corrige con Deshacer y volviéndolo a pagar.";
   const era = antes.montoPagado ?? antes.monto;
-  if (c.iva == null && aCentavos(era) === aCentavos(c.monto) && aCentavos(antes.monto) === aCentavos(c.monto))
-    return `Ese ya es el monto pagado: ${pesosTxt(era)}.`;
+  // V.0.12.157: de uno en dólares, también los pesos que salieron de la cuenta.
+  const moneda: MonedaPago = antes.moneda === "USD" ? "USD" : "ARS";
+  const pesos = c.pesos ?? null;
+  if (moneda === "ARS" && c.pesos != null) return "Ese pago es en pesos: recargá la agenda.";
+  if (moneda === "USD" && antes.pesos != null && pesos == null) return "Se pagó con pesos: poné también cuántos pesos fueron.";
+  if (moneda === "USD" && antes.pesos == null && pesos != null) return "Ese pago se hizo en dólares: recargá la agenda.";
+  const sale = pesos ?? c.monto;
+  if (c.iva == null && aCentavos(pesos ?? 0) === aCentavos(antes.pesos ?? 0) && aCentavos(era) === aCentavos(c.monto) && aCentavos(antes.monto) === aCentavos(c.monto))
+    return `Ese ya es el monto pagado: ${plataTxt(era, moneda)}.`;
   const marca = antes.marcaPago;
   try {
     return await prisma.$transaction(async (tx) => {
@@ -542,20 +568,20 @@ export async function corregirPago(c: Correccion, quien: string): Promise<{ pago
         mov = await tx.puntoMovimiento.findFirst({ where: { grupo: marca, anuladoEn: null } });
         if (!mov) throw new NoSePudo("El movimiento de ese pago se anuló en Cuentas y gastos: tocá Deshacer y volvelo a pagar.");
         iva = antes.tipo === "gasto" ? (c.iva ?? mov.iva) : 0;
-        if (iva > 0 && iva >= c.monto) throw new NoSePudo(`El IVA anotado (${pesosTxt(iva)}) no puede ser más que lo pagado: corregilo también.`);
+        if (iva > 0 && iva >= sale) throw new NoSePudo(`El IVA anotado (${pesosTxt(iva)}) no puede ser más que lo pagado: corregilo también.`);
       }
       const resto = marca ? await tx.puntoPago.findFirst({ where: { grupo: "r-" + marca } }) : null;
       if (resto && resto.estado === "pagado") throw new NoSePudo("Lo que quedaba de este pago ya se pagó aparte: deshacé primero ese pago.");
       const sig = marca ? await tx.puntoPago.findFirst({ where: { grupo: "m-" + marca } }) : null;
       const r = await tx.puntoPago.updateMany({
         where: { id: c.id, estado: "pagado", version: c.version },
-        data: { monto: c.monto, montoPagado: c.monto, version: { increment: 1 } },
+        data: { monto: c.monto, montoPagado: c.monto, pesos, version: { increment: 1 } },
       });
       if (r.count !== 1) throw new NoSePudo(await porQueNo(c.id, "pagado"));
       if (mov) {
         await tx.puntoMovimiento.updateMany({
           where: { id: mov.id, anuladoEn: null },
-          data: { anuladoEn: new Date(), anuladoPor: quien, motivo: `Se corrigió el monto: de ${pesosTxt(era)} a ${pesosTxt(c.monto)}.` },
+          data: { anuladoEn: new Date(), anuladoPor: quien, motivo: `Se corrigió el monto: de ${pesosTxt(-mov.monto)} a ${pesosTxt(sale)}.` },
         });
         await tx.puntoMovimiento.create({
           data: {
@@ -568,8 +594,8 @@ export async function corregirPago(c: Correccion, quien: string): Promise<{ pago
             rubro: mov.rubro,
             iva,
             cuentaId: mov.cuentaId,
-            monto: -c.monto,
-            detalle: mov.detalle,
+            monto: -sale,
+            detalle: pesos != null && antes.pesos != null ? mov.detalle.replace(dolaresTxt(era, antes.pesos), () => dolaresTxt(c.monto, pesos)) : mov.detalle,
           },
         });
       }
@@ -631,6 +657,7 @@ export async function deshacerPago(id: string, version: number, quien: string, m
           pagadoEn: null,
           pagadoPor: null,
           montoPagado: null,
+          pesos: null,
           cuentaId: null,
           marcaPago: null,
           version: { increment: 1 },

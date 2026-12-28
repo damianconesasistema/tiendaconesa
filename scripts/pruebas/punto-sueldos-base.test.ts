@@ -64,7 +64,7 @@ function tabla(inicial: Fila, unico: (f: Fila) => string) {
   });
 }
 const pago = tabla(
-  { cuota: 1, cuotas: 1, proveedorId: null, forma: "", nroCheque: "", repetir: false, nota: "", estado: "pendiente", version: 1, pagadoDia: null, pagadoPor: null, montoPagado: null, cuentaId: null, marcaPago: null, facturas: [], anuladoPor: null, motivo: null },
+  { cuota: 1, cuotas: 1, proveedorId: null, forma: "", nroCheque: "", repetir: false, nota: "", estado: "pendiente", version: 1, pagadoDia: null, pagadoPor: null, montoPagado: null, moneda: "ARS", pesos: null, cuentaId: null, marcaPago: null, facturas: [], anuladoPor: null, motivo: null },
   (f) => `${f.grupo}/${f.cuota}`,
 );
 const mov = tabla({ anuladoEn: null }, (f) => String(f.idLocal));
@@ -309,4 +309,91 @@ test("corregir: si su movimiento ya se anuló en la cuenta, o fue con varios eCh
   const partes = [{ monto: 50, cobro: null, detalle: "" }, { monto: 50, cobro: null, detalle: "" }];
   await PG.pagarPago({ ...(pedido(g, 100, "marca-dos") as object), partes } as never, caja, "ana");
   assert.match(String(await corregir(g, 90)), /varios eCheq/);
+});
+
+// ---- V.0.12.157: los pagos en dólares. La cuenta es en pesos.
+const RD = await import("../../src/lib/punto-pagos-reglas.ts");
+const banco = { id: "c2", tipo: "banco", nombre: "BANCO", sucursal: "srl", activa: true } as never;
+const agendarUsd = async (x: object = {}) => {
+  const p = RD.limpiarPedidoPago({ idLocal: "deuda-usd-1", proveedor: "Importador", sucursal: "srl", monto: 1000, moneda: "USD", vence: SABADO, ...x });
+  assert.ok(typeof p === "object", String(p));
+  const r = await PG.cargarPagos(p, "ana");
+  assert.ok(typeof r === "object", String(r));
+  return pago.filas.find((f) => f.grupo === p.idLocal) as Fila;
+};
+const pagarUsd = (f: Fila, x: object, cta = banco, final = false) => {
+  const p = RD.limpiarPedidoPagar({ id: f.id, version: f.version, idLocal: "pago-usd-1", cuentaId: "c2", dia: SABADO, ...x }, SABADO);
+  assert.ok(typeof p === "object", String(p));
+  return PG.pagarPago(p, p.cuentaId ? cta : null, "ana", null, [], final);
+};
+
+test("dólares: la deuda queda en dólares; la misma carga en pesos no es la misma", async () => {
+  const f = await agendarUsd();
+  assert.deepEqual([f.monto, f.moneda], [1000, "USD"]);
+  const otra = RD.limpiarPedidoPago({ idLocal: "deuda-usd-1", proveedor: "Importador", sucursal: "srl", monto: 1000, vence: SABADO });
+  assert.match(String(await PG.cargarPagos(otra as never, "ana")), /otros datos/);
+  const c = RD.limpiarCambioPago({ ...f, moneda: "ARS", monto: 1_500_000 });
+  const r = await PG.cambiarPago(c as never);
+  assert.ok(typeof r === "object" && r.moneda === "ARS");
+});
+
+test("dólares: de la cuenta salen los pesos, y lo que falta queda en dólares", async () => {
+  const f = await agendarUsd();
+  const r = await pagarUsd(f, { monto: 400, pesos: 600_000 });
+  assert.ok(typeof r === "object", String(r));
+  assert.deepEqual([r.pago.montoPagado, r.pago.pesos, r.pago.moneda], [400, 600_000, "USD"]);
+  assert.deepEqual([r.resto?.monto, r.resto?.moneda], [600, "USD"]);
+  assert.match(String(r.resto?.nota), /de US\$ 1\.000,00 se pagaron US\$ 400,00/);
+  assert.equal(mov.filas.length, 1);
+  assert.equal(mov.filas[0].monto, -600_000);
+  assert.match(String(mov.filas[0].detalle), /US\$ 400,00 a \$ 1\.500,00/);
+  // Al deshacerlo no queda nada: ni el movimiento ni los pesos.
+  const d = await PG.deshacerPago(String(f.id), Number(f.version), "ana", "prueba");
+  assert.ok(typeof d === "object" && d.pesos === null && d.estado === "pendiente");
+  assert.ok(mov.filas[0].anuladoEn);
+});
+
+test("dólares: sin decir cuántos pesos no se anota en la cuenta; con billetes, sin cuenta, sí se marca", async () => {
+  const f = await agendarUsd();
+  assert.match(String(await pagarUsd(f, { monto: 1000 })), /dólares/);
+  assert.deepEqual([f.estado, mov.filas.length], ["pendiente", 0]);
+  const r = await pagarUsd(f, { monto: 1000, cuentaId: null });
+  assert.ok(typeof r === "object" && r.pago.estado === "pagado" && r.pago.pesos === null && r.resto === null);
+  assert.equal(mov.filas.length, 0);
+  // Pagado con pesos por alguien que no anota en las cuentas: queda a cuánto se tomó.
+  const q = await agendarUsd({ idLocal: "deuda-usd-2" });
+  const s = await pagarUsd(q, { monto: 1000, pesos: 1_500_000, cuentaId: null, idLocal: "pago-usd-2" });
+  assert.ok(typeof s === "object" && s.pago.pesos === 1_500_000 && s.pago.cuentaId === null);
+  assert.equal(mov.filas.length, 0);
+  // Y uno en pesos no lleva cotización.
+  const p = await agendarUsd({ idLocal: "deuda-ars-1", moneda: "ARS" });
+  assert.match(String(await pagarUsd(p, { monto: 1000, pesos: 1_500_000, idLocal: "pago-ars-1" })), /es en pesos/);
+});
+
+test("dólares: con varios eCheq en pesos, cada uno sale por lo suyo", async () => {
+  const f = await agendarUsd();
+  const r = await pagarUsd(f, { monto: 1000, pesos: 1_500_000, partes: [{ monto: 900_000 }, { monto: 600_000 }] });
+  assert.ok(typeof r === "object", String(r));
+  assert.deepEqual(mov.filas.map((m) => m.monto), [-900_000, -600_000]);
+  assert.match(String(mov.filas[1].detalle), /eCheq 2\/2.*US\$ 1\.000,00 a \$ 1\.500,00/);
+  assert.deepEqual([r.pago.pesos, r.resto], [1_500_000, null]);
+});
+
+test("dólares: un gasto de todos los meses sigue en dólares, y se corrige con sus pesos", async () => {
+  const f = await agendarUsd({ tipo: "gasto", rubro: "Alquiler", monto: 100, repetir: true });
+  const r = await pagarUsd(f, { monto: 100, pesos: 150_000, iva: 20_000 }, banco, true);
+  assert.ok(typeof r === "object", String(r));
+  assert.deepEqual([r.siguiente?.monto, r.siguiente?.moneda], [100, "USD"]);
+  const corr = (x: object) => PG.corregirPago(RD.limpiarCorreccion({ id: f.id, version: f.version, ...x }) as never, "ana");
+  assert.match(String(await corr({ monto: 100, pesos: 150_000 })), /ya es/);
+  // Los mismos dólares, tomados a otro valor.
+  const c = await corr({ monto: 100, pesos: 152_000 });
+  assert.ok(typeof c === "object", String(c));
+  assert.deepEqual([c.pago.montoPagado, c.pago.pesos], [100, 152_000]);
+  const vivo = mov.filas.filter((m) => !m.anuladoEn);
+  assert.deepEqual(vivo.map((m) => [m.monto, m.iva]), [[-152_000, 20_000]]);
+  assert.match(String(vivo[0].detalle), /US\$ 100,00 a \$ 1\.520,00/);
+  assert.doesNotMatch(String(vivo[0].detalle), /1\.500,00/);
+  // Si solo se corrigen los dólares, hay que decir los pesos.
+  assert.match(String(await corr({ monto: 120 })), /pesos/);
 });

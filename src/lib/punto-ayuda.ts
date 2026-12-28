@@ -436,7 +436,7 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["proveedor", "proveedores", "nuevo proveedor", "alta proveedor", "cuit", "arca", "contacto", "whatsapp proveedor"],
     permisos: ["proveedores"],
     pasos: [
-      "Entrá a **Proveedores**. En la lista buscás por razón social, CUIT, localidad, teléfono o contacto.",
+      "Entrá a **Proveedores**. En la lista buscás por razón social, **marca**, CUIT, localidad, teléfono o contacto. Con la marca aparece la razón social que la vende.",
       "**Nuevo proveedor**: poné el CUIT y **Traer de ARCA**. Completá el contacto, el WhatsApp y el mail.",
       "**Guardar el proveedor**.",
       "Para cambiar uno, **Editar** en su renglón. **Excel** y **PDF** bajan la lista.",
@@ -506,7 +506,9 @@ export const AYUDA: TemaAyuda[] = [
       "Si el rubro de un gasto no está en la lista, Gerencia elige **+ Agregar un rubro…** y lo escribe: queda para la próxima.",
       "Para bajar la agenda: **Excel** (se puede corregir y volver a subir con Subir Excel), **Calendario** (un Excel con una hoja por mes, cada pago en su día, y la solapa Total con la suma de todos los meses) o **PDF**.",
       "Para adjuntar la factura a un pago: en ese renglón, **Facturas** y **Subir factura** (PDF o foto). Queda guardada en el proveedor y unida al pago.",
+      "Si la deuda es en dólares, en **Moneda** elegí **Dólares** y poné el monto en dólares. Los totales de pesos y de dólares van aparte.",
       "Cuando lo pagás, **Pagar** y **Marcar pagado**.",
+      "Al pagar una deuda en dólares, en **Se paga con** elegí **Pesos, al dólar del día** (viene puesto el Banco Nación venta; se puede tocar **Blue** o escribir otro) o **Dólares**. Con pesos, de la cuenta salen esos pesos. Con dólares queda pagado y no se descuenta de ninguna cuenta, porque son en pesos.",
       "Si la boleta vino con otro valor (la luz, el gas), poné en **Monto pagado** lo que se pagó: queda ese valor y no queda un resto pendiente.",
       "Si el gasto ya está pagado y el monto quedó mal: arriba de la agenda elegí **Lo pagado**, tocá **Corregir monto** y poné el valor exacto. También se corrige en la cuenta. Un pago a proveedor se corrige con **Deshacer**.",
     ],

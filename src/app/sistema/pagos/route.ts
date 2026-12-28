@@ -36,6 +36,7 @@ import {
   limpiarPedidoPago,
   tipoMovimientoDe,
   pesosTxt,
+  plataTxt,
   queCambia,
   quienesAviso,
   resumenAgenda,
@@ -316,7 +317,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!r.yaEstaba)
         await registrar(
           `Punto: agendó ${queEs(p)}`,
-          `${p.proveedor} · ${pesosTxt(p.monto)}${p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
+          `${p.proveedor} · ${plataTxt(p.monto, p.moneda)}${p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
             ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}` +
             `${p.nrosCheque.some(Boolean) ? ` · ${p.forma === "echeq" ? "eCheq" : "cheque"} N° ${p.nrosCheque.filter(Boolean).join(", ")}` : ""}`,
           quien,
@@ -330,6 +331,8 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof c === "string") return json({ error: c });
       const antes = await pagoPorId(c.id);
       if (!antes) return json({ error: "Ese pago ya no está." });
+      // V.0.12.157: una página abierta de antes no dice la moneda: queda la que tenía.
+      if (cuerpo.moneda == null) c.moneda = antes.moneda;
       const mal = otraSucursal(yo, antes.sucursal) || otraSucursal(yo, c.sucursal);
       if (mal) return json({ error: mal });
       if (oculto(yo, antes) || oculto(yo, c)) return json({ error: "Ese pago lo maneja Gerencia." });
@@ -343,7 +346,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof r === "string") return json({ error: r });
       const cambios = [
         antes.vence !== r.vence ? `vence ${antes.vence.split("-").reverse().join("/")} → ${r.vence.split("-").reverse().join("/")}` : "",
-        antes.monto !== r.monto ? `${pesosTxt(antes.monto)} → ${pesosTxt(r.monto)}` : "",
+        antes.monto !== r.monto || antes.moneda !== r.moneda ? `${plataTxt(antes.monto, antes.moneda)} → ${plataTxt(r.monto, r.moneda)}` : "",
         antes.proveedor !== r.proveedor ? `proveedor ${antes.proveedor} → ${r.proveedor}` : "",
         antes.nroCheque !== r.nroCheque ? `N° de cheque ${antes.nroCheque || "—"} → ${r.nroCheque || "—"}` : "",
       ].filter(Boolean);
@@ -398,7 +401,7 @@ export async function POST(req: Request): Promise<Response> {
       }
       if (r.agendados)
         for (const n of x.nuevos)
-          await registrar(`Punto: agendó ${queEs(n)} (por Excel)`, `${quePago({ ...n, cuota: 1 })} · ${pesosTxt(n.monto)} · ${nombreSucursalPunto(n.sucursal)}`, quien);
+          await registrar(`Punto: agendó ${queEs(n)} (por Excel)`, `${quePago({ ...n, cuota: 1 })} · ${plataTxt(n.monto, n.moneda)} · ${nombreSucursalPunto(n.sucursal)}`, quien);
       await recordarDestinos([...x.cambios, ...x.nuevos]);
       return json({ ok: true, ...r });
     }
@@ -416,7 +419,7 @@ export async function POST(req: Request): Promise<Response> {
       if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
       const r = await anularPago(id, version, quien, motivo);
       if (typeof r === "string") return json({ error: r });
-      await registrar("Punto: anuló un pago agendado", `${quePago(r)} · ${pesosTxt(r.monto)} · ${motivo}`, quien);
+      await registrar("Punto: anuló un pago agendado", `${quePago(r)} · ${plataTxt(r.monto, r.moneda)} · ${motivo}`, quien);
       return json({ ok: true, pago: r });
     }
 
@@ -435,7 +438,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof r === "string") return json({ error: r });
       await registrar(
         "Punto: asoció facturas a un pago",
-        `${quePago(r)} · ${pesosTxt(r.monto)} · ${nros.length ? nros.join(", ") : "sin facturas"}`,
+        `${quePago(r)} · ${plataTxt(r.monto, r.moneda)} · ${nros.length ? nros.join(", ") : "sin facturas"}`,
         quien,
       );
       return json({ ok: true, pago: r });
@@ -463,7 +466,8 @@ export async function POST(req: Request): Promise<Response> {
           tipo: tipoMovimientoDe(pago.tipo),
           cuentaId: cuenta.id,
           cuentaDestinoId: null,
-          monto: pp.monto,
+          // V.0.12.157: de uno en dólares, los pesos que salen de la cuenta.
+          monto: pp.pesos ?? pp.monto,
           sentido: null,
           rubro: pago.tipo === "gasto" ? pago.rubro : "",
           detalle: pp.detalle,
@@ -504,14 +508,14 @@ export async function POST(req: Request): Promise<Response> {
       if (!r.yaEstaba)
         await registrar(
           pago.tipo === "gasto" ? `Punto: pagó un gasto agendado (${pago.rubro})` : pago.tipo === "personal" ? "Punto: pagó un gasto personal agendado" : "Punto: pagó a un proveedor",
-          `${quePago(pago)} · ${pesosTxt(pp.monto)}` +
+          `${quePago(pago)} · ${plataTxt(pp.monto, pago.moneda)}${r.pago.pesos ? ` (${pesosTxt(r.pago.pesos)})` : ""}` +
             `${cuenta ? ` · de ${cuenta.nombre} (${cuenta.sucursal})` : " · sin anotarlo en una cuenta"}` +
             `${pp.dia ? ` · con fecha ${pp.dia.split("-").reverse().join("/")}` : ""}` +
             `${pp.cobro ? ` · se debita el ${pp.cobro.split("-").reverse().join("/")}` : ""}` +
             `${pp.partes.length ? ` · en ${pp.partes.length} eCheq: ${pp.partes.map((x) => `${pesosTxt(x.monto)}${x.cobro ? ` el ${x.cobro.split("-").reverse().join("/")}` : ""}`).join(", ")}` : ""}` +
             `${ap.some(Boolean) ? ` · con ${ap.filter(Boolean).length} comprobantes de eCheq` : ""}` +
             `${a ? ` · con comprobante (${a.nombre}, ${Math.round(a.bytes / 1024)} KB)` : ""}` +
-            `${r.resto ? ` · quedan ${pesosTxt(r.resto.monto)} pendientes` : ""}` +
+            `${r.resto ? ` · quedan ${plataTxt(r.resto.monto, r.resto.moneda)} pendientes` : ""}` +
             `${r.siguiente ? ` · agendado el del mes siguiente (vence ${r.siguiente.vence.split("-").reverse().join("/")})` : ""}`,
           quien,
         );
@@ -533,7 +537,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof r === "string") return json({ error: r });
       await registrar(
         antes.tipo === "gasto" ? `Punto: corrigió el monto de un gasto pagado (${antes.rubro})` : "Punto: corrigió el monto de un gasto personal pagado",
-        `${quePago(r.pago)} · ${pesosTxt(r.era)} → ${pesosTxt(c.monto)}${r.siguiente ? " · también el del mes que viene" : ""}`,
+        `${quePago(r.pago)} · ${plataTxt(r.era, r.pago.moneda)} → ${plataTxt(c.monto, r.pago.moneda)}${r.pago.pesos ? ` (${pesosTxt(r.pago.pesos)})` : ""}${r.siguiente ? " · también el del mes que viene" : ""}`,
         quien,
       );
       return json({ ok: true, ...r });
@@ -556,7 +560,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof r === "string") return json({ error: r });
       await registrar(
         antes.tipo === "gasto" ? "Punto: deshizo el pago de un gasto agendado" : "Punto: deshizo un pago a proveedor",
-        `${quePago(r)} · ${pesosTxt(antes.montoPagado ?? antes.monto)} · ${motivo}`,
+        `${quePago(r)} · ${plataTxt(antes.montoPagado ?? antes.monto, antes.moneda)} · ${motivo}`,
         quien,
       );
       return json({ ok: true, pago: r });

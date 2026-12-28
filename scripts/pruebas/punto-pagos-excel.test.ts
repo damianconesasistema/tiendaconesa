@@ -7,7 +7,7 @@ import { type Pago, fechaDeExcel, limpiarExcelPagos, numeroDeExcel, revisarExcel
 
 const PAGO: Pago = {
   id: "p1", grupo: "g1", cuota: 1, cuotas: 1, proveedorId: "prv9", proveedor: "PROVEEDOR UNO", sucursal: "tsl",
-  concepto: "Factura A 0001-00000011", monto: 250000.5, vence: "2026-12-15", forma: "echeq", tipo: "pago-proveedor", rubro: "",
+  concepto: "Factura A 0001-00000011", monto: 250000.5, moneda: "ARS", pesos: null, vence: "2026-12-15", forma: "echeq", tipo: "pago-proveedor", rubro: "",
   repetir: false, avisar: 3, nota: "", nroCheque: "", estado: "pendiente", version: 4, creadoPor: "prueba", creadoEn: "2026-12-01T12:00:00Z",
   pagadoDia: null, pagadoPor: null, montoPagado: null, cuentaId: null, marcaPago: null, anuladoPor: null, motivo: null, facturas: [],
 };
@@ -71,7 +71,7 @@ test("cambiar la fecha y el monto: dice qué cambia y manda lo demás como estab
   ]);
   assert.equal(x.dudoso, false);
   assert.deepEqual(x.datos, { id: "p1", version: 4, proveedorId: "prv9", proveedor: "PROVEEDOR UNO", sucursal: "tsl", concepto: "Factura A 0001-00000011",
-    monto: 300000, vence: "2026-12-20", forma: "echeq", nroCheque: "", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" });
+    monto: 300000, moneda: "ARS", vence: "2026-12-20", forma: "echeq", nroCheque: "", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" });
 });
 
 test("cambiar a quién: se suelta el proveedor de antes (lo busca la página por el nombre)", () => {
@@ -162,7 +162,7 @@ test("un renglón sin código es un pago nuevo", () => {
   const x = r.renglones[0];
   assert.equal(x.que, "nuevo");
   assert.equal(x.dudoso, false);
-  assert.deepEqual(x.datos, { proveedorId: null, proveedor: "EPEC", sucursal: "tsl", concepto: "Luz de enero", monto: 90000, vence: "2027-01-10",
+  assert.deepEqual(x.datos, { proveedorId: null, proveedor: "EPEC", sucursal: "tsl", concepto: "Luz de enero", monto: 90000, moneda: "ARS", vence: "2027-01-10",
     forma: "", nroCheque: "", tipo: "gasto", rubro: "Servicios", repetir: false, avisar: 3, nota: "" });
 });
 

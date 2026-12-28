@@ -130,7 +130,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!r.yaEstaba)
         await registrar(
           "Punto: cargó una factura de proveedor",
-          `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · $${p.monto}` : ""}${p.dtoPago ? ` · ${p.dtoPago} % por pago en término` : ""}`,
+          `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · ${p.moneda === "USD" ? "US" : ""}$${p.monto}` : ""}${p.dtoPago ? ` · ${p.dtoPago} % por pago en término` : ""}`,
           quien,
         );
       return json({ ok: true, ...r });
@@ -154,7 +154,7 @@ export async function POST(req: Request): Promise<Response> {
       });
       await registrar(
         "Punto: subió una factura de proveedor",
-        `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · $${p.monto}` : ""} · ${a.nombre}${r.yaEstaba ? " (ya estaba cargada: se completó)" : ""}`,
+        `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · ${p.moneda === "USD" ? "US" : ""}$${p.monto}` : ""} · ${a.nombre}${r.yaEstaba ? " (ya estaba cargada: se completó)" : ""}`,
         quien,
       );
       return json({ ok: true, ...r });

@@ -36,6 +36,12 @@ export function mesSiguiente(dia: string): string {
   return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
 }
 export type EstadoPago = "pendiente" | "pagado" | "anulado";
+/** V.0.12.157 (Damián: "se puede agendar pagos en dólares si hay deuda en
+ *  dólares"): cada pago en su moneda. Las cuentas de Punto son todas en pesos:
+ *  al pagar uno en dólares se dice cuántos pesos salieron. Un total nunca
+ *  mezcla las dos. */
+export const MONEDAS_PAGO = ["ARS", "USD"] as const;
+export type MonedaPago = (typeof MONEDAS_PAGO)[number];
 
 export const MONTO_MAXIMO = 1e10;
 export const CUOTAS_MAXIMO = 36;
@@ -63,7 +69,9 @@ export type Pago = {
   /** La razon social que paga: srl | cnc | tsl. */
   sucursal: string;
   concepto: string;
+  /** En la moneda del pago (como montoPagado). */
   monto: number;
+  moneda: MonedaPago;
   /** YYYY-MM-DD. */
   vence: string;
   forma: FormaPago;
@@ -85,6 +93,8 @@ export type Pago = {
   pagadoDia: string | null;
   pagadoPor: string | null;
   montoPagado: number | null;
+  /** Pagado en dólares: los pesos que salieron de la cuenta (null = no se anotó). */
+  pesos: number | null;
   /** De donde salio la plata (null = se marco sin anotarlo en una cuenta). */
   cuentaId: string | null;
   /** La marca del pago: el grupo del movimiento en la cuenta. */
@@ -109,6 +119,7 @@ export type PedidoPago = {
   concepto: string;
   /** El total: en cuotas se reparte. */
   monto: number;
+  moneda: MonedaPago;
   /** El vencimiento de la primera. */
   vence: string;
   forma: FormaPago;
@@ -135,6 +146,7 @@ export type CambioPago = {
   sucursal: string;
   concepto: string;
   monto: number;
+  moneda: MonedaPago;
   vence: string;
   forma: FormaPago;
   nroCheque: string;
@@ -173,6 +185,10 @@ export type PedidoPagar = {
   /** null = sin anotarlo en una cuenta. */
   cuentaId: string | null;
   monto: number;
+  /** V.0.12.157: de un pago en dólares, los pesos que salen de la cuenta (el
+   *  IVA y los eCheq van en esos pesos). null = el pago es en pesos, o no se
+   *  anota en una cuenta. */
+  pesos: number | null;
   /** YYYY-MM-DD, o null = hoy. */
   dia: string | null;
   detalle: string;
@@ -196,6 +212,8 @@ export type Correccion = {
   monto: number;
   /** null = el IVA queda como estaba. */
   iva: number | null;
+  /** V.0.12.157: de uno en dólares, los pesos que salieron de la cuenta. */
+  pesos?: number;
 };
 
 export const aCentavos = (n: number): number => Math.round((Number(n) || 0) * 100);
@@ -203,6 +221,13 @@ export const dePesos = (c: number): number => Math.round(c) / 100;
 /** "$ 1.234,50", para los avisos y la Actividad. */
 export const pesosTxt = (n: number): string =>
   `$ ${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** "US$ 1.234,50" o "$ 1.234,50", según la moneda del pago. */
+export const plataTxt = (n: number, moneda: MonedaPago): string => (moneda === "USD" ? "US" : "") + pesosTxt(n);
+/** A cuánto se tomó cada dólar. */
+export const cotizacionDe = (pesos: number, dolares: number): number => (dolares > 0 ? dePesos(aCentavos(pesos / dolares)) : 0);
+/** "US$ 1.000,00 a $ 1.500,00": va en el detalle del movimiento de la cuenta. */
+export const dolaresTxt = (dolares: number, pesos: number): string => `${plataTxt(dolares, "USD")} a ${pesosTxt(cotizacionDe(pesos, dolares))}`;
 
 const TRES_HORAS = 3 * 60 * 60 * 1000;
 const UN_DIA = 24 * 60 * 60 * 1000;
@@ -240,6 +265,13 @@ const montoDe = (x: unknown): number | string => {
   const c = aCentavos(m);
   return c > 0 ? dePesos(c) : "El monto tiene que ser mayor que cero.";
 };
+/** Los pesos que salen por un pago en dólares; null = no vinieron. */
+const pesosDe = (x: unknown, dolares: number): number | null | string => {
+  if (x == null || x === "") return null;
+  const p = montoDe(x);
+  if (typeof p === "string") return "Poné cuántos pesos salieron de la cuenta por esos dólares.";
+  return p > dolares ? p : "Los pesos que salieron no pueden ser menos que los dólares: fijate a cuánto se tomó el dólar.";
+};
 const enteroDe = (x: unknown, def: number): number => {
   if (x == null || x === "") return def;
   const n = Number(x);
@@ -269,6 +301,8 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
   if (!(SUCURSALES_PAGO as readonly string[]).includes(sucursal)) return "Elegí qué razón social paga.";
   const monto = montoDe(o.monto);
   if (typeof monto === "string") return monto;
+  const moneda = (o.moneda == null || o.moneda === "" ? "ARS" : o.moneda) as MonedaPago;
+  if (!MONEDAS_PAGO.includes(moneda)) return "Elegí si el pago es en pesos o en dólares.";
   if (!esDia(o.vence)) return "Poné la fecha en que vence.";
   const vence = o.vence;
   if (vence < "2020-01-01" || vence > "2099-12-31") return "La fecha de vencimiento no se entiende.";
@@ -278,7 +312,7 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
   if (!Number.isInteger(avisar) || avisar < 0 || avisar > AVISAR_MAXIMO)
     return `Los días de aviso van de 0 (el mismo día) a ${AVISAR_MAXIMO}.`;
   return {
-    proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, vence, forma,
+    proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, moneda, vence, forma,
     nroCheque: llevaNroCheque(forma) ? nroChequeDe(o.nroCheque) : "",
     tipo: tipo as TipoAgenda, rubro, repetir: o.repetir === true || o.repetir === "true", avisar, nota: texto(o.nota, 300),
   };
@@ -403,6 +437,10 @@ export function limpiarPedidoPagar(x: unknown, hoy: string): PedidoPagar | strin
   if (o.cuentaId != null && o.cuentaId !== "" && !cuentaId) return "No reconozco esa cuenta: elegila de nuevo.";
   const monto = montoDe(o.monto);
   if (typeof monto === "string") return monto;
+  const pesos = pesosDe(o.pesos, monto);
+  if (typeof pesos === "string") return pesos;
+  // Lo que sale de la cuenta, siempre en pesos.
+  const sale = pesos ?? monto;
   let dia: string | null = null;
   if (o.dia != null && o.dia !== "") {
     if (!esDia(o.dia)) return "La fecha del pago no se entiende.";
@@ -414,7 +452,7 @@ export function limpiarPedidoPagar(x: unknown, hoy: string): PedidoPagar | strin
     const n = typeof o.iva === "number" ? o.iva : Number(o.iva);
     if (!Number.isFinite(n) || n < 0) return "El IVA no se entiende.";
     iva = dePesos(aCentavos(n));
-    if (aCentavos(iva) >= aCentavos(monto)) return "El IVA no puede ser igual o mayor que lo pagado.";
+    if (aCentavos(iva) >= aCentavos(sale)) return "El IVA no puede ser igual o mayor que lo pagado.";
   }
   // V.0.12.67 (Damián: el eCheq se descuenta "el día de cobro"): el
   // movimiento de la cuenta va ese día; hasta entonces no baja el saldo.
@@ -448,10 +486,10 @@ export function limpiarPedidoPagar(x: unknown, hoy: string): PedidoPagar | strin
       suma += aCentavos(m);
       partes.push({ monto: m, cobro: c, detalle: texto(q.detalle, 200) });
     }
-    if (suma !== aCentavos(monto)) return "El total no coincide con la suma de los eCheq.";
+    if (suma !== aCentavos(sale)) return "El total no coincide con la suma de los eCheq.";
     cobro = null;
   }
-  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva, cobro, partes, final: o.final === true };
+  return { id, version, idLocal, cuentaId, monto, pesos, dia, detalle: texto(o.detalle, 200), iva, cobro, partes, final: o.final === true };
 }
 
 /** V.0.12.155: lo que viene para corregir lo pagado. String = el error. */
@@ -464,10 +502,13 @@ export function limpiarCorreccion(x: unknown): Correccion | string {
   if (!Number.isInteger(version) || version < 1) return "Falta la versión del pago: recargá la página.";
   const monto = montoDe(o.monto);
   if (typeof monto === "string") return monto;
-  if (o.iva == null || o.iva === "") return { id, version, monto, iva: null };
+  const pesos = pesosDe(o.pesos, monto);
+  if (typeof pesos === "string") return pesos;
+  const r: Correccion = { id, version, monto, iva: null, ...(pesos == null ? {} : { pesos }) };
+  if (o.iva == null || o.iva === "") return r;
   const iva = dePesos(aCentavos(Number(o.iva)));
-  if (!Number.isFinite(Number(o.iva)) || iva < 0 || iva >= monto) return "El IVA tiene que ser menor que lo pagado.";
-  return { id, version, monto, iva };
+  if (!Number.isFinite(Number(o.iva)) || iva < 0 || iva >= (pesos ?? monto)) return "El IVA tiene que ser menor que lo pagado.";
+  return { ...r, iva };
 }
 
 /** Las cuotas de una carga: el total repartido en centavos (lo que sobra va
@@ -494,48 +535,51 @@ export function situacion(p: Pick<Pago, "estado" | "vence" | "avisar">, hoy: str
   return faltan <= p.avisar ? "pronto" : "despues";
 }
 
-export type Resumen = Record<"vencido" | "hoy" | "pronto" | "despues", { n: number; total: number }>;
+/** Los pesos y, aparte, los dólares (usd va solo si hay). */
+export type Montos = { total: number; usd?: number };
+type ConMonto = { monto: number; moneda?: MonedaPago };
+const montosDe = (l: readonly ConMonto[]): Montos => {
+  const suma = (usd: boolean) => l.reduce((s, p) => s + ((p.moneda === "USD") === usd ? aCentavos(p.monto) : 0), 0);
+  const usd = suma(true);
+  return { total: dePesos(suma(false)), ...(usd ? { usd: dePesos(usd) } : {}) };
+};
+export type Resumen = Record<"vencido" | "hoy" | "pronto" | "despues", { n: number } & Montos>;
 
 /** Cuantos y cuanto en cada situacion (solo los pendientes). */
-export function resumenAgenda(pagos: readonly Pick<Pago, "estado" | "vence" | "avisar" | "monto">[], hoy: string): Resumen {
+export function resumenAgenda(pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar"> & ConMonto)[], hoy: string): Resumen {
   const r: Resumen = { vencido: { n: 0, total: 0 }, hoy: { n: 0, total: 0 }, pronto: { n: 0, total: 0 }, despues: { n: 0, total: 0 } };
-  const cent: Record<string, number> = { vencido: 0, hoy: 0, pronto: 0, despues: 0 };
-  for (const p of pagos) {
-    const s = situacion(p, hoy);
-    if (s === "pagado" || s === "anulado") continue;
-    r[s].n++;
-    cent[s] += aCentavos(p.monto);
+  for (const k of Object.keys(r) as (keyof Resumen)[]) {
+    const l = pagos.filter((p) => situacion(p, hoy) === k);
+    r[k] = { n: l.length, ...montosDe(l) };
   }
-  for (const k of Object.keys(r) as (keyof Resumen)[]) r[k].total = dePesos(cent[k]);
   return r;
 }
 
 /** V.0.11.284: a quién hay que pagarle, para el aviso de arriba. Por
  *  proveedor dentro de cada situación (vencido, hoy, pronto): cuántos, cuánto
  *  y el vencimiento más cercano. Los primeros "tope" y cuántos quedan. */
-export type QuienAviso = { proveedor: string; n: number; total: number; vence: string };
+export type QuienAviso = { proveedor: string; n: number; vence: string } & Montos;
 export type QuienesAviso = Record<"vencido" | "hoy" | "pronto", { lista: QuienAviso[]; mas: number }>;
 export function quienesAviso(
-  pagos: readonly Pick<Pago, "estado" | "vence" | "avisar" | "monto" | "proveedor">[],
+  pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar" | "proveedor"> & ConMonto)[],
   hoy: string,
   tope = 6,
 ): QuienesAviso {
-  const grupos: Record<string, Map<string, { n: number; cent: number; vence: string }>> = { vencido: new Map(), hoy: new Map(), pronto: new Map() };
+  const grupos: Record<string, Map<string, { l: ConMonto[]; vence: string }>> = { vencido: new Map(), hoy: new Map(), pronto: new Map() };
   for (const p of pagos) {
     const s = situacion(p, hoy);
     if (s !== "vencido" && s !== "hoy" && s !== "pronto") continue;
     const k = String(p.proveedor || "").trim() || "Sin proveedor";
-    const g = grupos[s].get(k) ?? { n: 0, cent: 0, vence: p.vence };
-    g.n++;
-    g.cent += aCentavos(p.monto);
+    const g = grupos[s].get(k) ?? { l: [], vence: p.vence };
+    g.l.push(p);
     if (p.vence < g.vence) g.vence = p.vence;
     grupos[s].set(k, g);
   }
   const r = {} as QuienesAviso;
   for (const s of ["vencido", "hoy", "pronto"] as const) {
     const todos = [...grupos[s]]
-      .map(([proveedor, g]) => ({ proveedor, n: g.n, total: dePesos(g.cent), vence: g.vence }))
-      .sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : b.total - a.total));
+      .map(([proveedor, g]) => ({ proveedor, n: g.l.length, ...montosDe(g.l), vence: g.vence }))
+      .sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : b.total - a.total || (b.usd ?? 0) - (a.usd ?? 0)));
     r[s] = { lista: todos.slice(0, tope), mas: Math.max(0, todos.length - tope) };
   }
   return r;
@@ -546,13 +590,14 @@ export function quienesAviso(
  *  arriba: vencidos, los que vencen hoy y los que ya entraron en sus días de
  *  aviso. null = no hay nada que avisar (ese día no llega nada). */
 export function avisoPush(
-  pagos: readonly Pick<Pago, "estado" | "vence" | "avisar" | "monto" | "proveedor">[],
+  pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar" | "proveedor"> & ConMonto)[],
   hoy: string,
 ): { titulo: string; cuerpo: string } | null {
   const r = resumenAgenda(pagos, hoy);
   if (!r.vencido.n && !r.hoy.n && !r.pronto.n) return null;
   const q = quienesAviso(pagos, hoy, 3);
-  const plata = (n: number) => `$ ${Math.round(n).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
+  const entero = (n: number) => `$ ${Math.round(n).toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
+  const plata = (x: Montos) => [x.total || !x.usd ? entero(x.total) : "", x.usd ? "US" + entero(x.usd) : ""].filter(Boolean).join(" + ");
   const dia = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7);
   const titulo = [
     r.vencido.n ? `${r.vencido.n} ${r.vencido.n === 1 ? "vencido" : "vencidos"}` : "",
@@ -561,7 +606,7 @@ export function avisoPush(
   ].filter(Boolean).join(", ");
   const linea = (nombre: string, s: "vencido" | "hoy" | "pronto") =>
     q[s].lista.length
-      ? `${nombre}: ${q[s].lista.map((x) => `${x.proveedor} ${plata(x.total)}${s === "hoy" ? "" : ` (${dia(x.vence)})`}`).join(" · ")}` +
+      ? `${nombre}: ${q[s].lista.map((x) => `${x.proveedor} ${plata(x)}${s === "hoy" ? "" : ` (${dia(x.vence)})`}`).join(" · ")}` +
         (q[s].mas ? ` y ${q[s].mas} más` : "")
       : "";
   return {
@@ -611,10 +656,12 @@ export function fechaDeExcel(v: unknown): string | null {
   return esDia(dia) ? dia : null;
 }
 
+/** "US$ 500", "U$S 500", "USD 500": un monto escrito en dólares. */
+const DOLAR_ESCRITO = /^\s*(?:us\s*\$|u\s*\$\s*s|usd)/i;
 /** El número de una celda: de la planilla, o escrito como acá ("$ 1.234,50"). */
 export function numeroDeExcel(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  let s = typeof v === "string" ? v.replace(/[\s$]/g, "") : "";
+  let s = typeof v === "string" ? v.replace(DOLAR_ESCRITO, "").replace(/[\s$]/g, "") : "";
   if (!/^-?[\d.,]*\d[\d.,]*$/.test(s)) return null;
   // Con coma, la coma es el decimal. Sin coma, 250.000 y 1.250.000 son miles.
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
@@ -645,6 +692,13 @@ function formaDeExcel(v: unknown): FormaPago | null {
   if (s === "mp") return "mercadopago";
   return (Object.keys(FORMA_EXCEL) as FormaPago[]).find((k) => k && (k === s || pelado(FORMA_EXCEL[k]) === s)) ?? null;
 }
+/** "" = no dice; null = no se entiende. */
+function monedaDeExcel(v: unknown): MonedaPago | "" | null {
+  const s = pelado(v);
+  if (!s) return String(v ?? "").includes("$") ? "ARS" : "";
+  if (["ars", "peso", "pesos"].includes(s)) return "ARS";
+  return ["usd", "us", "dolar", "dolares"].includes(s) ? "USD" : null;
+}
 const sucursalDeExcel = (v: unknown): string | null => {
   const s = pelado(v);
   return SUCURSALES_PAGO.find((k) => k === s || pelado(PAGA_EXCEL[k]) === s) ?? null;
@@ -665,7 +719,7 @@ export function queCambia(a: DatosPago, b: DatosPago): CampoCambiado[] {
     ["Vence", (p) => diaTxt(p.vence)],
     ["A quién", (p) => p.proveedor],
     ["Concepto", (p) => p.concepto],
-    ["Monto", (p) => pesosTxt(p.monto)],
+    ["Monto", (p) => plataTxt(p.monto, p.moneda)],
     ["Qué es", (p) => QUE_EXCEL[p.tipo]],
     ["Rubro", (p) => p.rubro],
     ["Paga", (p) => PAGA_EXCEL[p.sucursal] ?? p.sucursal],
@@ -695,7 +749,7 @@ export type RevisionExcel = { renglones: RenglonExcel[]; iguales: number; cerrad
 
 /** Los títulos que baja la página, por como empiezan. */
 const COLUMNAS_EXCEL: Record<string, string> = {
-  vence: "vence", aquien: "proveedor", concepto: "concepto", monto: "monto", quees: "tipo", rubro: "rubro", paga: "sucursal",
+  vence: "vence", aquien: "proveedor", concepto: "concepto", monto: "monto", moneda: "moneda", quees: "tipo", rubro: "rubro", paga: "sucursal",
   forma: "forma", ndecheque: "nroCheque", serepite: "repetir", avisar: "avisar", nota: "nota", situacion: "situacion", codigo: "codigo",
 };
 
@@ -762,6 +816,11 @@ export function revisarExcelPagos(
     if (!vence) return void mal(`No entiendo la fecha en que vence${t("vence", 30) ? ` («${t("vence", 30)}»)` : ""}: ponela así, 15/12/2026.`);
     const monto = hay("monto") ? numeroDeExcel(celda("monto")) : (p?.monto ?? null);
     if (monto == null) return void mal(`No entiendo el monto${t("monto", 30) ? ` («${t("monto", 30)}»)` : ""}.`);
+    // V.0.12.157: sin la columna (un Excel bajado antes) o vacía, la que tenía.
+    const dice = monedaDeExcel(celda("moneda")), enDolares = DOLAR_ESCRITO.test(t("monto", 30));
+    if (dice == null) return void mal(`No entiendo la moneda («${t("moneda", 30)}»): va pesos o dólares.`);
+    if (dice === "ARS" && enDolares) return void mal(`El monto dice «${t("monto", 30)}» y la moneda, pesos: corregí una de las dos.`);
+    const moneda = dice || (enDolares ? "USD" : (p?.moneda ?? "ARS"));
     const rubroEsc = t("rubro", 40);
     const tipo = pelado(celda("tipo")) ? tipoDeExcel(celda("tipo")) : (p?.tipo ?? (rubroEsc ? "gasto" : "pago-proveedor"));
     if (!tipo) return void mal(`No entiendo «Qué es» («${t("tipo", 30)}»): va Proveedor, Gasto o Personal.`);
@@ -787,7 +846,7 @@ export function revisarExcelPagos(
     const d = limpiarDatos({
       proveedorId: p && quien === p.proveedor ? p.proveedorId : null,
       proveedor: hay("proveedor") ? t("proveedor", 120) : p?.proveedor,
-      sucursal, concepto: hay("concepto") ? t("concepto", 120) : p?.concepto, monto, vence, forma, nroCheque, tipo, rubro, repetir, avisar,
+      sucursal, concepto: hay("concepto") ? t("concepto", 120) : p?.concepto, monto, moneda, vence, forma, nroCheque, tipo, rubro, repetir, avisar,
       nota: hay("nota") ? t("nota", 300) : p?.nota,
     });
     if (typeof d === "string") return void mal(d);
@@ -805,12 +864,12 @@ export function revisarExcelPagos(
       return;
     }
     const igual = ctx.pagos.find(
-      (x) => x.estado !== "anulado" && pelado(x.proveedor) === pelado(d.proveedor) && x.vence === d.vence && aCentavos(x.monto) === aCentavos(d.monto),
+      (x) => x.estado !== "anulado" && pelado(x.proveedor) === pelado(d.proveedor) && x.vence === d.vence && x.moneda === d.moneda && aCentavos(x.monto) === aCentavos(d.monto),
     );
     r.renglones.push({
       ...base, que: "nuevo", dudoso: !!igual,
       avisos: (copia ? ["Es copia de otro renglón: se agenda como un pago nuevo."] : []).concat(igual ? [`Ya hay uno igual ${igual.estado === "pagado" ? "ya pagado" : "agendado"} (mismo nombre, vencimiento y monto).`] : []),
-      cambios: [{ campo: "Vence", antes: "", ahora: diaTxt(d.vence) }, { campo: "Monto", antes: "", ahora: pesosTxt(d.monto) }],
+      cambios: [{ campo: "Vence", antes: "", ahora: diaTxt(d.vence) }, { campo: "Monto", antes: "", ahora: plataTxt(d.monto, d.moneda) }],
       datos: d,
     });
   });

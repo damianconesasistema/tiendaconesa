@@ -50,7 +50,7 @@ test("el mismo proveedor aunque se escriba distinto", () => {
 
 test("limpiar: lo que hace falta y lo que no se entiende", () => {
   const f = limpiarFactura({ proveedor: " FV S.A. ", tipo: "a", nro: "1-1234", fecha: "2026-11-20", vence: "2026-12-20", monto: 1850000.555, dtoPago: 5 });
-  assert.deepEqual(f, { proveedorId: null, proveedor: "FV S.A.", tipo: "A", nro: "0001-00001234", fecha: "2026-11-20", vence: "2026-12-20", monto: 1850000.56, dtoPago: 5, nota: "", neto: 0, iva: 0, cuitEmisor: "", cuitCliente: "" });
+  assert.deepEqual(f, { proveedorId: null, proveedor: "FV S.A.", tipo: "A", nro: "0001-00001234", fecha: "2026-11-20", vence: "2026-12-20", monto: 1850000.56, moneda: "ARS", dtoPago: 5, nota: "", neto: 0, iva: 0, cuitEmisor: "", cuitCliente: "" });
   assert.equal(typeof limpiarFactura({ proveedor: "", nro: "1-1" }), "string");
   assert.equal(typeof limpiarFactura({ proveedor: "FV", nro: "" }), "string");
   assert.equal(typeof limpiarFactura({ proveedor: "FV", nro: "1-1", tipo: "Z" }), "string");
@@ -174,8 +174,8 @@ test("la factura muestra sus pagos a la vista", () => {
   const p = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const a = p.indexOf("const pagoCorto = "), b = p.indexOf("function blobDeBase64(", a);
   assert.ok(a > 0 && b > a);
-  const f = new Function("txt", "fmt2", "pgDia", "atrib", "PG_FORMAS", (new Function("return `" + p.slice(a, b) + "`;")() as string) + "; return { pagosDeFact, sinFactTxt };")(
-    (x: string) => x, (n: number) => "$ " + n, (d: string) => d, (x: string) => x, { echeq: "eCheq" },
+  const f = new Function("txt", "pgPl", "pgDia", "atrib", "PG_FORMAS", (new Function("return `" + p.slice(a, b) + "`;")() as string) + "; return { pagosDeFact, sinFactTxt };")(
+    (x: string) => x, (o: { monto?: number; moneda?: string }, n?: number) => (o.moneda === "USD" ? "US$ " : "$ ") + (n ?? o.monto), (d: string) => d, (x: string) => x, { echeq: "eCheq" },
   ) as { pagosDeFact: (f: object) => string; sinFactTxt: (l: object[]) => string };
   const visible = (r: object) => f.pagosDeFact({ reparto: r }).replace(/title="[^"]*"/g, "");
   const pago = (estado: string, monto: number, dia: string) => ({ id: "x", estado, monto, dia, forma: "echeq" });
@@ -193,6 +193,10 @@ test("la factura muestra sus pagos a la vista", () => {
   const sinTotal = visible({ falta: null, pagado: 200, agendado: 0, pagos: [pago("pagado", 50, "2026-12-01")] });
   for (const que of ["sin total", "Pagado: eCheq $ 50", "en total hay pagado $ 200"]) assert.ok(sinTotal.includes(que), que + "\n" + sinTotal);
   assert.ok(!parte.includes("en total"), "si están todos no hace falta");
+  // V.0.12.157: un pago en dólares sin saber a cuánto está a la vista, pero no descuenta de los pesos.
+  const dolar = visible({ falta: 100, pagado: 0, agendado: 0, pagos: [{ ...pago("pagado", 40, "2026-12-20"), moneda: "USD", aparte: true }] });
+  for (const que of ["Pagado: eCheq US$ 40", "sin descontar", "falta $ 100"]) assert.ok(dolar.includes(que), que + "\n" + dolar);
+  assert.ok(!paga.includes("sin descontar"));
   // Los pagos sin factura se juntan con los meses: los últimos, y cuántos más.
   const muchos = f.sinFactTxt(Array.from({ length: 9 }, (_, i) => pago("pagado", i + 1, "d" + (i + 1))));
   assert.ok(muchos.startsWith("eCheq $ 9 el d9 · "), muchos);
