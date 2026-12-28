@@ -615,6 +615,20 @@ export function resumenAgenda(pagos: readonly (Pick<Pago, "estado" | "vence" | "
   return r;
 }
 
+/** V.0.12.163 (Damián: "debería ser independiente por sucursal"): el aviso,
+ *  cada razón social por su lado. Solo las que tienen algún pago. */
+export function avisoPorSucursal(
+  pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar" | "proveedor" | "sucursal"> & ConMonto)[],
+  hoy: string,
+): Record<string, { resumen: Resumen; quienes: QuienesAviso }> {
+  const r: Record<string, { resumen: Resumen; quienes: QuienesAviso }> = {};
+  for (const s of new Set(pagos.map((p) => p.sucursal))) {
+    const l = pagos.filter((p) => p.sucursal === s);
+    r[s] = { resumen: resumenAgenda(l, hoy), quienes: quienesAviso(l, hoy) };
+  }
+  return r;
+}
+
 /** V.0.11.284: a quién hay que pagarle, para el aviso de arriba. Por
  *  proveedor dentro de cada situación (vencido, hoy, pronto): cuántos, cuánto
  *  y el vencimiento más cercano. Los primeros "tope" y cuántos quedan. */

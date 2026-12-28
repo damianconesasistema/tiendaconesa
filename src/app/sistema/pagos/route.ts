@@ -26,6 +26,7 @@ import {
 } from "@/lib/punto-pagos";
 import {
   type Pago,
+  avisoPorSucursal,
   cambiarDestino,
   hoyAR,
   limpiarAvisarGeneral,
@@ -39,8 +40,6 @@ import {
   pesosTxt,
   plataTxt,
   queCambia,
-  quienesAviso,
-  resumenAgenda,
   revisarExcelPagos,
 } from "@/lib/punto-pagos-reglas";
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
@@ -164,10 +163,10 @@ export async function GET(req: Request): Promise<Response> {
       // V.0.11.284: el aviso lo ve Gerencia para arriba (Damián: "esas
       // notificaciones las ven los usuarios gerencia para arriba, el resto
       // no"); la agenda la sigue viendo el que tiene el permiso.
-      if (!tiene || !puedePunto(yo.permisos, "gerencia")) return json({ aviso: null, hoy });
+      if (!tiene || !puedePunto(yo.permisos, "gerencia")) return json({ avisos: null, hoy });
       await sueldosAlDia(hoy);
       const pend = juntarSueldos((await pendientesParaAviso(yo.sucursales)).filter((p) => !oculto(yo, p)));
-      return json({ aviso: resumenAgenda(pend, hoy), quienes: quienesAviso(pend, hoy), hoy });
+      return json({ avisos: avisoPorSucursal(pend, hoy), hoy });
     }
     // V.0.12.72: la clave para prender los avisos en el celular.
     if (u.searchParams.get("push")) {
@@ -185,8 +184,7 @@ export async function GET(req: Request): Promise<Response> {
     return json({
       pagos,
       truncado: lista.truncado,
-      resumen: resumenAgenda(pagos, hoy),
-      quienes: quienesAviso(pagos, hoy),
+      avisos: avisoPorSucursal(pagos, hoy),
       // V.0.12.66: los rubros para agendar un gasto.
       rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
       rubrosPersonales: puedeTodo(yo) ? rubrosPersonales : [],

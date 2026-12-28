@@ -516,7 +516,8 @@ export const AYUDA: TemaAyuda[] = [
       "Si el gasto ya está pagado y el monto quedó mal: arriba de la agenda elegí **Lo pagado**, tocá **Corregir monto** y poné el valor exacto. También se corrige en la cuenta. Un pago a proveedor se corrige con **Deshacer**.",
     ],
     ojo: [
-      "Lo vencido y lo que vence aparece como aviso arriba de todo.",
+      "La agenda muestra solo lo de la sucursal elegida arriba. Para ver lo de otra, cambiá la sucursal.",
+      "Lo vencido y lo que vence en esa sucursal aparece como aviso arriba de todo. De las otras dice solo cuántos hay.",
       "Esto no mueve stock.",
     ],
     capturas: [],

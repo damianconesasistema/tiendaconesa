@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.162";
+export const APP_VERSION = "V.0.12.163";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.163",
+    date: "2026-12-28",
+    changes: [
+      "Gerencia, independiente por sucursal: la agenda de pagos muestra solo lo de la sucursal elegida arriba, con sus totales, el Excel, el Calendario y el PDF. Se sacó la opción Todas las razones sociales.",
+      "El aviso de pagos de arriba de todo también es el de esa sucursal. De las otras dice solo cuántos pagos vencidos o de hoy hay, sin nombres ni montos.",
+      "Al agendar un pago en Buenos Aires se elige entre CONESA SRL y SANITARIOS CNC. En A quién se paga no aparecen los gastos que paga la otra zona.",
+      "Cuentas y gastos (Gastos por día), Rentabilidad (Por sucursal) y Empleados muestran solo la sucursal en la que estás.",
+    ],
+  },
   {
     version: "V.0.12.162",
     date: "2026-12-28",

@@ -2636,7 +2636,7 @@ footer{
 
     <div>
       <div class="card" style="margin-bottom:16px">
-        <div class="card-h"><h3>Por sucursal</h3></div>
+        <div class="card-h"><h3>Por sucursal</h3><span class="sub">la sucursal en la que estás</span></div>
         <div class="tabla-wrap"><table class="densa">
           <thead><tr><th>Sucursal</th><th class="r">Vendido</th><th class="r">Deja</th><th class="r">Margen</th></tr></thead>
           <tbody id="tbRentaSuc"></tbody>
@@ -3491,7 +3491,6 @@ footer{
         <option value="pagados">Lo pagado (120 días)</option>
         <option value="anulados">Lo anulado (120 días)</option>
       </select>
-      <select id="pgSuc" aria-label="razón social"></select>
       <select id="pgAvisarGen" aria-label="cuándo avisa" title="Desde cuándo aparece el aviso de los pagos arriba de todo (lo elige Gerencia)" hidden></select>
       <button class="b1" id="pgNuevo" type="button" style="padding:6px 14px">Nuevo pago</button>
     </div>
@@ -3919,7 +3918,6 @@ footer{
     <div class="pg-push" id="emPush" style="padding-left:2px" hidden></div>
     <div class="filtros" style="margin:0 0 10px">
       <input type="search" id="emBusca" placeholder="Buscar por nombre o puesto" autocomplete="off" aria-label="Buscar empleado" style="min-width:240px">
-      <select id="emSuc" aria-label="Sucursal" hidden></select>
       <select id="emAnio" aria-label="Año de los totales"></select>
       <label id="emBajasL" style="display:none"><input type="checkbox" id="emBajas"> Ver los que se fueron</label>
       <button class="b1" type="button" id="emNueva" style="margin-left:auto;padding:7px 14px" hidden>Nueva ficha</button>
@@ -3963,7 +3961,7 @@ footer{
       <div class="card" style="margin-bottom:16px">
         <div class="card-h"><h3>Gastos por día</h3><span class="sub" id="ctaDiasSub"></span></div>
         <div class="tabla-wrap"><table>
-          <thead><tr><th>Día</th><th class="r">CONESA SRL</th><th class="r">SANITARIOS CNC</th><th class="r">TRASLASIERRA</th><th class="r">Total</th></tr></thead>
+          <thead><tr><th>Día</th><th class="r">Gastos</th></tr></thead>
           <tbody id="tbCtaDias"></tbody></table></div>
       </div>
       <div class="card">
@@ -5283,6 +5281,7 @@ function informesEnMiSucursal(){
 function avisarVista(v){
   window.scrollTo({top:0,behavior:"instant"});
   if(PINGER.abierta && PIN_VISTAS.indexOf(v) < 0) cerrarGer();
+  pintarAvisoPagos();
   const enGer = x => GERENCIA_ADENTRO.indexOf(x) >= 0;
   if((v === "caja" && VISTA_ABIERTA !== "caja") || (enGer(v) && !enGer(VISTA_ABIERTA))) informesEnMiSucursal();
   if(v==="productos"){ pintarProd(); setTimeout(() => { try{ revisarBorradorAlta().catch(() => {}); }catch(e){} }, 0); }
@@ -5667,6 +5666,7 @@ document.getElementById("selSuc").addEventListener("change",e=>{
   toast("Estás vendiendo como "+sucAct().n+". La mercadería sale del depósito de "+DEPOSITOS[depAct()]+".");
   // V.0.11.254: Caja y Gerencia muestran la sucursal donde estás.
   if(VISTA_ABIERTA === "caja" || GERENCIA_ADENTRO.indexOf(VISTA_ABIERTA) >= 0){ informesEnMiSucursal(); avisarVista(VISTA_ABIERTA); }
+  else pgSegunSucursal();
   // V.0.12.04: y Comprobantes, los de esa sucursal.
   if(VISTA_ABIERTA === "comprobantes"){ CP.abierto = null; CP.docs = []; traerPorCobrar(); traerPresuHoy(); pintarComprobantes(); }
 });
@@ -13843,6 +13843,14 @@ function periodoCta(){
 }
 const fechaCorta = d => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4);
 const sumaPor = (obj, suc) => suc ? ((obj[suc] || {}).total || 0) : Object.values(obj).reduce((a, x) => a + (x.total || 0), 0);
+/* [ctadias:ini] */
+/** Los gastos de cada día, del más nuevo al más viejo. V.0.12.163: solo los de
+    esa sucursal (antes iban las tres en columnas). */
+function ctaPorDia(ps, suc){
+  const x = (ps[suc] || {}).porDia || {};
+  return Object.keys(x).filter(d => x[d]).sort().reverse().map(dia => ({ dia, monto: x[dia] }));
+}
+/* [ctadias:fin] */
 async function pintarCuentas(){
   const [desde, hasta, nombre] = periodoCta();
   document.getElementById("ctaPeriodo").innerHTML = [["hoy","Hoy"],["mes","Este mes"],["ant","Mes anterior"],["entre","Entre fechas"]]
@@ -13872,19 +13880,13 @@ async function pintarCuentas(){
     tile("Plata en las cuentas", plataTxt(cuentas.filter(c => c.activa).reduce((a, c) => a + c.saldo, 0)), cuentas.filter(c => c.activa).length + (d.sinVentas ? " cuentas activas; no pude sumar las ventas: recargá en un rato" : " cuentas activas, con las ventas cobradas")) +
     tile("Pagos a proveedores", fmt2(sale("pago-proveedor")), nombre + "; no son gasto: la mercadería ya está en el costo") +
     tile("Retiros", fmt2(sale("retiro")), nombre);
-  // Por día: las tres columnas siempre, para compararlas.
-  const dias = [...new Set(Object.values(ps).flatMap(x => Object.keys(x.porDia || {})))].sort().reverse();
-  const col = (k, dia) => ((ps[k] || {}).porDia || {})[dia] || 0;
-  document.getElementById("ctaDiasSub").textContent = nombre;
-  document.getElementById("tbCtaDias").innerHTML = dias.length ? dias.map(dia => {
-    const t = SUCURSALES.reduce((a, x) => a + col(x.id, dia), 0);
-    return '<tr' + (dia === d.hoy ? ' style="font-weight:700"' : '') + '><td>' + fechaCorta(dia) + (dia === d.hoy ? ' <span class="pill p-ok">hoy</span>' : '') + '</td>' +
-      SUCURSALES.map(x => '<td class="r num">' + (col(x.id, dia) ? fmt2(col(x.id, dia)) : '—') + '</td>').join("") +
-      '<td class="r num" style="font-weight:700">' + fmt2(t) + '</td></tr>';
-  }).join("") + '<tr style="font-weight:700;border-top:2px solid var(--line-2)"><td>Total</td>' +
-      SUCURSALES.map(x => '<td class="r num">' + fmt2((ps[x.id] || {}).total || 0) + '</td>').join("") +
-      '<td class="r num">' + fmt2(sumaPor(ps, "")) + '</td></tr>'
-    : '<tr><td colspan="5" style="text-align:center;color:var(--ink-3);padding:18px">No hay gastos anotados ' + nombre + '.</td></tr>';
+  const dias = ctaPorDia(ps, suc);
+  document.getElementById("ctaDiasSub").textContent = nomSuc(suc) + ", " + nombre;
+  document.getElementById("tbCtaDias").innerHTML = dias.length ? dias.map(x =>
+    '<tr' + (x.dia === d.hoy ? ' style="font-weight:700"' : '') + '><td>' + fechaCorta(x.dia) + (x.dia === d.hoy ? ' <span class="pill p-ok">hoy</span>' : '') + '</td>' +
+      '<td class="r num">' + fmt2(x.monto) + '</td></tr>').join("") +
+      '<tr style="font-weight:700;border-top:2px solid var(--line-2)"><td>Total</td><td class="r num">' + fmt2(sumaPor(ps, suc)) + '</td></tr>'
+    : '<tr><td colspan="2" style="text-align:center;color:var(--ink-3);padding:18px">No hay gastos anotados ' + nombre + '.</td></tr>';
   // Por rubro.
   const rub = {};
   for(const [k, x] of Object.entries(ps)) if(!suc || k === suc) for(const [r, v] of Object.entries(x.porRubro || {})) rub[r] = (rub[r] || 0) + v;
@@ -15125,7 +15127,8 @@ function pintarRenta(){
     }).join("");
 
   // Sucursal, vendedor, tarjeta y hora.
-  document.getElementById("tbRentaSuc").innerHTML = SUCURSALES.map(su=>{
+  // V.0.12.163: solo la de arriba, como el resto de Gerencia.
+  document.getElementById("tbRentaSuc").innerHTML = SUCURSALES.filter(su => !S_FIL.renta || su.id === S_FIL.renta).map(su=>{
     const mias = S.ventas.filter(v=>v.suc===su.id);
     const ve = mias.reduce((a,v)=>a+ventaBase(v),0);
     const co = mias.reduce((a,v)=>a+v.linea.reduce((b,l)=>b+pdl(l).costo*l.cant,0),0);
@@ -25255,7 +25258,7 @@ setTimeout(() => { for(const id of ["fMasivo", "fSelTodos"]){ const b = document
    los días de aviso de cada pago. Las reglas y la base:
    src/lib/punto-pagos-reglas.ts y src/app/sistema/pagos/route.ts. */
 const PG_URL = "/sistema/pagos";
-const PG = { d:null, error:"", ver:"pend", suc:"", sit:"", busca:"", tipo:"", cols:{}, ord:null };
+const PG = { d:null, error:"", avisos:null, ver:"pend", sit:"", busca:"", tipo:"", cols:{}, ord:null };
 /** V.0.12.69 (Damián: "que se pueda setear, que me avise tres, un día antes,
     el mismo día"): desde cuántos días antes avisa. El aviso queda hasta que
     se paga: avisando 3 días antes, avisa también 1 día antes y el mismo día. */
@@ -25503,6 +25506,25 @@ function abrirColPg(col){
   });
   m.querySelector("button").focus();
 }
+/* [sucagenda:ini] */
+/** V.0.12.163 (Damián: "si cambio de sucursal arriba me está mostrando lo que
+    se cargó en Traslasierra, debería ser independiente"): los pagos de esa
+    sucursal, y nada más. */
+const pgDeSuc = (pagos, suc) => (pagos || []).filter(p => p.sucursal === suc);
+/** Para que no se pase uno de otra sucursal: cuántos hay vencidos o de hoy, sin
+    decir a quién ni cuánto. */
+function pgOtrasTxt(avisos, suc){
+  const l = SUCURSALES.filter(s => s.id !== suc && puedeSuc(s.id) && avisos && avisos[s.id])
+    .map(s => ({ n: s.n, c: avisos[s.id].resumen.vencido.n + avisos[s.id].resumen.hoy.n })).filter(x => x.c);
+  return l.map((x, i) => i ? "en " + txt(x.n) + ", " + x.c :
+    "En " + txt(x.n) + " hay " + x.c + (x.c === 1 ? " pago vencido o que vence hoy" : " pagos vencidos o que vencen hoy")).join(" y ");
+}
+/* [sucagenda:fin] */
+/** Al cambiar la sucursal de arriba: el aviso y, si está a la vista, la agenda. */
+function pgSegunSucursal(){
+  pintarAvisoPagos();
+  if(VISTA_ABIERTA === "proveedores" && PG.d) pintarListaPg();
+}
 /* [secpg:ini] */
 /** V.0.12.152: la agenda en sus tres partes, los gastos por rubro (Internet del
     negocio y el de la casa son dos: "va a estar duplicado, quiero que me lo
@@ -25528,22 +25550,18 @@ async function pintarPagos(){
   card.hidden = !puede("pagos");
   document.getElementById("pgNuevo").hidden = card.hidden;
   if(card.hidden) return;
-  const sel = document.getElementById("pgSuc");
-  if(!sel.options.length){
-    sel.innerHTML = '<option value="">Todas las razones sociales</option>' +
-      SUCURSALES.filter(s => puedeSuc(s.id)).map(s => '<option value="' + s.id + '">' + txt(s.n) + '</option>').join("");
-    sel.value = PG.suc;
-  }
   if(!PG.d) pintarListaPg();
   const d = await pedirJson("GET", PG_URL + "?dias=120");
   if(d.error) PG.error = d.error; else { PG.d = d; PG.error = ""; }
   pintarListaPg();
-  if(PG.d) pintarAvisoPagos(PG.d.resumen, PG.d.hoy, PG.d.quienes);
+  if(PG.d){ PG.avisos = { d: PG.d.avisos, hoy: PG.d.hoy }; pintarAvisoPagos(); }
 }
 function pintarListaPg(){
   const tb = document.getElementById("tbPg"), cnt = document.getElementById("pgCount"), tiles = document.getElementById("pgTiles");
   if(!tb) return;
   PG.grupos = [];
+  // V.0.12.163: en otra sucursal, sin lo tildado para la anterior.
+  if(PG.de !== sucDeTrabajo()){ PG.de = sucDeTrabajo(); PG.sit = ""; delete PG.cols.paga; }
   pgPintarCols();
   if(PG.error && !PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">' + txt(PG.error) + '</td></tr>'; cnt.textContent = ""; tiles.innerHTML = ""; return; }
   if(!PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">Cargando la agenda…</td></tr>'; cnt.textContent = ""; return; }
@@ -25554,7 +25572,7 @@ function pintarListaPg(){
   const ag = document.getElementById("pgAvisarGen");
   if(ag){ ag.hidden = !PG.d.puedeTodo; if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
   if(!PG.pushVisto){ PG.pushVisto = true; pgPushPintar(); }
-  const todos = (PG.d.pagos || []).filter(p => (!PG.suc || p.sucursal === PG.suc) && (!PG.tipo || (p.tipo || "pago-proveedor") === PG.tipo));
+  const suc = sucDeTrabajo(), todos = pgDeSuc(PG.d.pagos, suc).filter(p => !PG.tipo || (p.tipo || "pago-proveedor") === PG.tipo);
   const cero = () => ({ n:0, c:0, usd:0, perN:0, per:0, perUsd:0 }), r = { vencido: cero(), hoy: cero(), pronto: cero(), despues: cero() };
   for(const p of todos) if(p.estado === "pendiente"){
     const x = r[pgSituacion(p, hoy)], c = Math.round(p.monto * 100), k = p.moneda === "USD" ? "usd" : "c";
@@ -25584,12 +25602,12 @@ function pintarListaPg(){
   const conCols = pgColsPuestas().length > 0;
   lista = pgOrdenarCols(pgFiltrarCols(lista, PG.cols, hoy), PG.ord, hoy, montoDe);
   const suma = usd => lista.reduce((s, p) => s + ((p.moneda === "USD") === usd ? Math.round(montoDe(p) * 100) : 0), 0) / 100;
-  cnt.textContent = lista.length + (lista.length === 1 ? " pago" : " pagos") + " · " + pgTot(suma(false), suma(true)) +
+  cnt.textContent = sucDe(suc).n + " · " + lista.length + (lista.length === 1 ? " pago" : " pagos") + " · " + pgTot(suma(false), suma(true)) +
     (quiere === "pendiente" && PG.sit ? " · " + PG_SIT[PG.sit].toLowerCase() : "") + (PG.d.truncado ? " · hay más, no entran todos" : "");
   if(!lista.length){
     const hay = todos.some(p => p.estado === "pendiente");
     const que = PG.tipo === "gasto" ? "gastos" : PG.tipo === "personal" ? "gastos personales" : PG.tipo === "pago-proveedor" ? "pagos a proveedores" : "pagos";
-    const de = PG.suc ? " de " + txt(sucDe(PG.suc).n) : "";
+    const de = " de " + txt(sucDe(suc).n);
     tb.innerHTML = '<tr><td colspan="8" class="vacio">' + (conCols ? "Ninguno con ese filtro: " + txt(pgColsTxt()) + "." : quiere !== "pendiente" ? "Nada en los últimos 120 días." :
       hay ? "Ninguno con ese filtro." : "No hay " + que + " agendados" + de + ". La agenda muestra lo que <b>hay que pagar</b> (con su vencimiento), para que avise." +
         (PG.tipo !== "pago-proveedor" ? " Los gastos ya pagados y anotados están en Gerencia → Cuentas y gastos (Gastos por día y por rubro)." : "") +
@@ -25692,7 +25710,7 @@ document.getElementById("pgPdf").addEventListener("click", () => {
     sucDe(p.sucursal).n, pgFormaTxt(p), pgPl(p, pag && p.montoPagado != null ? p.montoPagado : p.monto), pgSitPlano(p, hoy), pag ? pgCuentaN(p.cuentaId) : p.nota || ""])));
   const suma = k => PG.grupos.reduce((a, g) => a + Math.round(g[k] * 100), 0) / 100;
   filas.push({ g:"Total", t:pgTot(suma("tot"), suma("usd")) });
-  imprimirLista("Agenda de pagos y vencimientos", ["Sanitarios Conesa", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · "), cols, filas);
+  imprimirLista("Agenda de pagos y vencimientos", ["Sanitarios Conesa", pgVerTxt(), sucDe(sucDeTrabajo()).n, PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · "), cols, filas);
 });
 /* V.0.12.150 (Damián: "además del Excel, armalo como un calendario"): un Excel
    con una hoja por mes, de lunes a domingo, y cada pago en su día (y la solapa
@@ -25876,7 +25894,7 @@ document.getElementById("pgCal").addEventListener("click", () => {
   if(pgNadaQueBajar()) return;
   const hoy = PG.d.hoy || pgHoy(), meses = pgCalendario(PG.grupos.flatMap(g => g.l), hoy, PG.ver === "pagados");
   if(!meses.length){ toast("No hay pagos con fecha para armar el calendario."); return; }
-  const sub = ["Sanitarios Conesa · Agenda de pagos", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · ");
+  const sub = ["Sanitarios Conesa · Agenda de pagos", pgVerTxt(), sucDe(sucDeTrabajo()).n, PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · ");
   const nombre = "Calendario-de-pagos-Conesa-" + hoyArchivo() + ".xlsx";
   bajarBlob(nombre, armarCalendarioPg(meses, sub, hoy));
   toast("Bajó " + nombre + ": una hoja por mes y la solapa Total con la suma de todos.");
@@ -25987,11 +26005,12 @@ document.getElementById("pgSubir").addEventListener("click", abrirSubirPg);
 /* [destinos:ini] */
 /** V.0.12.148 (Damián: "debería separar lo que es proveedores de gastos"): a
     quién se le paga. En un pago a proveedor, los proveedores; en un gasto, la
-    lista de los gastos (primero los de ese rubro). */
-function pgAQuien(tipo, rubro, proveedores, destinos){
+    lista de los gastos (primero los de ese rubro). V.0.12.163: sin los que paga
+    una sucursal que no se puede elegir (sucs). */
+function pgAQuien(tipo, rubro, proveedores, destinos, sucs){
   if(tipo === "pago-proveedor")
     return [...new Set(proveedores.map(n => String(n || "").trim()).filter(Boolean))].sort((a, b) => COLL_ES.compare(a, b)).map(v => ({ v }));
-  return (destinos || []).filter(d => d.tipo === tipo)
+  return (destinos || []).filter(d => d.tipo === tipo && (!sucs || !d.sucursal || sucs.some(s => s.id === d.sucursal)))
     .sort((a, b) => (rubro ? (b.rubro === rubro) - (a.rubro === rubro) : 0) || COLL_ES.compare(a.nombre, b.nombre))
     .map(d => ({ v: d.nombre, d: [d.rubro, d.sucursal ? sucDe(d.sucursal).n : ""].filter(Boolean).join(" · "), dest: d }));
 }
@@ -26115,9 +26134,11 @@ function pgDelMes(p){
 /* [sucpago:ini] */
 /** V.0.12.151 (Damián: "si estoy en Traslasierra siempre es lo mismo"): quién
     puede pagar. Con la sucursal de arriba en Traslasierra, solo ella; en Buenos
-    Aires se elige, porque hay dos razones sociales. */
-const sucsDePago = (sucs, actual, p) =>
-  actual === "tsl" && (!p || p.sucursal === "tsl") && sucs.some(s => s.id === "tsl") ? sucs.filter(s => s.id === "tsl") : sucs;
+    Aires se elige entre las dos de ahí (V.0.12.163: sin Traslasierra). */
+function sucsDePago(sucs, actual, p){
+  const zona = id => id === "tsl", l = sucs.filter(s => zona(s.id) === zona(actual));
+  return l.length && (!p || zona(p.sucursal) === zona(actual)) ? l : sucs;
+}
 /* [sucpago:fin] */
 /** Cargar uno nuevo (p = null; tipo: el que viene elegido) o cambiar uno pendiente. */
 async function abrirFormPg(p, tipo){
@@ -26127,7 +26148,7 @@ async function abrirFormPg(p, tipo){
   const nuevo = !p, idLocal = pgMarca();
   const sucs = sucsDePago(SUCURSALES.filter(s => puedeSuc(s.id)), S.suc, p);
   if(!sucs.length){ toast("Tu usuario no tiene ninguna razón social."); return; }
-  const sucIni = p ? p.sucursal : sucs.length === 1 ? sucs[0].id : (PG.suc || sucursalFija() || (puedeSuc(S.suc) ? S.suc : sucs[0].id));
+  const sucIni = p ? p.sucursal : sucs.length === 1 ? sucs[0].id : (sucs.some(s => s.id === sucDeTrabajo()) ? sucDeTrabajo() : sucs[0].id);
   const prvs = (PRV.lista || []).filter(x => x && !x.inactivo);
   // V.0.12.66: un pago a proveedor o un gasto (con su rubro). Desde Cuentas y
   // gastos arranca en gasto; desde Proveedores, en pago a proveedor.
@@ -26189,7 +26210,7 @@ async function abrirFormPg(p, tipo){
   const $ = id => fondo.querySelector("#" + id);
   let sucTocada = !nuevo;
   const nomsPrv = prvs.map(x => x.razonSocial);
-  listaEnVentana($("pgfPrv"), () => pgAQuien($("pgfTipo").value, $("pgfRubro").value, nomsPrv, PG.d && PG.d.destinos).map(x => x.dest ? x : { ...x, m: marcasDePrv(x.v) }), {
+  listaEnVentana($("pgfPrv"), () => pgAQuien($("pgfTipo").value, $("pgfRubro").value, nomsPrv, PG.d && PG.d.destinos, sucs).map(x => x.dest ? x : { ...x, m: marcasDePrv(x.v) }), {
     vacio: "Todavía no hay nadie en la lista de gastos: escribilo y queda agregado al agendar.",
     noEsta: () => $("pgfTipo").value === "pago-proveedor" ? "" : "No está en la lista: queda agregado al agendar.",
     // El rubro y quién lo paga, si no se eligieron antes.
@@ -26436,7 +26457,8 @@ async function abrirFormPg(p, tipo){
     }
     toast((cuerpo.porSemana ? "Listo: " + (nuevo ? r.pagos.length : r.otros + 1) + (nuevo || !p.semana ? " pagos" : " pagos por pagar") + " este mes, uno por semana. Los del mes que viene se agendan solos." :
       cuerpo.siguen ? "Listo: ya no se paga por semana." : nuevo ? (r.pagos.length > 1 ? "Agendadas " + r.pagos.length + " cuotas: la primera vence el " + pgDia(r.pagos[0].vence) + "." :
-      (cuerpo.tipo === "pago-proveedor" ? "Pago agendado" : "Gasto agendado") + ": vence el " + pgDia(r.pagos[0].vence) + (cuerpo.repetir ? " y se repite todos los meses" : "") + ".") : "Pago cambiado.") + (factNueva ? " La factura quedó cargada en el proveedor." : ""));
+      (cuerpo.tipo === "pago-proveedor" ? "Pago agendado" : "Gasto agendado") + ": vence el " + pgDia(r.pagos[0].vence) + (cuerpo.repetir ? " y se repite todos los meses" : "") + ".") : "Pago cambiado.") + (factNueva ? " La factura quedó cargada en el proveedor." : "") +
+      (cuerpo.sucursal !== sucDeTrabajo() ? " Está en la agenda de " + sucDe(cuerpo.sucursal).n + ": para verlo, cambiá la sucursal de arriba." : ""));
     pintarPagos();
   });
   verMoneda();
@@ -27075,37 +27097,42 @@ function pgQuienesTxt(q, s){
     (s === "vencido" ? " vencía " + fecha(g.vence) : s === "pronto" ? " el " + fecha(g.vence) : "")).join(", ") +
     (q[s].mas ? " y " + q[s].mas + " más" : "");
 }
-function pintarAvisoPagos(res, hoy, quienes){
+function pintarAvisoPagos(){
   const b = document.getElementById("pgAviso"); if(!b) return;
   // V.0.11.284: el aviso, solo Gerencia para arriba (la agenda, el que tiene el permiso).
-  if(!res || !pgPuede() || !puede("gerencia")){ b.hidden = true; marcarNavPg(0); return; }
-  const cero = { n:0, total:0 };
+  if(!PG.avisos || !PG.avisos.d || !pgPuede() || !puede("gerencia")){ b.hidden = true; marcarNavPg(0); return; }
+  // V.0.12.163: el de la sucursal en la que estás.
+  const suc = sucDeTrabajo(), hoy = PG.avisos.hoy, mio = PG.avisos.d[suc] || {}, res = mio.resumen || {}, quienes = mio.quienes;
+  const cero = { n:0, total:0 }, otras = pgOtrasTxt(PG.avisos.d, suc);
   const v = res.vencido || cero, h = res.hoy || cero, pr = res.pronto || cero;
   marcarNavPg(v.n + h.n);
-  const clave = (hoy || pgHoy()) + ":" + v.n + ":" + h.n + ":" + pr.n;
-  let cerrado = ""; try{ cerrado = sessionStorage.getItem(PG_AVISO_KEY) || ""; }catch(e){}
-  if(!(v.n + h.n + pr.n) || cerrado === clave){ b.hidden = true; return; }
+  const clave = (hoy || pgHoy()) + ":" + v.n + ":" + h.n + ":" + pr.n + ":" + otras;
+  let cerrado = ""; try{ cerrado = sessionStorage.getItem(PG_AVISO_KEY + "." + suc) || ""; }catch(e){}
+  if(!(v.n + h.n + pr.n || otras) || cerrado === clave){ b.hidden = true; return; }
   const partes = [];
   if(v.n) partes.push("<b>" + v.n + (v.n === 1 ? " vencido" : " vencidos") + "</b> (" + pgTot(v.total, v.usd) + ")" + pgQuienesTxt(quienes, "vencido"));
   if(h.n) partes.push("<b>" + h.n + (h.n === 1 ? " vence hoy" : " vencen hoy") + "</b> (" + pgTot(h.total, h.usd) + ")" + pgQuienesTxt(quienes, "hoy"));
   if(pr.n) partes.push(pr.n + (pr.n === 1 ? " vence en los próximos días" : " vencen en los próximos días") + " (" + pgTot(pr.total, pr.usd) + ")" + pgQuienesTxt(quienes, "pronto"));
   b.className = "pg-aviso" + (v.n ? " mal" : "");
   b.dataset.pgVisto = clave;   // no data-clave: ese lleva el dibujo de la llave
-  b.innerHTML = '<span><b>Pagos y vencimientos:</b> ' + partes.join(" · ") + '</span>' +
-    '<button class="b1 pg-ir" type="button" data-pg-ir>Ver la agenda</button>' +
+  b.dataset.pgSuc = suc;
+  b.innerHTML = '<span>' + (partes.length ? '<b>Pagos y vencimientos de ' + txt(sucDe(suc).n) + ':</b> ' + partes.join(" · ") + (otras ? '. ' : '') : '') +
+      (otras ? otras + '.' : '') + '</span>' +
+    (partes.length ? '<button class="b1 pg-ir" type="button" data-pg-ir>Ver la agenda</button>' : '') +
     '<button class="pg-x" type="button" data-pg-cerrar aria-label="Ocultar el aviso" title="Ocultar hasta que cambie algo">×</button>';
   b.hidden = false;
 }
 async function traerAvisoPagos(){
-  if(!pgPuede() || !puede("gerencia")){ pintarAvisoPagos(null); return; }
+  if(!pgPuede() || !puede("gerencia")){ PG.avisos = null; pintarAvisoPagos(); return; }
   const d = await pedirJson("GET", PG_URL + "?aviso=1");
-  if(d.error || !d.aviso) return;
-  pintarAvisoPagos(d.aviso, d.hoy, d.quienes);
+  if(d.error || !d.avisos) return;
+  PG.avisos = { d: d.avisos, hoy: d.hoy };
+  pintarAvisoPagos();
 }
 document.getElementById("pgAviso").addEventListener("click", e => {
   const b = document.getElementById("pgAviso");
   if(e.target.closest("[data-pg-cerrar]")){
-    try{ sessionStorage.setItem(PG_AVISO_KEY, b.dataset.pgVisto || ""); }catch(e2){}
+    try{ sessionStorage.setItem(PG_AVISO_KEY + "." + (b.dataset.pgSuc || ""), b.dataset.pgVisto || ""); }catch(e2){}
     b.hidden = true; return;
   }
   if(!e.target.closest("[data-pg-ir]")) return;
@@ -27253,7 +27280,6 @@ document.addEventListener("keydown", e => {
 }, true);
 document.addEventListener("scroll", ubicarColPg, true);
 addEventListener("resize", ubicarColPg);
-document.getElementById("pgSuc").addEventListener("change", e => { PG.suc = e.target.value; pintarListaPg(); });
 document.getElementById("pgTipo").addEventListener("change", e => { PG.tipo = e.target.value; PG.sit = ""; pintarListaPg(); });
 document.getElementById("pgAvisarGen").addEventListener("change", async e => {
   const n = +e.target.value, antes = pgAvisarGen();
@@ -28718,7 +28744,7 @@ document.getElementById("formaEntrega").addEventListener("click", guardarLocalPr
    servidor manda todo ya recortado: al encargado no le llegan sanciones,
    certificados ni lo personal. Acá solo no se le ofrecen. */
 const EM_URL = "/sistema/empleados";
-const EM = { d:null, f:null, id:"", anio:0, busca:"", suc:"", bajas:false, pedido:0 };
+const EM = { d:null, f:null, id:"", anio:0, busca:"", bajas:false, pedido:0 };
 /** "" no entra, "encargado" o "gerencia" (lo pone el servidor). */
 function emAcceso(){ return (typeof PUNTO_YO === "object" && PUNTO_YO && PUNTO_YO.empleados) || ""; }
 /* [empleados:ini] Sin pantalla: lo prueba scripts/pruebas/punto-empleados-pantalla.test.ts. */
@@ -28742,6 +28768,8 @@ function emBotones(ger, que){
 function juntarY(l){ return l.length < 2 ? l[0] || "" : l.slice(0, -1).join(", ") + " y " + l[l.length - 1]; }
 /** Las sucursales de una ficha: puede ser más de una. */
 function emSucs(e){ return String(e.sucursal || "").split(",").filter(Boolean); }
+/** V.0.12.163: la gente de la sucursal de arriba (el que está en dos, en las dos). */
+const emDeSuc = (l, suc) => l.filter(e => emSucs(e).indexOf(suc) >= 0);
 function emCuantos(n, uno, varios){ return n + " " + (n === 1 ? uno : varios); }
 function emDia(f){ return (new Date(f + "T00:00:00Z").getUTCDay() + 6) % 7; }
 function emFecha(f){ return EM_DIAS[emDia(f)] + " " + f.slice(8, 10) + "/" + f.slice(5, 7); }
@@ -28888,34 +28916,32 @@ async function traerEmpleados(){
 function pintarListaEm(){
   const d = EM.d; if(!d) return;
   const $ = id => document.getElementById(id), ger = d.acceso === "gerencia";
-  const cu = d.cumples || [];
+  const suc = sucDeTrabajo(), gente = emDeSuc(d.empleados, suc), esDeAca = x => gente.some(e => e.id === x.id);
+  const cu = (d.cumples || []).filter(esDeAca);
   $("emCumples").hidden = !cu.length;
   $("emCumples").innerHTML = "<b>Próximos cumpleaños</b>" + cu.map(c => emCumpleBoton(c, "data-em-ficha")).join("") +
     (cu.length ? '<span class="por">👕 En el cumpleaños se renueva la indumentaria.</span>' : "");
-  const rv = ger ? (d.revisar || []) : [];
+  const rv = ger ? (d.revisar || []).filter(esDeAca) : [];
   $("emRevisar").hidden = !rv.length;
   $("emRevisar").innerHTML = "<b>Fichas para revisar</b>" + rv.map(r => '<button type="button" class="em-cumple" data-em-ficha="' + atrib(r.id) + '">📋 ' +
     txt(r.nombre + " · sin revisar desde el " + pgDia(r.desde)) + '</button>').join("") + '<span class="por">Hace un año o más: fijate si cambió algún dato.</span>';
-  const sucs = SUCURSALES.filter(s => d.empleados.some(e => emSucs(e).indexOf(s.id) >= 0));
-  if(EM.suc && !sucs.some(s => s.id === EM.suc)) EM.suc = "";
-  $("emSuc").hidden = sucs.length < 2;
-  $("emSuc").innerHTML = '<option value="">Todas las sucursales</option>' + sucs.map(s => '<option value="' + s.id + '"' + (s.id === EM.suc ? " selected" : "") + '>' + txt(s.n) + '</option>').join("");
   // El año que viene también: las vacaciones se anotan antes.
   const y = +d.hoy.slice(0, 4), anios = [y + 1, y, y - 1, y - 2];
   if(anios.indexOf(d.anio) < 0) anios.push(d.anio);
   $("emAnio").innerHTML = anios.map(a => '<option' + (a === d.anio ? " selected" : "") + '>' + a + '</option>').join("");
-  const hayBajas = d.empleados.some(e => e.bajaEn), bajas = EM.bajas && hayBajas;
+  const hayBajas = gente.some(e => e.bajaEn), bajas = EM.bajas && hayBajas;
   $("emBajasL").style.display = hayBajas ? "" : "none";
   $("emBajas").checked = bajas;
   $("emNueva").hidden = !ger;
-  const pal = plano(EM.busca).split(" ").filter(Boolean), hay = d.empleados.filter(e => bajas || !e.bajaEn);
-  const l = hay.filter(e => { const t = plano(e.nombre + " " + e.puesto); return (!EM.suc || emSucs(e).indexOf(EM.suc) >= 0) && pal.every(p => t.indexOf(p) >= 0); });
+  const pal = plano(EM.busca).split(" ").filter(Boolean), hay = gente.filter(e => bajas || !e.bajaEn);
+  const l = hay.filter(e => { const t = plano(e.nombre + " " + e.puesto); return pal.every(p => t.indexOf(p) >= 0); });
   $("emFilas").innerHTML = l.length ? l.map(e => {
     const datos = [e.puesto, emSucTxt(e), e.propia ? "tu ficha" : "", e.bajaEn ? "se fue el " + pgDia(e.bajaEn) : ""].filter(Boolean).join(" · ");
     return '<div class="em-fila' + (e.bajaEn ? " ido" : "") + '"><button type="button" class="em-quien" data-em-ficha="' + atrib(e.id) + '" title="Abrir la ficha"><b>' + txt(e.nombre) + '</b><small>' + txt(datos) + '</small></button>' +
       (!e.bajaEn && (ger || !e.propia) ? '<button class="b2" type="button" data-em-anotar="' + atrib(e.id) + '" aria-label="Anotar algo de ' + atrib(e.nombre) + '">Anotar</button>' : '<span class="em-nada"></span>') +
       '<div class="em-tot">' + (emChips(e.totales) || "Nada anotado en " + d.anio) + '</div></div>';
   }).join("") : '<div class="vacio">' + (hay.length ? "Nadie coincide con lo que buscás."
+    : d.empleados.length ? "No hay fichas de " + txt(sucDe(suc).n) + ". Para ver las de otra, cambiá la sucursal de arriba."
     : ger ? "Todavía no hay fichas. Con «Nueva ficha» cargás la primera: alcanza con el nombre y la sucursal, lo demás se completa después. Ahí mismo, en la ficha de cada uno, se anotan sus faltas, salidas, vacaciones y sanciones."
     : "Todavía no hay fichas de tu sucursal: las carga Gerencia.") + '</div>';
 }
@@ -29135,7 +29161,7 @@ function abrirNovedadEm(e, tipo){
 
 /* La ficha: alcanza con el nombre y la sucursal. */
 function abrirFormEm(e){
-  const nuevo = !e, idLocal = pgMarca(), x = e || {}, sucIni = emSucs(nuevo ? { sucursal: EM.suc } : x);
+  const nuevo = !e, idLocal = pgMarca(), x = e || {}, sucIni = emSucs(nuevo ? { sucursal: sucDeTrabajo() } : x);
   const inp = (n, extra) => '<input data-n="' + n + '" value="' + atrib(x[n]) + '" autocomplete="off" ' + (extra || "") + '>';
   const op = (val, t, sel) => '<option value="' + atrib(val) + '"' + (sel ? " selected" : "") + '>' + txt(t) + '</option>';
   const us = ((EM.d && EM.d.usuarios) || []).slice();
@@ -29269,8 +29295,7 @@ document.getElementById("v-empleados").addEventListener("click", async ev => {
 });
 document.getElementById("v-empleados").addEventListener("change", ev => {
   const t = ev.target;
-  if(t.id === "emSuc"){ EM.suc = t.value; pintarListaEm(); }
-  else if(t.id === "emBajas"){ EM.bajas = t.checked; pintarListaEm(); }
+  if(t.id === "emBajas"){ EM.bajas = t.checked; pintarListaEm(); }
   else if(t.id === "emAnio"){ EM.anio = +t.value; traerEmpleados(); }
   else if("emAnio" in t.dataset) abrirFichaEm(EM.id, +t.value);
 });

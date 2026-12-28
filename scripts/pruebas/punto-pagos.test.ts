@@ -499,8 +499,9 @@ test("V.0.12.151: estando en Traslasierra, un pago lo paga siempre Traslasierra;
   assert.equal(ids(de(todas, "tsl", { sucursal: "tsl" })), "tsl");
   // Cambiar desde Traslasierra uno de otra razón social no se lo pasa a Traslasierra.
   assert.equal(ids(de(todas, "tsl", { sucursal: "srl" })), "srl,cnc,tsl");
-  assert.equal(ids(de(todas, "srl", null)), "srl,cnc,tsl");
-  assert.equal(ids(de(todas, "cnc", null)), "srl,cnc,tsl");
+  // V.0.12.163: entre las dos de Buenos Aires, sin Traslasierra.
+  assert.equal(ids(de(todas, "srl", null)), "srl,cnc");
+  assert.equal(ids(de(todas, "cnc", null)), "srl,cnc");
   // El que no tiene Traslasierra sigue con las suyas.
   assert.equal(ids(de([{ id: "srl" }, { id: "cnc" }], "tsl", null)), "srl,cnc");
 });
