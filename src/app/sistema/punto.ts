@@ -688,6 +688,10 @@ tr.mov-eliminado td:last-child{opacity:1}
 .pg-push{display:flex; gap:6px 12px; align-items:center; flex-wrap:wrap; padding:2px 16px 8px; font-size:13px; color:var(--ink-2)}
 .pg-push[hidden]{display:none}
 .pg-push .b2, .pg-push .b3{padding:5px 11px; font-size:12.5px}
+/* V.0.12.155: el valor de la boleta, al pagar. */
+.pgp-final{display:flex; gap:9px; align-items:flex-start; margin:0 14px 10px; padding:9px 11px; border-radius:10px; background:var(--surface-2); border:1px solid var(--line); font-size:13px; line-height:1.4; cursor:pointer}
+.pgp-final[hidden]{display:none}
+.pgp-final input{flex:none; margin-top:2px}
 /* V.0.12.154: el N° de cada cheque al agendar. */
 .pgf-nros{display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px 14px}
 .pgf-nro{display:block} .pgf-nro span{display:block; font-size:12px; color:var(--ink-3); margin-bottom:3px}
@@ -25090,6 +25094,8 @@ function pintarListaPg(){
         // V.0.12.71: pagado con varios eCheq, un comprobante por cada uno.
         (p.estado === "pagado" && p.comprobantes && p.comprobantes.length ? p.comprobantes.map(g =>
           '<a class="b3" href="/sistema/cuentas?adjunto=' + encodeURIComponent(g) + '" target="_blank" rel="noopener" title="Comprobante del eCheq ' + g.slice(g.lastIndexOf("-e") + 2) + '">📎 eCheq ' + g.slice(g.lastIndexOf("-e") + 2) + '</a> ').join("") : '') +
+        // V.0.12.155: el valor exacto de un gasto (la luz varía todos los meses).
+        (p.estado === "pagado" && p.tipo !== "pago-proveedor" && !(p.comprobantes && p.comprobantes.length) && pgPuedeDeshacer(p, hoy) ? '<button class="b3" type="button" data-pg-corr="' + id + '" title="Poner el valor exacto que se pagó">Corregir monto</button> ' : '') +
         (p.estado === "pagado" && pgPuedeDeshacer(p, hoy) ? '<button class="b3" type="button" data-pg-desh="' + id + '" title="Vuelve a pendiente y anula el movimiento en la cuenta">Deshacer</button>' : '');
     // V.0.12.74: las facturas del proveedor que paga (también el eCheq que se pagó antes de que llegue la factura).
     const factBt = p.tipo === "pago-proveedor" && (p.estado === "pendiente" || p.estado === "pagado")
@@ -25883,6 +25889,9 @@ function abrirPagarPg(p){
       '<div class="campo ancho"><label for="pgpDet">Detalle</label><input id="pgpDet" type="text" maxlength="200" autocomplete="off" placeholder="N° de transferencia, de eCheq o de cheque (opcional)"></div>' +
       (p.tipo === "gasto" ? '<div class="campo"><label for="pgpIva">IVA incluido (si hay factura A)</label><input id="pgpIva" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>' : '') +
     '</div>' +
+    // V.0.12.155: la boleta que vino con otro valor no deja un resto pendiente.
+    (p.tipo !== "pago-proveedor" ? '<label class="pgp-final" id="pgpFinalC" hidden><input type="checkbox" id="pgpFinal" checked><span>Es el valor de la boleta: queda ese monto y no queda nada pendiente.' +
+      (p.repetir ? ' El del mes que viene se agenda con este valor.' : '') + '</span></label>' : '') +
     '<div class="pg-cuotas" id="pgpResto"></div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-pgp-no>Cancelar</button><button class="b1" type="button" id="pgpOk">Marcar pagado</button></div></div>';
   document.body.appendChild(fondo);
@@ -25901,10 +25910,13 @@ function abrirPagarPg(p){
   };
   fondo.addEventListener("change", verCobro);
   verCobro();
+  const esFinal = () => !!$("pgpFinal") && $("pgpFinal").checked;
+  if($("pgpFinal")) $("pgpFinal").addEventListener("change", () => resto());
   const resto = () => {
     verCobro();
     const m = aNum($("pgpMonto").value) || 0, r = Math.round(p.monto * 100) - Math.round(m * 100);
-    $("pgpResto").innerHTML = m > 0 && r > 0 ? "Pagás menos de lo agendado: quedan <b>" + fmt2(r / 100) + "</b> pendientes, con el mismo vencimiento." :
+    if($("pgpFinalC")) $("pgpFinalC").hidden = !(m > 0 && r);
+    $("pgpResto").innerHTML = m > 0 && esFinal() ? "" : m > 0 && r > 0 ? "Pagás menos de lo agendado: quedan <b>" + fmt2(r / 100) + "</b> pendientes, con el mismo vencimiento." :
       m > 0 && r < 0 ? "Pagás " + fmt2(-r / 100) + " más de lo agendado (un recargo o intereses)." : "";
   };
   const fin = () => fondo.remove();
@@ -26128,7 +26140,7 @@ function abrirPagarPg(p){
     }
     const ok = $("pgpOk"); ok.disabled = true; ok.textContent = "Guardando…";
     const cuerpo = { accion:"pagar", yo: soyYo(), id: p.id, version: p.version, idLocal,
-      cuentaId: cta === "__no" ? null : cta, monto, dia, detalle: $("pgpDet").value, iva, cobro };
+      cuentaId: cta === "__no" ? null : cta, monto, dia, detalle: $("pgpDet").value, iva, cobro, final: esFinal() };
     if(adj) cuerpo.adjunto = { tipo: adj.tipo, nombre: adj.nombre, datos: adj.datos };
     if(partes){
       cuerpo.partes = partes.map(x => ({ monto: x.monto, cobro: x.cobro || "", detalle: x.nro ? "N° " + String(x.nro).trim() : "" }));
@@ -26249,6 +26261,45 @@ async function anularPg(p){
   if(r.error){ toast("No se anuló: " + r.error); return; }
   toast("Pago anulado.");
   pintarPagos();
+}
+/** V.0.12.155 (Damián: "la luz varía todos los meses, ¿hay alguna forma después
+    de editar el valor que se pagó?"): el monto exacto de un gasto ya pagado. */
+function abrirCorregirPg(p){
+  const viejo = document.getElementById("pgCorr"); if(viejo) viejo.remove();
+  const era = p.montoPagado != null ? p.montoPagado : p.monto, fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "pgCorr";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(460px,100%)" role="dialog" aria-label="Corregir el monto pagado">' +
+    '<div class="envio-h"><h3>Corregir el monto</h3><button class="x" type="button" data-pgk-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>Pagado el ' + pgDia(p.pagadoDia) + (p.cuentaId ? ' · de ' + txt(pgCuentaN(p.cuentaId) || "una cuenta") : '') + ' · figura ' + fmt2(era) + '</p>' +
+    '<div class="campos">' +
+      '<div class="campo"><label for="pgkMonto">Lo que se pagó *</label><input id="pgkMonto" type="text" inputmode="decimal" autocomplete="off"></div>' +
+      (p.tipo === "gasto" && p.cuentaId ? '<div class="campo"><label for="pgkIva">IVA incluido</label><input id="pgkIva" type="text" inputmode="decimal" autocomplete="off" placeholder="como estaba"></div>' : '') +
+      '<div class="campo ancho"><span class="por">' + (p.cuentaId ? 'En la cuenta queda este monto en lugar del anterior, con el mismo día y el mismo comprobante.' : 'No se había anotado en una cuenta: cambia solo acá.') +
+        (p.repetir ? ' El del mes que viene se agenda con este valor, salvo que ya lo hayas cambiado.' : '') + '</span></div>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-pgk-no>Cancelar</button><button class="b1" type="button" id="pgkOk">Guardar</button></div></div>';
+  document.body.appendChild(fondo);
+  const $ = id => fondo.querySelector("#" + id), fin = () => fondo.remove();
+  $("pgkMonto").value = plata2(era);
+  const guardar = async () => {
+    const monto = aNum($("pgkMonto").value) || 0, ok = $("pgkOk");
+    if(ok.disabled) return;
+    if(!(monto > 0)){ toast("Poné cuánto se pagó."); $("pgkMonto").focus(); return; }
+    const iva = $("pgkIva") && $("pgkIva").value.trim() ? aNum($("pgkIva").value) || 0 : null;
+    ok.disabled = true; ok.textContent = "Guardando…";
+    const r = await pedirJson("POST", PG_URL, { accion:"corregir", yo: soyYo(), id: p.id, version: p.version, monto, iva });
+    if(r.error){ ok.disabled = false; ok.textContent = "Guardar"; toast("No se corrigió: " + r.error); return; }
+    fin();
+    try{ EFE.en = 0; }catch(e){}
+    toast("Corregido: " + p.proveedor + ", " + fmt2(monto) + "." + (r.siguiente ? " El del " + pgDia(r.siguiente.vence) + " quedó agendado con ese valor." : ""));
+    pintarPagos();
+  };
+  fondo.addEventListener("click", e => { if(e.target.closest("[data-pgk-no]")) fin(); else if(e.target.closest("#pgkOk")) guardar(); });
+  fondo.addEventListener("keydown", e => {
+    if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); }
+    else if(e.key === "Enter" && e.target.tagName === "INPUT"){ e.preventDefault(); e.stopPropagation(); guardar(); }
+  });
+  setTimeout(() => { $("pgkMonto").focus(); $("pgkMonto").select(); }, 30);
 }
 async function deshacerPg(p){
   const motivo = (prompt("¿Por qué se deshace el pago? Vuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula.\\n\\n" +
@@ -26472,13 +26523,14 @@ document.getElementById("pgTiles").addEventListener("keydown", e => {
 document.getElementById("tbPg").addEventListener("click", e => {
   const mas = e.target.closest("[data-pg-mas]"); if(mas){ abrirFormPg(null, mas.dataset.pgMas); return; }
   const su = e.target.closest("[data-pg-sueldos]"); if(su){ const q = su.dataset.pgSueldos.split("|"); irSueldos(q[0], q[1]); return; }
-  const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-fact]"); if(!b || !PG.d) return;
-  const id = b.dataset.pgPagar || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
+  const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-corr],[data-pg-fact]"); if(!b || !PG.d) return;
+  const id = b.dataset.pgPagar || b.dataset.pgCorr || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
   const p = (PG.d.pagos || []).find(x => x.id === id); if(!p) return;
   if(b.dataset.pgPagar) abrirPagarPg(p);
   else if(b.dataset.pgEd) abrirFormPg(p);
   else if(b.dataset.pgAnu) anularPg(p);
   else if(b.dataset.pgFact) abrirFactsPg(p);
+  else if(b.dataset.pgCorr) abrirCorregirPg(p);
   else deshacerPg(p);
 });
 /* V.0.12.153 (Damián): los sueldos. En Traslasierra se pagan todos los sábados

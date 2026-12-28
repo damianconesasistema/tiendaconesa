@@ -507,6 +507,8 @@ export const AYUDA: TemaAyuda[] = [
       "Para bajar la agenda: **Excel** (se puede corregir y volver a subir con Subir Excel), **Calendario** (un Excel con una hoja por mes, cada pago en su día, y la solapa Total con la suma de todos los meses) o **PDF**.",
       "Para adjuntar la factura a un pago: en ese renglón, **Facturas** y **Subir factura** (PDF o foto). Queda guardada en el proveedor y unida al pago.",
       "Cuando lo pagás, **Pagar** y **Marcar pagado**.",
+      "Si la boleta vino con otro valor (la luz, el gas), poné en **Monto pagado** lo que se pagó: queda ese valor y no queda un resto pendiente.",
+      "Si el gasto ya está pagado y el monto quedó mal: arriba de la agenda elegí **Lo pagado**, tocá **Corregir monto** y poné el valor exacto. También se corrige en la cuenta. Un pago a proveedor se corrige con **Deshacer**.",
     ],
     ojo: [
       "Lo vencido y lo que vence aparece como aviso arriba de todo.",

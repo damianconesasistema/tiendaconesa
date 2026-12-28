@@ -1,9 +1,10 @@
-import { Prisma, type PuntoPago } from "@prisma/client";
+import { Prisma, type PuntoMovimiento, type PuntoPago } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { type Cuenta, esRubroDeGerencia } from "@/lib/punto-cuentas-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import {
   type CambioPago,
+  type Correccion,
   type Destino,
   type DatosPago,
   type EstadoPago,
@@ -360,7 +361,8 @@ export async function pagarPago(
   /** V.0.12.71: el comprobante de cada eCheq (pp.partes), en el mismo orden. */
   adjuntosPartes: ({ tipo: string; nombre: string; datos: Buffer } | null)[] = [],
   /** V.0.12.153: un sueldo. Lo que se paga es lo que tocaba: el agendado queda
-   *  en ese monto y no deja un resto. */
+   *  en ese monto y no deja un resto. V.0.12.155: también la boleta que vino con
+   *  otro valor (la luz); el del mes que viene se agenda con ese. */
   montoFinal = false,
 ): Promise<{ pago: Pago; resto: Pago | null; siguiente?: Pago | null; yaEstaba: boolean } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: pp.id } });
@@ -485,7 +487,7 @@ export async function pagarPago(
             proveedor: antes.proveedor,
             sucursal: antes.sucursal,
             concepto: antes.concepto,
-            monto: antes.monto,
+            monto: montoFinal ? pp.monto : antes.monto,
             vence: mesSiguiente(antes.vence),
             forma: antes.forma,
             tipo: antes.tipo,
@@ -509,6 +511,81 @@ export async function pagarPago(
         return { pago: pagoDe(ya), resto: r2 ? pagoDe(r2) : null, yaEstaba: true };
       }
     }
+    throw e;
+  }
+}
+
+/** V.0.12.155 (Damián: "la luz varía todos los meses, ¿hay forma después de
+ *  editar el valor que se pagó?"): el monto exacto de un gasto ya pagado. En la
+ *  cuenta no se pisa nada: el movimiento de antes queda anulado y entra otro
+ *  igual (mismo día, misma cuenta, el mismo comprobante) con el monto bueno. Si
+ *  había quedado un resto, se anula; el del mes que viene pasa a ese valor,
+ *  salvo que ya lo hayan cambiado. */
+export async function corregirPago(c: Correccion, quien: string): Promise<{ pago: Pago; siguiente: Pago | null; era: number } | string> {
+  const antes = await prisma.puntoPago.findUnique({ where: { id: c.id } });
+  if (!antes) return "Ese pago ya no está.";
+  if (antes.estado !== "pagado") return "Ese pago no figura pagado: recargá la agenda.";
+  if (antes.grupo.startsWith(GRUPO_SUELDOS)) return "Un sueldo se corrige en Sueldos.";
+  if (antes.tipo !== "gasto" && antes.tipo !== "personal") return "Un pago a proveedor se corrige con Deshacer y volviéndolo a pagar.";
+  const era = antes.montoPagado ?? antes.monto;
+  if (c.iva == null && aCentavos(era) === aCentavos(c.monto) && aCentavos(antes.monto) === aCentavos(c.monto))
+    return `Ese ya es el monto pagado: ${pesosTxt(era)}.`;
+  const marca = antes.marcaPago;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Primero se mira todo; recién después se cambia.
+      let mov: PuntoMovimiento | null = null;
+      let iva = 0;
+      if (marca && antes.cuentaId) {
+        if (await tx.puntoMovimiento.findFirst({ where: { grupo: { startsWith: `${marca}-e` }, anuladoEn: null } }))
+          throw new NoSePudo("Se pagó con varios eCheq: tocá Deshacer y volvelo a pagar con el monto de cada uno.");
+        mov = await tx.puntoMovimiento.findFirst({ where: { grupo: marca, anuladoEn: null } });
+        if (!mov) throw new NoSePudo("El movimiento de ese pago se anuló en Cuentas y gastos: tocá Deshacer y volvelo a pagar.");
+        iva = antes.tipo === "gasto" ? (c.iva ?? mov.iva) : 0;
+        if (iva > 0 && iva >= c.monto) throw new NoSePudo(`El IVA anotado (${pesosTxt(iva)}) no puede ser más que lo pagado: corregilo también.`);
+      }
+      const resto = marca ? await tx.puntoPago.findFirst({ where: { grupo: "r-" + marca } }) : null;
+      if (resto && resto.estado === "pagado") throw new NoSePudo("Lo que quedaba de este pago ya se pagó aparte: deshacé primero ese pago.");
+      const sig = marca ? await tx.puntoPago.findFirst({ where: { grupo: "m-" + marca } }) : null;
+      const r = await tx.puntoPago.updateMany({
+        where: { id: c.id, estado: "pagado", version: c.version },
+        data: { monto: c.monto, montoPagado: c.monto, version: { increment: 1 } },
+      });
+      if (r.count !== 1) throw new NoSePudo(await porQueNo(c.id, "pagado"));
+      if (mov) {
+        await tx.puntoMovimiento.updateMany({
+          where: { id: mov.id, anuladoEn: null },
+          data: { anuladoEn: new Date(), anuladoPor: quien, motivo: `Se corrigió el monto: de ${pesosTxt(era)} a ${pesosTxt(c.monto)}.` },
+        });
+        await tx.puntoMovimiento.create({
+          data: {
+            idLocal: `${marca}-c${c.version}`,
+            grupo: mov.grupo,
+            fecha: mov.fecha,
+            usuario: quien,
+            sucursal: mov.sucursal,
+            tipo: mov.tipo,
+            rubro: mov.rubro,
+            iva,
+            cuentaId: mov.cuentaId,
+            monto: -c.monto,
+            detalle: mov.detalle,
+          },
+        });
+      }
+      if (resto && resto.estado === "pendiente")
+        await tx.puntoPago.update({
+          where: { id: resto.id },
+          data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Se corrigió el monto del pago del que era el resto.", version: { increment: 1 } },
+        });
+      const cambiaSig = sig && sig.estado === "pendiente" && aCentavos(sig.monto) === aCentavos(antes.monto) && aCentavos(sig.monto) !== aCentavos(c.monto);
+      const siguiente = cambiaSig
+        ? await tx.puntoPago.update({ where: { id: sig.id }, data: { monto: c.monto, version: { increment: 1 } } })
+        : null;
+      return { pago: pagoDe(await tx.puntoPago.findUniqueOrThrow({ where: { id: c.id } })), siguiente: siguiente ? pagoDe(siguiente) : null, era };
+    });
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
     throw e;
   }
 }

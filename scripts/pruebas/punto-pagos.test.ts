@@ -12,6 +12,7 @@ import {
   diasEntre,
   limpiarAvisarGeneral,
   limpiarCambioPago,
+  limpiarCorreccion,
   limpiarDestino,
   limpiarPedidoPagar,
   limpiarPedidoPago,
@@ -589,4 +590,29 @@ test("V.0.12.154: en cuotas, cada cheque con su número", () => {
   assert.ok(typeof una === "object" && una.nrosCheque.length === 1 && una.nrosCheque[0] === "55");
   const transf = limpiarPedidoPago({ ...x, forma: "transferencia", nrosCheque: ["101", "101", ""] });
   assert.ok(typeof transf === "object" && transf.nrosCheque.every((n) => !n));
+});
+
+// V.0.12.155 (Damián, 28/12/2026: "la luz, eso varía todos los meses, hay alguna
+// forma después de editar el valor que se pagó para que quede el valor exacto").
+test("V.0.12.155: corregir lo pagado pide el pago, la versión y un monto; el IVA solo si se dice", () => {
+  const c = limpiarCorreccion({ id: "p1", version: 2, monto: 91250.4 });
+  assert.deepEqual(c, { id: "p1", version: 2, monto: 91250.4, iva: null });
+  assert.deepEqual(limpiarCorreccion({ id: "p1", version: 2, monto: 100, iva: "" }), { id: "p1", version: 2, monto: 100, iva: null });
+  assert.deepEqual(limpiarCorreccion({ id: "p1", version: 2, monto: 121, iva: 21 }), { id: "p1", version: 2, monto: 121, iva: 21 });
+  assert.match(String(limpiarCorreccion({ id: "p1", version: 2, monto: 100, iva: 100 })), /IVA/);
+  assert.match(String(limpiarCorreccion({ id: "p1", version: 2, monto: 0 })), /mayor que cero/);
+  assert.match(String(limpiarCorreccion({ id: "p1", monto: 5 })), /versión/);
+  assert.match(String(limpiarCorreccion({ version: 1, monto: 5 })), /qué pago/);
+});
+
+test("V.0.12.155: al pagar se dice si es el valor de la boleta (sin decirlo, como siempre)", () => {
+  const x = { id: "p1", version: 1, idLocal: "marca-uno", cuentaId: "c1", monto: 80 };
+  const de = (o: object) => {
+    const p = limpiarPedidoPagar({ ...x, ...o }, "2026-12-28");
+    assert.ok(typeof p === "object", String(p));
+    return p as Exclude<typeof p, string>;
+  };
+  assert.equal(de({}).final, false);
+  assert.equal(de({ final: true }).final, true);
+  assert.equal(de({ final: "si" }).final, false);
 });

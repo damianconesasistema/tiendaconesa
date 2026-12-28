@@ -184,6 +184,18 @@ export type PedidoPagar = {
   /** V.0.12.71: pagado con varios eCheq (cada uno con su monto y su dia de
    *  cobro); [] = un solo pago. Suman el monto. */
   partes: ParteCheque[];
+  /** V.0.12.155: es el valor de la boleta (la luz cambia todos los meses):
+   *  queda ese monto, sin un resto pendiente. Solo en gastos. */
+  final: boolean;
+};
+
+/** V.0.12.155: corregir el monto de un gasto ya pagado. */
+export type Correccion = {
+  id: string;
+  version: number;
+  monto: number;
+  /** null = el IVA queda como estaba. */
+  iva: number | null;
 };
 
 export const aCentavos = (n: number): number => Math.round((Number(n) || 0) * 100);
@@ -439,7 +451,23 @@ export function limpiarPedidoPagar(x: unknown, hoy: string): PedidoPagar | strin
     if (suma !== aCentavos(monto)) return "El total no coincide con la suma de los eCheq.";
     cobro = null;
   }
-  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva, cobro, partes };
+  return { id, version, idLocal, cuentaId, monto, dia, detalle: texto(o.detalle, 200), iva, cobro, partes, final: o.final === true };
+}
+
+/** V.0.12.155: lo que viene para corregir lo pagado. String = el error. */
+export function limpiarCorreccion(x: unknown): Correccion | string {
+  if (!x || typeof x !== "object") return "No entendí la corrección.";
+  const o = x as Record<string, unknown>;
+  const id = idDe(o.id);
+  if (!id) return "Falta qué pago corregir.";
+  const version = Number(o.version);
+  if (!Number.isInteger(version) || version < 1) return "Falta la versión del pago: recargá la página.";
+  const monto = montoDe(o.monto);
+  if (typeof monto === "string") return monto;
+  if (o.iva == null || o.iva === "") return { id, version, monto, iva: null };
+  const iva = dePesos(aCentavos(Number(o.iva)));
+  if (!Number.isFinite(Number(o.iva)) || iva < 0 || iva >= monto) return "El IVA tiene que ser menor que lo pagado.";
+  return { id, version, monto, iva };
 }
 
 /** Las cuotas de una carga: el total repartido en centavos (lo que sobra va

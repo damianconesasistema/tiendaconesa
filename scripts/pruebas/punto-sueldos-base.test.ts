@@ -51,6 +51,11 @@ function tabla(inicial: Fila, unico: (f: Fila) => string) {
       for (const f of l) poner(f, data);
       return { count: l.length };
     },
+    update: async ({ where, data }: { where: Fila; data: Fila }) => {
+      const f = t.filas.find((x) => cumple(x, where)) as Fila;
+      poner(f, data);
+      return { ...f };
+    },
     upsert: async (o: { where: Fila; create: Fila; update: Fila }) => {
       const f = t.filas.find((x) => cumple(x, o.where));
       if (f) poner(f, o.update);
@@ -219,4 +224,89 @@ test("agendar tres eCheq: cada cuota queda con su número; el resto y el mes que
   const fm = pago.filas.find((x) => x.id === mes.id) as Fila;
   const rm = await PG.pagarPago(pedido(fm, 300, "marca-mensual"), caja, "ana");
   assert.ok(typeof rm === "object" && rm.pago.nroCheque === "900" && rm.siguiente?.nroCheque === "");
+});
+
+// V.0.12.155: la luz viene con otro valor cada mes. Contra la misma base.
+const boleta = async (x: Fila = {}) => {
+  await pago.create({ data: { grupo: "pg-luz", sucursal: "tsl", proveedor: "La Luz", concepto: "Luz", monto: 100, vence: SABADO, avisar: 3, tipo: "gasto", rubro: "Luz", repetir: true, creadoPor: "ana", ...x } });
+  return pago.filas.find((f) => f.grupo === "pg-luz") as Fila;
+};
+const vivos = () => mov.filas.filter((m) => !m.anuladoEn).map((m) => [m.monto, m.rubro, m.cuentaId, m.grupo]);
+const corregir = (f: Fila, monto: number, iva: number | null = null) => PG.corregirPago({ id: String(f.id), version: Number(f.version), monto, iva }, "beto");
+
+test("pagar la boleta por su valor: no queda resto y el mes que viene se agenda con ese valor", async () => {
+  const f = await boleta();
+  const r = await PG.pagarPago(pedido(f, 80), caja, "ana", null, [], true);
+  assert.ok(typeof r === "object" && r.resto === null && r.siguiente?.monto === 80);
+  assert.deepEqual([f.monto, f.montoPagado], [80, 80]);
+});
+
+test("corregir lo pagado: cambia el pago, la cuenta y el del mes que viene; el resto que sobraba se va", async () => {
+  const f = await boleta();
+  // Se pagó menos sin decir que era el valor de la boleta: dejó un resto.
+  await PG.pagarPago(pedido(f, 80), caja, "ana");
+  const r = await corregir(f, 91.5);
+  assert.ok(typeof r === "object", String(r));
+  assert.deepEqual([f.estado, f.monto, f.montoPagado, f.pagadoDia, f.pagadoPor], ["pagado", 91.5, 91.5, SABADO, "ana"]);
+  // El saldo de la cuenta baja una sola vez, por el valor corregido.
+  assert.deepEqual(vivos(), [[-91.5, "Luz", "c1", "marca-uno"]]);
+  assert.equal(String(mov.filas[0].fecha), String(mov.filas[1].fecha));
+  assert.equal(pago.filas.find((x) => x.grupo === "r-marca-uno")?.estado, "anulado");
+  const sig = pago.filas.find((x) => x.grupo === "m-marca-uno") as Fila;
+  assert.deepEqual([sig.estado, sig.monto], ["pendiente", 91.5]);
+  // Otra vez, y después deshacer: no queda nada saliendo de la cuenta.
+  assert.ok(typeof (await corregir(f, 95)) === "object");
+  assert.deepEqual(vivos(), [[-95, "Luz", "c1", "marca-uno"]]);
+  assert.equal(sig.monto, 95);
+  assert.ok(typeof (await PG.deshacerPago(String(f.id), Number(f.version), "ana", "prueba")) === "object");
+  assert.deepEqual(vivos(), []);
+});
+
+test("corregir: el del mes que viene que ya se cambió a mano no se toca", async () => {
+  const f = await boleta();
+  await PG.pagarPago(pedido(f, 100), caja, "ana");
+  const sig = pago.filas.find((x) => x.grupo === "m-marca-uno") as Fila;
+  sig.monto = 130;
+  assert.ok(typeof (await corregir(f, 90)) === "object");
+  assert.equal(sig.monto, 130);
+});
+
+test("corregir: el IVA queda como estaba, se puede cambiar, y no puede ser más que lo pagado", async () => {
+  const f = await boleta({ repetir: false });
+  await PG.pagarPago({ ...(pedido(f, 121) as object), iva: 21 } as never, caja, "ana", null, [], true);
+  assert.ok(typeof (await corregir(f, 130)) === "object");
+  assert.equal(mov.filas.at(-1)?.iva, 21);
+  assert.match(String(await corregir(f, 20)), /IVA/);
+  assert.deepEqual(vivos().map((m) => m[0]), [-130], "si no se pudo, no cambió nada");
+  assert.ok(typeof (await corregir(f, 242, 42)) === "object");
+  assert.equal(mov.filas.at(-1)?.iva, 42);
+});
+
+test("corregir: sin cuenta cambia solo el pago; lo que no se puede, lo dice", async () => {
+  const f = await boleta({ repetir: false });
+  assert.match(String(await corregir(f, 90)), /no figura pagado/);
+  await PG.pagarPago({ ...(pedido(f, 100) as object), cuentaId: null } as never, null, "ana", null, [], true);
+  assert.match(String(await corregir({ ...f, version: 1 }, 90)), /lo cambió otro/);
+  assert.match(String(await corregir(f, 100)), /ya es/);
+  assert.ok(typeof (await corregir(f, 90)) === "object");
+  assert.deepEqual([f.montoPagado, mov.filas.length], [90, 0]);
+  // Un sueldo se corrige en Sueldos; un pago a proveedor, con Deshacer.
+  await PG.pagarPago(pedido(de("uno"), 100, "marca-sueldo"), caja, "ana", null, [], true);
+  assert.match(String(await corregir(de("uno"), 90)), /Sueldos/);
+  await pago.create({ data: { grupo: "pg-prv", sucursal: "tsl", proveedor: "Prov", concepto: "", monto: 100, vence: SABADO, avisar: 3, tipo: "pago-proveedor", rubro: "", creadoPor: "ana" } });
+  const pv = pago.filas.find((x) => x.grupo === "pg-prv") as Fila;
+  await PG.pagarPago(pedido(pv, 100, "marca-prv"), caja, "ana");
+  assert.match(String(await corregir(pv, 90)), /Deshacer/);
+});
+
+test("corregir: si su movimiento ya se anuló en la cuenta, o fue con varios eCheq, no lo toca", async () => {
+  const f = await boleta({ repetir: false });
+  await PG.pagarPago(pedido(f, 100), caja, "ana", null, [], true);
+  mov.filas[0].anuladoEn = new Date();
+  assert.match(String(await corregir(f, 90)), /se anuló/);
+  await pago.create({ data: { grupo: "pg-dos", sucursal: "tsl", proveedor: "La Luz", concepto: "", monto: 100, vence: SABADO, avisar: 3, tipo: "gasto", rubro: "Luz", creadoPor: "ana" } });
+  const g = pago.filas.find((x) => x.grupo === "pg-dos") as Fila;
+  const partes = [{ monto: 50, cobro: null, detalle: "" }, { monto: 50, cobro: null, detalle: "" }];
+  await PG.pagarPago({ ...(pedido(g, 100, "marca-dos") as object), partes } as never, caja, "ana");
+  assert.match(String(await corregir(g, 90)), /varios eCheq/);
 });

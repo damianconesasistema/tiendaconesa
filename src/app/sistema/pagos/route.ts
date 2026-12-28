@@ -9,6 +9,7 @@ import {
   asociarFacturas,
   cambiarPago,
   cargarPagos,
+  corregirPago,
   deshacerPago,
   guardarAvisarGeneral,
   guardarDestinos,
@@ -28,6 +29,7 @@ import {
   hoyAR,
   limpiarAvisarGeneral,
   limpiarCambioPago,
+  limpiarCorreccion,
   limpiarDestino,
   limpiarExcelPagos,
   limpiarPedidoPagar,
@@ -495,6 +497,8 @@ export async function POST(req: Request): Promise<Response> {
         pp, cuenta, quien,
         a && !pp.partes.length ? { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64") } : null,
         ap,
+        // V.0.12.155: la boleta que vino con otro valor (la luz): sin resto.
+        pp.final && pago.tipo !== "pago-proveedor",
       );
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
@@ -511,6 +515,27 @@ export async function POST(req: Request): Promise<Response> {
             `${r.siguiente ? ` · agendado el del mes siguiente (vence ${r.siguiente.vence.split("-").reverse().join("/")})` : ""}`,
           quien,
         );
+      return json({ ok: true, ...r });
+    }
+
+    // V.0.12.155: el valor exacto de un gasto ya pagado (la luz).
+    if (cuerpo.accion === "corregir") {
+      const c = limpiarCorreccion(cuerpo);
+      if (typeof c === "string") return json({ error: c });
+      const antes = await pagoPorId(c.id);
+      if (!antes) return json({ error: "Ese pago ya no está." });
+      const mal = otraSucursal(yo, antes.sucursal);
+      if (mal) return json({ error: mal });
+      if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
+      if (!puedeTodo(yo) && !(antes.pagadoPor === quien && antes.pagadoDia === hoy))
+        return json({ error: "Solo se corrige el pago que marcaste vos hoy. Lo demás, quien tiene Cuentas y gastos (Gerencia)." });
+      const r = await corregirPago(c, quien);
+      if (typeof r === "string") return json({ error: r });
+      await registrar(
+        antes.tipo === "gasto" ? `Punto: corrigió el monto de un gasto pagado (${antes.rubro})` : "Punto: corrigió el monto de un gasto personal pagado",
+        `${quePago(r.pago)} · ${pesosTxt(r.era)} → ${pesosTxt(c.monto)}${r.siguiente ? " · también el del mes que viene" : ""}`,
+        quien,
+      );
       return json({ ok: true, ...r });
     }
 

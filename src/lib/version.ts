@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.154";
+export const APP_VERSION = "V.0.12.155";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.155",
+    date: "2026-12-28",
+    changes: [
+      "Gastos que cambian todos los meses (luz, gas, impuestos): al pagar se pone lo que vino en la boleta, queda ese valor y no deja un resto pendiente. Si se repite todos los meses, el del mes que viene se agenda con ese valor.",
+      "Agenda de pagos, «Lo pagado»: botón «Corregir monto» en los gastos, para poner el valor exacto que se pagó. En la cuenta queda el monto corregido, con el mismo día y el mismo comprobante, y el movimiento anterior queda anulado.",
+    ],
+  },
   {
     version: "V.0.12.154",
     date: "2026-12-28",
