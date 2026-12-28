@@ -28,6 +28,7 @@ import {
   textoRegistro,
 } from "@/lib/punto-empleados-reglas";
 import { hoyAR } from "@/lib/punto-pagos-reglas";
+import { FALTA_PIN } from "@/lib/punto-pin-reglas";
 import { HORA_AVISO, accionPush, clavesVapid } from "@/lib/punto-push";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
@@ -95,6 +96,7 @@ export async function GET(req: Request): Promise<Response> {
     // La franja la piden todas las páginas: sin acceso, vacía y sin error.
     if (u.searchParams.get("aviso")) return json({ hoy, cumples: q.acceso ? await cumplesPara(q, hoy, 1) : [] });
     if (!q.acceso) return json({ error: SIN_ACCESO });
+    if (yo.cerrada) return json(FALTA_PIN);
     if (u.searchParams.get("push")) return json({ clave: (await clavesVapid()).publica, hora: HORA_AVISO });
 
     const arch = u.searchParams.get("archivo");
@@ -142,6 +144,7 @@ export async function POST(req: Request): Promise<Response> {
   if (yo instanceof Response) return yo;
   const q = quienDe(yo);
   if (!q.acceso) return json({ error: SIN_ACCESO });
+  if (yo.cerrada) return json(FALTA_PIN);
   let c: Record<string, unknown>;
   try {
     c = (await req.json()) as Record<string, unknown>;

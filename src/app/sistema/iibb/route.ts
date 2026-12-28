@@ -1,5 +1,6 @@
 import { registrar } from "@/lib/actividad";
 import { puedePunto } from "@/lib/punto-permisos";
+import { FALTA_PIN } from "@/lib/punto-pin-reglas";
 import { yoPunto } from "@/lib/punto-yo";
 import { revisarIibb } from "@/lib/transparencia-fiscal";
 import { guardarIibbCaba, leerIibbCaba } from "@/lib/transparencia-guardar";
@@ -31,6 +32,7 @@ async function gerencia(): Promise<{ usuario: string } | Response> {
   }
   if (!yo) return json({ error: "Tenés que entrar con tu usuario." }, 401);
   if (!puedePunto(yo.permisos, "cuentas")) return json({ error: "La alícuota de Ingresos Brutos la carga Gerencia." }, 403);
+  if (yo.cerrada) return json(FALTA_PIN);
   return yo;
 }
 

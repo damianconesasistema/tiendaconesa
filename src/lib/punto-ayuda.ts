@@ -675,6 +675,27 @@ export const AYUDA: TemaAyuda[] = [
     ojo: ["Es de verdad: lo que hagas queda a tu nombre."],
     capturas: [cap("usuarios.jpg", "Arriba, Ver el sistema como otro.")],
   },
+  {
+    id: "pin-gerencia",
+    grupo: "Usuarios",
+    titulo: "El PIN para entrar a Gerencia",
+    resumen: "Que no alcance con encontrar la compu abierta con el usuario de un dueño.",
+    palabras: ["pin", "codigo", "codigo de acceso", "clave de gerencia", "bloquear gerencia", "intentaron entrar", "olvide el pin", "cambiar pin"],
+    permisos: ["gerencia"],
+    pasos: [
+      "En **Usuarios**, en la tarjeta de quien lo usa, tocá **Poner PIN de Gerencia**. Lo pone otro de los dueños, no uno mismo.",
+      "Escribí los 4 números dos veces y **Guardar PIN**.",
+      "Desde ahí, cada vez que esa persona toque **Gerencia** o **Usuarios**, Punto se lo pide, en cualquier sucursal.",
+      "Si se olvida, se pone otro desde el mismo lugar con **Cambiar el PIN de Gerencia**. Para sacarlo, **Sacarle el PIN**.",
+    ],
+    ojo: [
+      "Al salir de Gerencia se cierra. También se cierra sola a los 5 minutos sin tocar nada, y al recargar la página.",
+      "A los 5 PIN equivocados queda cerrada 15 minutos. Un PIN nuevo la libera.",
+      "Si alguien pone un PIN equivocado, o abre la ventana y la cierra sin ponerlo, a Damián le aparece una franja roja arriba en Punto. El PIN equivocado también le llega al celular, si tiene prendidos los avisos.",
+      "Sin el PIN, vender, cobrar, la caja y los proveedores andan igual. En la agenda de pagos no se ven los sueldos, los gastos personales ni los de Gerencia.",
+    ],
+    capturas: [],
+  },
 
   // ----------------------------------------------------------- Empleados
   // Dos temas: lo que el encargado no ve, tampoco se le nombra.

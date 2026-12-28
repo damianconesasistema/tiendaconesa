@@ -43,6 +43,7 @@ import {
   revisarExcelPagos,
 } from "@/lib/punto-pagos-reglas";
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
+import { sinGerencia } from "@/lib/punto-pin-reglas";
 import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarAviso, recibeAvisos } from "@/lib/punto-push";
 import { sueldosAlDia } from "@/lib/punto-sueldos";
 import { juntarSueldos } from "@/lib/punto-sueldos-reglas";
@@ -100,13 +101,16 @@ function deOtroUsuario(yo: unknown, quien: string): string | null {
   return `En esta compu ahora entró ${quien}: recargá la página para seguir con tu usuario. No se guardó nada.`;
 }
 
-const puedeTodo = (yo: YoPunto) => puedePunto(yo.permisos, "cuentas");
+/** V.0.12.161: sin el PIN de Gerencia ve la agenda de los proveedores, sin los
+ *  sueldos, los gastos de Gerencia ni los personales, y paga igual. */
+const conCuentas = (yo: YoPunto) => puedePunto(yo.permisos, "cuentas");
+const puedeTodo = (yo: YoPunto) => conCuentas(yo) && !yo.cerrada;
 /** De donde puede pagar ese usuario. */
 const cuentasPara = (yo: YoPunto, cuentas: Cuenta[]): Cuenta[] =>
   cuentas.filter(
     (c) =>
       c.activa &&
-      (puedeTodo(yo) ||
+      (conCuentas(yo) ||
         (puedePunto(yo.permisos, "caja") && c.tipo === "efectivo" && (!yo.sucursales || yo.sucursales.includes(c.sucursal)))),
   );
 const otraSucursal = (yo: YoPunto, suc: string): string | null =>
@@ -116,7 +120,7 @@ const otraSucursal = (yo: YoPunto, suc: string): string | null =>
 /** V.0.12.66: un gasto de un rubro de Gerencia (sueldos, alquiler...) no lo
  *  ve el que no es Gerencia, igual que en Cuentas y gastos. */
 // V.0.12.68: un gasto personal lo ve y lo toca solo Gerencia.
-const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) => ocultoPara(yo.permisos, p);
+const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) => ocultoPara(yo.cerrada ? sinGerencia(yo).permisos : yo.permisos, p);
 const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 /** El rubro de un gasto agendado: uno de la lista (como está escrito ahí).
  *  V.0.12.152: los personales tienen la suya. */

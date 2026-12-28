@@ -75,7 +75,9 @@ test("cada aviso del celular toma su propio día y abre su pantalla", () => {
   assert.equal(claves.length, 3);
   assert.equal(new Set(claves).size, 3, "dos avisos con la misma clave: sale uno solo");
   const tags = [...push.matchAll(/tag: "([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(new Set(tags).size, 3, "con el mismo tag uno tapa al otro");
+  // El cuarto es el del PIN de Gerencia (V.0.12.161): sale en el momento, sin día.
+  assert.equal(tags.length, 4);
+  assert.equal(new Set(tags).size, tags.length, "con el mismo tag uno tapa al otro");
   const pagina = leer("src/app/sistema/punto.ts");
   for (const m of push.matchAll(/ir: "([^"]+)"/g)) assert.ok(pagina.includes(`e.data.ir === "${m[1]}"`), "la página no sabe ir a " + m[1]);
   const reloj = leer("src/instrumentation.ts");

@@ -5,6 +5,7 @@ import { type Cuenta, puedeMover } from "@/lib/punto-cuentas-reglas";
 import { anularPago, deshacerPago, pagarPago } from "@/lib/punto-pagos";
 import { hoyAR, limpiarPedidoPagar } from "@/lib/punto-pagos-reglas";
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
+import { FALTA_PIN } from "@/lib/punto-pin-reglas";
 import {
   asegurarSueldos,
   cambiarMonto,
@@ -58,6 +59,7 @@ async function quienSoy(): Promise<YoPunto | Response> {
   }
   if (!yo) return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
   if (!puedePunto(yo.permisos, "cuentas")) return json({ error: "Esta parte la ve solo Gerencia." });
+  if (yo.cerrada) return json(FALTA_PIN);
   return yo;
 }
 const otraSucursal = (yo: YoPunto, suc: string): string | null =>

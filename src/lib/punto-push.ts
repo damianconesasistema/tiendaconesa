@@ -47,6 +47,7 @@ const URL_AGENDA = "/sistema#proveedores";
  *  el celular, y también mientras espera que lo prendan). */
 const DE_PAGOS = { url: URL_AGENDA, tag: "agenda-pagos", ir: "pagos" };
 const DE_CUMPLES = { url: "/sistema#empleados", tag: "cumples", ir: "empleados" };
+const DE_PIN = { url: "/sistema", tag: "pin-gerencia", ir: "pin" };
 const DE_CLIENTES = { url: "/sistema#clientes", tag: "cumples-clientes", ir: "clientes" };
 
 /** El que recibe el aviso: el mismo que ve la franja de arriba. */
@@ -178,6 +179,20 @@ async function tomarDia(clave: string, hoy: string): Promise<boolean> {
     (await prisma.setting.updateMany({ where: { key: clave, value: { lt: hoy } }, data: { value: hoy } })).count === 1 ||
     (await prisma.setting.create({ data: { key: clave, value: hoy } }).then(() => true, () => false))
   );
+}
+
+/** V.0.12.161: alguien puso mal el PIN de Gerencia. Sale en el momento, a los
+ *  celulares prendidos de esos usuarios. */
+export async function avisarIntento(
+  a: readonly string[],
+  usuario: string,
+  x: { fallas: number; frenado: string; donde: string; hora: string },
+): Promise<Reparto> {
+  const nombre = (await prisma.adminUser.findUnique({ where: { username: usuario }, select: { nombre: true } }))?.nombre ?? usuario;
+  const cuerpo =
+    `Con el usuario de ${nombre}, a las ${x.hora}${x.donde ? `, en ${x.donde}` : ""}: PIN equivocado` +
+    `${x.fallas > 1 ? ` (van ${x.fallas})` : ""}.${x.frenado ? ` Queda cerrada hasta las ${x.frenado}.` : ""}`;
+  return mandar(await preparar(async (u) => (a.includes(u) ? { titulo: "Intentaron entrar a Gerencia", cuerpo } : null), DE_PIN));
 }
 
 type Preparado = Reparto & { claves: ClavesVapid | null; tema: string; envios: { f: Fila; texto: string }[] };

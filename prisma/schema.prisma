@@ -419,6 +419,24 @@ model AdminUser {
   // "encargado" o "gerencia" (src/lib/punto-empleados-reglas.ts). Aparte de
   // punto a proposito: ahi null = todo, y esto no se le da a nadie solo.
   empleados     String    @default("")
+  // V.0.12.161 (migracion 94): la huella del PIN de Gerencia, como la de la
+  // contrasena; null = sin PIN (src/lib/punto-pin.ts).
+  pinGerencia   String?
+}
+
+/// Cada vez que se puso el PIN de Gerencia, bien o mal (migracion 94,
+/// V.0.12.161, src/lib/punto-pin.ts). Damian, 28/12/2026: "si intentan entrar
+/// que me avise que intentaron entrar". resultado: "bien", "mal", "frenado",
+/// "cerro", "cambio" o "probando".
+model PuntoPinIntento {
+  id        String    @id @default(cuid())
+  usuario   String
+  resultado String
+  sucursal  String    @default("")
+  creadoEn  DateTime  @default(now())
+  vistoEn   DateTime?
+
+  @@index([usuario, creadoEn])
 }
 
 // Que miran y que buscan los que entran a la tienda, dia por dia

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.160";
+export const APP_VERSION = "V.0.12.161";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.161",
+    date: "2026-12-28",
+    changes: [
+      "Punto: PIN de 4 números para entrar a Gerencia. Se le pide solo al usuario de Daniel, en las tres sucursales y cada vez que entra. También cierra Usuarios, porque desde ahí se resetean contraseñas. Lo pone otro de los dueños en Usuarios, y hasta que no se pone, nada cambia.",
+      "Al salir de Gerencia se cierra sola, y también a los 5 minutos sin tocar nada. A los 5 PIN equivocados queda cerrada 15 minutos.",
+      "Si alguien intenta entrar, a Damián le aparece una franja roja arriba en Punto con cuándo y en qué sucursal, y le llega al celular si tiene prendidos los avisos. Queda anotado en el Registro.",
+      "Sin el PIN, con ese usuario se vende, se cobra y se usa la caja y los proveedores como siempre, pero la agenda de pagos no muestra los sueldos, los gastos personales ni los de Gerencia.",
+    ],
+  },
   {
     version: "V.0.12.160",
     date: "2026-12-28",

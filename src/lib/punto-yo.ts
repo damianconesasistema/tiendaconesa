@@ -3,6 +3,8 @@ import { type AdminSession, getAdminSession, inicioDeSesion } from "@/lib/admin-
 import { prisma } from "@/lib/db";
 import { leerPunto, leerSucursales, permisosEfectivos } from "@/lib/punto-permisos";
 import { type Acceso, leerAcceso } from "@/lib/punto-empleados-reglas";
+import { estadoPin } from "@/lib/punto-pin";
+import { AVISAR_A } from "@/lib/punto-pin-reglas";
 import { COOKIE_VER_COMO, type ComoQuien, aplicarVerComo, leerVerComo } from "@/lib/punto-ver-como";
 import { PRINCIPAL } from "@/lib/usuarios";
 
@@ -43,6 +45,15 @@ export type YoPunto = {
    *  (src/lib/punto-ver-como.ts). Entonces permisos y sucursales ya son los
    *  de ese perfil (cruzados con los suyos) y adminUsuarios es false. */
   como?: ComoQuien | null;
+  /** V.0.12.161: para entrar a Gerencia se le pide un PIN
+   *  (src/lib/punto-pin.ts). */
+  pin?: boolean;
+  /** Se le pide y todavía no lo puso: las direcciones de Gerencia contestan
+   *  que no (FALTA_PIN) y las que comparte con el mostrador, como si no
+   *  tuviera Gerencia (sinGerencia). Lo demás queda igual. */
+  cerrada?: boolean;
+  /** Le avisa cuando alguien intenta entrar. */
+  pinAvisa?: boolean;
 };
 
 /** Quien usa Punto y que puede, ya visto como el perfil que eligio para
@@ -55,7 +66,13 @@ export async function yoPunto(): Promise<YoPunto | null> {
   const yo = await yoDeSesion(s);
   if (!yo) return yo;
   const jar = await cookies();
-  return aplicarVerComo(yo, leerVerComo(jar.get(COOKIE_VER_COMO)?.value), inicioDeSesion(s));
+  const visto = aplicarVerComo(yo, leerVerComo(jar.get(COOKIE_VER_COMO)?.value), inicioDeSesion(s));
+  const pin = await estadoPin(s);
+  return {
+    ...visto,
+    ...(pin ? { pin: true, cerrada: pin === "cerrada" } : {}),
+    ...(AVISAR_A.includes(s.username) ? { pinAvisa: true } : {}),
+  };
 }
 
 /** Lo de verdad, sin el "ver como": solo para la direccion que lo prende y

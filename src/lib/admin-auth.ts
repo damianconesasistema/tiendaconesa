@@ -39,6 +39,11 @@ function sign(payload: string): string {
   return h.digest("hex");
 }
 
+/** Una firma para otra cosa que no es la sesion (V.0.12.161: el pase del PIN
+ *  de Gerencia, src/lib/punto-pin.ts). "uso" va adelante: lo firmado para una
+ *  cosa no sirve para otra. */
+export const firmarPara = (uso: string, texto: string): string => sign(`${uso}|${texto}`);
+
 function makeToken(username: string, expiresAt: number): string {
   const payload = `${username}.${expiresAt}`;
   const sig = sign(payload);

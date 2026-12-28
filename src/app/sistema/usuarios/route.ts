@@ -11,6 +11,8 @@ import {
   leerSucursales,
   nombresSucursales,
 } from "@/lib/punto-permisos";
+import { guardarPinDe } from "@/lib/punto-pin";
+import { FALTA_PIN, PIDEN_PIN, limpiarPin } from "@/lib/punto-pin-reglas";
 import { reseteaATodos, yoPunto, type YoPunto } from "@/lib/punto-yo";
 import {
   claveProvisoria,
@@ -38,6 +40,9 @@ import { quienEntra } from "../clave";
 //   POST {accion:"clave", id, clave?, cambiar?} -> la que eligio (o una
 //                                          provisoria), que se ve una vez
 //   POST {accion:"activo", id, activo}
+//   POST {accion:"pin", id, pin}           -> V.0.12.161: el PIN de Gerencia
+//                                          (src/lib/punto-pin.ts); pin null lo
+//                                          saca. Los duenos, menos el propio
 //   POST {accion:"liberar", id}            -> V.0.11.243: le saca el freno por
 //                                          contraseñas equivocadas
 //                                          (src/lib/freno-ingreso.ts)
@@ -93,6 +98,7 @@ const CAMPOS = {
   sucursal: true,
   adminPunto: true,
   empleados: true,
+  pinGerencia: true,
 } satisfies Prisma.AdminUserSelect;
 
 type Fila = Prisma.AdminUserGetPayload<{ select: typeof CAMPOS }>;
@@ -123,6 +129,9 @@ function paraLaPantalla(u: Fila) {
     debeCambiarClave: u.debeCambiarClave,
     // V.0.11.243: frenado por contraseñas equivocadas (se libera con Liberar).
     frenado: FRENO_INGRESO.frenado(u.username.toLowerCase()),
+    // V.0.12.161: si tiene puesto el PIN de Gerencia (nunca cual es). Sin el
+    // dato = a ese usuario no se le pide.
+    ...(PIDEN_PIN.includes(u.username) ? { pin: !!u.pinGerencia } : {}),
   };
 }
 
@@ -157,6 +166,9 @@ async function quienAdministra(): Promise<YoPunto | Response> {
   if (!yo) return json({ error: "Tenés que entrar con tu usuario." }, 401);
   if (!yo.adminUsuarios)
     return json({ error: "Tu usuario no puede administrar los usuarios de Punto. Pedíselo a admin." }, 403);
+  // V.0.12.161: desde aca se resetea la contrasena de otro dueno, y con ella
+  // se entraba a Gerencia igual.
+  if (yo.cerrada) return json(FALTA_PIN);
   return yo;
 }
 
@@ -399,6 +411,26 @@ async function liberar(c: Cuerpo, yo: YoPunto): Promise<Response> {
   return json({ ok: true, estaba, usuario: paraLaPantalla(u) });
 }
 
+/** V.0.12.161: pone, cambia o saca el PIN de Gerencia. No el propio: si no,
+ *  el que encuentra la compu abierta se lo cambia y entra. */
+async function cambiarPin(c: Cuerpo, yo: YoPunto): Promise<Response> {
+  const u = await buscar(c.id);
+  if (u instanceof Response) return u;
+  if (!PIDEN_PIN.includes(u.username)) return json({ error: "A ese usuario no se le pide PIN." }, 400);
+  if (u.username === yo.usuario) return json({ error: "Tu PIN lo cambia otro de los dueños, desde su usuario." }, 403);
+  if (!reseteaATodos(yo.usuario)) return json({ error: "El PIN lo ponen solo admin, Carlos, Daniel o Damián." }, 403);
+  const nuevo = c.pin === null ? null : limpiarPin(c.pin);
+  if (nuevo && typeof nuevo !== "string") return json(nuevo);
+  if (!nuevo && !u.pinGerencia) return json({ ok: true, usuario: paraLaPantalla(u) });
+  await guardarPinDe(u.id, u.username, nuevo);
+  await registrar(
+    `Punto: ${nuevo ? (u.pinGerencia ? "cambió" : "puso") : "sacó"} el PIN de Gerencia de ${u.username}`,
+    nuevo ? "Se lo pide cada vez que entra a Gerencia o a Usuarios." : "Entra a Gerencia sin PIN.",
+    yo.usuario,
+  );
+  return json({ ok: true, usuario: paraLaPantalla({ ...u, pinGerencia: nuevo ? "puesto" : null }) });
+}
+
 export async function POST(req: Request): Promise<Response> {
   const yo = await quienAdministra();
   if (yo instanceof Response) return yo;
@@ -423,6 +455,7 @@ export async function POST(req: Request): Promise<Response> {
     if (c.accion === "clave") return await resetearClave(c, yo);
     if (c.accion === "activo") return await cambiarActivo(c, yo);
     if (c.accion === "liberar") return await liberar(c, yo);
+    if (c.accion === "pin") return await cambiarPin(c, yo);
     return json({ error: "No sé qué querés hacer." }, 400);
   } catch (e) {
     return json({ error: "No se pudo: " + ((e as Error).message || "error del servidor") + "." });

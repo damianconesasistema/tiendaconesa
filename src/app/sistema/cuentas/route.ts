@@ -34,6 +34,7 @@ import {
 } from "@/lib/punto-cuentas-reglas";
 import { cuentaSugerida, gastoDeIA, instruccionesGasto } from "@/lib/punto-gasto-ia";
 import { puedePunto } from "@/lib/punto-permisos";
+import { sinGerencia } from "@/lib/punto-pin-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
 
@@ -101,6 +102,9 @@ async function quienSoy(): Promise<YoPunto | Response> {
     return json({ error: "No pude leer los permisos de tu usuario: probá de nuevo en un momento." });
   }
   if (!yo) return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);
+  // V.0.12.161: sin el PIN de Gerencia, lo mismo que ve el cajero (Caja sigue
+  // andando).
+  if (yo.cerrada) yo = sinGerencia(yo);
   if (!puedeTodo(yo) && !esCajero(yo))
     return json({ error: "Tu usuario no puede ver las cuentas. Pedíselo a quien administra los usuarios." });
   return yo;

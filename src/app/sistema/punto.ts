@@ -1078,7 +1078,12 @@ table.as-t .pill{white-space:nowrap}
 .pg-aviso.vc-aviso b{color:#ffd28a}
 .pg-aviso.vc-aviso .pg-ir{background:#fff; color:#1f2a37; border-color:#fff}
 /* Un texto largo se parte en renglones en vez de mandar la X abajo. */
-#pgAviso > span, #emAviso > span, #clAviso > span{flex:1 1 300px; min-width:0}
+#pgAviso > span, #emAviso > span, #clAviso > span, #pinAviso > span{flex:1 1 300px; min-width:0}
+/* V.0.12.161: el PIN se ve con puntitos, pero no es un casillero de contraseña: si no, el navegador ofrece guardarlo y lo completa solo. */
+.pin-caja{display:flex; justify-content:center; padding:16px}
+.pin-num{-webkit-text-security:disc; text-align:center; letter-spacing:.35em; font-variant-numeric:tabular-nums}
+.pin-caja .pin-num{width:190px; font-size:32px; padding:10px 0 10px .35em; border:1px solid var(--line-2); border-radius:12px; background:var(--surface); color:var(--ink)}
+.pin-caja .pin-num:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent)}
 .pg-aviso .pg-ir{margin-left:auto; padding:5px 14px}
 .pg-aviso .pg-x{border:0; background:none; color:inherit; font-size:22px; line-height:1; cursor:pointer; padding:0 4px}
 .pg-nav{display:inline-block; min-width:18px; padding:0 5px; margin-left:5px; border-radius:999px; background:var(--bad);
@@ -1403,6 +1408,7 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .em-tipos button:hover{border-color:var(--accent)}
 .em-tipos button[aria-pressed="true"]{border-color:var(--accent); background:var(--accent-soft); color:var(--accent-hover); box-shadow:0 0 0 1px var(--accent) inset}
 .em-vent .campos{padding:14px 16px 0}
+.em-vent .campos + .em-err + .envio-acc, .em-vent .em-pie + .em-err + .envio-acc{margin-top:14px}
 .em-vent .campo input{text-align:left; width:100%}
 .em-vent .campo > label{font-size:11.5px; letter-spacing:.05em; color:var(--ink-2)}
 .em-vent .modo{align-self:flex-start}
@@ -2429,6 +2435,8 @@ footer{
 </header>
 <!-- V.0.11.257: lo vencido y lo que vence de la agenda de pagos. -->
 <div class="pg-aviso" id="pgAviso" hidden></div>
+<!-- V.0.12.161: intentaron entrar a Gerencia sin el PIN, para Damián. -->
+<div class="pg-aviso mal" id="pinAviso" role="status" hidden></div>
 <!-- V.0.11.259: el aviso de que se va a cerrar la sesión por inactividad. -->
 <div class="pg-aviso mal" id="inactAviso" role="alert" hidden></div>
 <!-- V.0.11.260: lo que piden los clientes y todavía no se resolvió. -->
@@ -5087,6 +5095,135 @@ const GERENCIA_ADENTRO = ["gerencia","renta","contable","cuentas","empleados"];
 const PROVEEDORES_ADENTRO = ["proveedores","listas"];
 const GRUPOS_SOLAPA = { gerencia: GERENCIA_ADENTRO, proveedores: PROVEEDORES_ADENTRO };
 const padreDe = v => Object.keys(GRUPOS_SOLAPA).find(k => GRUPOS_SOLAPA[k].indexOf(v) >= 0) || "";
+
+/* ==================================== EL PIN DE GERENCIA (V.0.12.161)
+   Damián, 28/12/2026: "daniel deja la máquina a veces en el negocio y queda
+   el usuario logueado ... se ingrese un pin de 4 números, y si intentan
+   entrar que me avise ... pero cada vez que ingreso siempre lo pida". Se le
+   pide solo al usuario que lo tiene puesto (PUNTO_YO.pin). El que controla es
+   el servidor (/sistema/pin, src/lib/punto-pin.ts): al ponerlo bien da un pase
+   de 10 minutos, que acá se renueva mientras se usa y se devuelve al salir de
+   Gerencia. A los 5 minutos sin tocar nada se cierra sola. */
+/* [pinger:ini] Sin pantalla: lo prueba scripts/pruebas/punto-pin.test.ts. */
+/** Todo lo de adentro de Gerencia, y Usuarios (desde ahí se resetea la
+    contraseña de otro dueño, y con ella se entraba igual). */
+const PIN_VISTAS = GERENCIA_ADENTRO.concat(["usuarios"]);
+var PINGER = { abierta:false, espera:null, renovado:0 };
+const faltaPin = v => !!(PUNTO_YO && PUNTO_YO.pin) && !PINGER.abierta && PIN_VISTAS.indexOf(v) >= 0;
+/* [pinger:fin] */
+const PIN_URL = "/sistema/pin", PIN_QUIETO_MS = 5 * 60 * 1000, PIN_RENUEVA_MS = 3 * 60 * 1000;
+async function pedirPin(cuerpo, alIrse){
+  try{
+    const r = await fetch(PIN_URL, { method:"POST", credentials:"same-origin", cache:"no-store", keepalive: !!alIrse,
+      headers:{ "Content-Type":"application/json" }, body: JSON.stringify(cuerpo) });
+    const d = await r.json().catch(() => null);
+    return d && typeof d === "object" ? d : { error:"El servidor contestó " + r.status + ": probá de nuevo en un momento." };
+  }catch(e){ return { error:"No hay conexión con el servidor: revisá internet y probá de nuevo." }; }
+}
+/** Lo pide, y si está bien abre esa pantalla. Mientras tanto se queda donde
+    estaba. */
+function pedirPinGer(v){
+  if(document.getElementById("pinNum")) return;
+  if(!VISTA_ABIERTA || faltaPin(VISTA_ABIERTA)) abrirVista("inicio");
+  else try{ history.replaceState(null, "", "#" + VISTA_ABIERTA); }catch(e){}
+  let probo = false;
+  const w = emVentana({ titulo:"PIN de " + (v === "usuarios" ? "Usuarios" : "Gerencia"), ok:"Entrar", ancho:360,
+    html:'<p class="envio-n">Poné los 4 números para entrar.</p><div class="pin-caja">' +
+      '<input id="pinNum" class="pin-num" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN de 4 números"></div>',
+    async alGuardar(x){
+      const n = x.$("#pinNum"), pin = n.value;
+      if(!/^[0-9]{4}$/.test(pin)){ n.focus(); return "El PIN son 4 números."; }
+      probo = true;
+      const d = await pedirPin({ accion:"entrar", pin, sucursal: S.suc });
+      n.value = "";
+      if(!d.ok){ setTimeout(() => { if(n.isConnected) n.focus(); }, 0); return d.error || "No pude mirar el PIN: probá de nuevo."; }
+      PINGER.abierta = true; PINGER.renovado = Date.now();
+      x.cerrar();
+      abrirVista(v);
+    },
+    // La cerraron sin probar ninguno: también queda anotado.
+    alSalir(){ if(!probo) pedirPin({ accion:"dejar", sucursal: S.suc }); }
+  });
+  const n = w.$("#pinNum");
+  n.addEventListener("input", () => {
+    n.value = n.value.replace(/[^0-9]/g, "");
+    if(n.value.length === 4) w.ok.click();
+  });
+  n.focus();
+}
+/** Salió de Gerencia: devuelve el pase y olvida lo leído que comparte con Caja
+    y Proveedores. Lo que se pida mientras tanto espera (PINGER.espera): si no,
+    llegaría con lo de Gerencia adentro. */
+function cerrarGer(){
+  PINGER.abierta = false;
+  try{ PLATA.d = null; PLATA.en = 0; CTA.vista = null; PG.d = null; }catch(e){}
+  const fin = Promise.race([pedirPin({ accion:"cerrar" }), new Promise(r => setTimeout(r, 4000))]);
+  PINGER.espera = fin;
+  fin.then(() => { if(PINGER.espera === fin) PINGER.espera = null; traerAvisoPagos().catch(() => {}); });
+}
+/** Las ventanas que quedaron abiertas encima (con montos o datos de alguien). */
+function cerrarVentanasGer(){
+  for(const x of document.querySelectorAll("body > .envio:not(#cliNuevo):not(#envio):not(#aMano), #movFondo, #empFondo, #ctaFondo, #notaFondo, #claveFondo")) x.remove();
+}
+/** El servidor contestó que falta el PIN: venció el pase, se lo pusieron
+    recién o lo cerró otra pestaña. Vuelve al inicio y lo pide. */
+function faltaPase(){
+  if(!PUNTO_YO) return;
+  PUNTO_YO.pin = true;
+  const v = VISTA_ABIERTA;
+  if(PIN_VISTAS.indexOf(v) < 0) return;
+  cerrarGer(); cerrarVentanasGer();
+  pedirPinGer(v);
+}
+setInterval(() => {
+  if(!PINGER.abierta) return;
+  if(Date.now() - INACT.ultima >= PIN_QUIETO_MS){
+    cerrarVentanasGer(); abrirVista("inicio");
+    toast("Pasaron 5 minutos sin usarse: Gerencia se cerró. Para volver, el PIN.");
+    return;
+  }
+  if(Date.now() - PINGER.renovado < PIN_RENUEVA_MS) return;
+  PINGER.renovado = Date.now();
+  pedirPin({ accion:"seguir" }).then(d => { if(d.ok === false && PINGER.abierta) faltaPase(); });
+}, 15000);
+// Al recargar o cerrar la página, también se devuelve.
+addEventListener("pagehide", () => { if(PINGER.abierta){ PINGER.abierta = false; pedirPin({ accion:"cerrar" }, true); } });
+addEventListener("pageshow", e => { if(e.persisted && faltaPin(VISTA_ABIERTA)) abrirVista("inicio"); });
+
+/* La franja de arriba, para Damián (PUNTO_YO.pinAvisa). También le llega al
+   celular si tiene prendidos los avisos (src/lib/punto-push.ts). */
+/* [pinaviso:ini] */
+function pinAvisoTxt(l){
+  return l.map(x => {
+    const que = [], sucs = x.sucursales.map(nomSuc);
+    if(x.mal) que.push(x.mal + (x.mal === 1 ? " PIN equivocado" : " PIN equivocados"));
+    if(x.cerro) que.push(x.mal ? x.cerro + (x.cerro === 1 ? " vez" : " veces") + " cerraron la ventana sin ponerlo"
+      : "abrieron la ventana del PIN y la cerraron sin ponerlo" + (x.cerro > 1 ? " (" + x.cerro + " veces)" : ""));
+    return "<b>Intentaron entrar a Gerencia con el usuario de " + txt(x.nombre) + ":</b> " + que.join(" y ") + ", " +
+      haceCuanto(new Date(x.ultimo).toISOString()) + (sucs.length ? ", en " + txt(sucs.join(" y ")) : "") + "." +
+      (x.entro ? " Enseguida entraron con el PIN correcto." : "");
+  }).join("<br>");
+}
+/* [pinaviso:fin] */
+async function traerPinAviso(){
+  const b = document.getElementById("pinAviso");
+  if(!b || !PUNTO_YO || !PUNTO_YO.pinAvisa) return;
+  const d = await pedirJson("GET", PIN_URL);
+  if(d.error || !Array.isArray(d.intentos)) return;
+  b.hidden = !d.intentos.length;
+  if(b.hidden) return;
+  b.innerHTML = "<span>" + pinAvisoTxt(d.intentos) + '</span><button class="b1 pg-ir" type="button" data-pin-visto="' + atrib(d.hasta) + '">Ya lo vi</button>';
+}
+document.getElementById("pinAviso").addEventListener("click", async e => {
+  const v = e.target.closest("[data-pin-visto]"); if(!v) return;
+  v.disabled = true;
+  const d = await pedirPin({ accion:"visto", hasta: v.dataset.pinVisto });
+  if(d.error){ v.disabled = false; toast("No se pudo: " + d.error); return; }
+  document.getElementById("pinAviso").hidden = true;
+  traerPinAviso();
+});
+setTimeout(() => { traerPinAviso().catch(() => {}); }, 1500);
+setInterval(() => { if(!document.hidden) traerPinAviso().catch(() => {}); }, 60000);
 for(const id of ["subGer", "subPrv"]) document.getElementById(id).addEventListener("click",e=>{
   const b = e.target.closest("[data-g]"); if(!b) return;
   abrirVista(b.dataset.g);
@@ -5118,6 +5255,7 @@ function abrirVista(v){
     if(otra !== v){ v = otra; }
   }
   if(vistas.indexOf(v) < 0) return;
+  if(faltaPin(v)){ pedirPinGer(v); return; }
   // Rentabilidad y Contable prenden la solapa Gerencia, que es donde viven.
   const solapa = padreDe(v) || v;
   const b = document.querySelector('#nav [data-v="'+solapa+'"], .bar a.ir[data-v="'+solapa+'"]');
@@ -5144,6 +5282,7 @@ function informesEnMiSucursal(){
 }
 function avisarVista(v){
   window.scrollTo({top:0,behavior:"instant"});
+  if(PINGER.abierta && PIN_VISTAS.indexOf(v) < 0) cerrarGer();
   const enGer = x => GERENCIA_ADENTRO.indexOf(x) >= 0;
   if((v === "caja" && VISTA_ABIERTA !== "caja") || (enGer(v) && !enGer(VISTA_ABIERTA))) informesEnMiSucursal();
   if(v==="productos"){ pintarProd(); setTimeout(() => { try{ revisarBorradorAlta().catch(() => {}); }catch(e){} }, 0); }
@@ -17061,11 +17200,13 @@ function aplicarPermisos(){
 }
 
 async function usPedir(cuerpo){
+  if(PINGER.espera) await PINGER.espera;
   try{
     const r = await fetch(US_URL, { method: cuerpo ? "POST" : "GET", credentials:"same-origin", cache:"no-store",
       headers: cuerpo ? { "Content-Type":"application/json" } : undefined, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
     if(r.status === 401) return { error:"Se cerró tu sesión: entrá de nuevo con tu usuario." };
     const d = await r.json().catch(() => null);
+    if(d && d.error && d.pin === true) faltaPase();
     return d || { error:"El servidor no contestó." };
   }catch(e){ return { error:"Sin conexión: probá de nuevo." }; }
 }
@@ -17143,7 +17284,7 @@ function pintarListaUs(){
       '<div class="us-cab"><b><span class="punto-linea'+(u.conectado ? " si" : "")+'"></span>'+txt(u.nombre)+'</b><small>'+txt(u.username)+
         (u.conectado ? ' · <span style="color:var(--ok);font-weight:600">en línea</span>'
           : (u.ultimaActividad ? ' · anduvo '+txt(haceCuanto(u.ultimaActividad)) : ' · todavía no entró'))+
-        (u.activo ? '' : ' · desactivado')+(u.debeCambiarClave ? ' · todavía no eligió su contraseña' : '')+
+        (u.activo ? '' : ' · desactivado')+(u.pin ? ' · con PIN en Gerencia' : '')+(u.debeCambiarClave ? ' · todavía no eligió su contraseña' : '')+
         (u.frenado ? ' · <b style="color:var(--bad)">frenado por contraseñas equivocadas</b>' : '')+'</small>'+
         // V.0.11.246: sin ninguna guardada puede usar todas: se ven las tres tildadas.
         '<span class="us-sucs" style="font-size:13px">Sucursales: '+SUCURSALES.map(x => '<label class="us-suc"><input type="checkbox" data-suc="'+txt(u.id)+'" data-sv="'+x.id+'"'+
@@ -17170,6 +17311,8 @@ function pintarListaUs(){
             '<button class="b3" type="button" data-deshacer="'+txt(u.id)+'" style="padding:5px 10px">Deshacer</button>' : '')+
           '<button class="b1" type="button" data-guardar="'+txt(u.id)+'" style="padding:5px 14px"'+(t ? '' : ' disabled title="Tocá algún tilde y después Guardar"')+'>Guardar</button>'+
           (puedeResetear ? '<button class="b2" type="button" data-clave="'+txt(u.id)+'" style="padding:5px 10px">Resetear contraseña</button>' : '')+
+          // V.0.12.161: solo en el que se le pide (hoy Daniel). El propio no.
+          (u.pin !== undefined && !esYo && US.reseteaATodos ? '<button class="b2" type="button" data-pin-ger="'+txt(u.id)+'" style="padding:5px 10px" title="El PIN que se le pide cada vez que entra a Gerencia">'+(u.pin ? "Cambiar el PIN de Gerencia" : "Poner PIN de Gerencia")+'</button>' : '')+
           // V.0.11.243: si se equivocó la contraseña varias veces queda frenado 15 minutos; esto lo deja probar ya.
           '<button class="'+(u.frenado ? "b1" : "b3")+'" type="button" data-liberar="'+txt(u.id)+'" style="padding:5px 10px" title="Si se equivocó la contraseña varias veces y quedó frenado, lo deja volver a probar ahora">Liberar</button>'+
           (puedeTocar ? '<button class="b3" type="button" data-act="'+txt(u.id)+'" data-v="'+(u.activo ? "0" : "1")+'" style="padding:5px 10px">'+(u.activo ? "Desactivar" : "Activar")+'</button>' : '')+
@@ -17280,6 +17423,8 @@ document.getElementById("usLista").addEventListener("click", async e => {
       "Si no, quien tenga su contraseña podría entrar a su panel.");
     return;
   }
+  const pg = e.target.closest("[data-pin-ger]");
+  if(pg){ const u = US.lista.find(x => x.id === pg.dataset.pinGer); if(u) abrirPinDe(u); return; }
   const lb = e.target.closest("[data-liberar]");
   if(lb){
     const u = US.lista.find(x => x.id === lb.dataset.liberar); if(!u) return;
@@ -17304,6 +17449,35 @@ document.getElementById("usLista").addEventListener("click", async e => {
     await pintarUsuariosPunto();
   }
 });
+/** V.0.12.161: poner, cambiar o sacar el PIN de Gerencia de ese usuario. */
+function abrirPinDe(u){
+  const casillero = d => '<input class="pin-num" data-n="' + d + '" type="text" inputmode="numeric" maxlength="4" autocomplete="off">';
+  const guardar = async (v, pin) => {
+    const d = await usPedir({ accion:"pin", id:u.id, pin });
+    if(d.error) return "No se guardó: " + d.error;
+    v.cerrar();
+    toast(pin === null ? u.nombre + " entra a Gerencia sin PIN." : "PIN guardado. Si " + u.nombre + " tiene Punto abierto, que recargue la página.");
+    await pintarUsuariosPunto();
+  };
+  const v = emVentana({ titulo:"PIN de Gerencia de " + u.nombre, ok:"Guardar PIN", ancho:460,
+    html:'<p class="envio-n">Se lo pide cada vez que entra a <b>Gerencia</b> o a <b>Usuarios</b>, en cualquier sucursal. Después de guardarlo no se vuelve a ver: si se olvida, se pone otro desde acá.</p>' +
+      '<div class="campos">' + emCampo("PIN nuevo, 4 números", casillero("pin")) + emCampo("Repetilo", casillero("otra")) + '</div>' +
+      (u.pin ? '<p class="em-pie"><button class="link-chico" type="button" data-pin-sacar>Sacarle el PIN</button></p>' : ''),
+    async alGuardar(x){
+      const pin = x.$('[data-n="pin"]').value, otra = x.$('[data-n="otra"]').value;
+      if(!/^[0-9]{4}$/.test(pin)) return "El PIN son 4 números.";
+      if(pin !== otra) return "Los dos no son iguales: escribilos de nuevo.";
+      return guardar(x, pin);
+    } });
+  emRotulos(v.fondo);
+  v.fondo.addEventListener("input", e => { if(e.target.classList.contains("pin-num")) e.target.value = e.target.value.replace(/[^0-9]/g, ""); });
+  v.fondo.addEventListener("click", async e => {
+    if(!e.target.closest("[data-pin-sacar]")) return;
+    if(!confirm("¿Sacarle el PIN a " + u.nombre + "? Va a entrar a Gerencia sin que se lo pida.")) return;
+    const mal = await guardar(v, null); if(mal) v.error(mal);
+  });
+  v.$('[data-n="pin"]').focus();
+}
 /** V.0.11.195 (Damián: "eso que no aparezca así porque no tengo forma de
     copiarlo, y que me deje elegir una contraseña"). La contraseña nueva se
     escribe acá (o queda la que se propone), se copia con un botón y, como
@@ -17648,6 +17822,7 @@ prvG("prvInactivos").addEventListener("change", pintarListaPrv);
     o {error} dicho para el que está en el mostrador. Los errores llegan como
     200 + {error} (Cloudflare tapa el cuerpo de los 5xx); 401 es la sesión. */
 async function pedirJson(metodo, url, cuerpo){
+  if(PINGER.espera) await PINGER.espera;
   try{
     const r = await fetch(url, { method:metodo, credentials:"same-origin", cache:"no-store",
       headers: cuerpo ? { "Content-Type":"application/json" } : undefined,
@@ -17656,6 +17831,7 @@ async function pedirJson(metodo, url, cuerpo){
     const d = await r.json().catch(() => null);
     if(!d || typeof d !== "object") return { error:"El servidor contestó " + r.status + ": probá de nuevo en un momento." };
     if(!r.ok && !d.error) d.error = "El servidor contestó " + r.status + ": probá de nuevo en un momento.";
+    if(d.error && d.pin === true) faltaPase();
     return d;
   }catch(e){ return { error:"No hay conexión con el servidor: revisá internet y probá de nuevo." }; }
 }
@@ -20163,6 +20339,7 @@ function cajaDe(v){ return { vendedor: v.vendedor || "", cliente: v.cliente || "
     respuesta que se pueda leer (se cortó, Cloudflare): lo pedido PUEDE
     haberse hecho igual. */
 async function pedirSrv(url, cuerpo){
+  if(PINGER.espera) await PINGER.espera;
   try{
     const r = await fetch(url, cuerpo === undefined
       ? { cache:"no-store", credentials:"same-origin" }
@@ -20171,6 +20348,7 @@ async function pedirSrv(url, cuerpo){
     if(r.status === 401) return { sesion:true, d:{ error:"Se cerró tu sesión: entrá de nuevo con tu usuario." } };
     const d = await r.json().catch(() => null);
     if(!d || typeof d !== "object") return { red:true, d:{ error:"El servidor contestó " + r.status + "." } };
+    if(d.error && d.pin === true) faltaPase();
     return { d };
   }catch(e){ return { red:true, d:{ error:"No hay conexión con el servidor." } }; }
 }
@@ -26943,6 +27121,7 @@ if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("messa
   if(e.data && e.data.ir === "pagos" && pgPuede()) irAgendaPg();
   if(e.data && e.data.ir === "empleados" && emAcceso()) abrirVista("empleados");
   if(e.data && e.data.ir === "clientes" && puede("clientes")) abrirVista("clientes");
+  if(e.data && e.data.ir === "pin"){ traerPinAviso(); window.scrollTo(0, 0); }
 });
 if("serviceWorker" in navigator && navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
 document.getElementById("pgNuevo").addEventListener("click", () => abrirFormPg(null));
@@ -28691,7 +28870,8 @@ function emTrasGuardar(anio){
 /* ---- las ventanas */
 /** Una ventana: se cierra con la X, Cancelar o Escape, nunca tocando afuera.
     cuida: si se escribió algo, pregunta antes de cerrar. alGuardar devuelve
-    el error para mostrar (o nada, si ya la cerró). */
+    el error para mostrar (o nada, si ya la cerró). alSalir: la cerraron sin
+    guardar. */
 function emVentana(o){
   const vieja = document.querySelector(".em-vent"); if(vieja) vieja.remove();
   const fondo = document.createElement("div"), vuelve = document.activeElement;
@@ -28708,6 +28888,7 @@ function emVentana(o){
     if(guardando) return;
     if(o.cuida && tocado && !confirm("¿Cerrar sin guardar? Se pierde lo que cargaste.")) return;
     v.cerrar();
+    if(o.alSalir) o.alSalir();
   };
   const guardar = async () => {
     if(guardando || v.ok.disabled) return;
