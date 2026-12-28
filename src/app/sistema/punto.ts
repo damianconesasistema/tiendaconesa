@@ -688,6 +688,9 @@ tr.mov-eliminado td:last-child{opacity:1}
 .pg-push{display:flex; gap:6px 12px; align-items:center; flex-wrap:wrap; padding:2px 16px 8px; font-size:13px; color:var(--ink-2)}
 .pg-push[hidden]{display:none}
 .pg-push .b2, .pg-push .b3{padding:5px 11px; font-size:12.5px}
+/* V.0.12.154: el N° de cada cheque al agendar. */
+.pgf-nros{display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px 14px}
+.pgf-nro{display:block} .pgf-nro span{display:block; font-size:12px; color:var(--ink-3); margin-bottom:3px}
 /* V.0.12.71: un pago en varios eCheq, uno por comprobante. */
 .pgp-partes{margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--surface-2)}
 .pgp-partes-h{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px}
@@ -24898,6 +24901,8 @@ const pgEnCuentas = () => { const c = document.getElementById("pgCard"), s = doc
 /** V.0.12.66 (Damián): en Buenos Aires se paga con transferencia; en
     Traslasierra, con eCheq o transferencia: ahí no se propone ninguna. */
 const pgFormaDe = suc => suc === "srl" || suc === "cnc" ? "transferencia" : "";
+/** V.0.12.154: "eCheq N° 4512" (con el número, si lo tiene). */
+const pgFormaTxt = p => p.forma ? PG_FORMAS[p.forma] + (p.nroCheque ? " N° " + p.nroCheque : "") : "";
 const PG_FORMAS = { "":"Sin decir", transferencia:"Transferencia", efectivo:"Efectivo", mercadopago:"Mercado Pago", cheque:"Cheque", echeq:"eCheq", otro:"Otro" };
 const PG_SIT = { vencido:"Vencidos", hoy:"Vencen hoy", pronto:"Por vencer", despues:"Más adelante" };
 const PG_TIPO_CTA = { efectivo:"efectivo", mercadopago:"Mercado Pago", banco:"banco" };
@@ -25054,7 +25059,7 @@ function pintarListaPg(){
   let lista = todos.filter(p => p.estado === quiere);
   if(quiere === "pendiente" && PG.sit) lista = lista.filter(p => pgSituacion(p, hoy) === PG.sit);
   if(toks.length) lista = lista.filter(p => {
-    const h = plano(p.proveedor + " " + p.concepto + " " + p.nota + " " + (PG_FORMAS[p.forma] || "") + " " + (p.rubro || ""));
+    const h = plano(p.proveedor + " " + p.concepto + " " + p.nota + " " + pgFormaTxt(p) + " " + (p.rubro || ""));
     return toks.every(t => h.indexOf(t) >= 0);
   });
   if(quiere === "pendiente") lista.sort((a, b) => a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0);
@@ -25101,7 +25106,7 @@ function pintarListaPg(){
         (p.repetir && p.estado === "pendiente" ? ' <span class="pill p-n" title="Al pagarlo se agenda solo el del mes que viene">todos los meses</span>' : '') +
         (factExtra.length ? '<small class="fp-sub">' + txt(factExtra.map(n => "Fact. " + n).join(" · ")) + '</small>' : '') + '</td>' +
       '<td>' + txt(sucDe(p.sucursal).n) + '</td>' +
-      '<td>' + txt(PG_FORMAS[p.forma] || "—") + '</td>' +
+      '<td>' + txt(PG_FORMAS[p.forma] || "—") + (p.nroCheque ? '<small class="fp-sub">N° ' + txt(p.nroCheque) + '</small>' : '') + '</td>' +
       '<td class="r">' + fmt2(montoDe(p)) + (pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + fmt2(p.monto) + '</small>' : '') + '</td>' +
       '<td>' + pgSitTxt(p, hoy) + '</td>' +
       '<td class="pg-acc">' + acc + factBt + '</td></tr>';
@@ -25145,14 +25150,14 @@ document.getElementById("pgXlsx").addEventListener("click", () => {
   if(pgNadaQueBajar()) return;
   const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
   const cols = [{ t:"Vence", w:12, fecha:true }, { t:"A quién", w:32 }, { t:"Concepto", w:34 }, { t:"Monto", w:15, plata:true }, { t:"Qué es", w:12 }, { t:"Rubro", w:18 },
-    { t:"Paga", w:18 }, { t:"Forma", w:15 }, { t:"Se repite", w:10 }, { t:"Avisar (días antes)", w:18 }, { t:"Nota", w:34 }, { t:"Cuota", w:8 }, { t:"Situación", w:20 }]
+    { t:"Paga", w:18 }, { t:"Forma", w:15 }, { t:"N° de cheque", w:18 }, { t:"Se repite", w:10 }, { t:"Avisar (días antes)", w:18 }, { t:"Nota", w:34 }, { t:"Cuota", w:8 }, { t:"Situación", w:20 }]
     .concat(pag ? [{ t:"Monto pagado", w:15, plata:true }, { t:"Lo pagó", w:14 }, { t:"Salió de", w:22 }] : [], [{ t:"Código (no tocar)", w:32, oculta:true }]);
   // V.0.12.153: los sueldos no van en el que se corrige y se vuelve a subir (se cambian en Sueldos).
   const todos = PG.grupos.flatMap(g => g.l), van = pag ? todos : todos.filter(p => !p.sueldos);
   if(!van.length){ toast("Acá solo hay sueldos: se cambian en Sueldos. Para bajarlos está el Calendario o el PDF."); return; }
   if(van.length < todos.length) toast("Este Excel va sin los sueldos: se cambian en Sueldos. En el Calendario y el PDF sí están.");
   const filas = van.map(p => [serieXlsx(p.vence), p.proveedor, p.concepto || "", p.monto, PG_QUE[p.tipo || "pago-proveedor"], p.rubro || "",
-    sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", p.repetir ? "sí" : "", p.avisar, p.nota || "", p.cuotas > 1 ? p.cuota + " de " + p.cuotas : "", pgSitPlano(p, hoy)]
+    sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", p.nroCheque || "", p.repetir ? "sí" : "", p.avisar, p.nota || "", p.cuotas > 1 ? p.cuota + " de " + p.cuotas : "", pgSitPlano(p, hoy)]
     .concat(pag ? [p.montoPagado == null ? "" : p.montoPagado, p.pagadoPor || "", pgCuentaN(p.cuentaId)] : [], [p.id + "." + p.version]));
   bajarXlsx("Agenda-de-pagos-Conesa-" + hoyArchivo() + ".xlsx", "Agenda de pagos", cols, filas, 2);
 });
@@ -25162,7 +25167,7 @@ document.getElementById("pgPdf").addEventListener("click", () => {
   const cols = [{ t:"Vence" }, { t:"A quién" }, { t:"Concepto" }, { t:"Paga" }, { t:"Forma" }, { t:"Monto", plata:true }, { t:"Situación" }, { t: pag ? "Salió de" : "Nota" }];
   const filas = PG.grupos.flatMap(g => [{ g:g.n, t:g.cuantos }].concat(g.l.map(p => [pgDia(p.vence), p.proveedor,
     (p.concepto || "") + (p.cuotas > 1 ? " (cuota " + p.cuota + " de " + p.cuotas + ")" : "") + (p.repetir && p.estado === "pendiente" ? " · todos los meses" : ""),
-    sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", pag && p.montoPagado != null ? p.montoPagado : p.monto, pgSitPlano(p, hoy), pag ? pgCuentaN(p.cuentaId) : p.nota || ""])));
+    sucDe(p.sucursal).n, pgFormaTxt(p), pag && p.montoPagado != null ? p.montoPagado : p.monto, pgSitPlano(p, hoy), pag ? pgCuentaN(p.cuentaId) : p.nota || ""])));
   const total = PG.grupos.reduce((a, g) => a + Math.round(g.tot * 100), 0) / 100;
   filas.push({ g:"Total", t:fmt2(total) });
   imprimirLista("Agenda de pagos y vencimientos", ["Sanitarios Conesa", pgVerTxt(), PG.suc ? sucDe(PG.suc).n : "", PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · "), cols, filas);
@@ -25256,7 +25261,7 @@ function armarCalendarioPg(meses, sub, hoy){
       for(let i = 0; i < alto; i++){
         const rt = r++, rm = r++, x = siete.map(c => s.dias[c] ? s.dias[c].pagos[i] : null);
         const det = x.map(y => y ? [y.p.concepto ? y.p.concepto + (y.p.cuotas > 1 ? " (cuota " + y.p.cuota + " de " + y.p.cuotas + ")" : "") : y.p.cuotas > 1 ? "Cuota " + y.p.cuota + " de " + y.p.cuotas : y.p.rubro || "",
-          sucDe(y.p.sucursal).n + (y.p.forma ? " · " + PG_FORMAS[y.p.forma] : "")].filter(Boolean) : []);
+          sucDe(y.p.sucursal).n + (y.p.forma ? " · " + pgFormaTxt(y.p) : "")].filter(Boolean) : []);
         const renglones = x.map((y, c) => y ? Math.ceil(y.p.proveedor.length / 21) + det[c].reduce((a, t) => a + Math.ceil(t.length / 25), 0) : 0);
         const color = (y, c) => y ? PG_CAL_COLOR[pgCalClase(y.p, hoy)][0] : s.dias[c] ? "" : "FFECEAE6";
         fila(rt, Math.max(30, Math.max(...renglones) * 13.5 + 5), x.map((y, c) => {
@@ -25592,9 +25597,13 @@ async function abrirFormPg(p, tipo){
         sucs.map(s => '<option value="' + s.id + '"' + (s.id === sucIni ? ' selected' : '') + '>' + txt(s.n) + '</option>').join("") + '</select></div>' +
       '<div class="campo"><label for="pgfForma">Cómo se paga</label><select id="pgfForma">' +
         Object.keys(PG_FORMAS).map(k => '<option value="' + k + '">' + PG_FORMAS[k] + '</option>').join("") + '</select></div>' +
+      // V.0.12.154 (Damián: "cuando es por eCheq agregar el número de cheque o
+      // eCheq"): uno, o uno por cuota (cada cuota es otro cheque).
+      '<div class="campo" id="pgfNroC" style="display:none"><label id="pgfNroEt" for="pgfNro0"></label><div class="pgf-nros" id="pgfNros"></div>' +
+        '<span class="por">Si todavía no lo tenés, dejalo vacío: se carga después con Editar.</span></div>' +
       // V.0.11.285: las facturas del proveedor se eligen de la lista.
       '<div class="campo ancho"><label for="pgfConc">Concepto <span class="por" id="pgfFactAyuda" style="text-transform:none;letter-spacing:0;font-weight:500"></span></label>' +
-        '<input id="pgfConc" type="text" maxlength="120" autocomplete="off" placeholder="Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo, cheque n° …"></div>' +
+        '<input id="pgfConc" type="text" maxlength="120" autocomplete="off" placeholder="Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo…"></div>' +
       '<div class="campo"><label for="pgfMonto">' + (nuevo ? "Monto total *" : "Monto *") + '</label><input id="pgfMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>' +
       '<div class="campo"><label for="pgfVence">' + (nuevo ? "Vence (la primera) *" : "Vence *") + '</label><input id="pgfVence" type="date"></div>' +
       (nuevo ? '<div class="campo"><label for="pgfCuotas">Cuotas</label><input id="pgfCuotas" type="number" min="1" max="36" step="1" value="1"></div>' +
@@ -25687,7 +25696,7 @@ async function abrirFormPg(p, tipo){
     $("pgfPrv").placeholder = g ? "EPEC, ARCA, la municipalidad, el dueño del local…" : prv ? "Escribí y elegilo de la lista (o uno que no esté)" : "El colegio, la prepaga, la tarjeta personal…";
     if($("pgfDto")) $("pgfDto").closest(".campo").style.display = prv ? "" : "none";
     $("pgfDestAy").hidden = prv;
-    $("pgfConc").placeholder = prv ? "Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo, cheque n° …" : "Alquiler de enero, factura de luz, cuota 3…";
+    $("pgfConc").placeholder = prv ? "Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo…" : "Alquiler de enero, factura de luz, cuota 3…";
     cargarFacts();
   };
   // Todos los meses va en una sola cuota.
@@ -25702,8 +25711,27 @@ async function abrirFormPg(p, tipo){
   $("pgfTipo").addEventListener("change", pintarTipo);
   // La forma de pago que se propone según quién paga (se puede cambiar).
   let formaTocada = !nuevo;
-  $("pgfForma").addEventListener("change", () => { formaTocada = true; });
-  const ponerForma = () => { if(!formaTocada) $("pgfForma").value = pgFormaDe($("pgfSuc").value); };
+  $("pgfForma").addEventListener("change", () => { formaTocada = true; verNros(); });
+  const ponerForma = () => { if(!formaTocada){ $("pgfForma").value = pgFormaDe($("pgfSuc").value); verNros(); } };
+  // V.0.12.154: el N° de cheque, uno por cuota. Los casilleros se rehacen solo
+  // si cambia cuántos son: rehacerlos mientras se escribe saca el cursor.
+  const cuotasDe = () => nuevo ? Math.min(36, Math.max(1, Math.floor(+$("pgfCuotas").value || 1))) : 1;
+  const NRO = [p ? p.nroCheque || "" : ""];
+  const verNros = () => {
+    const f = $("pgfForma").value, va = f === "echeq" || f === "cheque", n = cuotasDe(), caja = $("pgfNros"), q = f === "echeq" ? "eCheq" : "cheque";
+    $("pgfNroC").style.display = va ? "" : "none";
+    if(!va) return;
+    $("pgfNroC").classList.toggle("ancho", n > 1);
+    $("pgfNroEt").textContent = n > 1 ? "N° de cada " + q : "N° de " + q;
+    if(caja.children.length !== n)
+      caja.innerHTML = Array.from({ length:n }, (_, i) => '<label class="pgf-nro"' + (n > 1 ? '' : ' style="display:contents"') + '><span' + (n > 1 ? '' : ' hidden') + '></span>' +
+        '<input data-nro="' + i + '" id="pgfNro' + i + '" type="text" maxlength="40" autocomplete="off" placeholder="opcional" value="' + atrib(NRO[i] || "") + '"></label>').join("");
+    if(n > 1){
+      const v = $("pgfVence").value, cada = Math.max(1, Math.floor(+$("pgfCada").value || 30));
+      Array.from(caja.children).forEach((l, i) => { l.firstElementChild.textContent = "Cuota " + (i + 1) + (v ? " · " + pgDia(pgSumarDias(v, i * cada)) : ""); });
+    }
+  };
+  $("pgfNros").addEventListener("input", e => { const i = e.target.getAttribute("data-nro"); if(i != null) NRO[+i] = e.target.value; });
   $("pgfSuc").addEventListener("change", () => { sucTocada = true; ponerForma(); });
   if(nuevo) $("pgfForma").value = pgFormaDe(sucIni);
   if(p){
@@ -25717,6 +25745,7 @@ async function abrirFormPg(p, tipo){
   const dtoDe = () => { const d = nuevo && $("pgfDto") ? (aNum($("pgfDto").value) || 0) : 0; return d > 0 && d < 100 ? d : 0; };
   const conDto = (m, d) => Math.round(Math.round(m * 100) * (1 - d / 100)) / 100;
   const ver = () => {
+    verNros();
     if(!nuevo) return;
     const n = Math.max(1, Math.floor(+$("pgfCuotas").value || 1)), cada = Math.max(1, Math.floor(+$("pgfCada").value || 30));
     const m0 = aNum($("pgfMonto").value) || 0, dto = dtoDe(), m = conDto(m0, dto), v = $("pgfVence").value;
@@ -25742,7 +25771,7 @@ async function abrirFormPg(p, tipo){
     const dest = esPrv ? null : ((PG.d && PG.d.destinos) || []).find(d => d.tipo === $("pgfTipo").value && pgMismoNom(d.nombre, escrito));
     const cuerpo = { yo: soyYo(), proveedor: elegido ? elegido.razonSocial : dest ? dest.nombre : escrito,
       proveedorId: elegido ? elegido.id : !esPrv && p && pgMismoNom(p.proveedor, escrito) ? p.proveedorId || null : null,
-      sucursal: $("pgfSuc").value, forma: $("pgfForma").value, concepto: $("pgfConc").value, monto: aNum($("pgfMonto").value) || 0,
+      sucursal: $("pgfSuc").value, forma: $("pgfForma").value, nroCheque: NRO[0] || "", concepto: $("pgfConc").value, monto: aNum($("pgfMonto").value) || 0,
       vence: $("pgfVence").value, avisar: $("pgfAvisar").value === "" ? pgAvisarGen() : +$("pgfAvisar").value, nota: $("pgfNota").value,
       tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "pago-proveedor" ? "" : $("pgfRubro").value, repetir: $("pgfRep").value === "1" };
     const rubNuevo = cuerpo.rubro === "__nuevo" ? $("pgfRubNuevo").value.replace(/\\s+/g, " ").trim() : "";
@@ -25751,7 +25780,8 @@ async function abrirFormPg(p, tipo){
     if(!cuerpo.proveedor){ toast(cuerpo.tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle."); $("pgfPrv").focus(); return; }
     if(!(cuerpo.monto > 0)){ toast("Poné el monto."); $("pgfMonto").focus(); return; }
     if(!cuerpo.vence){ toast("Poné la fecha en que vence."); $("pgfVence").focus(); return; }
-    if(nuevo){ cuerpo.accion = "cargar"; cuerpo.idLocal = idLocal; cuerpo.cuotas = +$("pgfCuotas").value || 1; cuerpo.cada = +$("pgfCada").value || 30; }
+    if(nuevo){ cuerpo.accion = "cargar"; cuerpo.idLocal = idLocal; cuerpo.cuotas = +$("pgfCuotas").value || 1; cuerpo.cada = +$("pgfCada").value || 30;
+      cuerpo.nrosCheque = Array.from({ length: cuotasDe() }, (_, i) => NRO[i] || ""); }
     else { cuerpo.accion = "cambiar"; cuerpo.id = p.id; cuerpo.version = p.version; }
     // V.0.11.285: el número de factura escrito como venga ("2-777") va como
     // en las facturas ("0002-00000777"), así se reconoce después.
@@ -25805,7 +25835,7 @@ function abrirPagarPg(p){
   fondo.className = "envio"; fondo.id = "pgPagar";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(580px,100%)" role="dialog" aria-label="Marcar pagado">' +
     '<div class="envio-h"><h3>Marcar pagado</h3><button class="x" type="button" data-pgp-no aria-label="cerrar">×</button></div>' +
-    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>' + txt(sucDe(p.sucursal).n) + ' · agendado ' + fmt2(p.monto) + ' · vence el ' + pgDia(p.vence) + '</p>' +
+    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>' + txt(sucDe(p.sucursal).n) + ' · agendado ' + fmt2(p.monto) + ' · vence el ' + pgDia(p.vence) + (p.nroCheque ? ' · ' + txt(pgFormaTxt(p)) : '') + '</p>' +
     // V.0.12.65 (Damián: "sí, mejoralo"): el comprobante, como en Anotar
     // movimiento. La IA lo lee y completa monto, día, detalle y cuenta (en
     // amarillo). Se guarda con el movimiento de la cuenta.
@@ -25858,6 +25888,9 @@ function abrirPagarPg(p){
   document.body.appendChild(fondo);
   const $ = id => fondo.querySelector("#" + id);
   $("pgpMonto").value = plata2(p.monto); $("pgpDia").value = hoy;
+  // V.0.12.154: el número cargado en la agenda va al movimiento de la cuenta.
+  const detNro = p.nroCheque ? pgFormaTxt(p) : "";
+  $("pgpDet").value = detNro;
   // V.0.12.71: null = un solo pago; si no, los eCheq (uno por comprobante).
   let partes = null, kParte = 0;
   // El día de cobro va solo con una cuenta que no sea el efectivo.
@@ -25985,7 +26018,8 @@ function abrirPagarPg(p){
       const no = cbAdjNo(f); if(no){ msg.textContent = f.name + ": " + no; continue; }
       let a; try{ a = await cbPrepararAdj(f); }catch(e){ msg.textContent = e.message; continue; }
       if(!fondo.isConnected || !partes) return;
-      const vacia = partes.find(x => !x.adj && !x.monto && !x.cobro && !x.nro);
+      const vacia = partes.find(x => !x.adj && !x.monto && !x.cobro && (!x.nro || x.nro === p.nroCheque));
+      if(vacia) vacia.nro = "";
       const x = vacia || { k: ++kParte, monto: 0, cobro: "", nro: "", adj: null, estado: "" };
       x.adj = a; x.estado = "en espera…";
       if(!vacia) partes.push(x);
@@ -26000,10 +26034,12 @@ function abrirPagarPg(p){
       $("pgpPartes").hidden = false;
       $("pgpMonto").readOnly = true;
       $("pgpCobro").value = "";
+      // El número de la agenda es de un solo eCheq: no va en todos.
+      if($("pgpDet").value === detNro) $("pgpDet").value = "";
       msg.textContent = "Cada eCheq se descuenta de la cuenta el día que se cobra. Adjuntá los comprobantes: se leen solos.";
     }
     if(files && files.length) agregarArchivos(files);
-    else { while(partes.length < 2) partes.push({ k: ++kParte, monto: 0, cobro: "", nro: "", adj: null, estado: "" }); pintarPartes(); }
+    else { while(partes.length < 2) partes.push({ k: ++kParte, monto: 0, cobro: "", nro: partes.length ? "" : p.nroCheque || "", adj: null, estado: "" }); pintarPartes(); }
     verCobro();
   };
   const salirVarios = () => {
@@ -26011,6 +26047,7 @@ function abrirPagarPg(p){
     $("pgpAdjBt").closest(".mov-adj").hidden = false;
     $("pgpPartes").hidden = true; $("pgpPartesL").innerHTML = "";
     $("pgpMonto").readOnly = false; $("pgpMonto").value = plata2(p.monto);
+    if(!$("pgpDet").value) $("pgpDet").value = detNro;
     msg.textContent = ""; resto();
   };
   if($("pgpVariosBt")){

@@ -59,7 +59,7 @@ function tabla(inicial: Fila, unico: (f: Fila) => string) {
   });
 }
 const pago = tabla(
-  { cuota: 1, cuotas: 1, proveedorId: null, forma: "", repetir: false, nota: "", estado: "pendiente", version: 1, pagadoDia: null, pagadoPor: null, montoPagado: null, cuentaId: null, marcaPago: null, facturas: [], anuladoPor: null, motivo: null },
+  { cuota: 1, cuotas: 1, proveedorId: null, forma: "", nroCheque: "", repetir: false, nota: "", estado: "pendiente", version: 1, pagadoDia: null, pagadoPor: null, montoPagado: null, cuentaId: null, marcaPago: null, facturas: [], anuladoPor: null, motivo: null },
   (f) => `${f.grupo}/${f.cuota}`,
 );
 const mov = tabla({ anuladoEn: null }, (f) => String(f.idLocal));
@@ -191,4 +191,32 @@ test("la planilla avisa lo que quedó sin pagar en otro mes", async () => {
   assert.deepEqual(r.atrasado, { mes: "2026-12", vence: SABADO });
   assert.equal((await SU.leerPlanilla("tsl", "2026-12", HOY)).atrasado, null);
   assert.deepEqual((await SU.leerPlanilla("srl", "2026-12", HOY)).personas, []);
+});
+
+// V.0.12.154: el N° de cheque, contra la misma base de mentira.
+test("agendar tres eCheq: cada cuota queda con su número; el resto y el mes que viene, sin número", async () => {
+  const RP = await import("../../src/lib/punto-pagos-reglas.ts");
+  const pedir = async (x: object) => {
+    const p = RP.limpiarPedidoPago({ proveedor: "Proveedor Inventado", sucursal: "tsl", monto: 300, vence: SABADO, forma: "echeq", ...x });
+    assert.ok(typeof p === "object", String(p));
+    const r = await PG.cargarPagos(p, "ana");
+    assert.ok(typeof r === "object", String(r));
+    return r.pagos;
+  };
+  const tres = await pedir({ idLocal: "tres-echeq", cuotas: 3, cada: 30, nrosCheque: ["101", "102", ""] });
+  assert.deepEqual(tres.map((p) => p.nroCheque), ["101", "102", ""]);
+  // El que faltaba se carga después, con Editar.
+  const c = RP.limpiarCambioPago({ ...tres[2], nroCheque: "103" });
+  assert.ok(typeof c === "object", String(c));
+  const r3 = await PG.cambiarPago(c);
+  assert.ok(typeof r3 === "object" && r3.nroCheque === "103");
+  // Se paga menos: lo que falta va con otro cheque.
+  const f = pago.filas.find((x) => x.id === tres[0].id) as Fila;
+  const r = await PG.pagarPago(pedido(f, 60, "marca-cheque"), caja, "ana");
+  assert.ok(typeof r === "object" && r.pago.nroCheque === "101" && r.resto?.nroCheque === "");
+  // Todos los meses: el que sigue es otro cheque.
+  const [mes] = await pedir({ idLocal: "mensual-echeq", repetir: true, nroCheque: "900" });
+  const fm = pago.filas.find((x) => x.id === mes.id) as Fila;
+  const rm = await PG.pagarPago(pedido(fm, 300, "marca-mensual"), caja, "ana");
+  assert.ok(typeof rm === "object" && rm.pago.nroCheque === "900" && rm.siguiente?.nroCheque === "");
 });

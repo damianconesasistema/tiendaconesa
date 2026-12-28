@@ -67,6 +67,8 @@ export type Pago = {
   /** YYYY-MM-DD. */
   vence: string;
   forma: FormaPago;
+  /** V.0.12.154: el N° de cheque o eCheq; "" = no lleva, o falta cargarlo. */
+  nroCheque: string;
   /** V.0.12.66: pago a proveedor o gasto; el rubro, solo en un gasto. */
   tipo: TipoAgenda;
   rubro: string;
@@ -110,12 +112,16 @@ export type PedidoPago = {
   /** El vencimiento de la primera. */
   vence: string;
   forma: FormaPago;
+  /** El de la primera cuota (los de todas, en nrosCheque). */
+  nroCheque: string;
   tipo: TipoAgenda;
   rubro: string;
   repetir: boolean;
   avisar: number;
   nota: string;
   cuotas: number;
+  /** V.0.12.154: el N° de cheque o eCheq de cada cuota, en orden. */
+  nrosCheque: string[];
   /** Cada cuantos dias vence la siguiente cuota. */
   cada: number;
 };
@@ -131,6 +137,7 @@ export type CambioPago = {
   monto: number;
   vence: string;
   forma: FormaPago;
+  nroCheque: string;
   tipo: TipoAgenda;
   rubro: string;
   repetir: boolean;
@@ -227,6 +234,13 @@ const enteroDe = (x: unknown, def: number): number => {
   return Number.isFinite(n) ? Math.round(n) : Number.NaN;
 };
 
+/** V.0.12.154 (Damián: "cuando es por eCheq agregar el número de cheque o
+ *  eCheq"): las formas que llevan número. */
+export const llevaNroCheque = (f: FormaPago): boolean => f === "cheque" || f === "echeq";
+/** El número sin el "N°" ni "eCheq" adelante (los pone la página). */
+const nroChequeDe = (x: unknown): string =>
+  texto(typeof x === "number" ? String(x) : x, 60).replace(/^(?:(?:e-?cheq|cheque|n[°º]|nro\b\.?|n[uú]mero|#)[\s:]*)+/i, "").slice(0, 40).trim();
+
 /** Lo comun a cargar y a cambiar. String = el error. */
 function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "version"> | string {
   const tipo = o.tipo == null || o.tipo === "" ? "pago-proveedor" : String(o.tipo);
@@ -253,6 +267,7 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
     return `Los días de aviso van de 0 (el mismo día) a ${AVISAR_MAXIMO}.`;
   return {
     proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, vence, forma,
+    nroCheque: llevaNroCheque(forma) ? nroChequeDe(o.nroCheque) : "",
     tipo: tipo as TipoAgenda, rubro, repetir: o.repetir === true || o.repetir === "true", avisar, nota: texto(o.nota, 300),
   };
 }
@@ -341,7 +356,12 @@ export function limpiarPedidoPago(x: unknown): PedidoPago | string {
   if (cuotas > 1 && (!Number.isInteger(cada) || cada < 1 || cada > 366)) return "Decí cada cuántos días vence la siguiente cuota (de 1 a 366).";
   if (aCentavos(d.monto) < cuotas) return "El monto no alcanza para tantas cuotas.";
   if (d.repetir && cuotas > 1) return "Un pago que se repite todos los meses va en una sola cuota.";
-  return { idLocal, ...d, cuotas, cada: cuotas > 1 ? cada : 30 };
+  // V.0.12.154: cada cuota es un cheque distinto, con su número.
+  const nros = Array.isArray(o.nrosCheque) ? o.nrosCheque : [d.nroCheque];
+  const nrosCheque = Array.from({ length: cuotas }, (_, i) => (llevaNroCheque(d.forma) ? nroChequeDe(nros[i]) : ""));
+  const repetido = nrosCheque.find((n, i) => n && nrosCheque.indexOf(n) !== i);
+  if (repetido) return `El N° ${repetido} está en dos cuotas: cada cheque lleva el suyo.`;
+  return { idLocal, ...d, nroCheque: nrosCheque[0], cuotas, nrosCheque, cada: cuotas > 1 ? cada : 30 };
 }
 
 /** Lo que viene de la pagina para cambiar uno pendiente. String = el error. */
@@ -622,6 +642,7 @@ export function queCambia(a: DatosPago, b: DatosPago): CampoCambiado[] {
     ["Rubro", (p) => p.rubro],
     ["Paga", (p) => PAGA_EXCEL[p.sucursal] ?? p.sucursal],
     ["Forma", (p) => FORMA_EXCEL[p.forma]],
+    ["N° de cheque", (p) => p.nroCheque],
     ["Se repite", (p) => (p.repetir ? "todos los meses" : "no")],
     ["Avisar", (p) => (p.avisar === 0 ? "el mismo día" : p.avisar === 1 ? "1 día antes" : `${p.avisar} días antes`)],
     ["Nota", (p) => p.nota],
@@ -647,7 +668,7 @@ export type RevisionExcel = { renglones: RenglonExcel[]; iguales: number; cerrad
 /** Los títulos que baja la página, por como empiezan. */
 const COLUMNAS_EXCEL: Record<string, string> = {
   vence: "vence", aquien: "proveedor", concepto: "concepto", monto: "monto", quees: "tipo", rubro: "rubro", paga: "sucursal",
-  forma: "forma", serepite: "repetir", avisar: "avisar", nota: "nota", situacion: "situacion", codigo: "codigo",
+  forma: "forma", ndecheque: "nroCheque", serepite: "repetir", avisar: "avisar", nota: "nota", situacion: "situacion", codigo: "codigo",
 };
 
 /** Compara el Excel con la agenda de ahora. String = no es ese Excel.
@@ -727,6 +748,10 @@ export function revisarExcelPagos(
     if (!sucursal) return void mal("Decí qué razón social paga: CONESA SRL, SANITARIOS CNC o TRASLASIERRA.");
     const forma = hay("forma") ? formaDeExcel(celda("forma")) : (p?.forma ?? "");
     if (forma == null) return void mal(`No entiendo la forma de pago («${t("forma", 30)}»): ${Object.values(FORMA_EXCEL).slice(1).join(", ")}.`);
+    // V.0.12.154: sin la columna (un Excel bajado antes) queda el que tenía.
+    const nroCheque = hay("nroCheque") ? nroChequeDe(celda("nroCheque")) : (p?.nroCheque ?? "");
+    if (nroCheque && !llevaNroCheque(forma) && nroCheque !== p?.nroCheque)
+      return void mal(`Tiene N° de cheque («${nroCheque}») pero la forma no es eCheq ni Cheque: corregí una de las dos.`);
     const repetir = hay("repetir") ? siNoDeExcel(celda("repetir")) : (p?.repetir ?? false);
     if (repetir == null) return void mal(`No entiendo «Se repite» («${t("repetir", 30)}»): va sí o no.`);
     const avisarEsc = t("avisar", 20);
@@ -734,7 +759,7 @@ export function revisarExcelPagos(
     const d = limpiarDatos({
       proveedorId: p && quien === p.proveedor ? p.proveedorId : null,
       proveedor: hay("proveedor") ? t("proveedor", 120) : p?.proveedor,
-      sucursal, concepto: hay("concepto") ? t("concepto", 120) : p?.concepto, monto, vence, forma, tipo, rubro, repetir, avisar,
+      sucursal, concepto: hay("concepto") ? t("concepto", 120) : p?.concepto, monto, vence, forma, nroCheque, tipo, rubro, repetir, avisar,
       nota: hay("nota") ? t("nota", 300) : p?.nota,
     });
     if (typeof d === "string") return void mal(d);

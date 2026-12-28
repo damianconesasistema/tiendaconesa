@@ -315,7 +315,8 @@ export async function POST(req: Request): Promise<Response> {
         await registrar(
           `Punto: agendó ${queEs(p)}`,
           `${p.proveedor} · ${pesosTxt(p.monto)}${p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
-            ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}`,
+            ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}` +
+            `${p.nrosCheque.some(Boolean) ? ` · ${p.forma === "echeq" ? "eCheq" : "cheque"} N° ${p.nrosCheque.filter(Boolean).join(", ")}` : ""}`,
           quien,
         );
       if (!r.yaEstaba) await recordarDestinos([p]);
@@ -342,6 +343,7 @@ export async function POST(req: Request): Promise<Response> {
         antes.vence !== r.vence ? `vence ${antes.vence.split("-").reverse().join("/")} → ${r.vence.split("-").reverse().join("/")}` : "",
         antes.monto !== r.monto ? `${pesosTxt(antes.monto)} → ${pesosTxt(r.monto)}` : "",
         antes.proveedor !== r.proveedor ? `proveedor ${antes.proveedor} → ${r.proveedor}` : "",
+        antes.nroCheque !== r.nroCheque ? `N° de cheque ${antes.nroCheque || "—"} → ${r.nroCheque || "—"}` : "",
       ].filter(Boolean);
       await registrar("Punto: cambió un pago agendado", `${quePago(r)}${cambios.length ? ` · ${cambios.join(" · ")}` : ""}`, quien);
       await recordarDestinos([c]);

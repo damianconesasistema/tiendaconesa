@@ -53,6 +53,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   monto: p.monto,
   vence: p.vence,
   forma: p.forma as FormaPago,
+  nroCheque: p.nroCheque,
   tipo: p.tipo === "gasto" || p.tipo === "personal" ? p.tipo : "pago-proveedor",
   rubro: p.rubro,
   repetir: p.repetir,
@@ -169,6 +170,7 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
             monto: c.monto,
             vence: c.vence,
             forma: p.forma,
+            nroCheque: p.nrosCheque[c.cuota - 1] ?? "",
             tipo: p.tipo,
             rubro: p.rubro,
             repetir: p.repetir,
@@ -208,6 +210,7 @@ const datosDe = (c: DatosPago) => ({
   monto: c.monto,
   vence: c.vence,
   forma: c.forma,
+  nroCheque: c.nroCheque,
   tipo: c.tipo,
   rubro: c.rubro,
   repetir: c.repetir,
@@ -460,6 +463,7 @@ export async function pagarPago(
             tipo: antes.tipo,
             rubro: antes.rubro,
             // El resto no se repite: el del mes siguiente sale del pago entero.
+            // V.0.12.154: ninguno de los dos lleva el N° de cheque: es otro cheque.
             repetir: false,
             // V.0.12.74: el resto sigue siendo de las mismas facturas (el del
             // mes siguiente no: es otra factura).

@@ -8,7 +8,7 @@ import { type Pago, fechaDeExcel, limpiarExcelPagos, numeroDeExcel, revisarExcel
 const PAGO: Pago = {
   id: "p1", grupo: "g1", cuota: 1, cuotas: 1, proveedorId: "prv9", proveedor: "PROVEEDOR UNO", sucursal: "tsl",
   concepto: "Factura A 0001-00000011", monto: 250000.5, vence: "2026-12-15", forma: "echeq", tipo: "pago-proveedor", rubro: "",
-  repetir: false, avisar: 3, nota: "", estado: "pendiente", version: 4, creadoPor: "prueba", creadoEn: "2026-12-01T12:00:00Z",
+  repetir: false, avisar: 3, nota: "", nroCheque: "", estado: "pendiente", version: 4, creadoPor: "prueba", creadoEn: "2026-12-01T12:00:00Z",
   pagadoDia: null, pagadoPor: null, montoPagado: null, cuentaId: null, marcaPago: null, anuladoPor: null, motivo: null, facturas: [],
 };
 const LUZ: Pago = { ...PAGO, id: "p2", grupo: "g2", proveedorId: null, proveedor: "Empresa de luz", concepto: "Luz", monto: 85000, vence: "2026-12-20",
@@ -71,7 +71,7 @@ test("cambiar la fecha y el monto: dice qué cambia y manda lo demás como estab
   ]);
   assert.equal(x.dudoso, false);
   assert.deepEqual(x.datos, { id: "p1", version: 4, proveedorId: "prv9", proveedor: "PROVEEDOR UNO", sucursal: "tsl", concepto: "Factura A 0001-00000011",
-    monto: 300000, vence: "2026-12-20", forma: "echeq", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" });
+    monto: 300000, vence: "2026-12-20", forma: "echeq", nroCheque: "", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" });
 });
 
 test("cambiar a quién: se suelta el proveedor de antes (lo busca la página por el nombre)", () => {
@@ -163,7 +163,7 @@ test("un renglón sin código es un pago nuevo", () => {
   assert.equal(x.que, "nuevo");
   assert.equal(x.dudoso, false);
   assert.deepEqual(x.datos, { proveedorId: null, proveedor: "EPEC", sucursal: "tsl", concepto: "Luz de enero", monto: 90000, vence: "2027-01-10",
-    forma: "", tipo: "gasto", rubro: "Servicios", repetir: false, avisar: 3, nota: "" });
+    forma: "", nroCheque: "", tipo: "gasto", rubro: "Servicios", repetir: false, avisar: 3, nota: "" });
 });
 
 test("un nuevo igual a uno que ya está (el mismo Excel subido dos veces) no va tildado", () => {
@@ -216,4 +216,30 @@ test("V.0.12.152: en el Excel, el rubro de un gasto personal sale de la lista de
   assert.equal(con("OBRA SOCIAL", "personal").renglones[0].datos?.rubro, "Obra social");
   assert.match(String(con("Obra social", "gasto").renglones[0].error), /rubros de gasto/);
   assert.match(String(con("Fletes", "personal").renglones[0].error), /personales/);
+});
+
+// V.0.12.154: el N° de cheque o eCheq, en su columna.
+test("V.0.12.154: el N° de cheque se puede cargar y cambiar por Excel", () => {
+  const i = TIT.indexOf("Forma") + 1;
+  const con = (f: unknown[], nro: unknown) => [...f.slice(0, i), nro, ...f.slice(i)];
+  const conNro: Pago = { ...PAGO, nroCheque: "00004512" };
+  const rev = (filas: unknown[][]) => {
+    const r = revisarExcelPagos([con(TIT, "N° de cheque"), ...filas], { ...CTX, pagos: [conNro, LUZ] });
+    assert.ok(typeof r === "object", String(r));
+    return r as Exclude<typeof r, string>;
+  };
+  assert.equal(rev([con(fila(conNro), "00004512")]).iguales, 1);
+  const x = rev([con(fila(conNro), 4513)]).renglones[0];
+  assert.deepEqual(x.cambios, [{ campo: "N° de cheque", antes: "00004512", ahora: "4513" }]);
+  assert.equal(x.datos?.nroCheque, "4513");
+  // Un número en un pago que no va con cheque: se avisa, no se pierde callado.
+  const mal = rev([con(fila(LUZ), "777")]).renglones[0];
+  assert.equal(mal.que, "error");
+  assert.match(String(mal.error), /eCheq/);
+  // Si pasa a transferencia, el número viejo se va con el cheque.
+  const t = rev([con(fila(conNro, { Forma: "Transferencia" }), "00004512")]).renglones[0];
+  assert.equal(t.datos?.nroCheque, "");
+  // Un Excel bajado antes, sin la columna: el número queda como estaba.
+  const viejo = revisar([fila(conNro, { Monto: 10 })], { pagos: [conNro] });
+  assert.equal(viejo.renglones[0].datos?.nroCheque, "00004512");
 });

@@ -893,6 +893,9 @@ model PuntoPago {
   vence         String
   /// transferencia | efectivo | mercadopago | cheque | echeq | otro | "" (sin decir)
   forma         String    @default("")
+  /// V.0.12.154 (migracion 90): el numero del cheque o eCheq ("" = no lleva, o
+  /// todavia no se cargo). En cuotas, cada una el suyo.
+  nroCheque     String    @default("")
   /// V.0.12.66: pago-proveedor | gasto. Al pagarlo, el movimiento va con este tipo.
   tipo          String    @default("pago-proveedor")
   /// El rubro, solo en un gasto.

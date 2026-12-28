@@ -560,3 +560,33 @@ test("V.0.12.152: el calendario suma todos los meses, con lo de proveedores, neg
   assert.deepEqual(r.tipos, ["pago-proveedor", "gasto"]);
   assert.deepEqual([r.n, r.total, r.por], [3, 300.6, { "pago-proveedor": 100.4, gasto: 200.2 }]);
 });
+
+// V.0.12.154 (Damián, 28/12/2026: "faltaría ahí cuando es por eCheq agregar el
+// número de cheque o eCheq").
+test("V.0.12.154: un pago con eCheq o cheque lleva su número; con otra forma no", () => {
+  const de = (x: object) => {
+    const p = limpiarPedidoPago({ ...BASE, ...x });
+    assert.ok(typeof p === "object", String(p));
+    return p as Exclude<typeof p, string>;
+  };
+  assert.equal(de({ forma: "echeq", nroCheque: "  00004512 " }).nroCheque, "00004512");
+  assert.equal(de({ forma: "cheque", nroCheque: "N° 4512" }).nroCheque, "4512", "el N° lo pone la página");
+  assert.equal(de({ forma: "echeq", nroCheque: "eCheq nro. OLD4Z1V25G3W0PM" }).nroCheque, "OLD4Z1V25G3W0PM");
+  assert.equal(de({ forma: "echeq", nroCheque: "<b>12</b>" }).nroCheque.includes("<"), false);
+  assert.equal(de({ forma: "echeq" }).nroCheque, "", "se puede cargar después");
+  assert.equal(de({ forma: "transferencia", nroCheque: "4512" }).nroCheque, "");
+  const c = limpiarCambioPago({ ...BASE, id: "p1", version: 3, forma: "echeq", nroCheque: "4513" });
+  assert.ok(typeof c === "object" && c.nroCheque === "4513");
+});
+
+test("V.0.12.154: en cuotas, cada cheque con su número", () => {
+  const x = { ...BASE, forma: "echeq", cuotas: 3, cada: 30 };
+  const p = limpiarPedidoPago({ ...x, nrosCheque: ["101", "", "103", "sobra"] });
+  assert.ok(typeof p === "object", String(p));
+  if (typeof p === "object") assert.deepEqual(p.nrosCheque, ["101", "", "103"]);
+  assert.match(String(limpiarPedidoPago({ ...x, nrosCheque: ["101", "102", "101"] })), /101.*dos/);
+  const una = limpiarPedidoPago({ ...BASE, forma: "echeq", nroCheque: "55" });
+  assert.ok(typeof una === "object" && una.nrosCheque.length === 1 && una.nrosCheque[0] === "55");
+  const transf = limpiarPedidoPago({ ...x, forma: "transferencia", nrosCheque: ["101", "101", ""] });
+  assert.ok(typeof transf === "object" && transf.nrosCheque.every((n) => !n));
+});

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.153";
+export const APP_VERSION = "V.0.12.154";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.154",
+    date: "2026-12-28",
+    changes: [
+      "Agendar un pago: si se paga con eCheq o cheque, aparece el casillero para el número. En cuotas hay uno por cada cheque, con la fecha en que vence. Si todavía no lo tenés, se carga después con Editar.",
+      "El número se ve en la agenda debajo de la forma de pago, se puede buscar, y sale en el Excel (se puede corregir y volver a subir), en el Calendario y en el PDF. Al marcar el pago como pagado, pasa solo al detalle del movimiento de la cuenta.",
+    ],
+  },
   {
     version: "V.0.12.153",
     date: "2026-12-24",

@@ -501,6 +501,7 @@ export const AYUDA: TemaAyuda[] = [
     pasos: [
       "Para anotar una factura de compra: en **Proveedores**, **Editar** el proveedor, **Facturas del proveedor** y **Cargar la factura**.",
       "En **Agenda de pagos**, **Nuevo pago** y **Agendar**: queda con su fecha.",
+      "Si se paga con **eCheq** o **cheque**, elegilo en **Cómo se paga** y poné el **N°**. En cuotas hay un casillero para cada uno. Si todavía no lo tenés, se carga después con **Editar**.",
       "Si es un **gasto** (alquiler, luz, impuestos), en **Qué es** elegí Gasto del negocio: **A quién se paga** muestra la lista de los gastos, aparte de los proveedores. Si no está, escribilo y queda agregado.",
       "Si el rubro de un gasto no está en la lista, Gerencia elige **+ Agregar un rubro…** y lo escribe: queda para la próxima.",
       "Para bajar la agenda: **Excel** (se puede corregir y volver a subir con Subir Excel), **Calendario** (un Excel con una hoja por mes, cada pago en su día, y la solapa Total con la suma de todos los meses) o **PDF**.",
