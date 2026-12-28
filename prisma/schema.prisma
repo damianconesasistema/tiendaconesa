@@ -41,6 +41,9 @@ model Product {
   codigoFabricante String?
   price        Int // en pesos argentinos (sin decimales)
   salePrice    Int? // precio con descuento (opcional)
+  // V.0.12.158: el % de IVA que lleva el precio adentro. Viene de Punto; el de
+  // un combo es el que resulta de sus piezas.
+  iva          Float           @default(21)
   stock        Int             @default(0)
   active       Boolean         @default(true)
   featured     Boolean         @default(false) // Aparece en destacados del home

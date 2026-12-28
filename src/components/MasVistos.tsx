@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight, Flame } from "lucide-react";
 import { rutaProducto } from "@/lib/rutas-producto";
 import { precioVitrina } from "@/lib/precios";
+import { PrecioSinImpuestos } from "@/components/PrecioSinImpuestos";
 import { formatPrice } from "@/lib/order";
 
 // "Lo mas visto": los productos que mas miran los clientes, con el contador de
@@ -26,6 +27,8 @@ export type MasVisto = {
   title: string;
   price: number;
   salePrice: number | null;
+  /** El % de IVA que lleva el precio adentro. */
+  iva: number;
   category: string;
   imageUrl: string | null;
 };
@@ -146,6 +149,7 @@ export function MasVistos({
                   <h3 className="line-clamp-2 text-[11px] font-semibold uppercase leading-snug">{p.title}</h3>
                   <div className="mt-auto pt-1.5 font-display text-sm font-black text-green-700">
                     {formatPrice(precioVitrina(p.salePrice ?? p.price, comisionUnPago))}
+                    <PrecioSinImpuestos precio={precioVitrina(p.salePrice ?? p.price, comisionUnPago)} iva={p.iva} />
                   </div>
                 </div>
               </Link>

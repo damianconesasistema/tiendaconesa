@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useCart, prepararCompraDirecta, CHECKOUT_DIRECTO } from "@/lib/cart";
 import { gaVerProducto } from "@/lib/ga";
+import { PrecioSinImpuestos } from "@/components/PrecioSinImpuestos";
 import { formatPrice } from "@/lib/order";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { parseShipping } from "@/lib/shipping";
@@ -43,6 +44,8 @@ type Product = {
   description?: string | null;
   price: number;
   salePrice: number | null;
+  /** El % de IVA que lleva el precio adentro. */
+  iva: number;
   stock: number;
   condition: string | null;
   status: string | null;
@@ -383,6 +386,7 @@ export function ProductDetail({
               <div className="mt-1 text-sm font-semibold text-[var(--muted)]">
                 Débito o tarjeta en 1 pago
               </div>
+              <PrecioSinImpuestos precio={effectivePrice} iva={product.iva} className="text-xs" />
               {hasDiscount && (
                 <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-display text-xs font-black uppercase tracking-wider text-emerald-800">
                   Ahorrás {formatPrice(listaVitrina - effectivePrice)}
@@ -397,6 +401,7 @@ export function ProductDetail({
                 <div className="mt-1.5 font-display text-3xl font-black text-sky-700">
                   {formatPrice(contado)}
                 </div>
+                <PrecioSinImpuestos precio={contado} iva={product.iva} className="text-xs" />
               </div>
               {planMax && (
                 <div className="mt-2 text-xs text-[var(--muted)]">
@@ -868,6 +873,7 @@ function RelatedCard({
         <div className="mt-auto">
           <div className="mt-2 font-display text-base font-black text-foreground">
             {formatPrice(precio)}
+            <PrecioSinImpuestos precio={precio} iva={p.iva} />
           </div>
           {sinStock ? (
             <span className="mt-2 flex w-full items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-display text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">

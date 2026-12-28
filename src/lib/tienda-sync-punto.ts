@@ -4,6 +4,7 @@ import { calcularCombos } from "@/lib/combos";
 import { guardarComercial, sucursalDeEdicion } from "@/lib/precios-sucursal";
 import { getDescuentoCombo, getMostrarDcto, getRecargosMp } from "@/lib/settings";
 import { filasDesdePunto } from "@/lib/tienda-desde-punto";
+import { ivaDeLasPiezas } from "@/lib/transparencia-fiscal";
 
 // La tienda web se actualiza sola con los precios de Punto (V.0.11.296).
 // Damian, 27/11/2026: "Si, automatico" (que la web tome sola la Lista 2 de
@@ -18,6 +19,8 @@ import { filasDesdePunto } from "@/lib/tienda-desde-punto";
 // - Un salto de mas del 50 % NO se aplica solo: queda anotado para mirarlo
 //   (como las bolsas de FV que venian por unidad). Se aplica a mano con
 //   "Traer precios de Punto".
+// - El IVA de cada uno tambien viene de Punto (V.0.12.158), para mostrar el
+//   precio sin impuestos nacionales. No cambia el precio.
 // - Los combos de la web se recalculan con sus piezas, como en la
 //   importacion; uno al que le falta una pieza queda como estaba.
 //
@@ -87,7 +90,7 @@ export async function sincronizarDesdePunto(por: string): Promise<ResultadoSync>
     const suc = await sucursalDeEdicion();
     if (!suc) throw new Error("No hay un local que venda: no sé a qué precios escribir.");
     r.local = suc.nombre;
-    const [{ raw }, recargos, descCombo, mostrar] = await Promise.all([
+    const [{ raw, ivas }, recargos, descCombo, mostrar] = await Promise.all([
       filasDesdePunto(),
       getRecargosMp(),
       getDescuentoCombo(),
@@ -99,9 +102,13 @@ export async function sincronizarDesdePunto(por: string): Promise<ResultadoSync>
     // Lo de hoy en el local que vende.
     const filas = await prisma.branchProduct.findMany({
       where: { branchId: suc.id },
-      select: { price: true, salePrice: true, product: { select: { id: true, itemId: true, title: true } } },
+      select: { price: true, salePrice: true, product: { select: { id: true, itemId: true, title: true, iva: true } } },
     });
-    const hoy = new Map(filas.map((f) => [f.product.itemId, { price: f.price, salePrice: f.salePrice, id: f.product.id, title: f.product.title }]));
+    const hoy = new Map(filas.map((f) => [f.product.itemId, { price: f.price, salePrice: f.salePrice, id: f.product.id, title: f.product.title, iva: f.product.iva }]));
+    const ponerIva = async (actual: { id: string; iva: number }, iva: number) => {
+      if (Math.abs(actual.iva - iva) < 0.0001) return;
+      await prisma.product.update({ where: { id: actual.id }, data: { iva } });
+    };
     const historial = async (productId: string, price: number, salePrice: number | null) => {
       if (!suc.esPrincipal) return;
       await prisma.priceHistory
@@ -111,6 +118,7 @@ export async function sincronizarDesdePunto(por: string): Promise<ResultadoSync>
 
     // Las piezas para los combos: el precio de 1 pago que queda en la web.
     const precios1Pago = new Map<string, number>();
+    const ivaDePieza = new Map<string, number>();
     for (const x of raw) {
       const itemId = String(x.codigo);
       const unPago = Math.round(Number(x.precio));
@@ -120,13 +128,19 @@ export async function sincronizarDesdePunto(por: string): Promise<ResultadoSync>
         r.sinFila++;
         continue;
       }
+      const iva = ivas.get(String(x.codigo_sistema)) ?? 21;
+      await ponerIva(actual, iva);
       const salta = actual.price > 0 && Math.abs(contado / actual.price - 1) > SALTO_MAXIMO;
       if (salta) {
         r.saltos.push({ itemId, titulo: actual.title, antes: actual.price, ahora: contado });
         continue;
       }
       precios1Pago.set(itemId, unPago);
-      if (x.codigo_sistema && !precios1Pago.has(String(x.codigo_sistema))) precios1Pago.set(String(x.codigo_sistema), unPago);
+      ivaDePieza.set(itemId, iva);
+      if (x.codigo_sistema && !precios1Pago.has(String(x.codigo_sistema))) {
+        precios1Pago.set(String(x.codigo_sistema), unPago);
+        ivaDePieza.set(String(x.codigo_sistema), iva);
+      }
       if (actual.price === contado && actual.salePrice == null) continue;
       const g = await guardarComercial([itemId], { price: contado, salePrice: null }, { crearSiFalta: false });
       if (!g.guardados.length) continue;
@@ -147,6 +161,7 @@ export async function sincronizarDesdePunto(por: string): Promise<ResultadoSync>
       if (c.faltan.length > 0) continue;
       const actual = hoy.get(c.itemId);
       if (!actual) continue;
+      await ponerIva(actual, ivaDeLasPiezas(c.piezas.map((z) => ({ precio: precios1Pago.get(z) ?? 0, iva: ivaDePieza.get(z) }))));
       const oferta = c.oferta < c.precio ? c.oferta : null;
       if (actual.price === c.precio && (actual.salePrice ?? null) === oferta) continue;
       const g = await guardarComercial([c.itemId], { price: c.precio, salePrice: oferta }, { crearSiFalta: false });

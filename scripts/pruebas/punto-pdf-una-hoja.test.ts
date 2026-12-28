@@ -71,9 +71,15 @@ test("los totales no se pisan: cada línea tiene su lugar", async () => {
       const pdf = await generarPdfPunto(papel(5, letra === "X" ? "presupuesto" : "factura", { ...datos, desc }, letra), EMISOR);
       const [hoja] = trazos(pdf);
       const ultimo = Math.min(...hoja.filter((p) => p.x === 50).map((p) => p.y));
-      const ys = [...new Set(hoja.map((p) => p.y).filter((y) => y < ultimo - 5))].sort((a, b) => b - a);
-      assert.ok(ys.length >= 3);
-      for (let i = 1; i < ys.length; i++) assert.ok(ys[i - 1] - ys[i] >= 8, letra + " " + desc + ": dos líneas a " + (ys[i - 1] - ys[i]).toFixed(1));
+      // V.0.12.158: en la B hay dos columnas, el recuadro de la ley (hasta 262)
+      // y los totales. En cada una, cada línea con su lugar.
+      const abajo = hoja.filter((p) => p.y < ultimo - 5);
+      const cols = letra === "B" ? [abajo.filter((p) => p.x < 262), abajo.filter((p) => p.x >= 262)] : [abajo];
+      for (const col of cols) {
+        const ys = [...new Set(col.map((p) => p.y))].sort((a, b) => b - a);
+        assert.ok(ys.length >= 3);
+        for (let i = 1; i < ys.length; i++) assert.ok(ys[i - 1] - ys[i] >= 8, letra + " " + desc + ": dos líneas a " + (ys[i - 1] - ys[i]).toFixed(1));
+      }
     }
 });
 test("si no entra en una, usa las menos posibles y no se pierde nada", async () => {

@@ -983,6 +983,22 @@ input.sel-art{width:16px; height:16px; margin:0 8px 0 0; vertical-align:-3px; ac
   font:inherit; font-size:14px; color:var(--ink); cursor:pointer; text-transform:none; letter-spacing:0}
 .lev button:hover, .lev button.on{background:var(--accent-soft)}
 .lev button b{color:var(--accent)}
+/* V.0.12.158: los títulos de la agenda de pagos filtran y ordenan. */
+.pg-th{border:0; background:none; padding:4px 0; margin:-4px 0; min-height:0; font:inherit; color:inherit; letter-spacing:inherit; text-transform:inherit; cursor:pointer; white-space:nowrap}
+.pg-th::after{content:" ▾"; font-size:11px; color:var(--ink-3)}
+.pg-th:hover, .pg-th.on{color:var(--accent)}
+.pg-th.on::after{color:var(--accent)}
+.pg-th.asc::after{content:" ↑"} .pg-th.desc::after{content:" ↓"}
+.pg-col{position:fixed; z-index:92; width:260px; max-width:calc(100vw - 16px); max-height:min(420px,70vh); overflow:auto; background:var(--surface);
+  border:1.5px solid var(--line-2); border-radius:10px; box-shadow:0 12px 30px rgba(0,0,0,.18); padding:6px}
+.pg-col button{display:block; width:100%; text-align:left; border:0; background:none; padding:8px 10px; border-radius:6px; font:inherit; font-size:14px; color:var(--ink); cursor:pointer}
+.pg-col button:hover, .pg-col label:hover{background:var(--accent-soft)}
+.pg-col button.on{color:var(--accent); font-weight:700}
+.pg-col hr{border:0; border-top:1px solid var(--line); margin:6px 4px}
+.pg-col label{display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:6px; font-size:14px; color:var(--ink); cursor:pointer}
+.pg-col label span{flex:1; overflow-wrap:anywhere} .pg-col label small{color:var(--ink-3)}
+.pg-chips{display:inline-flex; flex-wrap:wrap; gap:6px; align-items:center}
+.pg-chips button{border:1px solid var(--accent); color:var(--accent); background:var(--surface); border-radius:999px; padding:4px 11px; min-height:0; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer}
 .lev-no{padding:8px 10px; font-size:13px; color:var(--ink-3)}
 .lev button small{display:block; font-size:12px; color:var(--ink-3); margin-top:1px}
 /* V.0.11.285: las facturas del proveedor, en su ficha. */
@@ -2653,6 +2669,23 @@ footer{
     <p class="nota" id="contaNota"></p>
   </div>
 
+  <!-- V.0.12.158 (Ley 27.743): la alícuota de Ingresos Brutos de CABA que se
+       imprime en la Factura B. Solo Gerencia. -->
+  <div class="card" id="cardIibb" style="margin-bottom:16px" hidden>
+    <div class="card-h"><h3>Ingresos Brutos de CABA en la Factura B</h3><span class="sub">Ley 27.743, lo pide la Ciudad desde el 1/1/2027</span></div>
+    <div style="padding:14px 16px">
+      <p class="nota" style="margin:0 0 12px">La alícuota la dice el contador; si hay más de una, va la menor. Se imprime abajo a la izquierda en la Factura B al consumidor final, desde la fecha que pongas. Mientras no esté cargada, no se imprime nada. Traslasierra no la lleva.</p>
+      <div class="campos">
+        <div class="campo"><label for="ibSuc">Razón social *</label><select id="ibSuc"></select></div>
+        <div class="campo"><label for="ibPct">Alícuota % *</label><input id="ibPct" type="text" inputmode="decimal" maxlength="6" autocomplete="off"></div>
+        <div class="campo"><label for="ibDesde">Desde *</label><input id="ibDesde" type="date"></div>
+        <div class="campo"><label for="ibConv">Convenio Multilateral *</label><select id="ibConv"><option value="">Elegí…</option><option value="si">Sí</option><option value="no">No, es local</option></select></div>
+      </div>
+      <div class="envio-acc"><button class="b1" type="button" id="ibOk">Guardar la alícuota</button></div>
+      <div class="tabla-wrap" style="margin-top:12px"><table><tbody id="ibLista"></tbody></table></div>
+    </div>
+  </div>
+
   <div class="card" style="margin-bottom:16px">
     <div class="card-h"><h3>Libro IVA Ventas</h3><span class="sub" id="ivaCount"></span></div>
     <div class="tabla-wrap" style="max-height:58vh; overflow-y:auto"><table class="densa">
@@ -3458,6 +3491,7 @@ footer{
     <div class="pg-push" id="pgPush" hidden></div>
     <div class="filtros" style="padding:6px 16px 10px;margin:0">
       <input id="pgBusca" type="search" placeholder="Buscar: a quién, concepto, rubro o nota" autocomplete="off" style="min-width:280px">
+      <span id="pgChips" class="pg-chips" aria-live="polite"></span>
       <!-- V.0.12.85 (Damián: "que la agenda de pago de proveedores y de todo de
            gastos también se pueda exportar por Excel y PDF y poder subir si
            modifico algo"). Baja lo que se está viendo, con los filtros. -->
@@ -3467,7 +3501,7 @@ footer{
       <button class="b2" id="pgSubir" type="button" style="padding:5px 14px" title="Subí el Excel de la agenda con tus cambios: los ves antes de que se guarden">Subir Excel</button>
     </div>
     <div class="tabla-wrap" style="max-height:70vh;overflow-y:auto"><table class="densa"><thead><tr>
-      <th>Vence</th><th>A quién</th><th>Concepto</th><th>Paga</th><th>Forma</th><th class="r">Monto</th><th>Situación</th><th></th>
+      <th data-pg-th="vence"></th><th data-pg-th="quien"></th><th data-pg-th="concepto"></th><th data-pg-th="paga"></th><th data-pg-th="forma"></th><th class="r" data-pg-th="monto"></th><th data-pg-th="sit"></th><th></th>
     </tr></thead><tbody id="tbPg"></tbody></table></div>
   </div></div>
   <!-- Lista de precios del proveedor (V.0.11.258). Damián: "el excel de los
@@ -5118,7 +5152,7 @@ function avisarVista(v){
   if(v==="comprobantes"){ traerPorCobrar(); traerPresuHoy(); }
   if(v==="gerencia") pintarGerencia();
   if(v==="renta") pintarRenta();
-  if(v==="contable") pintarContable();
+  if(v==="contable"){ pintarContable(); cargarIibb(); }
   if(v==="empleados") pintarEmpleados();
   if(v==="cuentas"){ pintarCuentas(); pgPonerEn("pgSlotCta"); pintarPagos(); pintarSueldos(); }
   if(v==="web"){
@@ -14677,6 +14711,55 @@ document.getElementById("camposPed").addEventListener("change",function(e){
   if(k==="fDep")   PEDCFG.dep = v;
   if(k==="fDesc")  PEDCFG.desc = Math.max(0, Math.min(40, +v||0));
   pintarPedido();
+});
+
+/* ============================ Ingresos Brutos de CABA (V.0.12.158, Ley 27.743)
+   La alícuota que va en la Factura B. La carga Gerencia, en Contable. */
+const IB_URL = "/sistema/iibb";
+let IIBB = null;
+function pintarIibb(){
+  const filas = [];
+  ["srl", "cnc"].forEach(s => ((IIBB || {})[s] || []).forEach(v => filas.push([s, v])));
+  document.getElementById("ibLista").innerHTML = filas.length ? filas.map(([s, v]) =>
+    '<tr><td><b>' + txt(sucDe(s).n) + '</b><small style="display:block;color:var(--ink-3)">' + (v.convenio ? "Convenio Multilateral" : "Local") + '</small></td>' +
+    '<td>' + txt(v.pct.toFixed(2).replace(".", ",")) + ' %</td><td>desde el ' + txt(v.desde.split("-").reverse().join("/")) + '</td>' +
+    '<td class="r"><button class="b3" type="button" data-ib-qui="' + atrib(s + "|" + v.desde) + '" style="padding:5px 12px">Quitar</button></td></tr>').join("")
+    : '<tr><td class="nota">Todavía no hay ninguna cargada.</td></tr>';
+}
+async function cargarIibb(){
+  const card = document.getElementById("cardIibb");
+  card.hidden = !puede("cuentas");
+  if(card.hidden) return;
+  const suc = document.getElementById("ibSuc"), desde = document.getElementById("ibDesde");
+  if(!suc.options.length) suc.innerHTML = ["srl", "cnc"].map(s => '<option value="' + s + '">' + txt(sucDe(s).n) + '</option>').join("");
+  if(!desde.value){
+    const hoy = new Date().toLocaleDateString("en-CA", { timeZone:"America/Argentina/Buenos_Aires" });
+    desde.value = hoy < "2027-01-01" ? "2027-01-01" : hoy;
+  }
+  const r = await pedirJson("GET", IB_URL);
+  if(r.error){ document.getElementById("ibLista").innerHTML = '<tr><td class="nota">' + txt(r.error) + '</td></tr>'; return; }
+  IIBB = r.iibb; pintarIibb();
+}
+document.getElementById("cardIibb").addEventListener("click", async e => {
+  const $ = id => document.getElementById(id), ok = e.target.closest("#ibOk"), qui = e.target.closest("[data-ib-qui]");
+  if(!ok && !qui) return;
+  let cuerpo;
+  if(ok){
+    if(!$("ibConv").value){ toast("Elegí si tributa por Convenio Multilateral."); $("ibConv").focus(); return; }
+    cuerpo = { sucursal:$("ibSuc").value, pct:$("ibPct").value, desde:$("ibDesde").value, convenio:$("ibConv").value === "si" };
+  } else {
+    const [s, d] = qui.dataset.ibQui.split("|");
+    if(!confirm("¿Quitar la alícuota de " + sucDe(s).n + " desde el " + d.split("-").reverse().join("/") + "?\\n\\nLas facturas de esas fechas que se vuelvan a bajar ya no la van a mostrar.")) return;
+    cuerpo = { sucursal:s, quitar:d };
+  }
+  const b = ok || qui;
+  b.disabled = true;
+  const r = await pedirJson("POST", IB_URL, Object.assign({ yo:soyYo() }, cuerpo));
+  b.disabled = false;
+  if(r.error){ toast("No se guardó: " + r.error); return; }
+  IIBB = r.iibb; pintarIibb();
+  if(ok){ $("ibPct").value = ""; $("ibConv").value = ""; }
+  toast(ok ? "Quedó guardada: va en las Facturas B desde esa fecha." : "Ya no está.");
 });
 
 /* ====================================== el escritorio, como el menú de GBP */
@@ -24929,7 +25012,7 @@ setTimeout(() => { for(const id of ["fMasivo", "fSelTodos"]){ const b = document
    los días de aviso de cada pago. Las reglas y la base:
    src/lib/punto-pagos-reglas.ts y src/app/sistema/pagos/route.ts. */
 const PG_URL = "/sistema/pagos";
-const PG = { d:null, error:"", ver:"pend", suc:"", sit:"", busca:"", tipo:"" };
+const PG = { d:null, error:"", ver:"pend", suc:"", sit:"", busca:"", tipo:"", cols:{}, ord:null };
 /** V.0.12.69 (Damián: "que se pueda setear, que me avise tres, un día antes,
     el mismo día"): desde cuántos días antes avisa. El aviso queda hasta que
     se paga: avisando 3 días antes, avisa también 1 día antes y el mismo día. */
@@ -25059,6 +25142,124 @@ function pgSitTxt(p, hoy){
 /** Puede deshacer: gerencia (Cuentas y gastos), o el que lo pagó hoy. */
 const pgPuedeDeshacer = (p, hoy) => puede("cuentas") || (p.pagadoPor === soyYo() && p.pagadoDia === hoy);
 
+/* [colpg:ini] */
+/** V.0.12.158 (Damián: "poner los títulos que sean filtrables, para ordenar
+    por mismo tipo, ejemplo todos los eCheq"). De cada columna: lo que se tilda
+    (k), cómo se lee (n) y por qué se ordena (o). Sin "k", solo ordena. */
+const PG_MES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const PG_COL = {
+  vence: { t:"Vence", asc:"Del más viejo al más nuevo", desc:"Del más nuevo al más viejo",
+    k:p => String(p.vence).slice(0, 7), n:p => PG_MES[+String(p.vence).slice(5, 7) - 1] + " " + String(p.vence).slice(0, 4), o:p => p.vence, fecha:true },
+  quien: { t:"A quién", k:p => plano(p.proveedor).trim(), n:p => String(p.proveedor).trim(), o:p => plano(p.proveedor).trim() },
+  concepto: { t:"Concepto", o:p => plano(p.concepto || "") },
+  paga: { t:"Paga", k:p => p.sucursal, n:p => sucDe(p.sucursal).n, o:p => sucDe(p.sucursal).n },
+  forma: { t:"Forma", k:p => p.forma || "", n:p => PG_FORMAS[p.forma || ""] || "Otro", o:p => PG_FORMAS[p.forma || ""] || "Otro" },
+  monto: { t:"Monto", asc:"De menor a mayor", desc:"De mayor a menor", k:p => p.moneda === "USD" ? "USD" : "ARS", n:p => p.moneda === "USD" ? "En dólares" : "En pesos",
+    // Pesos y dólares no se comparan entre sí: primero unos y después los otros.
+    o:(p, hoy, montoDe) => (p.moneda === "USD" ? 1e13 : 0) + montoDe(p) },
+  sit: { t:"Situación", asc:"Primero lo más urgente", desc:"Primero lo menos urgente", k:(p, hoy) => pgSituacion(p, hoy), n:(p, hoy) => PG_SIT[pgSituacion(p, hoy)] || (p.estado === "pagado" ? "Pagados" : "Anulados"),
+    o:p => p.estado === "pagado" ? String(p.pagadoDia || "") : p.vence, fecha:true }
+};
+/** Lo que cumple todas las columnas tildadas (menos "salvo", para contar lo
+    que se puede tildar en esa). */
+function pgFiltrarCols(lista, cols, hoy, salvo){
+  const c = Object.keys(cols).filter(k => k !== salvo && cols[k].length);
+  return c.length ? lista.filter(p => c.every(k => cols[k].indexOf(PG_COL[k].k(p, hoy)) >= 0)) : lista;
+}
+/** Lo que se puede tildar en una columna, con cuántos hay. Lo tildado queda
+    aunque ahora no haya ninguno, para poder sacarlo. */
+function pgOpcionesCol(lista, cols, hoy, col){
+  const c = PG_COL[col], de = new Map();
+  if(!c.k) return [];
+  for(const p of lista) if((cols[col] || []).indexOf(c.k(p, hoy)) >= 0 && !de.has(c.k(p, hoy))) de.set(c.k(p, hoy), { k:c.k(p, hoy), n:c.n(p, hoy), c:0 });
+  for(const p of pgFiltrarCols(lista, cols, hoy, col)){
+    const k = c.k(p, hoy);
+    if(!de.has(k)) de.set(k, { k, n:c.n(p, hoy), c:0 });
+    de.get(k).c++;
+  }
+  return [...de.values()].sort((a, b) => col === "vence" ? (a.k < b.k ? -1 : 1) : col === "sit" ? Object.keys(PG_SIT).indexOf(a.k) - Object.keys(PG_SIT).indexOf(b.k) : COLL_ES.compare(a.n, b.n));
+}
+/** Ordena por esa columna; los iguales quedan como estaban (por fecha). */
+function pgOrdenarCols(lista, ord, hoy, montoDe){
+  if(!ord) return lista;
+  const o = PG_COL[ord.col].o, s = ord.asc ? 1 : -1;
+  return lista.map(p => ({ p, v:o(p, hoy, montoDe) })).sort((a, b) =>
+    // Lo que no dice nada (sin concepto) va siempre al final.
+    a.v === "" || b.v === "" ? (a.v === "" ? 1 : 0) - (b.v === "" ? 1 : 0) :
+    s * (typeof a.v === "number" ? a.v - b.v : COLL_ES.compare(a.v, b.v))).map(x => x.p);
+}
+/* [colpg:fin] */
+/** Lo tildado, en palabras: "Forma: eCheq, Cheque". */
+function pgColTxt(col){
+  const hoy = (PG.d && PG.d.hoy) || pgHoy(), v = PG.cols[col] || [], de = new Map(((PG.d && PG.d.pagos) || []).map(p => [PG_COL[col].k(p, hoy), PG_COL[col].n(p, hoy)]));
+  return v.length ? PG_COL[col].t + ": " + v.map(k => de.get(k) || k).join(", ") : "";
+}
+const pgColsPuestas = () => Object.keys(PG_COL).filter(c => (PG.cols[c] || []).length);
+const pgColsTxt = () => pgColsPuestas().map(pgColTxt).join(" · ");
+/** Los títulos y lo que está filtrando, al lado del buscador. */
+function pgPintarCols(){
+  document.querySelectorAll("#pgCard [data-pg-th]").forEach(th => {
+    const c = th.dataset.pgTh, o = PG.ord && PG.ord.col === c ? (PG.ord.asc ? "asc" : "desc") : "", f = (PG.cols[c] || []).length;
+    if(!th.firstChild) th.innerHTML = '<button type="button" class="pg-th" data-pg-col="' + c + '" aria-haspopup="true" title="Tocá para ordenar' + (PG_COL[c].k ? " o filtrar" : "") + '">' + PG_COL[c].t + '</button>';
+    th.firstChild.className = "pg-th" + (o ? " " + o : "") + (o || f ? " on" : "");
+    if(o) th.setAttribute("aria-sort", o === "asc" ? "ascending" : "descending"); else th.removeAttribute("aria-sort");
+  });
+  const p = pgColsPuestas();
+  document.getElementById("pgChips").innerHTML = p.map(c => '<button type="button" data-pg-sin="' + c + '" title="Sacar este filtro">' + txt(pgColTxt(c)) + ' ×</button>').join("") +
+    (p.length > 1 ? '<button type="button" data-pg-sin="">Sacar todos</button>' : "");
+}
+function cerrarColPg(){ const m = document.getElementById("pgCol"); if(m) m.remove(); }
+/** Debajo de su título, también si la pantalla se movió (al tildar, la lista
+    se achica). Si el título ya no se ve, se cierra. */
+function ubicarColPg(){
+  const m = document.getElementById("pgCol"); if(!m) return;
+  const b = document.querySelector('#pgCard [data-pg-col="' + m.dataset.col + '"]'), r = b && b.getBoundingClientRect();
+  if(!r || !r.width || r.bottom < 0 || r.top > innerHeight){ cerrarColPg(); return; }
+  m.style.left = Math.max(8, Math.min(r.left - 8, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = Math.max(8, Math.min(r.bottom + 6, innerHeight - m.offsetHeight - 8)) + "px";
+}
+/** El cuadrito de una columna: ordenar y tildar. */
+function abrirColPg(col){
+  const bt = document.querySelector('#pgCard [data-pg-col="' + col + '"]'), ya = document.getElementById("pgCol");
+  if(!bt || !PG.d) return;
+  if(ya && ya.dataset.col === col){ cerrarColPg(); return; }
+  cerrarColPg();
+  const m = document.createElement("div");
+  m.id = "pgCol"; m.className = "pg-col"; m.dataset.col = col;
+  m.setAttribute("role", "dialog"); m.setAttribute("aria-label", "Ordenar y filtrar por " + PG_COL[col].t);
+  document.body.appendChild(m);
+  const pintar = () => {
+    const c = PG_COL[col], ops = pgOpcionesCol(PG.antesDeCols || [], PG.cols, PG.d.hoy || pgHoy(), col), v = PG.cols[col] || [];
+    const on = asc => PG.ord && PG.ord.col === col && PG.ord.asc === asc ? ' class="on"' : '';
+    m.innerHTML = '<button type="button" data-o="asc"' + on(true) + '>↑ ' + (c.asc || "De la A a la Z") + '</button><button type="button" data-o="desc"' + on(false) + '>↓ ' + (c.desc || "De la Z a la A") + '</button>' +
+      (ops.length > 1 || v.length ? '<hr>' + ops.map((o, i) =>
+        '<label><input type="checkbox" data-i="' + i + '"' + (v.indexOf(o.k) >= 0 ? " checked" : "") + '><span>' + txt(o.n) + '</span><small>' + o.c + '</small></label>').join("") : '') +
+      // Abajo: arriba corría la lista al tildar, y el clic siguiente caía en otra.
+      (v.length ? '<hr><button type="button" data-t>Ver todos</button>' : '');
+    m.ops = ops;
+  };
+  pintar();
+  ubicarColPg();
+  m.addEventListener("click", e => {
+    const o = e.target.closest("[data-o]");
+    if(o){
+      const asc = o.dataset.o === "asc";
+      // Otra vez el mismo: vuelve al orden de siempre.
+      PG.ord = PG.ord && PG.ord.col === col && PG.ord.asc === asc ? null : { col, asc };
+      cerrarColPg(); pintarListaPg(); bt.focus(); return;
+    }
+    if(e.target.closest("[data-t]")){ delete PG.cols[col]; cerrarColPg(); pintarListaPg(); bt.focus(); }
+  });
+  m.addEventListener("change", e => {
+    const i = e.target.dataset.i; if(i == null) return;
+    const k = m.ops[+i].k, v = (PG.cols[col] || []).filter(x => x !== k);
+    if(e.target.checked) v.push(k);
+    if(v.length) PG.cols[col] = v; else delete PG.cols[col];
+    pintarListaPg(); pintar();
+    const n = m.querySelector('[data-i="' + m.ops.findIndex(x => x.k === k) + '"]'); if(n) n.focus();
+  });
+  m.querySelector("button").focus();
+}
 /* [secpg:ini] */
 /** V.0.12.152: la agenda en sus tres partes, los gastos por rubro (Internet del
     negocio y el de la casa son dos: "va a estar duplicado, quiero que me lo
@@ -25100,6 +25301,7 @@ function pintarListaPg(){
   const tb = document.getElementById("tbPg"), cnt = document.getElementById("pgCount"), tiles = document.getElementById("pgTiles");
   if(!tb) return;
   PG.grupos = [];
+  pgPintarCols();
   if(PG.error && !PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">' + txt(PG.error) + '</td></tr>'; cnt.textContent = ""; tiles.innerHTML = ""; return; }
   if(!PG.d){ tb.innerHTML = '<tr><td colspan="8" class="vacio">Cargando la agenda…</td></tr>'; cnt.textContent = ""; return; }
   const hoy = PG.d.hoy || pgHoy();
@@ -25134,6 +25336,10 @@ function pintarListaPg(){
   if(quiere === "pendiente") lista.sort((a, b) => a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0);
   else if(quiere === "pagado") lista.sort((a, b) => String(b.pagadoDia).localeCompare(String(a.pagadoDia)));
   const montoDe = p => p.estado === "pagado" && p.montoPagado != null ? p.montoPagado : p.monto;
+  // V.0.12.158: lo tildado en los títulos, y el orden.
+  PG.antesDeCols = lista;
+  const conCols = pgColsPuestas().length > 0;
+  lista = pgOrdenarCols(pgFiltrarCols(lista, PG.cols, hoy), PG.ord, hoy, montoDe);
   const suma = usd => lista.reduce((s, p) => s + ((p.moneda === "USD") === usd ? Math.round(montoDe(p) * 100) : 0), 0) / 100;
   cnt.textContent = lista.length + (lista.length === 1 ? " pago" : " pagos") + " · " + pgTot(suma(false), suma(true)) +
     (quiere === "pendiente" && PG.sit ? " · " + PG_SIT[PG.sit].toLowerCase() : "") + (PG.d.truncado ? " · hay más, no entran todos" : "");
@@ -25141,7 +25347,7 @@ function pintarListaPg(){
     const hay = todos.some(p => p.estado === "pendiente");
     const que = PG.tipo === "gasto" ? "gastos" : PG.tipo === "personal" ? "gastos personales" : PG.tipo === "pago-proveedor" ? "pagos a proveedores" : "pagos";
     const de = PG.suc ? " de " + txt(sucDe(PG.suc).n) : "";
-    tb.innerHTML = '<tr><td colspan="8" class="vacio">' + (quiere !== "pendiente" ? "Nada en los últimos 120 días." :
+    tb.innerHTML = '<tr><td colspan="8" class="vacio">' + (conCols ? "Ninguno con ese filtro: " + txt(pgColsTxt()) + "." : quiere !== "pendiente" ? "Nada en los últimos 120 días." :
       hay ? "Ninguno con ese filtro." : "No hay " + que + " agendados" + de + ". La agenda muestra lo que <b>hay que pagar</b> (con su vencimiento), para que avise." +
         (PG.tipo !== "pago-proveedor" ? " Los gastos ya pagados y anotados están en Gerencia → Cuentas y gastos (Gastos por día y por rubro)." : "") +
         " Tocá <b>Nuevo pago</b> para agendar uno.") + '</td></tr>';
@@ -25190,7 +25396,7 @@ function pintarListaPg(){
   // las que tienen algo.
   const cuantos = (n, tot, usd) => n + (n === 1 ? " pago" : " pagos") + " · " + pgTot(tot, usd);
   const secs = pgSecciones(lista, montoDe, !!PG.d.puedeTodo || lista.some(p => p.tipo === "personal"), PG.tipo)
-    .filter(s => s.n || (quiere === "pendiente" && !PG.sit && !toks.length));
+    .filter(s => s.n || (quiere === "pendiente" && !PG.sit && !toks.length && !conCols));
   // V.0.12.85: lo que se ve es lo que se baja a Excel o PDF.
   PG.grupos = secs.flatMap(s => s.grupos.map(g => ({ l: g.l, tot: g.tot, usd: g.usd, cuantos: cuantos(g.l.length, g.tot, g.usd),
     n: s.k === "gasto" ? "Gastos · " + g.n : s.k === "personal" ? "Gastos personales · " + g.n : "Pagos a proveedores" })));
@@ -25213,7 +25419,7 @@ function pintarListaPg(){
    columnas son los que busca revisarExcelPagos (src/lib/punto-pagos-reglas.ts). */
 const PG_QUE = { "pago-proveedor":"Proveedor", gasto:"Gasto", personal:"Personal" };
 const pgCuentaN = id => { const c = ((PG.d && PG.d.cuentas) || []).find(x => x.id === id); return c ? c.nombre : ""; };
-const pgVerTxt = () => PG.ver === "pagados" ? "Lo pagado (120 días)" : PG.ver === "anulados" ? "Lo anulado (120 días)" : "Lo que hay que pagar" + (PG.sit ? ": " + PG_SIT[PG.sit].toLowerCase() : "");
+const pgVerTxt = () => (PG.ver === "pagados" ? "Lo pagado (120 días)" : PG.ver === "anulados" ? "Lo anulado (120 días)" : "Lo que hay que pagar" + (PG.sit ? ": " + PG_SIT[PG.sit].toLowerCase() : "")) + (pgColsTxt() ? " · " + pgColsTxt() : "");
 function pgNadaQueBajar(){
   if(PG.grupos && PG.grupos.length) return false;
   toast("No hay pagos para exportar con ese filtro."); return true;
@@ -26550,7 +26756,7 @@ document.getElementById("pgAviso").addEventListener("click", e => {
   irAgendaPg();
 });
 function irAgendaPg(){
-  PG.ver = "pend"; PG.sit = ""; document.getElementById("pgVer").value = "pend";
+  PG.ver = "pend"; PG.sit = ""; PG.cols = {}; document.getElementById("pgVer").value = "pend";
   abrirVista("proveedores");
   setTimeout(() => { const c = document.getElementById("pgCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
 }
@@ -26675,7 +26881,21 @@ if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("messa
 });
 if("serviceWorker" in navigator && navigator.serviceWorker.startMessages) navigator.serviceWorker.startMessages();
 document.getElementById("pgNuevo").addEventListener("click", () => abrirFormPg(null));
-document.getElementById("pgVer").addEventListener("change", e => { PG.ver = e.target.value; if(PG.ver !== "pend") PG.sit = ""; pintarListaPg(); });
+document.getElementById("pgVer").addEventListener("change", e => { PG.ver = e.target.value; if(PG.ver !== "pend") PG.sit = ""; delete PG.cols.sit; pintarListaPg(); });
+document.getElementById("pgCard").addEventListener("click", e => {
+  const c = e.target.closest("[data-pg-col]"), s = e.target.closest("[data-pg-sin]");
+  if(c) abrirColPg(c.dataset.pgCol);
+  else if(s){ if(s.dataset.pgSin) delete PG.cols[s.dataset.pgSin]; else PG.cols = {}; pintarListaPg(); }
+});
+// El cuadrito se cierra tocando afuera o con Escape.
+document.addEventListener("mousedown", e => { if(!e.target.closest("#pgCol, [data-pg-col]")) cerrarColPg(); });
+document.addEventListener("keydown", e => {
+  const m = e.key === "Escape" && document.getElementById("pgCol"); if(!m) return;
+  const b = document.querySelector('[data-pg-col="' + m.dataset.col + '"]');
+  e.stopPropagation(); cerrarColPg(); if(b) b.focus();
+}, true);
+document.addEventListener("scroll", ubicarColPg, true);
+addEventListener("resize", ubicarColPg);
 document.getElementById("pgSuc").addEventListener("change", e => { PG.suc = e.target.value; pintarListaPg(); });
 document.getElementById("pgTipo").addEventListener("change", e => { PG.tipo = e.target.value; PG.sit = ""; pintarListaPg(); });
 document.getElementById("pgAvisarGen").addEventListener("change", async e => {
@@ -26695,6 +26915,7 @@ document.getElementById("pgBusca").addEventListener("input", e => { PG.busca = e
 function elegirSitPg(t){
   const k = t.dataset.pgSit;
   PG.sit = PG.ver === "pend" && PG.sit === k ? "" : k;
+  delete PG.cols.sit;
   PG.ver = "pend"; document.getElementById("pgVer").value = "pend";
   pintarListaPg();
 }

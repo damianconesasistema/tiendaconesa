@@ -68,7 +68,44 @@ export type Emisor = {
   cuit?: string;
   iibb?: string;
   inicioAct?: string;
+  /** V.0.12.158: la alícuota de Ingresos Brutos de CABA que rige ese día
+   *  (yyyy-mm-dd), si la sucursal es de ahí y Gerencia la cargó. */
+  iibbEn?: (dia: string) => { pct: number; convenio: boolean } | null;
 };
+
+/** Lo que va en el recuadro de la Ley 27.743. */
+export type Transparencia = { iva: number; iibb?: { pct: number; convenio: boolean } | null };
+
+const ANCHO_CUADRO = 222;
+/** V.0.12.158: el recuadro del "Régimen de Transparencia Fiscal al
+ *  Consumidor", abajo a la izquierda de la Factura B (RG ARCA 5614/2024: el
+ *  título, el IVA contenido y los otros impuestos nacionales). Lo que vende
+ *  Conesa no lleva impuestos internos: los otros van en cero. En CABA, además,
+ *  la alícuota de Ingresos Brutos (Res. AGIP 169/2026). Con dibujar en false
+ *  solo mide. Devuelve el alto. La factura de la tienda usa este mismo. */
+export function cuadroTransparencia(doc: PDFKit.PDFDocument, x: number, y: number, t: Transparencia, dibujar = true): number {
+  const plata = (n: number) =>
+    "$ " + n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const lineas: [string, boolean][] = [
+    ["Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)", true],
+    [`IVA Contenido: ${plata(t.iva)}`, false],
+    [`Otros Impuestos Nacionales Indirectos: ${plata(0)}`, false],
+  ];
+  if (t.iibb) {
+    lineas.push([`ALÍCUOTA ISIB CABA ${t.iibb.pct.toFixed(2).replace(".", ",")}%`, false]);
+    if (t.iibb.convenio) lineas.push(["APLICABLE SOBRE INGRESOS BRUTOS ATRIBUIDOS A CABA", false]);
+  }
+  const ancho = ANCHO_CUADRO - 12;
+  let alto = 5;
+  for (const [txt, fuerte] of lineas) {
+    doc.font(fuerte ? "Helvetica-Bold" : "Helvetica").fontSize(7);
+    if (dibujar) doc.fillColor(fuerte ? NEGRO : GRIS).text(txt, x + 6, y + alto, { width: ancho });
+    alto += doc.heightOfString(txt, { width: ancho }) + 1.5;
+  }
+  alto += 2;
+  if (dibujar) doc.rect(x, y, ANCHO_CUADRO, alto).strokeColor(BORDE).lineWidth(1).stroke();
+  return alto;
+}
 
 /** La condicion de IVA del receptor, como la manda Punto a ARCA. */
 const COND_IVA: Record<number, string> = {
@@ -628,15 +665,23 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
     const ahorro = sinIva ? Math.round((listaRenglones - netoRenglones) * 100) / 100 : descuento;
     filas.push([`Descuento ${String(pctDto).replace(".", ",")}% ya aplicado en cada artículo${sinIva ? " (sin IVA)" : ""}`, pesos(ahorro), false]);
   }
-  if (arca && letra === "B") filas.push(["IVA contenido (Ley 27.743)", pesos(arca.iva), false]);
+  // V.0.12.158: el IVA contenido va en el recuadro de la ley, a la izquierda.
+  // La alicuota de CABA, solo al consumidor final (5).
+  const ley: Transparencia | null =
+    arca && letra === "B"
+      ? { iva: arca.iva, iibb: arca.condIva === 5 && emisor.iibbEn ? emisor.iibbEn(arca.fecha) : null }
+      : null;
+  const altoLey = ley ? cuadroTransparencia(doc, M, 0, ley, false) : 0;
 
   // Lo que ocupan de verdad (cada fila 14; el total, con su raya, 27).
-  const altoTotales = filas.length * 14 + 13;
+  const altoTotales = Math.max(filas.length * 14 + 13, altoLey);
   // "Descuento 12% ya aplicado en cada articulo (sin IVA)" en una linea: en
-  // dos, la segunda caia encima de "IVA contenido (Ley 27.743)".
+  // dos, la segunda caia encima de la fila de abajo.
   const anchoEtq = 280;
   if (y + 14 + altoTotales > PIE) otraHoja(false);
   y += 14;
+  const finLey = y + altoLey;
+  if (ley) cuadroTransparencia(doc, M, y, ley);
   const tx = der - 230;
   for (const [etq, valor, fuerte] of filas) {
     if (fuerte) {
@@ -652,6 +697,7 @@ async function armarPdf(d: DocumentoGuardado, emisor: Emisor, opciones: Opciones
       .text(valor, tx + 130, y, { width: 100, align: "right" });
     y += fuerte ? 20 : 14;
   }
+  y = Math.max(y, finLey);
 
   }
 

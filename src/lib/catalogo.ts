@@ -95,6 +95,7 @@ export function paraLaVitrina(p: ArticuloEnVenta) {
     title: p.title,
     price: p.price,
     salePrice: p.salePrice,
+    iva: p.iva,
     stock: p.stock,
     category: p.category,
     subcategory: p.subcategory,

@@ -5,6 +5,7 @@ import { listaDosDePunto } from "@/lib/punto-precio-reglas";
 import { firmaValida, leerRutaQr, preciosParaElCliente } from "@/lib/punto-qr";
 import { claveQr } from "@/lib/punto-qr-clave";
 import { contextoPrecioPunto } from "@/lib/tienda-desde-punto";
+import { precioSinImpuestos } from "@/lib/transparencia-fiscal";
 
 // GET /precio/<codigo>.<firma>: la pagina que abre el QR de la etiqueta de un
 // articulo (V.0.12.59, ver src/lib/punto-qr.ts). Damián: "quiero que los
@@ -40,6 +41,7 @@ h1{font-size:21px;line-height:1.25;margin:0 0 6px}
 .precio .k small{display:block;font-size:12px;color:#8a8279;margin-top:2px}
 .precio .v{font-size:24px;font-weight:800;white-space:nowrap}
 .precio.contado .v{color:#e63020;font-size:30px}
+.sinimp{text-align:right;font-size:11.5px;color:#7a726a;margin:-8px 0 12px}
 .nota{font-size:12.5px;color:#7a726a;line-height:1.5;margin:16px 2px 0}
 .nada{font-size:16px;line-height:1.5}
 </style></head><body><main>
@@ -84,12 +86,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ clave: string 
     const [a] = aplicarAsociaciones([crudo], asoc);
     const p = preciosParaElCliente(listaDosDePunto(a, cp) ?? 0);
     if (!p) return sinPrecio(a.tit);
+    // V.0.12.158 (Ley 27.743, Res. 4/2025): el neto, en letra mas chica.
+    const neto = (n: number) =>
+      `<div class="sinimp">PRECIO SIN IMPUESTOS NACIONALES: ${pesos(precioSinImpuestos(n, crudo.iva) ?? n)}</div>`;
     const hoy = new Date().toLocaleDateString("es-AR", { day: "numeric", month: "numeric", year: "numeric", timeZone: "America/Argentina/Buenos_Aires" });
     return pagina(`<div class="card">
 <h1>${esc(a.tit)}</h1>
 <div class="cod">Código ${esc(a.cod)}</div>
 <div class="precio"><div class="k">Precio de lista<small>1 pago con tarjeta</small></div><div class="v">${pesos(p.lista)}</div></div>
+${neto(p.lista)}
 <div class="precio contado"><div class="k">Contado efectivo</div><div class="v">${pesos(p.contado)}</div></div>
+${neto(p.contado)}
 </div>
 <p class="nota">Precios de hoy, ${esc(hoy)}, con IVA incluido. Pueden cambiar sin aviso. Por otras formas de pago, consultá en el mostrador.</p>`);
   } catch {

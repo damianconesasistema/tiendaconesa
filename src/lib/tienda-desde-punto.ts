@@ -68,6 +68,8 @@ export type FilasDePunto = {
   avisos: string[];
   /** Cuantos productos de la web enganchan con Punto. */
   enganchan: number;
+  /** V.0.12.158: el % de IVA de cada articulo de Punto, por su codigo. */
+  ivas: Map<string, number>;
 };
 
 /** Una fila por producto de la web que esta en Punto y tiene precio ahi: el
@@ -93,5 +95,6 @@ export async function filasDesdePunto(): Promise<FilasDePunto> {
   if (sinPrecio) avisos.push(`${sinPrecio.toLocaleString("es-AR")} están en Punto sin Lista 2 o son combos de Punto: quedan como están (los combos de la web se arman con sus piezas).`);
   if (conOferta) avisos.push(`${conOferta.toLocaleString("es-AR")} tienen oferta (precio tachado): se les saca y quedan con la Lista 2.`);
   if (conCandado) avisos.push(`${conCandado.toLocaleString("es-AR")} tienen candado: igual toman el precio de Punto.`);
-  return { raw, avisos, enganchan: raw.length };
+  const ivas = new Map(articulos.map((a) => [a.cod.trim(), a.iva ?? 21]));
+  return { raw, avisos, enganchan: raw.length, ivas };
 }

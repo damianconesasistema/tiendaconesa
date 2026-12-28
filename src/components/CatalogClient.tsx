@@ -7,6 +7,7 @@ import { Search, Package, Tag, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { BotonesCompra } from "@/components/BotonesCompra";
+import { PrecioSinImpuestos } from "@/components/PrecioSinImpuestos";
 import { formatPrice as fmtPrice } from "@/lib/order";
 import { precioVitrina, descuentoContadoPct } from "@/lib/precios";
 import { etiquetasDe, TONOS_ETIQUETA } from "@/lib/etiquetas";
@@ -23,6 +24,8 @@ type Product = {
   title: string;
   price: number;
   salePrice: number | null;
+  /** El % de IVA que lleva el precio adentro. */
+  iva: number;
   stock: number;
   condition: string | null;
   status: string | null;
@@ -732,6 +735,7 @@ function ProductCard({ p, comisionUnPago, rubro }: { p: Product; comisionUnPago:
             <span className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
               Débito o 1 pago
             </span>
+            <PrecioSinImpuestos precio={effectivePrice} iva={p.iva} />
             <span className="mt-1 inline-flex w-fit items-center justify-center gap-1 rounded-full bg-sky-600 px-2.5 py-1 text-center text-[10px] font-black uppercase leading-[1.25] tracking-wider text-white">
               {dctoPct}% OFF por transferencia
             </span>

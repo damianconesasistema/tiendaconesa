@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import type { Emisor } from "@/lib/punto-pdf";
 import { legales } from "@/lib/legales";
+import { iibbVigente } from "@/lib/transparencia-fiscal";
+import { leerIibbCaba } from "@/lib/transparencia-guardar";
 
 // De quien es el comprobante, para el encabezado del PDF: el nombre que usa
 // Punto y la direccion y el telefono del local (tabla Branch). Lo usan el
@@ -28,7 +30,15 @@ const CNC = {
   inicioAct: "22/04/1985",
 };
 
+/** El encabezado del papel y, en CABA, la alicuota de Ingresos Brutos que va
+ *  en la Factura B (V.0.12.158). */
 export async function emisorDe(sucursal: string): Promise<Emisor> {
+  const [e, iibb] = await Promise.all([datosDelEmisor(sucursal), leerIibbCaba().catch(() => null)]);
+  const lista = iibb?.[sucursal];
+  return lista ? { ...e, iibbEn: (dia) => iibbVigente(lista, dia) } : e;
+}
+
+async function datosDelEmisor(sucursal: string): Promise<Emisor> {
   const nombre = NOMBRE[sucursal] ?? "SANITARIOS CONESA";
   try {
     const b = await prisma.branch.findUnique({

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.157";
+export const APP_VERSION = "V.0.12.158";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.158",
+    date: "2026-12-28",
+    changes: [
+      "Ley 27.743 (transparencia fiscal): la Factura B y sus notas llevan abajo a la izquierda el recuadro que pide ARCA, con el IVA contenido y los otros impuestos nacionales. En Punto y en la tienda.",
+      "La tienda y la página del código QR muestran, abajo de cada precio y en letra más chica, el PRECIO SIN IMPUESTOS NACIONALES. Sale con el IVA que cada artículo tiene en Punto; los precios no cambian.",
+      "Gerencia, Contable: se puede cargar la alícuota de Ingresos Brutos de CABA que la Ciudad pide en la Factura B desde el 1/1/2027. La dice el contador; sin cargar, no se imprime nada.",
+      "Agenda de pagos: los títulos de las columnas ordenan y filtran. Tocando Forma se tilda, por ejemplo, eCheq y quedan solo esos, con su total. También por mes, a quién, quién paga, moneda y situación. El Excel, el calendario y el PDF bajan lo filtrado.",
+    ],
+  },
   {
     version: "V.0.12.157",
     date: "2026-12-28",

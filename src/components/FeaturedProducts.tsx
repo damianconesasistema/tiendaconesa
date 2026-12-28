@@ -10,6 +10,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { Package, ArrowRight, Tag } from "lucide-react";
 import { UltimoEnStock } from "@/components/UltimoEnStock";
+import { PrecioSinImpuestos } from "@/components/PrecioSinImpuestos";
 import { formatPrice } from "@/lib/order";
 import { precioVitrina, descuentoContadoPct } from "@/lib/precios";
 
@@ -18,6 +19,8 @@ type Product = {
   title: string;
   price: number;
   salePrice: number | null;
+  /** El % de IVA que lleva el precio adentro. */
+  iva: number;
   category: string;
   imageUrl: string | null;
   stock: number;
@@ -217,6 +220,7 @@ function FeaturedCard({
             <span className="text-[10px] uppercase tracking-wider text-[var(--muted)]">
               Débito o 1 pago
             </span>
+            <PrecioSinImpuestos precio={effectivePrice} iva={p.iva} />
             {/* Contado destacado en celeste */}
             {dctoPct > 0 && (
               <span className="mt-1 inline-flex w-fit items-center justify-center gap-1 rounded-full bg-sky-600 px-2.5 py-1 text-center text-[10px] font-black uppercase leading-[1.25] tracking-wider text-white">

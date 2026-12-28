@@ -55,6 +55,7 @@ export async function POST(req: Request) {
           imageUrl: p.imageUrl,
           // El mismo precio que muestra el catalogo
           precio: precioVitrina(contado, recargos.unPago),
+          iva: p.iva,
           motivo: s.motivo,
         };
       }),

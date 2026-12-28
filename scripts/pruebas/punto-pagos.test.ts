@@ -525,6 +525,48 @@ test("V.0.12.152: la agenda va en tres partes: proveedores, gastos del negocio (
   assert.deepEqual(partes(l, (p) => p.monto, true, "personal").map((s) => s.k), ["personal"]);
 });
 
+test("V.0.12.158: los títulos de la agenda filtran (todos los eCheq) y ordenan", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[colpg:ini\] \*\/([\s\S]*?)\/\* \[colpg:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [colpg]");
+  type P = { id: string; proveedor: string; concepto?: string; vence: string; forma: string; sucursal: string; monto: number; moneda?: string; estado: string };
+  type F = {
+    filtrar: (l: P[], cols: Record<string, string[]>, hoy: string, salvo?: string) => P[];
+    opciones: (l: P[], cols: Record<string, string[]>, hoy: string, col: string) => { k: string; n: string; c: number }[];
+    ordenar: (l: P[], ord: { col: string; asc: boolean } | null, hoy: string, montoDe: (p: P) => number) => P[];
+  };
+  const f = new Function("COLL_ES", "plano", "sucDe", "PG_FORMAS", "PG_SIT", "pgSituacion",
+    `${m[1].replace(/\\\\/g, "\\")}; return { filtrar: pgFiltrarCols, opciones: pgOpcionesCol, ordenar: pgOrdenarCols };`)(
+    new Intl.Collator("es"), (s: string) => String(s).toLowerCase(), (id: string) => ({ n: id === "tsl" ? "Sucursal A" : "Sucursal B" }),
+    { "": "Sin decir", transferencia: "Transferencia", echeq: "eCheq" }, { vencido: "Vencidos", hoy: "Vencen hoy", pronto: "Por vencer", despues: "Más adelante" },
+    (p: P, hoy: string) => (p.vence < hoy ? "vencido" : "despues")) as F;
+  const p = (id: string, x: Partial<P>): P => ({ id, proveedor: "Prov " + id, vence: "2026-12-30", forma: "echeq", sucursal: "tsl", monto: 100, estado: "pendiente", ...x });
+  const l = [
+    p("a", { vence: "2026-12-09", monto: 300, concepto: "zeta" }), p("b", { forma: "transferencia", sucursal: "srl" }), p("c", { vence: "2027-01-04", monto: 200, concepto: "alfa" }),
+    p("d", { vence: "2027-01-10", forma: "", moneda: "USD", monto: 5 }),
+  ];
+  const HOY = "2026-12-28", ids = (x: P[]) => x.map((y) => y.id).join(""), monto = (x: P) => x.monto;
+  assert.equal(ids(f.filtrar(l, { forma: ["echeq"] }, HOY)), "ac");
+  assert.equal(ids(f.filtrar(l, { forma: ["echeq", "transferencia"] }, HOY)), "abc");
+  assert.equal(ids(f.filtrar(l, { forma: ["echeq"], sit: ["vencido"] }, HOY)), "a");
+  assert.equal(ids(f.filtrar(l, {}, HOY)), "abcd");
+  // Cada opción con cuántos hay, contando lo filtrado en las otras columnas.
+  assert.deepEqual(f.opciones(l, {}, HOY, "forma").map((o) => [o.n, o.c]), [["eCheq", 2], ["Sin decir", 1], ["Transferencia", 1]]);
+  assert.deepEqual(f.opciones(l, { paga: ["srl"] }, HOY, "forma").map((o) => [o.n, o.c]), [["Transferencia", 1]]);
+  // Lo tildado se sigue viendo aunque quede en cero, para poder destildarlo.
+  assert.deepEqual(f.opciones(l, { paga: ["srl"], forma: ["echeq"] }, HOY, "forma").map((o) => [o.n, o.c]), [["eCheq", 0], ["Transferencia", 1]]);
+  assert.deepEqual(f.opciones(l, {}, HOY, "vence").map((o) => [o.n, o.c]), [["Diciembre 2026", 2], ["Enero 2027", 2]]);
+  assert.deepEqual(f.opciones(l, {}, HOY, "concepto"), []);
+  // Ordenar: los del mismo tipo juntos, y entre ellos como estaban (por fecha).
+  assert.equal(ids(f.ordenar(l, { col: "forma", asc: true }, HOY, monto)), "acdb");
+  assert.equal(ids(f.ordenar(l, { col: "monto", asc: true }, HOY, monto)), "bcad");
+  assert.equal(ids(f.ordenar(l, { col: "vence", asc: false }, HOY, monto)), "dcba");
+  // Sin concepto, al final para los dos lados.
+  assert.equal(ids(f.ordenar(l, { col: "concepto", asc: true }, HOY, monto)), "cabd");
+  assert.equal(ids(f.ordenar(l, { col: "concepto", asc: false }, HOY, monto)), "acbd");
+  assert.equal(ids(f.ordenar(l, null, HOY, monto)), "abcd");
+});
+
 test("V.0.12.152: el Internet de la casa es un gasto personal con su rubro, aparte del Internet del negocio", () => {
   const base = { idLocal: "carga-123456", proveedor: "Internet (prueba)", sucursal: "tsl", monto: 100, vence: "2027-01-10", rubro: "Internet y teléfono" };
   const casa = limpiarPedidoPago({ ...base, tipo: "personal" }), negocio = limpiarPedidoPago({ ...base, tipo: "gasto" });

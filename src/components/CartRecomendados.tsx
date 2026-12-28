@@ -8,6 +8,7 @@ import { ShoppingCart, Check, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart";
 import { opcionesDe } from "@/lib/etiquetas";
+import { PrecioSinImpuestos } from "@/components/PrecioSinImpuestos";
 import { formatPrice } from "@/lib/order";
 
 // "Completá tu compra": le ofrece lo que combina con lo que ya tiene.
@@ -20,6 +21,8 @@ type Rec = {
   category: string;
   imageUrl: string | null;
   precio: number;
+  /** El % de IVA que lleva el precio adentro. */
+  iva: number;
   motivo: string;
 };
 
@@ -100,6 +103,7 @@ export function CartRecomendados() {
               <div className="mt-auto">
                 <div className="mt-2 font-display text-base font-black">
                   {formatPrice(r.precio)}
+                  <PrecioSinImpuestos precio={r.precio} iva={r.iva} />
                 </div>
                 <button
                   type="button"

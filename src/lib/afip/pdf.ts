@@ -9,8 +9,10 @@ import {
   letraComprobante,
   nombreComprobante,
   numeroFormateado,
+  partirIva,
 } from "@/lib/afip/factura";
 import { pngQr } from "@/lib/afip/qr";
+import { cuadroTransparencia } from "@/lib/punto-pdf";
 
 // PDF de la factura.
 //
@@ -53,6 +55,8 @@ export type DatosFactura = {
   items: ItemFactura[];
   /** Número de pedido de la tienda, para poder cruzarlo. */
   orderNumber: number;
+  /** V.0.12.158: la alícuota de Ingresos Brutos de CABA del día, si va. */
+  iibb?: { pct: number; convenio: boolean } | null;
   /** Solo en notas de crédito: la factura que se está anulando. */
   asociado?: { tipo: number; numero: string; fecha: Date };
 };
@@ -329,12 +333,17 @@ export async function generarFacturaPdf(f: DatosFactura): Promise<Buffer> {
     y += fuerte ? 20 : 14;
   };
 
-  // En la Factura B el IVA NO se discrimina: el precio que ve el consumidor
-  // ya lo lleva adentro. En la A sí, porque el comprador lo computa.
+  // En la Factura B el precio que ve el consumidor ya lleva el IVA adentro: va
+  // en el recuadro de la Ley 27.743, a la izquierda (V.0.12.158). En la A se
+  // discrimina, porque el comprador lo computa.
   if (letraComprobante(f.cbteTipo) === "A") {
     linea("Neto gravado", pesos(f.neto));
     linea("IVA 21%", pesos(f.iva));
   } else {
+    // El pedido guarda el IVA en pesos enteros; el que autorizó ARCA tiene
+    // centavos y sale de la misma cuenta (partirIva).
+    const { iva } = partirIva(f.total);
+    cuadroTransparencia(doc, M, y, { iva: Math.round(iva) === f.iva ? iva : f.iva, iibb: f.iibb });
     linea("Subtotal", pesos(f.total));
   }
   doc.moveTo(tx, y).lineTo(W - M, y).strokeColor(BORDE).stroke();

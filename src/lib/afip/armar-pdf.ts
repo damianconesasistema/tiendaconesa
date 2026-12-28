@@ -2,6 +2,8 @@ import { prisma } from "@/lib/db";
 import { DOC } from "@/lib/afip/config";
 import { numeroFormateado } from "@/lib/afip/factura";
 import { generarFacturaPdf } from "@/lib/afip/pdf";
+import { iibbVigente } from "@/lib/transparencia-fiscal";
+import { leerIibbCaba } from "@/lib/transparencia-guardar";
 
 // Arma el PDF de un comprobante (factura o nota de crédito) a partir de lo
 // guardado en el pedido.
@@ -50,7 +52,7 @@ export async function pdfDeComprobante(
 ): Promise<{ pdf: Buffer; nombre: string } | { error: string }> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { customer: true, items: { include: { product: true } } },
+    include: { customer: true, items: { include: { product: true } }, branch: { select: { slug: true } } },
   });
   if (!order) return { error: "Pedido inexistente" };
 
@@ -70,7 +72,12 @@ export async function pdfDeComprobante(
 
   const dni = (order.customer.dni || "").replace(/\D/g, "");
 
+  // V.0.12.158: los pedidos de Buenos Aires los factura CONESA SRL, en CABA.
+  const caba = order.branch?.slug === "bsas" ? await leerIibbCaba().catch(() => null) : null;
+  const dia = fecha.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+
   const pdf = await generarFacturaPdf({
+    iibb: caba ? iibbVigente(caba.srl, dia) : null,
     cbteTipo,
     ptoVta: order.ptoVta,
     cbteNro,

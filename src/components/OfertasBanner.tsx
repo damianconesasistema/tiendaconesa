@@ -5,6 +5,7 @@ import { Tag, ArrowRight } from "lucide-react";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { WhatsAppLink } from "@/components/WhatsAppLink";
 import { precioVitrina } from "@/lib/precios";
+import { PrecioSinImpuestos } from "@/components/PrecioSinImpuestos";
 import { formatPrice } from "@/lib/order";
 
 // Banner de ofertas para la home.
@@ -22,6 +23,8 @@ type Oferta = {
   title: string;
   price: number;
   salePrice: number | null;
+  /** El % de IVA que lleva el precio adentro. */
+  iva: number;
   category: string;
   imageUrl: string | null;
 };
@@ -145,6 +148,7 @@ export function OfertasBanner({
                   {formatPrice(
                     precioVitrina(p.salePrice ?? p.price, comisionUnPago),
                   )}
+                  <PrecioSinImpuestos precio={precioVitrina(p.salePrice ?? p.price, comisionUnPago)} iva={p.iva} />
                 </div>
               </div>
             </Link>

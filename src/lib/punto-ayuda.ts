@@ -504,6 +504,7 @@ export const AYUDA: TemaAyuda[] = [
       "Si se paga con **eCheq** o **cheque**, elegilo en **Cómo se paga** y poné el **N°**. En cuotas hay un casillero para cada uno. Si todavía no lo tenés, se carga después con **Editar**.",
       "Si es un **gasto** (alquiler, luz, impuestos), en **Qué es** elegí Gasto del negocio: **A quién se paga** muestra la lista de los gastos, aparte de los proveedores. Si no está, escribilo y queda agregado.",
       "Si el rubro de un gasto no está en la lista, Gerencia elige **+ Agregar un rubro…** y lo escribe: queda para la próxima.",
+      "Para ver solo un tipo de pago, tocá el título de la columna: en **Forma** tildá **eCheq** y quedan solo esos, con su total. También se filtra por mes, a quién, quién paga, moneda y situación, y se ordena. El filtro queda escrito al lado del buscador: tocalo para sacarlo.",
       "Para bajar la agenda: **Excel** (se puede corregir y volver a subir con Subir Excel), **Calendario** (un Excel con una hoja por mes, cada pago en su día, y la solapa Total con la suma de todos los meses) o **PDF**.",
       "Para adjuntar la factura a un pago: en ese renglón, **Facturas** y **Subir factura** (PDF o foto). Queda guardada en el proveedor y unida al pago.",
       "Si la deuda es en dólares, en **Moneda** elegí **Dólares** y poné el monto en dólares. Los totales de pesos y de dólares van aparte.",
@@ -619,6 +620,22 @@ export const AYUDA: TemaAyuda[] = [
     ],
     ojo: ["Todas las ventas es el archivo de la casa; al contador va el Libro IVA Ventas."],
     capturas: [cap("contador.jpg", "Para el contador: un archivo por cada cosa.")],
+  },
+  {
+    id: "transparencia-fiscal",
+    grupo: "Reportes",
+    titulo: "La Ley 27.743 en la Factura B",
+    resumen: "El recuadro con el IVA contenido, y la alícuota de Ingresos Brutos de CABA.",
+    palabras: ["transparencia fiscal", "27.743", "iva contenido", "ingresos brutos", "iibb", "alicuota", "caba", "agip"],
+    permisos: ["cuentas"],
+    pasos: [
+      "La **Factura B** lleva sola, abajo a la izquierda, el recuadro **Régimen de Transparencia Fiscal al Consumidor** con el IVA contenido. No hay que hacer nada.",
+      "Para las de Buenos Aires, la Ciudad pide además la **alícuota de Ingresos Brutos** desde el 1/1/2027: pedísela al contador.",
+      "En **Gerencia**, solapa **Contable**, **Ingresos Brutos de CABA en la Factura B**: elegí la razón social, poné la alícuota, desde qué fecha y si es Convenio Multilateral. **Guardar la alícuota**.",
+      "Si cambia, cargá la nueva con su fecha: las facturas de antes conservan la que tenían.",
+    ],
+    ojo: ["Sin alícuota cargada, no se imprime nada de Ingresos Brutos.", "Traslasierra no la lleva: es de la Ciudad."],
+    capturas: [],
   },
 
   // -------------------------------------------------------------- Usuarios
