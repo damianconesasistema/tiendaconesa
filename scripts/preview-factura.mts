@@ -1,18 +1,27 @@
 // Genera una factura de ejemplo para mirar el diseño sin tener que emitir
 // un comprobante real. Se corre con:  npx tsx scripts/preview-factura.mts
 
+import { alicuotasDe } from "../src/lib/afip/alicuotas";
 import { generarFacturaPdf } from "../src/lib/afip/pdf";
 import fs from "node:fs";
 
 const pdf = await generarFacturaPdf({
+  emisor: {
+    nombre: "SANITARIOS CONESA",
+    razonSocial: "EMPRESA DE EJEMPLO SRL",
+    direccion: "Calle de Ejemplo 123, Ciudad",
+    telefono: "11 5555-5555",
+    cuit: "30-00000000-0",
+    iibb: "000-000000-0",
+    inicioAct: "01/01/2000",
+  },
   cbteTipo: 6,
   ptoVta: 6,
   cbteNro: 1,
   fecha: new Date(),
   cae: "76543210987654",
   caeVto: new Date(Date.now() + 10 * 864e5),
-  neto: 252892.56,
-  iva: 53107.44,
+  alicuotas: alicuotasDe([], 306000),
   total: 306000,
   comprador: {
     nombre: "JUAN PEREZ",

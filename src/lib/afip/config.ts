@@ -58,9 +58,8 @@ export const DOC = {
   CONSUMIDOR_FINAL: 99,
 } as const;
 
-/** Id 5 = 21%, que es la alícuota de todo lo que vende la tienda. */
+/** Id 5 = 21%, la general. Las otras están en alicuotas.ts. */
 export const IVA_21 = 5;
-export const IVA_PCT = 0.21;
 
 // --------------------------------------------- una sucursal, un certificado
 //

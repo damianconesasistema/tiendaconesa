@@ -7,8 +7,10 @@ import {
   puntoVenta,
   variableDe,
 } from "@/lib/afip/config";
-import { partirIva, tipoDeComprobante } from "@/lib/afip/factura";
+import { alicuotasDelPedido, alicuotasGuardadas, sumaDe } from "@/lib/afip/alicuotas";
+import { tipoDeComprobante } from "@/lib/afip/factura";
 import { solicitarCae } from "@/lib/afip/wsfe";
+import { skuDelRenglon } from "@/lib/sku";
 
 // Emite la factura de un pedido y guarda el resultado.
 //
@@ -79,10 +81,22 @@ function cuitQueNoEs(
   );
 }
 
+/** El IVA de los articulos escritos a mano al cambiarlos (V.0.12.159): siguen
+ *  colgados de la ficha del que reemplazaron, que puede tener otro. Es el de su
+ *  codigo en Punto; si no tiene codigo o no esta, el general. */
+async function ivasDeLosEscritosAMano(codigos: string[]): Promise<Map<string, number>> {
+  if (!codigos.length) return new Map();
+  const { leerArticulos } = await import("@/lib/punto-articulos");
+  const { articulos } = await leerArticulos();
+  return new Map(
+    articulos.filter((a) => a && !a.eliminado && codigos.includes(a.cod.trim())).map((a) => [a.cod.trim(), a.iva ?? 21]),
+  );
+}
+
 export async function emitirFactura(orderId: string): Promise<ResultadoFactura> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { customer: true, items: true, branch: true },
+    include: { customer: true, items: { include: { product: true } }, branch: true },
   });
   if (!order) return { ok: false, error: "El pedido no existe" };
   if (order.cae)
@@ -115,7 +129,26 @@ export async function emitirFactura(orderId: string): Promise<ResultadoFactura> 
   const { cbteTipo, docTipo, docNro } = tipoDeComprobante({
     dni: order.customer.dni,
   });
-  const { neto, iva } = partirIva(order.total);
+  // El IVA de cada articulo (V.0.12.159), no todo al 21 %.
+  let aMano: Map<string, number>;
+  try {
+    aMano = await ivasDeLosEscritosAMano(order.items.flatMap((i) => i.skuManual?.trim() || []));
+  } catch {
+    return { ok: false, error: "No pude leer de Punto el IVA del artículo escrito a mano. No se emitió nada: probá de nuevo." };
+  }
+  const alicuotas = alicuotasDelPedido({
+    total: order.total,
+    shippingCost: order.shippingCost,
+    items: order.items.map((i) => ({
+      codigo: skuDelRenglon(i),
+      title: i.title,
+      qty: i.qty,
+      price: i.price,
+      iva: i.skuManual != null ? (aMano.get(i.skuManual.trim()) ?? 21) : i.product.iva,
+    })),
+  });
+  if ("error" in alicuotas) return { ok: false, error: alicuotas.error };
+  const { neto, iva } = sumaDe(alicuotas);
   const ptoVta = puntoVenta(sucursal);
 
   let autorizacion;
@@ -129,6 +162,7 @@ export async function emitirFactura(orderId: string): Promise<ResultadoFactura> 
       neto,
       iva,
       total: order.total,
+      alicuotas,
     });
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -145,6 +179,7 @@ export async function emitirFactura(orderId: string): Promise<ResultadoFactura> 
       facturadoAt: new Date(),
       facturaNeto: Math.round(neto),
       facturaIva: Math.round(iva),
+      facturaAlicuotas: JSON.stringify(alicuotas),
       afipRaw: autorizacion.raw.slice(0, 8000),
     },
   });
@@ -200,7 +235,9 @@ export async function emitirNotaCredito(
   const ncTipo =
     order.cbteTipo === CBTE.FACTURA_A ? CBTE.NOTA_CREDITO_A : CBTE.NOTA_CREDITO_B;
   const { docTipo, docNro } = tipoDeComprobante({ dni: order.customer.dni });
-  const { neto, iva } = partirIva(order.total);
+  // Con el mismo IVA de la factura que anula.
+  const alicuotas = alicuotasGuardadas(order.facturaAlicuotas, order.total);
+  const { neto, iva } = sumaDe(alicuotas);
 
   let autorizacion;
   try {
@@ -213,6 +250,7 @@ export async function emitirNotaCredito(
       neto,
       iva,
       total: order.total,
+      alicuotas,
       asociado: {
         cbteTipo: order.cbteTipo,
         ptoVta: order.ptoVta,

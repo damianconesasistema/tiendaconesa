@@ -1,4 +1,4 @@
-import { CBTE, DOC, IVA_PCT } from "@/lib/afip/config";
+import { CBTE, DOC } from "@/lib/afip/config";
 
 // Traduce un pedido de la tienda a lo que espera ARCA.
 //
@@ -10,13 +10,8 @@ import { CBTE, DOC, IVA_PCT } from "@/lib/afip/config";
 //
 // Se redondea a 2 decimales y el IVA se calcula por diferencia, nunca
 // multiplicando: si se redondean los dos por separado, la suma puede dar un
-// centavo distinto del total y ARCA rechaza el comprobante.
-
-export function partirIva(total: number): { neto: number; iva: number } {
-  const neto = Math.round((total / (1 + IVA_PCT)) * 100) / 100;
-  const iva = Math.round((total - neto) * 100) / 100;
-  return { neto, iva };
-}
+// centavo distinto del total y ARCA rechaza el comprobante. La cuenta, con el
+// IVA de cada articulo, esta en src/lib/afip/alicuotas.ts.
 
 export type DatosComprador = {
   dni?: string | null;

@@ -2,17 +2,16 @@ import path from "node:path";
 import fs from "node:fs";
 import PDFDocument from "pdfkit";
 import { business } from "@/lib/business";
-import { legales } from "@/lib/legales";
 import { esProduccion } from "@/lib/afip/config";
 import {
   codigoComprobante,
   letraComprobante,
   nombreComprobante,
   numeroFormateado,
-  partirIva,
 } from "@/lib/afip/factura";
+import { type Alicuota, sumaDe } from "@/lib/afip/alicuotas";
 import { pngQr } from "@/lib/afip/qr";
-import { cuadroTransparencia } from "@/lib/punto-pdf";
+import { type Emisor, cuadroTransparencia } from "@/lib/punto-pdf";
 
 // PDF de la factura.
 //
@@ -36,14 +35,16 @@ export type ItemFactura = {
 };
 
 export type DatosFactura = {
+  /** Quien factura: el encabezado, el CUIT y el QR (V.0.12.159). */
+  emisor: Emisor;
   cbteTipo: number;
   ptoVta: number;
   cbteNro: number;
   fecha: Date;
   cae: string;
   caeVto: Date;
-  neto: number;
-  iva: number;
+  /** El IVA que autorizo ARCA, por alicuota. */
+  alicuotas: Alicuota[];
   total: number;
   comprador: {
     nombre: string;
@@ -127,13 +128,11 @@ export async function generarFacturaPdf(f: DatosFactura): Promise<Buffer> {
   // cargados simplemente no se imprimen: una factura con un dato inventado
   // es peor que una sin el dato.
   const datosEmisor = [
-    legales.razonSocial || business.name,
-    `${business.address.street}, ${business.address.city}`,
-    `Tel: ${business.phone.display}`,
-    legales.ingresosBrutos ? `Ingresos Brutos: ${legales.ingresosBrutos}` : "",
-    legales.inicioActividades
-      ? `Inicio de actividades: ${legales.inicioActividades}`
-      : "",
+    f.emisor.razonSocial || f.emisor.nombre,
+    f.emisor.direccion ?? "",
+    f.emisor.telefono ? `Tel: ${f.emisor.telefono}` : "",
+    f.emisor.iibb ? `Ingresos Brutos: ${f.emisor.iibb}` : "",
+    f.emisor.inicioAct ? `Inicio de actividades: ${f.emisor.inicioAct}` : "",
   ].filter(Boolean);
 
   doc
@@ -168,7 +167,7 @@ export async function generarFacturaPdf(f: DatosFactura): Promise<Buffer> {
     .fillColor(GRIS)
     .fontSize(8)
     .text(`Fecha de emisión: ${fechaCorta(f.fecha)}`, dx, topeCaja + 54)
-    .text(`CUIT: ${legales.cuit || "-"}`, dx, topeCaja + 66)
+    .text(`CUIT: ${f.emisor.cuit || "-"}`, dx, topeCaja + 66)
     .text("Condición frente al IVA: Responsable Inscripto", dx, topeCaja + 78);
 
   // Recuadro de la letra, encima de todo
@@ -203,7 +202,7 @@ export async function generarFacturaPdf(f: DatosFactura): Promise<Buffer> {
     .font("Helvetica-Bold")
     .fontSize(9)
     .text(
-      `TIENDA ONLINE · ${legales.cuit ? "conesa.com.ar" : business.name}`,
+      "TIENDA ONLINE · conesa.com.ar",
       M + 12,
       y + 8,
     );
@@ -337,13 +336,10 @@ export async function generarFacturaPdf(f: DatosFactura): Promise<Buffer> {
   // en el recuadro de la Ley 27.743, a la izquierda (V.0.12.158). En la A se
   // discrimina, porque el comprador lo computa.
   if (letraComprobante(f.cbteTipo) === "A") {
-    linea("Neto gravado", pesos(f.neto));
-    linea("IVA 21%", pesos(f.iva));
+    linea("Neto gravado", pesos(sumaDe(f.alicuotas).neto));
+    for (const a of f.alicuotas) linea(`IVA ${String(a.pct).replace(".", ",")}%`, pesos(a.importe));
   } else {
-    // El pedido guarda el IVA en pesos enteros; el que autorizó ARCA tiene
-    // centavos y sale de la misma cuenta (partirIva).
-    const { iva } = partirIva(f.total);
-    cuadroTransparencia(doc, M, y, { iva: Math.round(iva) === f.iva ? iva : f.iva, iibb: f.iibb });
+    cuadroTransparencia(doc, M, y, { iva: sumaDe(f.alicuotas).iva, iibb: f.iibb });
     linea("Subtotal", pesos(f.total));
   }
   doc.moveTo(tx, y).lineTo(W - M, y).strokeColor(BORDE).stroke();
@@ -356,7 +352,7 @@ export async function generarFacturaPdf(f: DatosFactura): Promise<Buffer> {
 
   const qr = await pngQr({
     fecha: f.fecha,
-    cuit: (legales.cuit || "").replace(/\D/g, ""),
+    cuit: (f.emisor.cuit || "").replace(/\D/g, ""),
     ptoVta: f.ptoVta,
     tipoCmp: f.cbteTipo,
     nroCmp: f.cbteNro,

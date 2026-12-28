@@ -214,7 +214,10 @@ model Order {
   caeVto      DateTime? // vencimiento del CAE
   facturadoAt DateTime? // cuando se emitio
   facturaNeto Int? // neto gravado en pesos (sin IVA)
-  facturaIva  Int? // IVA 21% en pesos
+  facturaIva  Int? // IVA en pesos
+  // El IVA por alicuota que autorizo ARCA (JSON, src/lib/afip/alicuotas.ts,
+  // migracion 93). Vacio en las de antes: fueron todas al 21 %.
+  facturaAlicuotas String?
   afipRaw     String? // respuesta cruda de ARCA (debug y respaldo)
 
   // --- Nota de credito (anulacion de la factura de arriba) ---

@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { afipClavePropia, afipConfigurado, cuitSiHay, puntoVenta } from "@/lib/afip/config";
 import { consultarComprobante, solicitarCae, ultimoAutorizado } from "@/lib/afip/wsfe";
+import { type Alicuota, alicuotasDe, sumaDe } from "@/lib/afip/alicuotas";
 import { confArcaDe, esLaMisma } from "@/lib/punto-arca-sucursales";
 
 // Las facturas de Punto con CAE de ARCA (V.0.99.98).
@@ -47,11 +48,6 @@ const TIPO_CBTE: Record<string, Record<string, number>> = {
   "nota-credito": { A: 3, B: 8 },
 };
 
-/** La alicuota de IVA en ARCA: 3 = 0 %, 4 = 10,5 %, 5 = 21 %, 6 = 27 %. */
-const ID_IVA: Record<string, number> = { "0": 3, "10.5": 4, "21": 5, "27": 6 };
-
-export type Alicuota = { id: number; pct: number; base: number; importe: number };
-
 /** Lo que ARCA autorizo, guardado en datos.arca del comprobante. */
 export type ArcaPunto = {
   cae: string;
@@ -73,7 +69,6 @@ export type ArcaPunto = {
   observaciones?: string[];
 };
 
-const red2 = (n: number) => Math.round(n * 100) / 100;
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
@@ -89,30 +84,6 @@ export function arcaDe(datos: unknown): ArcaPunto | null {
   if (!a || typeof a !== "object") return null;
   const o = a as ArcaPunto;
   return typeof o.cae === "string" && o.cae && Number.isInteger(o.cbteNro) ? o : null;
-}
-
-/** El total partido en neto e IVA por alicuota, en proporcion a lo que pesa
- *  cada una en los renglones (el descuento y el recargo de la forma de pago se
- *  reparten igual). El IVA sale por diferencia y lo que sobra de redondear va
- *  a la ultima: la suma da justo el total, si no ARCA lo rechaza. */
-export function alicuotasDe(renglones: Array<{ cant: number; contado: number; iva: number }>, total: number): Alicuota[] {
-  const peso = new Map<number, number>();
-  for (const r of renglones) {
-    const pct = ID_IVA[String(r.iva)] ? Number(r.iva) : 21;
-    peso.set(pct, (peso.get(pct) ?? 0) + (Number(r.contado) || 0) * (Number(r.cant) || 0));
-  }
-  const todo = [...peso.values()].reduce((a, b) => a + b, 0);
-  const pcts = todo > 0 ? [...peso.keys()].filter((p) => (peso.get(p) ?? 0) > 0).sort((a, b) => b - a) : [21];
-  let resto = Math.round(total * 100);
-  const out: Alicuota[] = [];
-  pcts.forEach((pct, i) => {
-    const centavos = i === pcts.length - 1 ? resto : Math.round((total * 100 * (peso.get(pct) ?? 0)) / (todo || 1));
-    resto -= centavos;
-    const t = centavos / 100;
-    const base = red2(t / (1 + pct / 100));
-    out.push({ id: ID_IVA[String(pct)], pct, base, importe: red2(t - base) });
-  });
-  return out.filter((a) => a.base !== 0 || a.importe !== 0);
 }
 
 /** Con que documento y condicion de IVA va el cliente. */
@@ -215,8 +186,7 @@ export async function caeParaPunto(
   const rec = receptorDe(p.letra, p.cliente);
   if ("error" in rec) return rec;
   const alicuotas = alicuotasDe(p.renglones, p.total);
-  const neto = red2(alicuotas.reduce((a, x) => a + x.base, 0));
-  const iva = red2(alicuotas.reduce((a, x) => a + x.importe, 0));
+  const { neto, iva } = sumaDe(alicuotas);
 
   await bloquearArca(tx, cuit, pv, cbteTipo);
   // Con el lock tomado: si el mismo comprobante (la misma marca) se guardo

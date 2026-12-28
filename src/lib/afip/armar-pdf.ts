@@ -2,8 +2,8 @@ import { prisma } from "@/lib/db";
 import { DOC } from "@/lib/afip/config";
 import { numeroFormateado } from "@/lib/afip/factura";
 import { generarFacturaPdf } from "@/lib/afip/pdf";
-import { iibbVigente } from "@/lib/transparencia-fiscal";
-import { leerIibbCaba } from "@/lib/transparencia-guardar";
+import { alicuotasGuardadas } from "@/lib/afip/alicuotas";
+import { emisorDelPedido } from "@/lib/afip/emisor-pedido";
 
 // Arma el PDF de un comprobante (factura o nota de crédito) a partir de lo
 // guardado en el pedido.
@@ -27,11 +27,14 @@ export function renglonesDelPedido(order: {
     title: string;
     qty: number;
     price: number;
+    skuManual?: string | null;
     product: { sku: string | null; itemId: string } | null;
   }[];
 }): { codigo: string; titulo: string; qty: number; precio: number }[] {
   const renglones = order.items.map((it) => ({
-    codigo: it.product?.sku || it.product?.itemId || "-",
+    // El que se escribio a mano al cambiarlo sigue colgado de la ficha del
+    // articulo de antes: su codigo es el que se escribio.
+    codigo: it.skuManual != null ? it.skuManual.trim() || "-" : it.product?.sku || it.product?.itemId || "-",
     titulo: it.title,
     qty: it.qty,
     precio: it.price,
@@ -72,20 +75,21 @@ export async function pdfDeComprobante(
 
   const dni = (order.customer.dni || "").replace(/\D/g, "");
 
-  // V.0.12.158: los pedidos de Buenos Aires los factura CONESA SRL, en CABA.
-  const caba = order.branch?.slug === "bsas" ? await leerIibbCaba().catch(() => null) : null;
+  // V.0.12.159: los datos de quien la emitio (los pedidos de Buenos Aires los
+  // factura CONESA SRL), con su alicuota de Ingresos Brutos de CABA si tiene.
+  const emisor = await emisorDelPedido(order.branch?.slug, esNc ? order.ncRaw : order.afipRaw);
   const dia = fecha.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
 
   const pdf = await generarFacturaPdf({
-    iibb: caba ? iibbVigente(caba.srl, dia) : null,
+    emisor,
+    iibb: emisor.iibbEn?.(dia) ?? null,
     cbteTipo,
     ptoVta: order.ptoVta,
     cbteNro,
     fecha,
     cae,
     caeVto: caeVto ?? new Date(),
-    neto: order.facturaNeto ?? 0,
-    iva: order.facturaIva ?? 0,
+    alicuotas: alicuotasGuardadas(order.facturaAlicuotas, order.total),
     total: order.total,
     comprador: {
       nombre: `${order.customer.firstName} ${order.customer.lastName}`.trim(),

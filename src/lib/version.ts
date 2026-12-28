@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.158";
+export const APP_VERSION = "V.0.12.159";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.159",
+    date: "2026-12-28",
+    changes: [
+      "La factura propia de la tienda sale con los datos de la sucursal que factura: los pedidos de Buenos Aires llevan la razón social, el CUIT, la dirección y el QR de Buenos Aires. Antes salían siempre los de Traslasierra.",
+      "Cada artículo se factura con el IVA que tiene en Punto (21 % o 10,5 %); antes iba todo al 21 %. El envío sigue al 21 %, y la nota de crédito anula con el mismo IVA de la factura.",
+      "Si un combo junta piezas con distinto IVA, la tienda no lo factura y avisa, en vez de declarar un IVA que no es.",
+      "El artículo escrito a mano en un pedido sale en la factura con su código, y no con el del que reemplazó.",
+    ],
+  },
   {
     version: "V.0.12.158",
     date: "2026-12-28",
