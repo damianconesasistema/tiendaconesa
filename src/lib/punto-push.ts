@@ -41,8 +41,9 @@ const CLAVE_VAPID = "punto.push.vapid";
 const CLAVE_DIA = "punto.push.dia";
 const CLAVE_DIA_CUMPLES = "punto.push.dia.cumples";
 const CLAVE_DIA_CLIENTES = "punto.push.dia.clientes";
-/** A dónde va el aviso: la agenda, en Proveedores (como la franja de arriba). */
-const URL_AGENDA = "/sistema#proveedores";
+/** A dónde va el aviso: la agenda entera (V.0.12.175: en Proveedores ya no se
+ *  ven los gastos; la página elige la solapa según lo que ve cada uno). */
+const URL_AGENDA = "/sistema#agenda";
 /** Lo que lleva cada aviso: adónde abre y con cuál se reemplaza (tag: ya en
  *  el celular, y también mientras espera que lo prendan). */
 const DE_PAGOS = { url: URL_AGENDA, tag: "agenda-pagos", ir: "pagos" };

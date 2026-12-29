@@ -24,9 +24,10 @@ import { quienEntra } from "../clave";
 // "cuentas"). En la Actividad queda quien hizo que, sin los montos.
 //
 // GET ?suc=tsl&mes=2026-12 -> {planilla, personas, atrasado, fechas, cuentas,
-//   hoy, mesHoy}. Sin mes, el que toca pagar.
+//   hoy, mesHoy}. Sin mes, el que toca pagar. fechas: {semanal, mensual}.
 // POST {yo, accion}:
-//   - "persona" {id?, nombre, sucursal, monto, desde}: agrega o cambia una.
+//   - "persona" {id?, nombre, sucursal, modo, monto, desde}: agrega o cambia una
+//     (modo: "semanal" o "mensual", V.0.12.175).
 //   - "sacar" {id, hasta?}: deja de cobrar (ahora, o despues de esa fecha).
 //   - "monto" {id, version, monto}: solo esa semana (o ese mes).
 //   - "no-paga" / "si-paga" {id, version}: esa semana no se le paga (y volver).
@@ -82,7 +83,7 @@ export async function GET(req: Request): Promise<Response> {
     const [r, cuentas] = await Promise.all([leerPlanilla(suc, esMes(pide) ? pide : mesHoy, hoy), listarCuentas()]);
     return json({
       ...r,
-      fechas: fechasParaElegir(suc, hoy),
+      fechas: { semanal: fechasParaElegir(suc, hoy, "semanal"), mensual: fechasParaElegir(suc, hoy, "mensual") },
       cuentas: cuentas.filter((c) => c.sucursal === suc).map(({ id, tipo, nombre, activa }) => ({ id, tipo, nombre, activa })),
       hoy,
       mesHoy,

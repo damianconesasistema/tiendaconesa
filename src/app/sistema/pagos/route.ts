@@ -45,8 +45,8 @@ import {
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
 import { sinGerencia } from "@/lib/punto-pin-reglas";
 import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarAviso, recibeAvisos } from "@/lib/punto-push";
-import { sueldosAlDia } from "@/lib/punto-sueldos";
-import { juntarSueldos } from "@/lib/punto-sueldos-reglas";
+import { leerPersonas, sueldosAlDia } from "@/lib/punto-sueldos";
+import { juntarSueldos, sueldosPrevistos } from "@/lib/punto-sueldos-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { limpiarSuscripcion } from "@/lib/web-push";
 import { quienEntra } from "../clave";
@@ -179,8 +179,10 @@ export async function GET(req: Request): Promise<Response> {
     if (!tiene) return json({ error: "Tu usuario no tiene la agenda de pagos. Pedíselo a quien administra los usuarios." });
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
     await sueldosAlDia(hoy);
-    const [lista, cuentas, rubros, rubrosPersonales, avisarGeneral, destinos] = await Promise.all([
+    const veGastos = !oculto(yo, { tipo: "gasto" });
+    const [lista, cuentas, rubros, rubrosPersonales, avisarGeneral, destinos, cobran] = await Promise.all([
       listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerRubros("personal"), leerAvisarGeneral(), leerDestinos(),
+      veGastos ? leerPersonas() : [],
     ]);
     // V.0.12.153: los sueldos de un mismo día, en un solo renglón.
     const pagos = juntarSueldos(lista.pagos.filter((p) => !oculto(yo, p)));
@@ -197,6 +199,8 @@ export async function GET(req: Request): Promise<Response> {
       // Solo lo que hace falta para elegir (sin saldos).
       cuentas: cuentasPara(yo, cuentas).map(({ id, sucursal, tipo, nombre, banco }) => ({ id, sucursal, tipo, nombre, banco })),
       puedeTodo: puedeTodo(yo),
+      // V.0.12.175: los sueldos de los meses que siguen, para el Calendario.
+      sueldosPrevistos: sueldosPrevistos(cobran, hoy).filter((s) => !otraSucursal(yo, s.sucursal)),
       // V.0.12.69: cuántos días antes avisa, si no se elige otra cosa.
       avisarGeneral,
       hoy,

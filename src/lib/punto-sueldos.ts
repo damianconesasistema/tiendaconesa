@@ -2,12 +2,14 @@ import { prisma } from "@/lib/db";
 import {
   type FilaPago,
   type PersonaSueldo,
+  type ModoSueldo,
   type Planilla,
   GRUPO_SUELDOS,
   esSueldo,
   filasSueldos,
   grupoSueldo,
   mesDelPago,
+  modoDelConcepto,
   personasGuardadas,
   planillaSueldos,
   vencimientosDelMes,
@@ -43,16 +45,17 @@ export async function sueldosAlDia(hoy: string): Promise<void> {
   }
 }
 
-export async function leerPlanilla(sucursal: string, mes: string, hoy: string): Promise<{ planilla: Planilla; personas: PersonaSueldo[]; atrasado: { mes: string; vence: string } | null }> {
-  const fechas = vencimientosDelMes(sucursal, mes);
-  const [personas, pagos, viejo] = await Promise.all([
+export async function leerPlanilla(sucursal: string, mes: string, hoy: string): Promise<{ planilla: Planilla; personas: PersonaSueldo[]; atrasado: { mes: string; vence: string; modo: ModoSueldo } | null }> {
+  const fechas = [...vencimientosDelMes(sucursal, mes, "semanal"), ...vencimientosDelMes(sucursal, mes, "mensual")];
+  const [personas, pagos, viejos] = await Promise.all([
     leerPersonas(),
     prisma.puntoPago.findMany({ where: { grupo: { startsWith: GRUPO_SUELDOS }, sucursal, vence: { in: fechas } } }),
     // Lo que quedo sin pagar en otro mes, para no perderlo de vista.
-    prisma.puntoPago.findFirst({
-      where: { grupo: { startsWith: GRUPO_SUELDOS }, sucursal, estado: "pendiente", vence: { lt: hoy, notIn: fechas } },
+    prisma.puntoPago.findMany({
+      where: { grupo: { startsWith: GRUPO_SUELDOS }, sucursal, estado: "pendiente", vence: { lt: hoy } },
       orderBy: { vence: "asc" },
-      select: { vence: true },
+      take: 200,
+      select: { vence: true, concepto: true },
     }),
   ]);
   const marcas = pagos.map((p) => p.marcaPago).filter((m): m is string => !!m);
@@ -60,10 +63,11 @@ export async function leerPlanilla(sucursal: string, mes: string, hoy: string): 
     marcas.length ? (await prisma.puntoMovimientoAdjunto.findMany({ where: { grupo: { in: marcas } }, select: { grupo: true } })).map((a) => a.grupo) : [],
   );
   const filas: FilaPago[] = pagos.map((p) => ({ ...p, estado: p.estado as FilaPago["estado"], recibo: !!p.marcaPago && con.has(p.marcaPago) }));
+  const deOtroMes = viejos.map(({ vence, concepto }) => ({ vence, modo: modoDelConcepto(concepto) })).find((v) => mesDelPago(sucursal, v.vence, v.modo) !== mes);
   return {
     planilla: planillaSueldos(sucursal, mes, personas, filas),
     personas: personas.filter((p) => p.sucursal === sucursal && (!p.hasta || p.hasta >= hoy)),
-    atrasado: viejo ? { mes: mesDelPago(sucursal, viejo.vence), vence: viejo.vence } : null,
+    atrasado: deOtroMes ? { mes: mesDelPago(sucursal, deOtroMes.vence, deOtroMes.modo), ...deOtroMes } : null,
   };
 }
 

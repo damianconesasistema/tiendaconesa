@@ -3539,7 +3539,7 @@ footer{
            gastos también se pueda exportar por Excel y PDF y poder subir si
            modifico algo"). Baja lo que se está viendo, con los filtros. -->
       <button class="b3 b3-rojo" id="pgXlsx" type="button" style="padding:5px 14px;margin-left:auto" title="Baja a Excel los pagos que estás viendo">Excel</button>
-      <button class="b3 b3-rojo" id="pgCal" type="button" style="padding:5px 14px" title="Un Excel armado como calendario, una hoja por mes y otra con el total de todos, con los pagos que estás viendo">Calendario</button>
+      <button class="b3 b3-rojo" id="pgCal" type="button" style="padding:5px 14px" title="Un Excel armado como calendario, una hoja por mes y otra con el total de todos, con los pagos que estás viendo. Lo que se repite va en los 12 meses que siguen, en más claro">Calendario</button>
       <button class="b3 b3-rojo" id="pgPdf" type="button" style="padding:5px 14px" title="Los pagos que estás viendo, para imprimir o guardar en PDF">PDF</button>
       <button class="b1" id="pgSubir" type="button" style="padding:5px 14px" title="Subí el Excel de la agenda con tus cambios: los ves antes de que se guarden">Subir Excel</button>
     </div>
@@ -25814,7 +25814,7 @@ function pintarListaPg(){
   const fila = p => {
     const s = pgSituacion(p, hoy), id = atrib(p.id), sec = pgSecDe(p), ya = p.estado === "pendiente" && s !== "despues";
     // V.0.12.153: los sueldos de un mismo día van en un renglón.
-    const cual = ' type="button" data-pg-sueldos="' + atrib(p.sucursal + "|" + p.vence) + '"';
+    const cual = ' type="button" data-pg-sueldos="' + atrib(p.sucursal + "|" + p.vence + "|" + (p.sueldoModo || "")) + '"';
     const acc = p.sueldos ? (ya ? '<button class="b1" data-pg-pagar1' + cual + '>Pagar</button> ' : '') + '<button class="b3"' + cual + '>Ver cada uno</button>'
       : p.estado === "pendiente"
       ? '<button class="b1" type="button" data-pg-pagar="' + id + '">Pagar</button> <button class="b3" type="button" data-pg-ed="' + id + '">Editar</button> ' +
@@ -25859,11 +25859,10 @@ function pintarListaPg(){
   // V.0.12.85: lo que se ve es lo que se baja a Excel o PDF.
   PG.grupos = secs.flatMap(s => s.grupos.map(g => ({ l: g.l, tot: g.tot, usd: g.usd, cuantos: cuantos(g.l.length, g.tot, g.usd),
     n: s.k === "sueldos" ? "Sueldos" : s.k === "gasto" ? "Gastos · " + g.n : s.k === "personal" ? "Gastos personales · " + g.n : "Pagos a proveedores" })));
-  const sem = suc === "tsl";
   tb.innerHTML = (vacia ? [vacia] : []).concat(secs.map(s => {
     const sue = s.k === "sueldos", de = ' data-sec="' + s.k + '"';
-    const q = !sue ? PG_SEC[s.k] : { n: PG_SEC.sueldos.n, d: sem ? "se pagan todos los sábados" : "mensuales, con recibo: se pagan del 1 al 10",
-      nada:"No hay sueldos para pagar. En <b>Personas y montos</b> poné a cada uno con lo que cobra " + (sem ? "por semana: queda agendado y te avisa todos los sábados." : "por mes: queda agendado y te avisa del 1 al 10.") };
+    const q = !sue ? PG_SEC[s.k] : { n: PG_SEC.sueldos.n, d: "por semana, todos los sábados, o por mes, del 1 al 10",
+      nada:"No hay sueldos para pagar. En <b>Personas y montos</b> poné a cada uno y si cobra por semana o por mes: queda agendado y te avisa todos los sábados, o del 1 al 10." };
     return '<tr class="pg-sec"' + de + '><td colspan="8"><div class="pg-sec-h"><b>' + q.n + '</b><small>' + q.d + '</small>' +
         (!sue ? '<button class="b3" type="button" data-pg-mas="' + s.k + '">+ ' + q.mas + '</button>'
           : conSueldos ? '<button class="b3" type="button" data-pg-su="gente">Personas y montos</button><button class="b3" type="button" data-pg-su="mes">Ver el mes</button>' : '') +
@@ -25919,6 +25918,43 @@ document.getElementById("pgPdf").addEventListener("click", () => {
    mirar o imprimir; para corregir y volver a subir está el otro Excel. */
 /* [calpg:ini] */
 const PG_MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const pgCalSig = m => +m.slice(5) === 12 ? (+m.slice(0, 4) + 1) + "-01" : m.slice(0, 5) + String(+m.slice(5) + 1).padStart(2, "0");
+const PG_NOMBRA_MES = /enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre/i;
+/** V.0.12.175 (Damián: "puede ser que en calendario los gastos personales no
+    figuran?"): lo que se repite todos los meses está agendado una sola vez, y
+    el siguiente recién al pagarlo. Acá se arma lo que viene, hasta el mismo mes
+    del año que viene, con las fechas y los montos que pone el servidor
+    (mesSiguiente y agendarMesQueViene, en src/lib/punto-pagos). "todos" es la
+    agenda entera: dice si los de un mes por semana ya siguen en otro grupo.
+    "sueldos": los que arma el servidor, si en esos pagos hay sueldos. */
+function pgPrevistos(pagos, todos, hoy, sueldos){
+  const hasta = (+hoy.slice(0, 4) + 1) + hoy.slice(4, 7), l = [], vistos = new Set();
+  const dias = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate(), dia = (m, d) => m + "-" + String(d).padStart(2, "0");
+  // "Factura enero" vale para enero: en los otros meses va el rubro.
+  const sumar = (p, x) => l.push({ ...p, concepto: PG_NOMBRA_MES.test(p.concepto || "") ? "" : p.concepto, vence2:"", nroCheque:"", previsto:true, ...x });
+  for(const p of pagos){
+    if(p.estado !== "pendiente" || !p.repetir || p.sueldos) continue;
+    if(!p.semana){
+      let v = p.vence;
+      for(let m = pgCalSig(v.slice(0, 7)); m <= hasta; m = pgCalSig(m)){ v = dia(m, Math.min(+v.slice(8), dias(m))); sumar(p, { vence: v }); }
+      continue;
+    }
+    if(vistos.has(p.grupo)) continue;
+    vistos.add(p.grupo);
+    const sigue = new Set(todos.filter(q => q.grupo === p.grupo).flatMap(q => ["x-" + q.id, "m-" + (q.marcaPago || q.id)]));
+    if(todos.some(q => sigue.has(q.grupo))) continue;
+    for(let m = pgCalSig(p.semana.mes); m <= hasta; m = pgCalSig(m)){
+      const f = [];
+      for(let d = 1; d <= dias(m); d++) if(new Date(dia(m, d) + "T12:00:00Z").getUTCDay() === p.semana.dia) f.push(dia(m, d));
+      const c = Math.round(p.semana.total * 100), base = Math.floor(c / f.length);
+      f.forEach((vence, i) => sumar(p, { vence, cuota: i + 1, cuotas: f.length, monto: (i === f.length - 1 ? c - base * i : base) / 100 }));
+    }
+  }
+  const con = new Set(pagos.filter(p => p.sueldos && p.estado === "pendiente").map(p => p.sucursal));
+  for(const s of sueldos || []) if(con.has(s.sucursal)) l.push({ tipo:"gasto", rubro:"Sueldos", proveedor:"Sueldos · " + s.personas + (s.personas === 1 ? " persona" : " personas"), concepto:"",
+    sucursal: s.sucursal, moneda:"ARS", monto: s.monto, vence: s.vence, vence2:"", forma:"", cuota:1, cuotas:1, estado:"pendiente", sueldos: s.personas, previsto:true });
+  return l;
+}
 /** Los meses con sus semanas y cada pago en su día. Lo pendiente arranca en el
     mes de hoy; lo pagado va el día en que se pagó y por lo que se pagó. */
 function pgCalendario(pagos, hoy, pag){
@@ -25930,9 +25966,8 @@ function pgCalendario(pagos, hoy, pag){
   }
   if(!de.size) return [];
   const con = [...new Set([...de.keys()].map(d => d.slice(0, 7)))].sort(), fin = con[con.length - 1], este = hoy.slice(0, 7);
-  const sig = m => +m.slice(5) === 12 ? (+m.slice(0, 4) + 1) + "-01" : m.slice(0, 5) + String(+m.slice(5) + 1).padStart(2, "0");
   let meses = [];
-  for(let m = !pag && este < con[0] ? este : con[0]; m <= fin; m = sig(m)) meses.push(m);
+  for(let m = !pag && este < con[0] ? este : con[0]; m <= fin; m = pgCalSig(m)) meses.push(m);
   if(meses.length > 24) meses = con;
   return meses.map(mes => {
     const a = +mes.slice(0, 4), n = +mes.slice(5), ult = new Date(Date.UTC(a, n, 0)).getUTCDate();
@@ -25941,8 +25976,8 @@ function pgCalendario(pagos, hoy, pag){
     while(celdas.length % 7) celdas.push(null);
     const semanas = [];
     for(let i = 0; i < celdas.length; i += 7){ const dias = celdas.slice(i, i + 7), l = dias.flatMap(d => d ? d.pagos : []); semanas.push({ dias, total: suma(l, false), usd: suma(l, true) }); }
-    const todos = celdas.flatMap(d => d ? d.pagos : []);
-    return { mes, titulo: PG_MESES[n - 1] + " " + a, n: todos.length, total: suma(todos, false), usd: suma(todos, true), semanas, todos };
+    const todos = celdas.flatMap(d => d ? d.pagos : []), pre = todos.filter(x => x.p.previsto);
+    return { mes, titulo: PG_MESES[n - 1] + " " + a, n: todos.length, total: suma(todos, false), usd: suma(todos, true), prev: suma(pre, false), prevUsd: suma(pre, true), semanas, todos };
   });
 }
 /** V.0.12.152 (Damián: "que sume el total de todos los meses también en otra
@@ -25951,14 +25986,17 @@ function pgCalendario(pagos, hoy, pag){
 function pgTotalMeses(meses){
   const suma = (l, usd) => l.reduce((x, y) => x + (y.usd === !!usd ? Math.round(y.monto * 100) : 0), 0) / 100, tipoDe = x => x.p.tipo || "pago-proveedor";
   const todos = meses.flatMap(m => m.todos), tipos = ["pago-proveedor", "gasto", "personal"].filter(t => todos.some(x => tipoDe(x) === t));
-  const por = l => Object.fromEntries(tipos.map(t => [t, suma(l.filter(x => tipoDe(x) === t))]));
-  return { tipos, filas: meses.map(m => ({ titulo: m.titulo, n: m.n, total: m.total, usd: m.usd, por: por(m.todos) })), n: todos.length, total: suma(todos), usd: suma(todos, true), por: por(todos) };
+  const por = l => Object.fromEntries(tipos.map(t => [t, suma(l.filter(x => tipoDe(x) === t))])), pre = todos.filter(x => x.p.previsto);
+  return { tipos, filas: meses.map(m => ({ titulo: m.titulo, n: m.n, total: m.total, usd: m.usd, prev: m.prev, prevUsd: m.prevUsd, por: por(m.todos) })), n: todos.length, total: suma(todos), usd: suma(todos, true),
+    prev: suma(pre), prevUsd: suma(pre, true), por: por(todos) };
 }
 /* [calpg:fin] */
-/** Los colores: lo vencido y lo pagado mandan sobre lo que es. */
+/** Los colores: lo vencido y lo pagado mandan sobre lo que es. Lo previsto, el
+    mismo color más claro. */
 const PG_CAL_COLOR = { vencido:["FFF6BDB6", "Vencido"], pagado:["FFD3EDD8", "Pagado"], anulado:["FFE3E1DD", "Eliminado"],
-  "pago-proveedor":["FFDCE9F7", "Proveedor"], gasto:["FFFFE8C2", "Gasto"], personal:["FFE8DCF4", "Personal"] };
-const pgCalClase = (p, hoy) => p.estado === "pagado" || p.estado === "anulado" ? p.estado : pgVence(p, hoy) < hoy ? "vencido" : p.tipo || "pago-proveedor";
+  "pago-proveedor":["FFDCE9F7", "Proveedor"], gasto:["FFFFE8C2", "Gasto"], personal:["FFE8DCF4", "Personal"],
+  "prev-pago-proveedor":["FFF1F6FC", "Proveedor previsto"], "prev-gasto":["FFFFF6E6", "Gasto previsto"], "prev-personal":["FFF6F1FB", "Personal previsto"] };
+const pgCalClase = (p, hoy) => p.previsto ? "prev-" + (p.tipo || "pago-proveedor") : p.estado === "pagado" || p.estado === "anulado" ? p.estado : pgVence(p, hoy) < hoy ? "vencido" : p.tipo || "pago-proveedor";
 function armarCalendarioPg(meses, sub, hoy){
   // Los estilos se anotan a medida que se usan: est({...}) da su número.
   const fonts = [], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], bordes = ["<border><left/><right/><top/><bottom/><diagonal/></border>"], xfs = [];
@@ -25986,7 +26024,7 @@ function armarCalendarioPg(meses, sub, hoy){
     const fila = (r, alto, celdas) => filas.push('<row r="' + r + '" ht="' + alto + '" customHeight="1">' + celdas + '</row>');
     const rojo = est({ b:1, sz:20, color:"FFFFFFFF", fondo:"FFE63022", h:"center" }), gris = est({ sz:10, color:"FF6B675F", h:"center" });
     fila(1, 36, texto(0, 1, rojo, m.titulo.toUpperCase()) + ocho.slice(1).map(c => vacia(c, 1, rojo)).join(""));
-    fila(2, 18, texto(0, 2, gris, sub));
+    fila(2, 18, texto(0, 2, gris, sub + (m.prev || m.prevUsd ? " · En más claro, lo previsto: " + pgTot(m.prev, m.prevUsd) : "")));
     const porTipo = ["pago-proveedor", "gasto", "personal"].map(t => {
       const l = m.todos.filter(x => (x.p.tipo || "pago-proveedor") === t), v = usd => l.reduce((x, y) => x + (y.usd === usd ? Math.round(y.monto * 100) : 0), 0) / 100;
       return l.length ? (t === "gasto" ? "Gastos " : t === "personal" ? "Personales " : "Proveedores ") + pgTot(v(false), v(true)) : "";
@@ -26005,14 +26043,15 @@ function armarCalendarioPg(meses, sub, hoy){
       r++;
       for(let i = 0; i < alto; i++){
         const rt = r++, rm = r++, x = siete.map(c => s.dias[c] ? s.dias[c].pagos[i] : null);
-        const det = x.map(y => y ? [y.p.concepto ? y.p.concepto + (y.p.cuotas > 1 ? " (cuota " + y.p.cuota + " de " + y.p.cuotas + ")" : "") : y.p.cuotas > 1 ? "Cuota " + y.p.cuota + " de " + y.p.cuotas : y.p.rubro || "",
+        const parte = p => (p.semana ? "semana " : "cuota ") + p.cuota + " de " + p.cuotas, que = p => p.concepto || (p.previsto ? p.rubro : "");
+        const det = x.map(y => y ? [que(y.p) ? que(y.p) + (y.p.cuotas > 1 ? " (" + parte(y.p) + ")" : "") : y.p.cuotas > 1 ? parte(y.p).replace(/^./, l => l.toUpperCase()) : y.p.rubro || "",
           y.p.vence2 && y.p.estado === "pendiente" ? "Hasta el " + pgDia(y.p.vence2) + " (2º venc.)" : "",
-          sucDe(y.p.sucursal).n + (y.p.forma ? " · " + pgFormaTxt(y.p) : "")].filter(Boolean) : []);
+          sucDe(y.p.sucursal).n + (y.p.forma ? " · " + pgFormaTxt(y.p) : ""), y.p.previsto ? "Previsto" : ""].filter(Boolean) : []);
         const renglones = x.map((y, c) => y ? Math.ceil(y.p.proveedor.length / 21) + det[c].reduce((a, t) => a + Math.ceil(t.length / 25), 0) : 0);
         const color = (y, c) => y ? PG_CAL_COLOR[pgCalClase(y.p, hoy)][0] : s.dias[c] ? "" : "FFECEAE6";
         fila(rt, Math.max(30, Math.max(...renglones) * 13.5 + 5), x.map((y, c) => {
           const e = est({ sz:10, wrap:1, v:"top", borde: i ? "lrt" : "lr", fondo: color(y, c) });
-          return y ? letra(c, rt, e, '<r><rPr><b/><sz val="10"/><color rgb="FF1F1D1A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + xmlEsc(y.p.proveedor) + '</t></r>' +
+          return y ? letra(c, rt, e, '<r><rPr><b/>' + (y.p.previsto ? '<i/>' : '') + '<sz val="10"/><color rgb="FF1F1D1A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + xmlEsc(y.p.proveedor) + '</t></r>' +
             det[c].map(t => '<r><rPr><sz val="9"/><color rgb="FF55514A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + "\\n" + xmlEsc(t) + '</t></r>').join("")) : vacia(c, rt, e);
         }).join("") + (s.usd && !i ? plata(7, rt, tot2, s.usd, sumar(true)) : vacia(7, rt, tot2)));
         fila(rm, 18, x.map((y, c) => {
@@ -26044,12 +26083,15 @@ function armarCalendarioPg(meses, sub, hoy){
   });
   // V.0.12.152: la solapa «Total», con todos los meses. Suma lo de cada hoja.
   const T = pgTotalMeses(meses), hojaTotal = () => {
-    const filas = [], ult = T.tipos.length + 2, cols = ult + (T.usd ? 2 : 1), idx = [...Array(cols).keys()], rFin = 5 + T.filas.length;
+    // V.0.12.175: al final, cuánto de ese total es previsto (en cada moneda).
+    const pre = [T.prev ? ["prev", 0, "previsto"] : null, T.prevUsd ? ["prevUsd", 1, "previsto en dólares"] : null].filter(Boolean);
+    const filas = [], ult = T.tipos.length + 2, conPre = ult + (T.usd ? 2 : 1), cols = conPre + pre.length, idx = [...Array(cols).keys()], rFin = 5 + T.filas.length;
     const fila = (r, alto, celdas) => filas.push('<row r="' + r + '" ht="' + alto + '" customHeight="1">' + celdas + '</row>');
     const rojo = est({ b:1, sz:20, color:"FFFFFFFF", fondo:"FFE63022", h:"center" }), neg = est({ b:1, sz:11, color:"FFFFFFFF", fondo:"FF2B2925", h:"center", wrap:1 });
     fila(1, 36, texto(0, 1, rojo, "TOTAL DE TODOS LOS MESES") + idx.slice(1).map(c => vacia(c, 1, rojo)).join(""));
-    fila(2, 32, texto(0, 2, est({ sz:10, color:"FF6B675F", h:"center", wrap:1 }), sub));
-    fila(4, 24, ["Mes", "Pagos"].concat(T.tipos.map(t => PG_SEC[t].n), T.usd ? ["Total en pesos", "Total en dólares"] : ["Total del mes"]).map((t, c) => texto(c, 4, neg, t)).join(""));
+    fila(2, pre.length ? 46 : 32, texto(0, 2, est({ sz:10, color:"FF6B675F", h:"center", wrap:1 }), sub +
+      (pre.length ? "\\nPrevisto: lo que se repite todos los meses, con el último monto cargado. Está sumado en el total, y se agenda solo al pagar el anterior." : "")));
+    fila(4, 24, ["Mes", "Pagos"].concat(T.tipos.map(t => PG_SEC[t].n), T.usd ? ["Total en pesos", "Total en dólares"] : ["Total del mes"], pre.map(x => "De eso, " + x[2])).map((t, c) => texto(c, 4, neg, t)).join(""));
     T.filas.forEach((f, i) => {
       const r = 5 + i, apagado = f.n ? "FF1F1D1A" : "FF9A958C";
       fila(r, 22, texto(0, r, est({ b:1, sz:12, borde:"lrtb", color: apagado }), f.titulo) + '<c r="B' + r + '" s="' + est({ sz:12, borde:"lrtb", h:"center", color: apagado }) + '"><v>' + f.n + '</v></c>' +
@@ -26057,13 +26099,15 @@ function armarCalendarioPg(meses, sub, hoy){
           const l = donde[i][t] || [];
           return plata(2 + j, r, est({ sz:12, plata:1, h:"right", borde:"lrtb", fondo: f.por[t] ? PG_CAL_COLOR[t][0] : "", color: apagado }), f.por[t], l.length && l.length <= 250 ? "SUM(" + l.join(",") + ")" : "");
         }).join("") + plata(ult, r, est({ b:1, sz:12, plata:1, h:"right", borde:"lrtb", fondo:"FFF6F4F0", color: apagado }), f.total, "'" + f.titulo + "'!H3") +
-        (T.usd ? plata(ult + 1, r, est({ b:1, sz:12, usd:1, h:"right", borde:"lrtb", fondo:"FFF6F4F0", color: apagado }), f.usd, f.usd ? "'" + f.titulo + "'!F3" : "") : ""));
+        (T.usd ? plata(ult + 1, r, est({ b:1, sz:12, usd:1, h:"right", borde:"lrtb", fondo:"FFF6F4F0", color: apagado }), f.usd, f.usd ? "'" + f.titulo + "'!F3" : "") : "") +
+        pre.map(([k, usd], j) => plata(conPre + j, r, est({ sz:12, plata:1, usd, h:"right", borde:"lrtb", color:"FF6B675F" }), f[k])).join(""));
     });
     const fin = est({ b:1, sz:14, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb" }), finC = est({ b:1, sz:14, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb", h:"center" }), finP = est({ b:1, sz:14, plata:1, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb", h:"right" });
     const col = c => "SUM(" + colLetra(c) + "5:" + colLetra(c) + (rFin - 1) + ")";
     fila(rFin, 30, texto(0, rFin, fin, "TOTAL") + '<c r="B' + rFin + '" s="' + finC + '"><f>' + col(1) + '</f><v>' + T.n + '</v></c>' +
       T.tipos.map((t, j) => plata(2 + j, rFin, finP, T.por[t], col(2 + j))).join("") + plata(ult, rFin, finP, T.total, col(ult)) +
-      (T.usd ? plata(ult + 1, rFin, est({ b:1, sz:14, usd:1, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb", h:"right" }), T.usd, col(ult + 1)) : ""));
+      (T.usd ? plata(ult + 1, rFin, est({ b:1, sz:14, usd:1, color:"FFFFFFFF", fondo:"FFE63022", borde:"lrtb", h:"right" }), T.usd, col(ult + 1)) : "") +
+      pre.map(([k, usd], j) => plata(conPre + j, rFin, est({ b:1, sz:12, plata:1, usd, h:"right", borde:"lrtb", fondo:"FFF6F4F0", color:"FF6B675F" }), T[k], col(conPre + j))).join(""));
     const L = colLetra(cols - 1);
     return cab + '<worksheet ' + ns + '><sheetPr><tabColor rgb="FF2B2925"/><pageSetUpPr fitToPage="1"/></sheetPr>' +
       '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
@@ -26093,12 +26137,17 @@ function armarCalendarioPg(meses, sub, hoy){
 }
 document.getElementById("pgCal").addEventListener("click", () => {
   if(pgNadaQueBajar()) return;
-  const hoy = PG.d.hoy || pgHoy(), meses = pgCalendario(PG.grupos.flatMap(g => g.l), hoy, PG.ver === "pagados");
+  const hoy = PG.d.hoy || pgHoy(), pend = PG.ver !== "pagados" && PG.ver !== "anulados";
+  // V.0.12.175: lo previsto, con los mismos filtros. Un mes tildado filtra lo
+  // previsto por su fecha; con una situación tildada va solo lo agendado.
+  const prev = !pend || PG.sit || (PG.cols.sit || []).length ? [] :
+    pgFiltrarCols(pgPrevistos(pgFiltrarCols(PG.antesDeCols, PG.cols, hoy, "vence"), PG.d.pagos, hoy, PG.d.sueldosPrevistos), { vence: PG.cols.vence || [] }, hoy);
+  const meses = pgCalendario(PG.grupos.flatMap(g => g.l).concat(prev), hoy, PG.ver === "pagados");
   if(!meses.length){ toast("No hay pagos con fecha para armar el calendario."); return; }
   const sub = ["Sanitarios Conesa · Agenda de pagos", pgVerTxt(), sucDe(sucDeTrabajo()).n, PG.busca.trim() ? "buscando «" + PG.busca.trim() + "»" : "", "al " + pgDia(hoy)].filter(Boolean).join(" · ");
   const nombre = "Calendario-de-pagos-Conesa-" + hoyArchivo() + ".xlsx";
   bajarBlob(nombre, armarCalendarioPg(meses, sub, hoy));
-  toast("Bajó " + nombre + ": una hoja por mes y la solapa Total con la suma de todos.");
+  toast("Bajó " + nombre + ": una hoja por mes y la solapa Total con la suma de todos." + (prev.length ? " Lo que se repite todos los meses va en los 12 que siguen, en más claro." : ""));
 });
 /** Subir el Excel corregido: se elige, se revisa y se aplica lo tildado. */
 function abrirSubirPg(){
@@ -26400,6 +26449,10 @@ async function abrirFormPg(p, tipo){
       '<div class="campo dos" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"></select>' +
         // V.0.12.152 (Damián: "que se pueda agregar manualmente").
         '<input id="pgfRubNuevo" type="text" maxlength="40" autocomplete="off" placeholder="Escribí el rubro: queda en la lista" aria-label="rubro nuevo" style="display:none;margin-top:6px"></div>' +
+      // V.0.12.175 (Damián: "debería preguntar si es semanal o mensual").
+      '<div class="campo ancho" id="pgfSueldo" hidden><label id="pgfSueldoEt">¿Cómo cobra el sueldo?</label><div role="group" aria-labelledby="pgfSueldoEt" style="display:flex;flex-wrap:wrap;gap:8px">' +
+        Object.keys(SU_MODOS).map(m => '<button class="b2" type="button" data-pgf-su="' + m + '">' + SU_MODOS[m] + '</button>').join("") + '</div>' +
+        '<span class="por">Elegí una y queda agendado solo, cada vez. Para pagar algo suelto, seguí acá abajo.</span></div>' +
       '<div class="campo ancho"><label for="pgfPrv" id="pgfPrvEt">Proveedor *</label><input id="pgfPrv" type="text" maxlength="120" autocomplete="off" placeholder="Escribí el proveedor o la marca y elegilo de la lista">' +
         // V.0.12.148: los gastos tienen su lista, aparte de los proveedores.
         '<span class="por" id="pgfDestAy" hidden>Si no está en la lista, escribilo: queda agregado al agendar.' +
@@ -26530,7 +26583,16 @@ async function abrirFormPg(p, tipo){
     s.value = va && [...s.options].some(o => o.value === va) ? va : "";
     verRubNuevo();
   };
-  const verRubNuevo = () => { $("pgfRubNuevo").style.display = $("pgfRubro").value === "__nuevo" ? "" : "none"; };
+  const deSueldo = () => !p && puede("cuentas") && $("pgfTipo").value === "gasto" && /^sueldos?$/i.test($("pgfRubro").value.trim());
+  const verRubNuevo = () => { $("pgfRubNuevo").style.display = $("pgfRubro").value === "__nuevo" ? "" : "none"; $("pgfSueldo").hidden = !deSueldo(); };
+  $("pgfSueldo").addEventListener("click", async e => {
+    const b = e.target.closest("[data-pgf-su]"); if(!b) return;
+    const pre = { modo: b.dataset.pgfSu, nombre: $("pgfPrv").value.trim(), monto: enUsd() ? 0 : aNum($("pgfMonto").value) || 0 }, suc = $("pgfSuc").value;
+    if(!suc){ toast("Elegí primero quién paga."); $("pgfSuc").focus(); return; }
+    if(!(await suListo(suc))) return;
+    fondo.querySelector("[data-pgf-no]").click();
+    abrirPersonasSu(pre);
+  });
   $("pgfRubro").addEventListener("change", () => { verRubNuevo(); if($("pgfRubro").value === "__nuevo") $("pgfRubNuevo").focus(); });
   const pintarTipo = () => {
     const t = $("pgfTipo").value, g = t === "gasto", prv = t === "pago-proveedor";
@@ -26687,6 +26749,7 @@ async function abrirFormPg(p, tipo){
     const rubNuevo = cuerpo.rubro === "__nuevo" ? $("pgfRubNuevo").value.replace(/\\s+/g, " ").trim() : "";
     if(cuerpo.rubro === "__nuevo" && !rubNuevo){ toast("Escribí el nombre del rubro nuevo."); $("pgfRubNuevo").focus(); return; }
     if(cuerpo.tipo === "gasto" && !cuerpo.rubro){ toast("Elegí el rubro del gasto."); $("pgfRubro").focus(); return; }
+    if(deSueldo() && cuerpo.repetir){ toast("Un sueldo que se repite: elegí si cobra por semana o por mes."); $("pgfSueldo").scrollIntoView({ block:"center" }); return; }
     if(!cuerpo.proveedor){ toast(cuerpo.tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle."); $("pgfPrv").focus(); return; }
     if(!(cuerpo.monto > 0)){ toast("Poné el monto."); $("pgfMonto").focus(); return; }
     if(!cuerpo.vence){ toast("Poné la fecha en que vence."); $("pgfVence").focus(); return; }
@@ -27388,10 +27451,10 @@ document.getElementById("pgAviso").addEventListener("click", e => {
   irAgendaPg();
 });
 /** V.0.12.174: si hay algún gasto que avisar, en Gerencia, que es donde está todo. */
-function irAgendaPg(){
+function irAgendaPg(todo){
   PG.ver = "pend"; PG.sit = ""; PG.cols = {}; document.getElementById("pgVer").value = "pend";
   const a = (PG.avisos && PG.avisos.d && PG.avisos.d[sucDeTrabajo()]) || {};
-  abrirVista(a.gastos && puede("cuentas") ? "cuentas" : "proveedores");
+  abrirVista((todo || a.gastos) && puede("cuentas") ? "cuentas" : "proveedores");
   setTimeout(() => { const c = document.getElementById("pgCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
 }
 
@@ -27509,7 +27572,7 @@ async function pushTocar(e, c){
 document.getElementById("pgPush").addEventListener("click", e => pushTocar(e, PG_PUSH));
 // Tocar el aviso con Punto abierto: /punto-sw.js le pide que vaya a la agenda.
 if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => {
-  if(e.data && e.data.ir === "pagos" && pgPuede()) irAgendaPg();
+  if(e.data && e.data.ir === "pagos" && pgPuede()) irAgendaPg(true);
   if(e.data && e.data.ir === "empleados" && emAcceso()) abrirVista("empleados");
   if(e.data && e.data.ir === "clientes" && puede("clientes")) abrirVista("clientes");
   if(e.data && e.data.ir === "pin"){ traerPinAviso(); window.scrollTo(0, 0); }
@@ -27559,7 +27622,7 @@ document.getElementById("pgTiles").addEventListener("keydown", e => {
 });
 document.getElementById("tbPg").addEventListener("click", e => {
   const mas = e.target.closest("[data-pg-mas]"); if(mas){ abrirFormPg(null, mas.dataset.pgMas); return; }
-  const su = e.target.closest("[data-pg-sueldos]"); if(su){ const q = su.dataset.pgSueldos.split("|"); irSueldos(q[0], q[1], su.dataset.pgPagar1 != null); return; }
+  const su = e.target.closest("[data-pg-sueldos]"); if(su){ const q = su.dataset.pgSueldos.split("|"); irSueldos(q[0], q[1], su.dataset.pgPagar1 != null, q[2]); return; }
   const sb = e.target.closest("[data-pg-su]"); if(sb){ if(sb.dataset.pgSu === "mes") abrirMesSu(sucDeTrabajo()); else suListo(sucDeTrabajo()).then(ok => { if(ok) abrirPersonasSu(); }); return; }
   const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-corr],[data-pg-fact]"); if(!b || !PG.d) return;
   const id = b.dataset.pgPagar || b.dataset.pgCorr || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
@@ -27571,22 +27634,26 @@ document.getElementById("tbPg").addEventListener("click", e => {
   else if(b.dataset.pgCorr) abrirCorregirPg(p);
   else deshacerPg(p);
 });
-/* V.0.12.153 (Damián): los sueldos. En Traslasierra se pagan todos los sábados
-   (4 o 5 por mes); en CONESA SRL y SANITARIOS CNC, por mes, del 1 al 10 y con
-   recibo. Las cuentas están en src/lib/punto-sueldos-reglas.ts; acá se dibujan.
+/* V.0.12.153 (Damián): los sueldos. Por semana, todos los sábados (4 o 5 por
+   mes), o por mes, del 1 al 10 y con recibo. V.0.12.175 ("debería preguntar si
+   es semanal o mensual"): va con cada persona, en cualquier sucursal ("modo").
+   Las cuentas están en src/lib/punto-sueldos-reglas.ts; acá se dibujan.
    Cada sueldo es un pago de la agenda: ahí va un renglón por día de pago. */
 const SU_URL = "/sistema/sueldos";
 const SU = { d:null, error:"", suc:"", mes:"", vuelta:0 };
 const SU_CTA_KEY = "punto.sueldos.cuenta.";
-const suSemanal = () => SU.suc === "tsl";
+/** Cómo cobra: lo que se pregunta al agregar a una persona. */
+const SU_MODOS = { mensual:"Por mes, del 1 al 10", semanal:"Por semana, todos los sábados" };
+const suModoDe = suc => suc === "tsl" ? "semanal" : "mensual";
+const suCada = modo => modo === "semanal" ? "por semana" : "por mes";
 const suMesN = m => PG_MESES[+m.slice(5) - 1] + " " + m.slice(0, 4);
 const suMover = (m, n) => { const t = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + n; return Math.floor(t / 12) + "-" + String(t % 12 + 1).padStart(2, "0"); };
 const suCorta = d => +d.slice(8, 10) + "/" + +d.slice(5, 7);
 /** El día de pago, en palabras. */
-const suCuando = d => suSemanal() ? "sábado " + pgDia(d) : "sueldo de " + suMesN(suMover(d.slice(0, 7), -1)).toLowerCase();
+const suCuando = (d, modo) => modo === "semanal" ? "sábado " + pgDia(d) : "sueldo de " + suMesN(suMover(d.slice(0, 7), -1)).toLowerCase();
 const suCuentaN = id => { const c = ((SU.d && SU.d.cuentas) || []).find(x => x.id === id); return c ? c.nombre : ""; };
 /** Vencido, el que toca ahora (el viernes y el sábado, o del 1 al 10), o más adelante. */
-const suSit = v => { const f = pgDiasEntre(SU.d.hoy, v); return f < 0 ? "tarde" : f <= (suSemanal() ? 1 : 9) ? "toca" : "falta"; };
+const suSit = f => { const n = pgDiasEntre(SU.d.hoy, f.vence); return n < 0 ? "tarde" : n <= (f.modo === "semanal" ? 1 : 9) ? "toca" : "falta"; };
 
 /** Trae los sueldos de ese mes y, si está abierta la ventana del mes, la pinta. */
 async function pintarSueldos(suc, mes){
@@ -27604,38 +27671,40 @@ async function pintarSueldos(suc, mes){
 function suCelda(f, c, i){
   if(!c) return '<td class="r"><span class="su-prev">—</span></td>';
   if(c.estado === "previsto") return '<td class="r"><span class="su-prev" title="Todavía no está en la agenda: se agenda solo el mes anterior">' + fmt2(c.monto) + '</span></td>';
-  const s = c.estado === "pendiente" ? suSit(SU.d.planilla.fechas[i].vence) : c.estado;
+  const s = c.estado === "pendiente" ? suSit(SU.d.planilla.fechas[i]) : c.estado;
   const que = s === "pagado" ? "pagado" + (c.recibo ? " 📎" : "") : s === "anulado" ? "no se paga" : s === "tarde" ? "sin pagar" : s === "toca" ? "para pagar" : "agendado";
   return '<td class="r"><button class="su-c ' + s + '" type="button" data-su-c="' + atrib(c.id) + '" title="Tocá para pagarlo, cambiar el monto o ver el detalle"><span>' + fmt2(c.monto) + '</span><small>' + que + '</small></button></td>';
 }
 function suPintar(){
-  const caja = document.getElementById("suCuerpo"), sem = suSemanal(); if(!caja) return;
-  document.getElementById("suSub").textContent = nomSuc(SU.suc) + (sem ? " · se pagan todos los sábados" : " · mensuales, con recibo: se pagan del 1 al 10");
+  const caja = document.getElementById("suCuerpo"); if(!caja) return;
+  const fs = SU.d ? SU.d.planilla.fechas : [], sab = fs.filter(f => f.modo === "semanal").length, delMes = fs.find(f => f.modo === "mensual"), varias = fs.length > 1;
+  document.getElementById("suSub").textContent = nomSuc(SU.suc) + (sab ? " · por semana: todos los sábados" : "") + (delMes ? " · por mes: con recibo, del 1 al 10" : "");
   document.getElementById("suPers").disabled = !SU.d;
   if(!SU.d){ caja.innerHTML = '<p class="vacio">' + (SU.error ? txt(SU.error) : "Cargando los sueldos…") + '</p>'; return; }
-  const p = SU.d.planilla, n = p.fechas.length;
+  const p = SU.d.planilla;
   const falta = (Math.round(p.total * 100) - Math.round(p.pagado * 100)) / 100;
   const nav = '<div class="su-nav"><button class="b3" type="button" data-su-mes="' + suMover(p.mes, -1) + '" aria-label="mes anterior">‹</button><b>' + suMesN(p.mes) + '</b>' +
     '<button class="b3" type="button" data-su-mes="' + suMover(p.mes, 1) + '" aria-label="mes siguiente">›</button>' +
     (p.mes !== SU.d.mesHoy ? '<button class="b3" type="button" data-su-mes="' + SU.d.mesHoy + '">Ir al que toca</button>' : '') +
-    '<span class="pill p-n">' + (sem ? n + " sábados" : "se paga del " + suCorta(p.fechas[0].vence.slice(0, 8) + "01") + " al " + suCorta(p.fechas[0].vence)) + '</span>' +
+    (sab ? '<span class="pill p-n">' + sab + ' sábados</span>' : '') +
+    (delMes ? '<span class="pill p-n">' + (sab ? "el del mes, " : "se paga ") + 'del ' + suCorta(delMes.vence.slice(0, 8) + "01") + ' al ' + suCorta(delMes.vence) + '</span>' : '') +
     (p.filas.length ? '<span class="su-tot">Total <b>' + fmt2(p.total) + '</b> · pagado ' + fmt2(p.pagado) + ' · falta <b>' + fmt2(falta) + '</b></span>' : '') + '</div>' +
     (SU.error ? '<p class="su-atr">' + txt(SU.error) + '</p>' : '') +
-    (SU.d.atrasado ? '<div class="su-atr">Quedó sin pagar: ' + txt(suCuando(SU.d.atrasado.vence)) + '. <button class="b3" type="button" data-su-mes="' + SU.d.atrasado.mes + '">Verlo</button></div>' : '');
+    (SU.d.atrasado ? '<div class="su-atr">Quedó sin pagar: ' + txt(suCuando(SU.d.atrasado.vence, SU.d.atrasado.modo)) + '. <button class="b3" type="button" data-su-mes="' + SU.d.atrasado.mes + '">Verlo</button></div>' : '');
   if(!p.filas.length){
     caja.innerHTML = nav + '<p class="vacio">' + (SU.d.personas.length ? "Nadie cobra en " + suMesN(p.mes).toLowerCase() + "."
-      : "Todavía no hay nadie cargado en " + txt(nomSuc(SU.suc)) + ". Tocá <b>Personas y montos</b> y poné a cada uno con lo que cobra " + (sem ? "por semana: queda agendado y te avisa todos los sábados." : "por mes: queda agendado y te avisa del 1 al 10.")) + '</p>';
+      : "Todavía no hay nadie cargado en " + txt(nomSuc(SU.suc)) + ". Tocá <b>Personas y montos</b> y poné a cada uno y si cobra por semana o por mes: queda agendado y te avisa todos los sábados, o del 1 al 10.") + '</p>';
     return;
   }
   const pie = f => {
-    const s = suSit(f.vence);
-    return f.pendientes ? '<button class="' + (s === "falta" ? "b3" : "b1") + '" type="button" data-su-pagar="' + f.vence + '">Pagar' + (sem ? "" : " los " + f.pendientes) + '</button>' : f.total && f.total === f.pagado ? '<span class="pill p-ok">todo pagado</span>' : '';
+    const s = suSit(f);
+    return f.pendientes ? '<button class="' + (s === "falta" ? "b3" : "b1") + '" type="button" data-su-pagar="' + f.vence + '">Pagar' + (f.modo === "semanal" || f.pendientes === 1 ? "" : " los " + f.pendientes) + '</button>' : f.total && f.total === f.pagado ? '<span class="pill p-ok">todo pagado</span>' : '';
   };
   caja.innerHTML = nav + '<div class="tabla-wrap"><table id="suTabla"><thead><tr><th>Persona</th>' +
-      p.fechas.map(f => '<th class="r su-dia' + (f.pendientes && suSit(f.vence) !== "falta" ? " toca" : "") + '">' + (sem ? "Sáb. " + suCorta(f.vence) : "Sueldo") + '</th>').join("") +
-      (sem ? '<th class="r su-dia">Total del mes</th>' : '') + '</tr></thead><tbody>' +
-    p.filas.map(f => '<tr><td class="nom">' + txt(f.nombre) + '</td>' + f.celdas.map((c, i) => suCelda(f, c, i)).join("") + (sem ? '<td class="r"><b>' + fmt2(f.total) + '</b></td>' : '') + '</tr>').join("") +
-    '</tbody><tfoot><tr><td>Total</td>' + p.fechas.map((f, i) => '<td class="r">' + (p.filas.some(x => x.celdas[i]) ? fmt2(f.total) + '<br>' + pie(f) : '<span class="su-prev">—</span>') + '</td>').join("") + (sem ? '<td class="r">' + fmt2(p.total) + '</td>' : '') + '</tr></tfoot></table></div>';
+      p.fechas.map(f => '<th class="r su-dia' + (f.pendientes && suSit(f) !== "falta" ? " toca" : "") + '">' + (f.modo === "semanal" ? "Sáb. " + suCorta(f.vence) : sab ? "Del mes" : "Sueldo") + '</th>').join("") +
+      (varias ? '<th class="r su-dia">Total del mes</th>' : '') + '</tr></thead><tbody>' +
+    p.filas.map(f => '<tr><td class="nom">' + txt(f.nombre) + '</td>' + f.celdas.map((c, i) => suCelda(f, c, i)).join("") + (varias ? '<td class="r"><b>' + fmt2(f.total) + '</b></td>' : '') + '</tr>').join("") +
+    '</tbody><tfoot><tr><td>Total</td>' + p.fechas.map((f, i) => '<td class="r">' + (p.filas.some(x => x.celdas[i]) ? fmt2(f.total) + '<br>' + pie(f) : '<span class="su-prev">—</span>') + '</td>').join("") + (varias ? '<td class="r">' + fmt2(p.total) + '</td>' : '') + '</tr></tfoot></table></div>';
 }
 /** Después de guardar: los sueldos, la agenda y las cuentas quedan al día. */
 function suRefrescar(plata){
@@ -27644,7 +27713,7 @@ function suRefrescar(plata){
 }
 function suBuscar(id){
   const p = SU.d && SU.d.planilla; if(!p) return null;
-  for(const f of p.filas){ const i = f.celdas.findIndex(c => c && c.id === id); if(i >= 0) return { f, c: f.celdas[i], vence: p.fechas[i].vence }; }
+  for(const f of p.filas){ const i = f.celdas.findIndex(c => c && c.id === id); if(i >= 0) return { f, c: f.celdas[i], vence: p.fechas[i].vence, modo: p.fechas[i].modo }; }
   return null;
 }
 function suVentana(id, titulo, ancho, cuerpo){
@@ -27671,9 +27740,9 @@ async function suGuardar(fondo, cuerpo, listo, plata){
 /* Tocar un monto: pagarlo, cambiar el de esa semana, marcar que no se paga o, si ya está pagado, el recibo y deshacer. */
 function abrirSueldo(id){
   const x = suBuscar(id); if(!x) return;
-  const c = x.c, pend = c.estado === "pendiente", pag = c.estado === "pagado", una = suSemanal() ? "esta semana" : "este mes";
+  const c = x.c, pend = c.estado === "pendiente", pag = c.estado === "pagado", una = x.modo === "semanal" ? "esta semana" : "este mes";
   const fondo = suVentana("suUno", x.f.nombre, 480,
-    '<p class="envio-n"><b>' + txt(suCuando(x.vence).replace(/^./, l => l.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) +
+    '<p class="envio-n"><b>' + txt(suCuando(x.vence, x.modo).replace(/^./, l => l.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) +
       (pag ? ' · pagado el ' + pgDia(c.pagadoDia) + (c.pagadoPor ? ' por ' + txt(c.pagadoPor) : '') + (c.cuentaId ? ' · de ' + txt(suCuentaN(c.cuentaId) || "una cuenta") : ' · sin anotar en una cuenta') : c.estado === "anulado" ? ' · no se paga' : '') + '</p>' +
     '<p class="pgp-msg" role="status"></p>' +
     '<div class="campos"><div class="campo ancho"><label for="suUnoM">' + (pag ? "Lo que se pagó" : "Lo que cobra " + una) + '</label><input id="suUnoM" type="text" inputmode="decimal" autocomplete="off"' + (pend ? '' : ' disabled') + '>' +
@@ -27714,11 +27783,11 @@ function abrirPagarSueldos(vence, soloId, montoDe){
   const l = p.filas.filter(f => f.celdas[i] && f.celdas[i].estado === "pendiente" && (!soloId || f.celdas[i].id === soloId))
     .map((f, k) => ({ n: f.nombre, c: f.celdas[i], marca: pgMarca() + k, adj: null, hecho: false }));
   if(!l.length){ toast("No queda ninguno para pagar."); return; }
-  const ctas = SU.d.cuentas.filter(c => c.activa).sort((a, b) => COLL_ES.compare(a.nombre, b.nombre)), conRecibo = !suSemanal();
+  const ctas = SU.d.cuentas.filter(c => c.activa).sort((a, b) => COLL_ES.compare(a.nombre, b.nombre)), conRecibo = p.fechas[i].modo === "mensual";
   let ult = ""; try{ ult = localStorage.getItem(SU_CTA_KEY + SU.suc) || ""; }catch(e){}
   if(!ctas.some(c => c.id === ult)) ult = "";
   const fondo = suVentana("suPagar", soloId ? "Pagar un sueldo" : "Pagar los sueldos", 560,
-    '<p class="envio-n"><b>' + txt(suCuando(vence).replace(/^./, x => x.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) + '. Si alguno cobra distinto esta vez, cambiale el monto acá.' + (conRecibo ? ' El recibo también se puede adjuntar después.' : '') + '</p>' +
+    '<p class="envio-n"><b>' + txt(suCuando(vence, p.fechas[i].modo).replace(/^./, x => x.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) + '. Si alguno cobra distinto esta vez, cambiale el monto acá.' + (conRecibo ? ' El recibo también se puede adjuntar después.' : '') + '</p>' +
     '<div style="margin-top:12px">' + l.map((x, k) => '<div class="su-l" data-k="' + k + '"><input type="checkbox" id="suP' + k + '" checked' + (soloId ? ' disabled' : '') + '><label for="suP' + k + '">' + txt(x.n) + '</label>' +
       '<input type="text" inputmode="decimal" autocomplete="off" aria-label="Monto de ' + atrib(x.n) + '" value="' + plata2(montoDe && soloId ? montoDe : x.c.monto) + '">' +
       '<div class="su-pie">' + (conRecibo ? '<button class="link-chico" type="button" data-su-adj>📎 Adjuntar el recibo</button>' : '') + '</div></div>').join("") + '</div>' +
@@ -27770,32 +27839,49 @@ function abrirPagarSueldos(vence, soloId, montoDe){
     suRefrescar(true);
   });
 }
-/* Quiénes cobran y cuánto. */
-async function abrirPersonasSu(){
+/* Quiénes cobran, cómo y cuánto. pre: {nombre, modo, monto} desde "Nuevo pago". */
+async function abrirPersonasSu(pre){
   if(!SU.d) return;
-  const sem = suSemanal(), cada = sem ? "por semana" : "por mes", suc = SU.suc;
-  const primero = SU.d.fechas.find(d => d >= SU.d.hoy) || SU.d.fechas[0];
+  const suc = SU.suc, primero = modo => SU.d.fechas[modo].find(d => d >= SU.d.hoy) || SU.d.fechas[modo][0];
+  const modoDe = x => x.modo || suModoDe(suc);
   let edita = null;
   const fondo = suVentana("suGente", "Personas y montos · " + nomSuc(suc), 600,
-    '<p class="envio-n">' + (sem ? "Lo que cobra cada uno por semana. Queda agendado para todos los sábados." : "Lo que cobra cada uno por mes. Queda agendado para pagar del 1 al 10.") + ' Si cambiás un monto, vale desde el próximo pago; lo que ya se pagó no se toca.</p>' +
+    '<p class="envio-n">Quién cobra, si es por semana o por mes, y cuánto. Queda agendado solo: todos los sábados, o para pagar del 1 al 10. Si cambiás un monto, vale desde el próximo pago; lo que ya se pagó no se toca.</p>' +
     '<div class="campos"><div class="campo"><label for="suNom">Nombre *</label><input id="suNom" type="text" maxlength="80" autocomplete="off" list="suNomL"><datalist id="suNomL"></datalist></div>' +
-      '<div class="campo"><label for="suMon">Cobra ' + cada + ' *</label><input id="suMon" type="text" inputmode="decimal" autocomplete="off"></div>' +
-      '<div class="campo" id="suDesC"><label for="suDes">' + (sem ? "Primer sábado que cobra" : "Primer sueldo que cobra") + '</label><select id="suDes">' +
-        SU.d.fechas.map(d => '<option value="' + d + '"' + (d === primero ? ' selected' : '') + '>' + txt(sem ? pgDia(d) : suMesN(suMover(d.slice(0, 7), -1))) + '</option>').join("") + '</select></div></div>' +
+      '<div class="campo"><label for="suModo">Cómo cobra *</label><select id="suModo"><option value="">Elegí…</option>' +
+        Object.keys(SU_MODOS).map(m => '<option value="' + m + '">' + SU_MODOS[m] + '</option>').join("") + '</select></div>' +
+      '<div class="campo"><label for="suMon" id="suMonEt"></label><input id="suMon" type="text" inputmode="decimal" autocomplete="off"></div>' +
+      '<div class="campo" id="suDesC"><label for="suDes" id="suDesEt"></label><select id="suDes"></select></div></div>' +
     '<p class="pgp-msg" role="status"></p>' +
     '<div class="envio-acc"><button class="b3" type="button" data-su-dejar hidden>Dejar como estaba</button><button class="b1" type="button" id="suGOk">Agregar</button></div>' +
     '<div class="tabla-wrap" style="max-height:40vh;overflow-y:auto"><table><tbody id="suGL"></tbody></table></div>');
   const $ = q => fondo.querySelector(q);
-  const pintar = () => {
-    const l = SU.d.personas, tot = l.reduce((t, x) => t + Math.round(x.monto * 100), 0) / 100;
-    $("#suGL").innerHTML = l.length ? l.map(x => '<tr><td><b>' + txt(x.nombre) + '</b>' + (x.hasta ? '<small style="display:block;color:var(--ink-3)">cobra hasta ' + (sem ? "el " + pgDia(x.hasta) : "el " + suCuando(x.hasta)) + '</small>' : x.desde > SU.d.hoy && x.desde !== primero ? '<small style="display:block;color:var(--ink-3)">desde ' + (sem ? "el " + pgDia(x.desde) : "el " + suCuando(x.desde)) + '</small>' : '') + '</td><td class="r">' + fmt2(x.monto) + '</td>' +
-        '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-su-ed="' + atrib(x.id) + '" style="padding:5px 12px">Cambiar</button> <button class="b3" type="button" data-su-sacar="' + atrib(x.id) + '" style="padding:5px 12px">Sacar</button></td></tr>').join("") +
-        '<tr><td><b>Total ' + cada + '</b></td><td class="r"><b>' + fmt2(tot) + '</b></td><td></td></tr>'
-      : '<tr><td class="nota">Todavía no hay nadie. Agregá la primera persona arriba.</td></tr>';
-    $("#suGOk").textContent = edita ? "Guardar el cambio" : "Agregar"; $("[data-su-dejar]").hidden = !edita; $("#suDesC").hidden = !!edita;
+  /** Según cómo cobra: qué monto se pide y desde qué día se puede elegir. */
+  const pintarModo = () => {
+    const m = $("#suModo").value;
+    $("#suModo").disabled = !!edita; $("#suModo").title = edita ? "Para pasarlo de una forma a la otra: Sacar, y agregarlo de nuevo" : "";
+    $("#suMonEt").textContent = m ? "Cuánto cobra " + suCada(m) + " *" : "Cuánto cobra *";
+    $("#suDesEt").textContent = m === "mensual" ? "Primer sueldo que cobra" : "Primer sábado que cobra";
+    $("#suDesC").hidden = !!edita || !m;
+    $("#suDes").innerHTML = m ? SU.d.fechas[m].map(d => '<option value="' + d + '"' + (d === primero(m) ? ' selected' : '') + '>' + txt(m === "semanal" ? pgDia(d) : suMesN(suMover(d.slice(0, 7), -1))) + '</option>').join("") : "";
   };
-  const limpiar = () => { edita = null; $("#suNom").value = ""; $("#suMon").value = ""; pintar(); $("#suNom").focus(); };
+  $("#suModo").addEventListener("change", () => { pintarModo(); $("#suMon").focus(); });
+  const pintar = () => {
+    const l = SU.d.personas, tot = m => l.filter(x => modoDe(x) === m).reduce((t, x) => t + Math.round(x.monto * 100), 0) / 100;
+    $("#suGL").innerHTML = l.length ? l.map(x => '<tr><td><b>' + txt(x.nombre) + '</b><small style="display:block;color:var(--ink-3)">' + suCada(modoDe(x)) +
+        (x.hasta ? ', cobra hasta el ' + suCuando(x.hasta, modoDe(x)) : x.desde > SU.d.hoy && x.desde !== primero(modoDe(x)) ? ', desde el ' + suCuando(x.desde, modoDe(x)) : '') + '</small></td><td class="r">' + fmt2(x.monto) + '</td>' +
+        '<td class="r" style="white-space:nowrap"><button class="b3" type="button" data-su-ed="' + atrib(x.id) + '" style="padding:5px 12px">Cambiar</button> <button class="b3" type="button" data-su-sacar="' + atrib(x.id) + '" style="padding:5px 12px">Sacar</button></td></tr>').join("") +
+        Object.keys(SU_MODOS).filter(m => l.some(x => modoDe(x) === m)).map(m => '<tr><td><b>Total ' + suCada(m) + '</b></td><td class="r"><b>' + fmt2(tot(m)) + '</b></td><td></td></tr>').join("")
+      : '<tr><td class="nota">Todavía no hay nadie. Agregá la primera persona arriba.</td></tr>';
+    $("#suGOk").textContent = edita ? "Guardar el cambio" : "Agregar"; $("[data-su-dejar]").hidden = !edita; pintarModo();
+  };
+  const limpiar = () => { edita = null; $("#suNom").value = ""; $("#suModo").value = ""; $("#suMon").value = ""; pintar(); $("#suNom").focus(); };
   limpiar();
+  if(pre){
+    $("#suNom").value = pre.nombre || ""; $("#suModo").value = pre.modo || ""; pintarModo();
+    if(pre.monto && pre.modo === "mensual") $("#suMon").value = plata2(pre.monto);
+    (pre.nombre ? $("#suMon") : $("#suNom")).focus();
+  }
   // Los nombres del fichero de empleados de esa sucursal, para no escribirlos.
   if(emAcceso() === "gerencia") pedirJson("GET", EM_URL).then(d => {
     const l = (d && d.empleados) || []; if(!fondo.isConnected) return;
@@ -27805,20 +27891,22 @@ async function abrirPersonasSu(){
   fondo.addEventListener("click", async e => {
     const ed = e.target.closest("[data-su-ed]"), sa = e.target.closest("[data-su-sacar]"), msg = $(".pgp-msg");
     if(e.target.closest("[data-su-dejar]")){ msg.textContent = ""; limpiar(); return; }
-    if(ed){ edita = SU.d.personas.find(x => x.id === ed.dataset.suEd); if(!edita) return; $("#suNom").value = edita.nombre; $("#suMon").value = plata2(edita.monto); msg.textContent = ""; pintar(); $("#suMon").focus(); $("#suMon").select(); return; }
+    if(ed){ edita = SU.d.personas.find(x => x.id === ed.dataset.suEd); if(!edita) return; $("#suNom").value = edita.nombre; $("#suModo").value = modoDe(edita); $("#suMon").value = plata2(edita.monto); msg.textContent = ""; pintar(); $("#suMon").focus(); $("#suMon").select(); return; }
     if(sa){ const x = SU.d.personas.find(q => q.id === sa.dataset.suSacar); if(x) abrirSacarSu(x, pintar); return; }
     if(!e.target.closest("#suGOk")) return;
     const nombre = $("#suNom").value.trim(), monto = aNum($("#suMon").value) || 0;
     if(!nombre){ msg.textContent = "Escribí el nombre."; $("#suNom").focus(); return; }
-    if(!(monto > 0)){ msg.textContent = "Poné cuánto cobra " + cada + "."; $("#suMon").focus(); return; }
-    if(await suGuardar(fondo, { accion:"persona", id: edita ? edita.id : undefined, nombre, monto, sucursal: suc, desde: $("#suDes").value }, edita ? "Cambio guardado." : nombre + ": agregado.")){ msg.textContent = ""; limpiar(); }
+    const modo = $("#suModo").value;
+    if(!modo){ msg.textContent = "Elegí si cobra por semana o por mes."; $("#suModo").focus(); return; }
+    if(!(monto > 0)){ msg.textContent = "Poné cuánto cobra " + suCada(modo) + "."; $("#suMon").focus(); return; }
+    if(await suGuardar(fondo, { accion:"persona", id: edita ? edita.id : undefined, nombre, modo, monto, sucursal: suc, desde: $("#suDes").value }, edita ? "Cambio guardado." : nombre + ": agregado.")){ msg.textContent = ""; limpiar(); }
   });
 }
 function abrirSacarSu(x, listo){
-  const sem = suSemanal(), hoy = SU.d.hoy;
+  const modo = x.modo || suModoDe(SU.suc), hoy = SU.d.hoy;
   const fondo = suVentana("suSacar", "Sacar a " + x.nombre, 460,
     '<p class="envio-n">Lo que ya se le pagó queda como está.</p><div class="campos"><div class="campo ancho"><label for="suHas">¿Le queda algún pago?</label><select id="suHas"><option value="">No: no se le paga más</option>' +
-      SU.d.fechas.filter(d => d >= hoy).map(d => '<option value="' + d + '">Sí, hasta el ' + txt(suCuando(d)) + ' inclusive</option>').join("") + '</select></div></div>' +
+      SU.d.fechas[modo].filter(d => d >= hoy).map(d => '<option value="' + d + '">Sí, hasta el ' + txt(suCuando(d, modo)) + ' inclusive</option>').join("") + '</select></div></div>' +
     '<p class="pgp-msg" role="status"></p><div class="envio-acc"><button class="b3" type="button" data-su-no>Cancelar</button><button class="b1" type="button" id="suSacOk">Sacar de los sueldos</button></div>');
   fondo.querySelector("#suSacOk").addEventListener("click", async () => {
     if(await suGuardar(fondo, { accion:"sacar", id: x.id, hasta: fondo.querySelector("#suHas").value || null }, x.nombre + ": listo.")){ fondo.remove(); listo(); }
@@ -27832,7 +27920,7 @@ async function suListo(suc, mes){
 }
 /* V.0.12.173: la planilla del mes (cada persona y cada sábado), en su ventana. */
 function abrirMesSu(suc, mes){
-  const fondo = suVentana("suMes", "Sueldos", 980, '<p class="envio-n" id="suSub"></p><div id="suCuerpo"></div>' +
+  const fondo = suVentana("suMes", "Sueldos", 1120, '<p class="envio-n" id="suSub"></p><div id="suCuerpo"></div>' +
     '<div class="envio-acc"><button class="b2" type="button" id="suPers">Personas y montos</button><button class="b3" type="button" data-su-no>Cerrar</button></div>');
   fondo.addEventListener("click", e => {
     const m = e.target.closest("[data-su-mes]"), c = e.target.closest("[data-su-c]"), p = e.target.closest("[data-su-pagar]");
@@ -27843,8 +27931,8 @@ function abrirMesSu(suc, mes){
   return pintarSueldos(suc, mes);
 }
 /** Desde un renglón de la agenda: pagar los de ese día, o ver cada uno. */
-async function irSueldos(suc, vence, pagar){
-  const s = suc || sucDeTrabajo(), mes = vence ? (s === "tsl" ? vence.slice(0, 7) : suMover(vence.slice(0, 7), -1)) : "";
+async function irSueldos(suc, vence, pagar, modo){
+  const s = suc || sucDeTrabajo(), mes = vence ? ((modo || suModoDe(s)) === "semanal" ? vence.slice(0, 7) : suMover(vence.slice(0, 7), -1)) : "";
   if(!pagar) abrirMesSu(s, mes); else if(await suListo(s, mes)) abrirPagarSueldos(vence);
 }
 
@@ -29642,6 +29730,8 @@ pintarCamposVenta(); pintarDtos(); pintarTicket(); buscar(); pintarProd(); pinta
 (function(){
   const v = (location.hash || "").replace("#", "");
   if(v && vistas.indexOf(v) >= 0 && v !== "mostrador") abrirVista(v);
+  // V.0.12.175: el aviso de pagos del celular, con Punto cerrado.
+  else if(v === "agenda" && pgPuede()) irAgendaPg(true);
   // V.0.12.54: si arranca en Venta, el cursor en Cant., como al entrar desde
   // las solapas (y así la página baja hasta el buscador si no se ve).
   else if(vistaActual() === "mostrador") focoCantidad();

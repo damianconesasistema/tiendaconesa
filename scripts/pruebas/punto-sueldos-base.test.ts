@@ -193,7 +193,7 @@ test("el aviso general de la agenda no cambia el de los sueldos", async () => {
 
 test("la planilla avisa lo que quedó sin pagar en otro mes", async () => {
   const r = await SU.leerPlanilla("tsl", "2027-01", "2027-01-04");
-  assert.deepEqual(r.atrasado, { mes: "2026-12", vence: SABADO });
+  assert.deepEqual(r.atrasado, { mes: "2026-12", vence: SABADO, modo: "semanal" });
   assert.equal((await SU.leerPlanilla("tsl", "2026-12", HOY)).atrasado, null);
   assert.deepEqual((await SU.leerPlanilla("srl", "2026-12", HOY)).personas, []);
 });

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.174";
+export const APP_VERSION = "V.0.12.175";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.175",
+    date: "2026-12-29",
+    changes: [
+      "Agenda de pagos, Calendario: lo que se repite todos los meses (gastos del negocio y personales) sale también en los 12 meses que siguen. Va en un color más claro y dice «Previsto», con el último monto cargado, y suma en el total del mes. La solapa Total muestra aparte cuánto es previsto.",
+      "Sueldos: al agregar a una persona pregunta si cobra por semana (todos los sábados) o por mes (del 1 al 10), en cualquier sucursal. También lo pregunta en «Nuevo pago» al elegir el rubro Sueldos.",
+      "El aviso de pagos en el celular abre la agenda completa, con los gastos.",
+    ],
+  },
   {
     version: "V.0.12.174",
     date: "2026-12-29",

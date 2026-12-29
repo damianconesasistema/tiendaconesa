@@ -21,7 +21,10 @@ export type PersonaSueldo = {
   id: string;
   nombre: string;
   sucursal: string;
-  /** Lo que cobra por semana (Traslasierra) o por mes (Buenos Aires). */
+  /** V.0.12.175 (Damián: "debería preguntar si es semanal o mensual"): cómo
+   *  cobra. Sin decir (los de antes), como se paga en su razón social. */
+  modo?: ModoSueldo;
+  /** Lo que cobra por semana o por mes. */
   monto: number;
   /** El primer día de pago que le toca (un sábado, o el 10 del mes). */
   desde: string;
@@ -47,7 +50,13 @@ export const esSucursalSueldo = (x: unknown): x is string => typeof x === "strin
 
 // ------------------------------------------------------------- las fechas
 export type ModoSueldo = "semanal" | "mensual";
+const MODOS: readonly ModoSueldo[] = ["semanal", "mensual"];
+/** Cómo se paga en general en esa razón social. */
 export const modoDe = (sucursal: string): ModoSueldo => (sucursal === "tsl" ? "semanal" : "mensual");
+/** Cómo cobra esa persona. */
+export const modoPersona = (p: Pick<PersonaSueldo, "sucursal" | "modo">): ModoSueldo => p.modo ?? modoDe(p.sucursal);
+/** De un sueldo ya agendado, por su concepto (conceptoSueldo). */
+export const modoDelConcepto = (concepto: string): ModoSueldo => (/^Sueldo del sábado/.test(concepto) ? "semanal" : "mensual");
 
 export function sabadosDelMes(mes: string): string[] {
   const [a, m] = mes.split("-").map(Number);
@@ -57,30 +66,30 @@ export function sabadosDelMes(mes: string): string[] {
   return l;
 }
 /** Los días de pago de los sueldos de ese mes: sus sábados, o el 10 del mes siguiente. */
-export const vencimientosDelMes = (sucursal: string, mes: string): string[] =>
-  modoDe(sucursal) === "semanal" ? sabadosDelMes(mes) : [`${masMeses(mes, 1)}-10`];
+export const vencimientosDelMes = (sucursal: string, mes: string, modo = modoDe(sucursal)): string[] =>
+  modo === "semanal" ? sabadosDelMes(mes) : [`${masMeses(mes, 1)}-10`];
 /** El mes del sueldo que se paga ese día. */
-export const mesDelPago = (sucursal: string, vence: string): string =>
-  modoDe(sucursal) === "semanal" ? vence.slice(0, 7) : masMeses(vence.slice(0, 7), -1);
+export const mesDelPago = (sucursal: string, vence: string, modo = modoDe(sucursal)): string =>
+  modo === "semanal" ? vence.slice(0, 7) : masMeses(vence.slice(0, 7), -1);
 /** Desde cuándo avisa: el viernes; o del 1 al 10. */
-const avisarDe = (sucursal: string) => (modoDe(sucursal) === "semanal" ? 1 : 9);
+const avisarDe = (modo: ModoSueldo) => (modo === "semanal" ? 1 : 9);
 
 /** El mes que toca pagar (el del primer día de pago desde hoy). */
 export function mesPorDefecto(sucursal: string, hoy: string): string {
   const este = hoy.slice(0, 7);
   return [masMeses(este, -1), este, masMeses(este, 1)].find((m) => vencimientosDelMes(sucursal, m).some((d) => d >= hoy)) ?? este;
 }
-export function conceptoSueldo(sucursal: string, vence: string): string {
-  if (modoDe(sucursal) === "semanal") return `Sueldo del sábado ${diaTxt(vence)}`;
-  const [a, m] = mesDelPago(sucursal, vence).split("-");
+export function conceptoSueldo(sucursal: string, vence: string, modo = modoDe(sucursal)): string {
+  if (modo === "semanal") return `Sueldo del sábado ${diaTxt(vence)}`;
+  const [a, m] = mesDelPago(sucursal, vence, modo).split("-");
   return `Sueldo de ${MESES[Number(m) - 1]} ${a}`;
 }
 /** Los días de pago para elegir desde o hasta cuándo cobra: el anterior y los que vienen. */
-export function fechasParaElegir(sucursal: string, hoy: string): string[] {
+export function fechasParaElegir(sucursal: string, hoy: string, modo = modoDe(sucursal)): string[] {
   const este = hoy.slice(0, 7);
-  const todos = [-2, -1, 0, 1, 2].flatMap((n) => vencimientosDelMes(sucursal, masMeses(este, n)));
+  const todos = [-2, -1, 0, 1, 2].flatMap((n) => vencimientosDelMes(sucursal, masMeses(este, n), modo));
   const i = todos.findIndex((d) => d >= hoy);
-  return todos.slice(Math.max(0, i - 1), i + (modoDe(sucursal) === "semanal" ? 5 : 2));
+  return todos.slice(Math.max(0, i - 1), i + (modo === "semanal" ? 5 : 2));
 }
 
 // ------------------------------------------------------- lo que se agenda
@@ -102,21 +111,39 @@ export type FilaSueldo = {
 };
 const cobraEl = (p: Pick<PersonaSueldo, "desde" | "hasta">, dia: string) => dia >= p.desde && (!p.hasta || dia <= p.hasta);
 
-/** Los sueldos que tienen que estar en la agenda: en Traslasierra, los sábados
- *  de este mes y del que viene; en Buenos Aires, el sueldo de este mes. */
+const mesesAgendados = (modo: ModoSueldo) => (modo === "semanal" ? [-2, -1, 0, 1] : [-2, -1, 0]);
+/** Los sueldos que tienen que estar en la agenda: del que cobra por semana, los
+ *  sábados de este mes y del que viene; del que cobra por mes, el de este mes. */
 export function filasSueldos(personas: readonly PersonaSueldo[], hoy: string): FilaSueldo[] {
   const este = hoy.slice(0, 7);
   const piso = masDias(hoy, -45);
   return personas.flatMap((p) => {
-    const semanal = modoDe(p.sucursal) === "semanal";
-    return (semanal ? [-2, -1, 0, 1] : [-2, -1, 0])
-      .flatMap((n) => vencimientosDelMes(p.sucursal, masMeses(este, n)))
+    const modo = modoPersona(p);
+    return mesesAgendados(modo)
+      .flatMap((n) => vencimientosDelMes(p.sucursal, masMeses(este, n), modo))
       .filter((d) => d >= piso && cobraEl(p, d))
       .map((vence) => ({
-        grupo: grupoSueldo(p.id, vence), proveedor: p.nombre, sucursal: p.sucursal, concepto: conceptoSueldo(p.sucursal, vence),
-        monto: p.monto, vence, avisar: avisarDe(p.sucursal), tipo: "gasto" as const, rubro: RUBRO_SUELDOS,
+        grupo: grupoSueldo(p.id, vence), proveedor: p.nombre, sucursal: p.sucursal, concepto: conceptoSueldo(p.sucursal, vence, modo),
+        monto: p.monto, vence, avisar: avisarDe(modo), tipo: "gasto" as const, rubro: RUBRO_SUELDOS,
       }));
   });
+}
+export type SueldoPrevisto = { sucursal: string; vence: string; monto: number; personas: number };
+/** V.0.12.175: los que todavía no están en la agenda, juntos por día de pago y
+ *  hasta el mismo mes del año que viene. Para el Calendario, sin los nombres. */
+export function sueldosPrevistos(personas: readonly PersonaSueldo[], hoy: string): SueldoPrevisto[] {
+  const este = hoy.slice(0, 7), hasta = masMeses(este, 12);
+  const de = new Map<string, SueldoPrevisto>();
+  for (const p of personas) {
+    const modo = modoPersona(p);
+    for (let n = Math.max(...mesesAgendados(modo)) + 1; n <= 12; n++)
+      for (const vence of vencimientosDelMes(p.sucursal, masMeses(este, n), modo)) {
+        if (vence.slice(0, 7) > hasta || !cobraEl(p, vence)) continue;
+        const k = `${p.sucursal}-${vence}`, x = de.get(k) ?? { sucursal: p.sucursal, vence, monto: 0, personas: 0 };
+        de.set(k, { ...x, monto: (cent(x.monto) + cent(p.monto)) / 100, personas: x.personas + 1 });
+      }
+  }
+  return [...de.values()].sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
 }
 
 // ------------------------------------------------------------ las personas
@@ -126,11 +153,14 @@ export function personaDe(x: unknown, hoy: string, id: string): PersonaSueldo | 
   const nombre = texto(o.nombre, 80);
   if (nombre.length < 2) return "Escribí el nombre de la persona.";
   if (!esSucursalSueldo(o.sucursal)) return "Elegí qué razón social le paga.";
+  // Una página abierta de antes no lo manda: va como se paga en esa razón social.
+  const modo = o.modo === undefined ? modoDe(o.sucursal) : MODOS.find((x) => x === o.modo);
+  if (!modo) return "Elegí si cobra por semana o por mes.";
   const m = typeof o.monto === "number" ? o.monto : typeof o.monto === "string" && o.monto.trim() ? Number(o.monto) : Number.NaN;
-  const porCada = modoDe(o.sucursal) === "semanal" ? "por semana" : "por mes";
+  const porCada = modo === "semanal" ? "por semana" : "por mes";
   if (!Number.isFinite(m) || cent(m) <= 0 || m > MONTO_MAXIMO) return `Poné cuánto cobra ${porCada}.`;
-  if (typeof o.desde !== "string" || !fechasParaElegir(o.sucursal, hoy).includes(o.desde)) return "Elegí desde cuándo se le paga.";
-  return { id, nombre, sucursal: o.sucursal, monto: cent(m) / 100, desde: o.desde, hasta: null };
+  if (typeof o.desde !== "string" || !fechasParaElegir(o.sucursal, hoy, modo).includes(o.desde)) return "Elegí desde cuándo se le paga.";
+  return { id, nombre, sucursal: o.sucursal, modo, monto: cent(m) / 100, desde: o.desde, hasta: null };
 }
 
 export function personasGuardadas(valor: string): PersonaSueldo[] {
@@ -145,7 +175,7 @@ export function personasGuardadas(valor: string): PersonaSueldo[] {
   return l.filter(
     (p): p is PersonaSueldo =>
       !!p && typeof p === "object" && typeof p.id === "string" && !!p.id && typeof p.nombre === "string" && !!p.nombre &&
-      esSucursalSueldo(p.sucursal) && typeof p.monto === "number" && p.monto > 0 && dia(p.desde) && (p.hasta === null || dia(p.hasta)),
+      esSucursalSueldo(p.sucursal) && (p.modo === undefined || MODOS.includes(p.modo)) && typeof p.monto === "number" && p.monto > 0 && dia(p.desde) && (p.hasta === null || dia(p.hasta)),
   );
 }
 
@@ -154,13 +184,13 @@ const sigue = (p: PersonaSueldo, hoy: string) => !p.hasta || p.hasta >= hoy;
 type CambioPersona = { lista: PersonaSueldo[]; persona: PersonaSueldo; antes: PersonaSueldo | null };
 
 /** Agrega una persona o, con id, le cambia el nombre o el monto (la razón
- *  social y desde cuándo cobra quedan). String = el error. */
+ *  social, cómo cobra y desde cuándo quedan). String = el error. */
 export function cambiarPersona(lista: readonly PersonaSueldo[], x: unknown, hoy: string, idNuevo: string): CambioPersona | string {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
   const antes = o.id ? (lista.find((p) => p.id === o.id && sigue(p, hoy)) ?? null) : null;
   if (o.id && !antes) return "Esa persona ya no está en la lista: volvé a abrirla.";
   const pide = antes
-    ? personaDe({ ...o, sucursal: antes.sucursal, desde: fechasParaElegir(antes.sucursal, hoy)[0] }, hoy, antes.id)
+    ? personaDe({ ...o, sucursal: antes.sucursal, modo: modoPersona(antes), desde: fechasParaElegir(antes.sucursal, hoy, modoPersona(antes))[0] }, hoy, antes.id)
     : personaDe(o, hoy, idNuevo);
   if (typeof pide === "string") return pide;
   const persona = antes ? { ...antes, nombre: pide.nombre, monto: pide.monto } : pide;
@@ -176,7 +206,7 @@ export function cambiarPersona(lista: readonly PersonaSueldo[], x: unknown, hoy:
 export function sacarPersona(lista: readonly PersonaSueldo[], id: unknown, ultimo: unknown, hoy: string): CambioPersona | string {
   const antes = lista.find((p) => p.id === id && sigue(p, hoy));
   if (!antes) return "Esa persona ya no está en la lista: volvé a abrirla.";
-  const elegibles = fechasParaElegir(antes.sucursal, hoy).filter((d) => d >= hoy);
+  const elegibles = fechasParaElegir(antes.sucursal, hoy, modoPersona(antes)).filter((d) => d >= hoy);
   if (ultimo != null && ultimo !== "" && !(typeof ultimo === "string" && elegibles.includes(ultimo))) return "Elegí la última fecha en que cobra.";
   const persona = { ...antes, hasta: typeof ultimo === "string" && ultimo ? ultimo : masDias(hoy, -1) };
   return { lista: enOrden([...lista.filter((p) => p.id !== antes.id), persona]), persona, antes };
@@ -206,7 +236,8 @@ export type Planilla = {
   sucursal: string;
   modo: ModoSueldo;
   mes: string;
-  fechas: { vence: string; total: number; pagado: number; pendientes: number }[];
+  /** Los días de pago del mes: los sábados y, si alguien cobra por mes, el 10. */
+  fechas: { vence: string; modo: ModoSueldo; total: number; pagado: number; pendientes: number }[];
   filas: { id: string; nombre: string; celdas: (CeldaSueldo | null)[]; total: number }[];
   total: number;
   pagado: number;
@@ -215,11 +246,15 @@ export type Planilla = {
 /** Las personas de esa razón social contra los días de pago del mes. Lo que
  *  todavía no está en la agenda (meses de más adelante) va como previsto. */
 export function planillaSueldos(sucursal: string, mes: string, personas: readonly PersonaSueldo[], pagos: readonly FilaPago[]): Planilla {
-  const fechas = vencimientosDelMes(sucursal, mes);
   const de = new Map(pagos.map((p) => [p.grupo, p]));
-  const filas = enOrden(personas.filter((p) => p.sucursal === sucursal))
+  const suyas = personas.filter((p) => p.sucursal === sucursal);
+  const cobraEnElMes = (p: PersonaSueldo) => vencimientosDelMes(sucursal, mes, modoPersona(p)).some((d) => cobraEl(p, d) || de.has(grupoSueldo(p.id, d)));
+  const hay = MODOS.filter((m) => suyas.some((p) => modoPersona(p) === m && cobraEnElMes(p)));
+  const dias = (hay.length ? hay : [modoDe(sucursal)]).flatMap((modo) => vencimientosDelMes(sucursal, mes, modo).map((vence) => ({ vence, modo })));
+  const filas = enOrden([...suyas])
     .map((p) => {
-      const celdas = fechas.map((dia): CeldaSueldo | null => {
+      const celdas = dias.map(({ vence: dia, modo }): CeldaSueldo | null => {
+        if (modo !== modoPersona(p)) return null;
         const x = de.get(grupoSueldo(p.id, dia));
         if (!x) return cobraEl(p, dia) ? { estado: "previsto", monto: p.monto } : null;
         // Se anuló porque dejó de cobrar antes de esa fecha: no es un "no se paga".
@@ -241,8 +276,9 @@ export function planillaSueldos(sucursal: string, mes: string, personas: readonl
     sucursal,
     modo: modoDe(sucursal),
     mes,
-    fechas: fechas.map((vence, i) => ({
+    fechas: dias.map(({ vence, modo }, i) => ({
       vence,
+      modo,
       total: suma(columna(i), () => true),
       pagado: suma(columna(i), (c) => c.estado === "pagado"),
       pendientes: columna(i).filter((c) => c?.estado === "pendiente").length,
@@ -261,6 +297,7 @@ type ParaJuntar = {
   vence: string;
   monto: number;
   proveedor: string;
+  concepto?: string;
   montoPagado?: number | null;
   pagadoDia?: string | null;
   cuentaId?: string | null;
@@ -268,19 +305,22 @@ type ParaJuntar = {
 };
 /** Los sueldos de un mismo día de pago van en un solo renglón, sin el nombre de
  *  cada uno; el detalle está en Sueldos. Lo anulado no va. */
-export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[]): (T & { sueldos?: number })[] {
-  const r: (T & { sueldos?: number })[] = [];
-  const de = new Map<string, T & { sueldos?: number }>();
+type Junto<T> = T & { sueldos?: number; sueldoModo?: ModoSueldo };
+export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[]): Junto<T>[] {
+  const r: Junto<T>[] = [];
+  const de = new Map<string, Junto<T>>();
   for (const p of pagos) {
     if (!esSueldo(p.grupo)) {
       r.push(p);
       continue;
     }
     if (p.estado === "anulado") continue;
-    const clave = ["sueldos", p.sucursal, p.vence, p.estado === "pagado" ? p.pagadoDia || "pagado" : "pendiente"].join("-");
+    // Los semanales y los mensuales, cada uno en su renglón (un 10 puede caer sábado).
+    const sueldoModo = p.concepto ? modoDelConcepto(p.concepto) : modoDe(p.sucursal);
+    const clave = ["sueldos", p.sucursal, p.vence, p.estado === "pagado" ? p.pagadoDia || "pagado" : "pendiente", ...(sueldoModo === modoDe(p.sucursal) ? [] : [sueldoModo])].join("-");
     const ya = de.get(clave);
     if (!ya) {
-      const nuevo = { ...p, id: clave, grupo: clave, sueldos: 1, nota: "", marcaPago: null, comprobante: undefined, comprobantes: undefined };
+      const nuevo = { ...p, id: clave, grupo: clave, sueldos: 1, sueldoModo, nota: "", marcaPago: null, comprobante: undefined, comprobantes: undefined };
       de.set(clave, nuevo);
       r.push(nuevo);
       continue;

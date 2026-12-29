@@ -16,6 +16,7 @@ import {
   planillaSueldos,
   sabadosDelMes,
   sacarPersona,
+  sueldosPrevistos,
   vencimientosDelMes,
 } from "../../src/lib/punto-sueldos-reglas.ts";
 import { avisoPush, resumenAgenda, situacion } from "../../src/lib/punto-pagos-reglas.ts";
@@ -102,7 +103,7 @@ test("elegir desde cuándo cobra: solo días de pago", () => {
 
 test("cargar una persona", () => {
   const ok = personaDe({ nombre: "  Persona   <b>Dos ", sucursal: "tsl", monto: "250.5", desde: "2026-12-26" }, HOY, "bbb");
-  assert.deepEqual(ok, { id: "bbb", nombre: "Persona bDos", sucursal: "tsl", monto: 250.5, desde: "2026-12-26", hasta: null });
+  assert.deepEqual(ok, { id: "bbb", nombre: "Persona bDos", sucursal: "tsl", modo: "semanal", monto: 250.5, desde: "2026-12-26", hasta: null });
   const mal = (x: object) => personaDe({ nombre: "Persona Dos", sucursal: "tsl", monto: 10, desde: "2026-12-26", ...x }, HOY, "bbb");
   assert.match(String(mal({ nombre: " " })), /nombre/);
   assert.match(String(mal({ monto: 0 })), /cuánto cobra/i);
@@ -165,8 +166,8 @@ test("la planilla de Traslasierra: las personas contra los sábados", () => {
   // Lo que no se paga no suma.
   assert.equal(a.total, 490);
   assert.equal(b.total, 160.4);
-  assert.deepEqual(r.fechas[0], { vence: "2027-01-02", total: 90, pagado: 90, pendientes: 0 });
-  assert.deepEqual(r.fechas[1], { vence: "2027-01-09", total: 140.1, pagado: 0, pendientes: 1 });
+  assert.deepEqual(r.fechas[0], { vence: "2027-01-02", modo: "semanal", total: 90, pagado: 90, pendientes: 0 });
+  assert.deepEqual(r.fechas[1], { vence: "2027-01-09", modo: "semanal", total: 140.1, pagado: 0, pendientes: 1 });
   assert.equal(r.total, 650.4);
   assert.equal(r.pagado, 90);
 });
@@ -225,4 +226,59 @@ test("lo pagado se junta por el día en que se pagó", () => {
 test("cuál es un sueldo", () => {
   assert.equal(esSueldo("sueldo-aaa-2026-12-26"), true);
   assert.equal(esSueldo("pgabc123"), false);
+});
+
+// V.0.12.175 (Damián, 29/12/2026: "debería preguntar si es semanal o mensual el
+// pago del sueldo"): va con cada persona, en cualquier razón social.
+test("V.0.12.175: en la misma razón social, uno cobra por semana y otro por mes", () => {
+  const hoy = "2026-12-29";
+  const uno = personaDe({ nombre: "Persona Uno", sucursal: "tsl", modo: "semanal", monto: 100, desde: "2027-01-02" }, hoy, "aaa");
+  const dos = personaDe({ nombre: "Persona Dos", sucursal: "tsl", modo: "mensual", monto: 900, desde: "2027-01-10" }, hoy, "bbb");
+  assert.ok(typeof uno === "object" && typeof dos === "object", String(uno) + String(dos));
+  const filas = filasSueldos([uno, dos], hoy);
+  assert.deepEqual(filas.filter((f) => f.monto === 100).map((f) => f.vence), sabadosDelMes("2027-01"));
+  assert.deepEqual(filas.filter((f) => f.monto === 900).map((f) => [f.vence, f.concepto, f.avisar]), [["2027-01-10", "Sueldo de diciembre 2026", 9]]);
+  // En la planilla: los sábados y, al final, el del mes.
+  const p = planillaSueldos("tsl", "2027-01", [uno, dos], []);
+  assert.deepEqual(p.fechas.map((f) => f.modo), [...sabadosDelMes("2027-01").map(() => "semanal"), "mensual"]);
+  assert.deepEqual(p.filas.map((f) => [f.nombre, f.total, f.celdas.filter(Boolean).length]), [["Persona Dos", 900, 1], ["Persona Uno", 500, 5]]);
+  assert.equal(p.total, 1400);
+});
+
+test("V.0.12.175: hay que decir cómo cobra; los de antes siguen como estaban", () => {
+  const hoy = "2026-12-29", x = { nombre: "Persona Uno", sucursal: "srl", monto: 100 };
+  assert.match(String(personaDe({ ...x, modo: "", desde: "2027-01-02" }, hoy, "a")), /por semana o por mes/);
+  assert.match(String(personaDe({ ...x, modo: "semanal", monto: 0, desde: "2027-01-02" }, hoy, "a")), /por semana/);
+  // La fecha tiene que ser de las de su forma.
+  assert.match(String(personaDe({ ...x, modo: "semanal", desde: "2027-01-10" }, hoy, "a")), /desde cuándo/);
+  const vieja = persona({ sucursal: "srl", desde: "2027-01-10" });
+  assert.deepEqual(personasGuardadas(JSON.stringify([vieja])), [vieja]);
+  assert.deepEqual(filasSueldos([vieja], hoy).map((f) => f.concepto), ["Sueldo de diciembre 2026"]);
+  // Al cambiarle el monto no cambia cómo cobra.
+  const sem = persona({ sucursal: "srl", modo: "semanal", desde: "2027-01-02" });
+  const c = cambiarPersona([sem], { id: "aaa", nombre: "Persona Uno", monto: 120, modo: "mensual" }, hoy, "x");
+  assert.ok(typeof c === "object" && c.persona.modo === "semanal" && c.persona.monto === 120);
+});
+
+test("V.0.12.175: un 10 que cae sábado no mezcla los semanales con los mensuales", () => {
+  const base = { estado: "pendiente", sucursal: "tsl", vence: "2027-07-10", monto: 100, proveedor: "x" };
+  const l = juntarSueldos([
+    { ...base, id: "1", grupo: "sueldo-aaa-2027-07-10", concepto: conceptoSueldo("tsl", "2027-07-10") },
+    { ...base, id: "2", grupo: "sueldo-bbb-2027-07-10", concepto: conceptoSueldo("tsl", "2027-07-10", "mensual") },
+  ]);
+  assert.deepEqual(l.map((p) => p.sueldoModo), ["semanal", "mensual"]);
+  assert.notEqual(l[0].id, l[1].id);
+});
+
+test("V.0.12.175: lo previsto para el Calendario sigue donde termina la agenda, hasta el mismo mes del año que viene", () => {
+  const hoy = "2026-12-29", uno = persona({ desde: "2027-01-02" }), dos = persona({ id: "bbb", nombre: "Persona Dos", modo: "mensual", monto: 900, desde: "2027-01-10" });
+  const agenda = filasSueldos([uno, dos], hoy).map((f) => f.vence), l = sueldosPrevistos([uno, dos], hoy);
+  assert.ok(l.every((s) => !agenda.includes(s.vence)));
+  assert.equal(l[0].vence, "2027-02-06");
+  assert.equal(l.at(-1)?.vence, "2027-12-25");
+  assert.deepEqual(l.filter((s) => s.vence === "2027-02-10"), [{ sucursal: "tsl", vence: "2027-02-10", monto: 900, personas: 1 }]);
+  assert.deepEqual(l.filter((s) => s.vence === "2027-07-10").map((s) => [s.monto, s.personas]), [[1000, 2]], "un sábado 10, los dos");
+  assert.ok(l.every((s) => !("nombre" in s)));
+  // El que deja de cobrar no sigue.
+  assert.deepEqual(sueldosPrevistos([{ ...uno, hasta: "2027-01-30" }], hoy), []);
 });
