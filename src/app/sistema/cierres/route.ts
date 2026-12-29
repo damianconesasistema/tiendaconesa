@@ -204,6 +204,7 @@ export async function POST(req: Request): Promise<Response> {
           : `Contado ${pesos(k.contado)} · tendría que haber ${pesos(k.esperado)} · ` +
               (Math.abs(k.diferencia) < 0.005 ? "justo" : k.diferencia < 0 ? `faltan ${pesos(-k.diferencia)}` : `sobran ${pesos(k.diferencia)}`) +
               (k.retiro > 0 ? ` · retiró ${pesos(k.retiro)}${k.destino ? ` (${k.destino})` : ""}` : "") +
+              (k.usd && k.usd.retiro > 0 ? ` · retiró US$ ${k.usd.retiro}${k.destino ? ` (${k.destino})` : ""}` : "") +
               ` · queda ${pesos(k.queda)}`,
         yo.usuario,
       );

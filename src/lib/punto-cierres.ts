@@ -1,6 +1,6 @@
 import { Prisma, type PuntoCierre } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { cuentaCierre, limpiarBilletes, pesos, type Billetes } from "@/lib/punto-cierres-reglas";
+import { cuentaCierre, destinoDelRetiro, limpiarBilletes, pesos, type Billetes } from "@/lib/punto-cierres-reglas";
 import { nroVenta } from "@/lib/punto-cobranzas-reglas";
 import { cuentaCierreUsd } from "@/lib/punto-dolares";
 import { conParteEfectivo } from "@/lib/punto-pago-mixto";
@@ -489,7 +489,7 @@ export async function cerrarCaja(p: {
           contado: b.contado,
           diferencia: ult ? c.diferencia : 0,
           retiro,
-          destino: retiro > 0 ? texto(p.destino, 120) : "",
+          destino: destinoDelRetiro(texto(p.destino, 120), retiro, usdRetiro),
           queda: c.queda,
           billetes: b.billetes as Prisma.InputJsonValue,
           nota: texto(p.nota, 300),

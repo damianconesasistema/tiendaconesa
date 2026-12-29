@@ -74,3 +74,9 @@ export function cuentaCierre(p: {
     queda: (cent(p.contado) - cent(r)) / 100,
   };
 }
+
+/** V.0.12.185: adónde va lo que se retira. Antes se guardaba solo si se
+ *  retiraban pesos: con solo dólares, lo escrito se perdía. */
+export function destinoDelRetiro(destino: string, retiro: number, usdRetiro: number): string {
+  return retiro > 0 || usdRetiro > 0 ? destino : "";
+}

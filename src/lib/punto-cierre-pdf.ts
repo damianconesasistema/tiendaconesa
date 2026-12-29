@@ -121,10 +121,13 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
 
   // ---------------------------------------------------------------- RESUMEN
   const fila = (et: string, val: string, fuerte = false, color = NEGRO) => {
-    lugar(20);
+    // V.0.12.185: con un destino o una nota larga, el renglón crece.
+    doc.font(fuerte ? "Helvetica-Bold" : "Helvetica").fontSize(fuerte ? 11 : 9.5);
+    const alto = Math.max(20, Math.ceil(doc.heightOfString(et, { width: ancho - 200 })) + 8);
+    lugar(alto);
     doc.fillColor(fuerte ? NEGRO : GRIS).font(fuerte ? "Helvetica-Bold" : "Helvetica").fontSize(fuerte ? 11 : 9.5).text(et, M + 12, y + 4, { width: ancho - 200 });
     doc.fillColor(color).font(fuerte ? "Helvetica-Bold" : "Helvetica").fontSize(fuerte ? 11 : 9.5).text(val, der - 190, y + 4, { width: 178, align: "right" });
-    y += 20;
+    y += alto;
     doc.moveTo(M, y).lineTo(der, y).strokeColor(BORDE).lineWidth(0.5).stroke();
   };
   doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text("RESUMEN", M, y);
@@ -136,7 +139,7 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
     fila("Tendría que haber", pesos(c.esperado), true);
     fila("Contado", pesos(c.contado), true);
     fila("Diferencia", diferenciaTxt(c.diferencia), true, Math.abs(c.diferencia) < 0.005 ? NEGRO : ROJO);
-    fila("Se retiró al cerrar" + (c.destino ? " (" + c.destino + ")" : ""), pesos(c.retiro));
+    fila("Se retiró al cerrar" + (c.destino && c.retiro > 0 ? " (" + c.destino + ")" : ""), pesos(c.retiro));
     fila("Queda para abrir la próxima", pesos(c.queda), true);
   } else {
     if (Math.abs(c.esperado) > 0.004 || Math.abs(c.diferencia) > 0.004) fila("Tendría que haber (lo que quedó del cierre anterior)", pesos(c.esperado));
@@ -176,7 +179,9 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
       fila("Tendría que haber", usd(u.esperado), true);
       fila("Contados", usd(u.contado), true);
       fila("Diferencia", (u.diferencia > 0.004 ? "sobran " : u.diferencia < -0.004 ? "faltan " : "") + usd(Math.abs(u.diferencia)), true, Math.abs(u.diferencia) < 0.005 ? NEGRO : ROJO);
-      fila("Se retiraron al cerrar", usd(u.retiro));
+      // V.0.12.185 (Damián: "poner la nota que se puso"): adónde fueron.
+      const aDonde = u.retiro > 0 ? [c.destino, c.nota].filter(Boolean).join(" · ") : "";
+      fila("Se retiraron al cerrar" + (aDonde ? " (" + aDonde + ")" : ""), usd(u.retiro));
       fila("Quedan para abrir la próxima", usd(u.queda), true);
     } else fila("Contados al abrir", usd(u.contado), true);
     y += 14;

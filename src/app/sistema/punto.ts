@@ -13221,6 +13221,15 @@ function celdaDesglose(c, des){
     'Fact. ' + fmt2(x.facturas) + us(x.usd.facturas) +
     '<small>Recibo X ' + fmt2(x.x) + us(x.usd.x) + (Math.abs(x.aCuenta) > 0.004 ? ' · a cuenta ' + fmt2(x.aCuenta) : '') + '</small></td>';
 }
+/* [cieret:ini] */
+/** V.0.12.185: lo que se retiró al cerrar, en pesos y en dólares, y adónde. */
+function retiradoTxt(c){
+  const us = (c.usd && c.usd.retiro) || 0, l = [];
+  if(c.retiro > 0) l.push(fmt2(c.retiro));
+  if(us > 0) l.push("US$ " + us.toLocaleString("es-AR", { maximumFractionDigits: 2 }));
+  return l.length ? l.join(" · ") + (c.destino ? '<small>' + txt(c.destino) + '</small>' : '') : "—";
+}
+/* [cieret:fin] */
 function filaCierre(c, conSuc, borrable, des){
   // V.0.11.297: lo dado de baja (reset o eliminado), en el historial: gris y con cuándo y quién.
   const baja = c.baja ? ' <span class="pill p-bad" title="Dejó de contar: se reseteó la caja o se eliminó">dado de baja el ' + fechaAR(c.baja.en) + ' ' + horaAR(c.baja.en) + ' · ' + txt(c.baja.por) + '</span>' : '';
@@ -13234,7 +13243,7 @@ function filaCierre(c, conSuc, borrable, des){
     '<td class="r num">' + (c.tipo === "apertura" ? "—" : fmt2(c.esperado)) + '</td>' +
     '<td class="r num">' + fmt2(c.contado) + '</td>' +
     '<td class="r num" style="font-weight:700;color:' + (c.tipo === "apertura" ? "var(--ink-3)" : difColor(c.diferencia)) + '">' + (c.tipo === "apertura" ? "—" : difTxt(c.diferencia)) + '</td>' +
-    '<td class="r num">' + (c.retiro > 0 ? fmt2(c.retiro) + (c.destino ? '<small>' + txt(c.destino) + '</small>' : '') : "—") + '</td>' +
+    '<td class="r num">' + retiradoTxt(c) + '</td>' +
     '<td class="r num">' + fmt2(c.queda) + '</td>' +
     '<td style="font-size:12px;color:var(--ink-2)">' + txt(c.nota || "") + baja +
       ' <button class="b3" type="button" data-cie-pdf="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="El detalle de esta caja, para entregar a Gerencia">Imprimir</button>' +
@@ -13365,7 +13374,7 @@ function abrirConteo(acc){
       (cerrar ? '<label>Se retiran US$ <input type="text" inputmode="decimal" id="cntUsdRet" placeholder="0"></label>' : '') + '</div>' +
     (cerrar ? '<div class="cnt-retiro">' +
       '<label>Se retira de la caja (al banco, al dueño) $ <input type="text" inputmode="decimal" id="cntRetiro" placeholder="0"></label>' +
-      '<label>¿Adónde va? <input type="text" id="cntDestino" maxlength="120" placeholder="Depósito banco, retiro del dueño…"></label></div>' : '') +
+      '<label>¿Adónde va lo que se retira? <input type="text" id="cntDestino" maxlength="120" placeholder="Depósito banco, retiro del dueño…"></label></div>' : '') +
     '<label class="cnt-nota">Nota <input type="text" id="cntNota" maxlength="300" placeholder="opcional"></label></div></div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-cnt-no>Cancelar</button>' +
       '<button class="b1" type="button" id="cntOk">' + (cerrar ? "Cerrar caja" : "Abrir caja") + '</button></div>' +
