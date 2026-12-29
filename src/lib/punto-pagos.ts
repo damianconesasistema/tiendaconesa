@@ -214,7 +214,7 @@ async function porQueNo(id: string, quiere: "pendiente" | "pagado"): Promise<str
   if (!p) return "Ese pago ya no está.";
   if (p.estado !== quiere)
     return p.estado === "pagado" ? "Ese pago ya figura pagado: recargá la agenda." :
-      p.estado === "anulado" ? "Ese pago está anulado: recargá la agenda." : "Ese pago ya no figura pagado: recargá la agenda.";
+      p.estado === "anulado" ? "Ese pago está eliminado: recargá la agenda." : "Ese pago ya no figura pagado: recargá la agenda.";
   return "Ese pago lo cambió otro mientras lo mirabas: recargá la agenda y fijate.";
 }
 
@@ -497,7 +497,7 @@ export async function asociarFacturas(id: string, version: number, facturas: str
     const p = await prisma.puntoPago.findUnique({ where: { id }, select: { estado: true, tipo: true } });
     if (!p) return "Ese pago ya no está.";
     if (p.tipo !== "pago-proveedor") return "Las facturas van solo en los pagos a proveedor.";
-    if (p.estado === "anulado") return "Ese pago está anulado: recargá la agenda.";
+    if (p.estado === "anulado") return "Ese pago está eliminado: recargá la agenda.";
     return "Ese pago lo cambió otro mientras lo mirabas: recargá la agenda y fijate.";
   }
   return (await pagoPorId(id)) ?? "Ese pago ya no está.";

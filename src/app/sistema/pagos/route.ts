@@ -418,8 +418,8 @@ export async function POST(req: Request): Promise<Response> {
       const id = idDe(cuerpo.id);
       const version = Number(cuerpo.version);
       const motivo = motivoDe(cuerpo.motivo);
-      if (!id || !Number.isInteger(version)) return json({ error: "Falta qué pago anular: recargá la agenda." });
-      if (!motivo) return json({ error: "Decí por qué se anula." });
+      if (!id || !Number.isInteger(version)) return json({ error: "Falta qué pago eliminar: recargá la agenda." });
+      if (!motivo) return json({ error: "Decí por qué se elimina." });
       const antes = await pagoPorId(id);
       if (!antes) return json({ error: "Ese pago ya no está." });
       const mal = otraSucursal(yo, antes.sucursal);

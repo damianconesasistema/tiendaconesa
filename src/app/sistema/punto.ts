@@ -551,6 +551,9 @@ section[hidden]{display:none}
 .b2:hover{border-color:var(--accent)}
 .b3{background:none; color:var(--ink-2); border-color:var(--line); font-weight:500; font-size:13px; padding:8px}
 .b3:hover{color:var(--ink); border-color:var(--line-2)}
+/* V.0.12.168 (Damián: "en rojo para que se vea mejor"). */
+.b3.b3-rojo{color:var(--accent); border-color:var(--accent); background:var(--surface); font-weight:700}
+.b3.b3-rojo:hover{background:var(--accent-soft); color:var(--accent); border-color:var(--accent)}
 .b1:disabled,.b2:disabled{opacity:.42; cursor:not-allowed; filter:none}
 /* V.0.12.91 y 92 (Damián: "ponelo en naranja para que se vea bien", "un
    naranja del color del logo de conesa"): #ff2402, el de public/brand/logo.png. */
@@ -3507,7 +3510,7 @@ footer{
       <select id="pgVer" aria-label="qué pagos ver">
         <option value="pend">Lo que hay que pagar</option>
         <option value="pagados">Lo pagado (120 días)</option>
-        <option value="anulados">Lo anulado (120 días)</option>
+        <option value="anulados">Lo eliminado (120 días)</option>
       </select>
       <select id="pgAvisarGen" aria-label="cuándo avisa" title="Desde cuándo aparece el aviso de los pagos arriba de todo (lo elige Gerencia)" hidden></select>
       <button class="b1" id="pgNuevo" type="button" style="padding:6px 14px">Nuevo pago</button>
@@ -3520,10 +3523,10 @@ footer{
       <!-- V.0.12.85 (Damián: "que la agenda de pago de proveedores y de todo de
            gastos también se pueda exportar por Excel y PDF y poder subir si
            modifico algo"). Baja lo que se está viendo, con los filtros. -->
-      <button class="b3" id="pgXlsx" type="button" style="padding:5px 14px;margin-left:auto" title="Baja a Excel los pagos que estás viendo">Excel</button>
-      <button class="b3" id="pgCal" type="button" style="padding:5px 14px" title="Un Excel armado como calendario, una hoja por mes y otra con el total de todos, con los pagos que estás viendo">Calendario</button>
-      <button class="b3" id="pgPdf" type="button" style="padding:5px 14px" title="Los pagos que estás viendo, para imprimir o guardar en PDF">PDF</button>
-      <button class="b2" id="pgSubir" type="button" style="padding:5px 14px" title="Subí el Excel de la agenda con tus cambios: los ves antes de que se guarden">Subir Excel</button>
+      <button class="b3 b3-rojo" id="pgXlsx" type="button" style="padding:5px 14px;margin-left:auto" title="Baja a Excel los pagos que estás viendo">Excel</button>
+      <button class="b3 b3-rojo" id="pgCal" type="button" style="padding:5px 14px" title="Un Excel armado como calendario, una hoja por mes y otra con el total de todos, con los pagos que estás viendo">Calendario</button>
+      <button class="b3 b3-rojo" id="pgPdf" type="button" style="padding:5px 14px" title="Los pagos que estás viendo, para imprimir o guardar en PDF">PDF</button>
+      <button class="b1" id="pgSubir" type="button" style="padding:5px 14px" title="Subí el Excel de la agenda con tus cambios: los ves antes de que se guarden">Subir Excel</button>
     </div>
     <div class="tabla-wrap" style="max-height:70vh;overflow-y:auto"><table class="densa"><thead><tr>
       <th data-pg-th="vence"></th><th data-pg-th="quien"></th><th data-pg-th="concepto"></th><th data-pg-th="paga"></th><th data-pg-th="forma"></th><th class="r" data-pg-th="monto"></th><th data-pg-th="sit"></th><th></th>
@@ -25397,7 +25400,7 @@ function pgSituacion(p, hoy){
 /** Cómo está, en palabras (la pantalla, el Excel y el PDF). */
 function pgSitPlano(p, hoy){
   if(p.estado === "pagado") return "Pagado el " + pgDia(p.pagadoDia);
-  if(p.estado === "anulado") return "Anulado";
+  if(p.estado === "anulado") return "Eliminado";
   const f = pgDiasEntre(hoy, p.vence);
   return f < 0 ? "Vencido hace " + (-f) + (f === -1 ? " día" : " días") : f === 0 ? "Vence hoy" : "En " + f + (f === 1 ? " día" : " días");
 }
@@ -25423,7 +25426,7 @@ const PG_COL = {
   monto: { t:"Monto", asc:"De menor a mayor", desc:"De mayor a menor", k:p => p.moneda === "USD" ? "USD" : "ARS", n:p => p.moneda === "USD" ? "En dólares" : "En pesos",
     // Pesos y dólares no se comparan entre sí: primero unos y después los otros.
     o:(p, hoy, montoDe) => (p.moneda === "USD" ? 1e13 : 0) + montoDe(p) },
-  sit: { t:"Situación", asc:"Primero lo más urgente", desc:"Primero lo menos urgente", k:(p, hoy) => pgSituacion(p, hoy), n:(p, hoy) => PG_SIT[pgSituacion(p, hoy)] || (p.estado === "pagado" ? "Pagados" : "Anulados"),
+  sit: { t:"Situación", asc:"Primero lo más urgente", desc:"Primero lo menos urgente", k:(p, hoy) => pgSituacion(p, hoy), n:(p, hoy) => PG_SIT[pgSituacion(p, hoy)] || (p.estado === "pagado" ? "Pagados" : "Eliminados"),
     o:p => p.estado === "pagado" ? String(p.pagadoDia || "") : p.vence, fecha:true }
 };
 /** Lo que cumple todas las columnas tildadas (menos "salvo", para contar lo
@@ -25664,7 +25667,7 @@ function pintarListaPg(){
     const acc = p.sueldos ? '<button class="' + (p.estado === "pendiente" && s !== "despues" ? "b1" : "b3") + '" type="button" data-pg-sueldos="' + atrib(p.sucursal + "|" + p.vence) + '">' + (p.estado === "pendiente" && s !== "despues" ? "Pagar" : "Ver") + " sueldos" + '</button>'
       : p.estado === "pendiente"
       ? '<button class="b1" type="button" data-pg-pagar="' + id + '">Pagar</button> <button class="b3" type="button" data-pg-ed="' + id + '">Editar</button> ' +
-        '<button class="b3" type="button" data-pg-anu="' + id + '" title="No se va a pagar">Anular</button>'
+        '<button class="b3" type="button" data-pg-anu="' + id + '" title="Sacarlo de la agenda: no se paga. Queda en Lo eliminado, con quién y por qué">Eliminar</button>'
       : (p.estado === "pagado" && p.comprobante && p.marcaPago ? '<a class="b3" href="/sistema/cuentas?adjunto=' + encodeURIComponent(p.marcaPago) + '" target="_blank" rel="noopener">📎 Comprobante</a> ' : '') +
         // V.0.12.71: pagado con varios eCheq, un comprobante por cada uno.
         (p.estado === "pagado" && p.comprobantes && p.comprobantes.length ? p.comprobantes.map(g =>
@@ -25678,7 +25681,7 @@ function pintarListaPg(){
     const factExtra = (p.facturas || []).filter(n => String(p.concepto || "").indexOf(n) < 0);
     const pagoDistinto = p.estado === "pagado" && p.montoPagado != null && Math.round(p.montoPagado * 100) !== Math.round(p.monto * 100);
     const det = p.sueldos ? "Cada persona y su monto, en Sueldos" : p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : p.moneda === "USD" && !p.pesos ? " · en dólares" : " · sin anotar en una cuenta")
-      : p.estado === "anulado" ? "Anuló " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
+      : p.estado === "anulado" ? "Eliminó " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
       : p.nota ? txt(p.nota) : "Lo agendó " + txt(p.creadoPor);
     return '<tr data-sec="' + sec + '" class="pg-sec-f' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' pg-' + s : '') + '">' +
       '<td>' + pgDia(p.vence) + '</td>' +
@@ -25724,7 +25727,7 @@ function pintarListaPg(){
    columnas son los que busca revisarExcelPagos (src/lib/punto-pagos-reglas.ts). */
 const PG_QUE = { "pago-proveedor":"Proveedor", gasto:"Gasto", personal:"Personal" };
 const pgCuentaN = id => { const c = ((PG.d && PG.d.cuentas) || []).find(x => x.id === id); return c ? c.nombre : ""; };
-const pgVerTxt = () => (PG.ver === "pagados" ? "Lo pagado (120 días)" : PG.ver === "anulados" ? "Lo anulado (120 días)" : "Lo que hay que pagar" + (PG.sit ? ": " + PG_SIT[PG.sit].toLowerCase() : "")) + (pgColsTxt() ? " · " + pgColsTxt() : "");
+const pgVerTxt = () => (PG.ver === "pagados" ? "Lo pagado (120 días)" : PG.ver === "anulados" ? "Lo eliminado (120 días)" : "Lo que hay que pagar" + (PG.sit ? ": " + PG_SIT[PG.sit].toLowerCase() : "")) + (pgColsTxt() ? " · " + pgColsTxt() : "");
 function pgNadaQueBajar(){
   if(PG.grupos && PG.grupos.length) return false;
   toast("No hay pagos para exportar con ese filtro."); return true;
@@ -25799,7 +25802,7 @@ function pgTotalMeses(meses){
 }
 /* [calpg:fin] */
 /** Los colores: lo vencido y lo pagado mandan sobre lo que es. */
-const PG_CAL_COLOR = { vencido:["FFF6BDB6", "Vencido"], pagado:["FFD3EDD8", "Pagado"], anulado:["FFE3E1DD", "Anulado"],
+const PG_CAL_COLOR = { vencido:["FFF6BDB6", "Vencido"], pagado:["FFD3EDD8", "Pagado"], anulado:["FFE3E1DD", "Eliminado"],
   "pago-proveedor":["FFDCE9F7", "Proveedor"], gasto:["FFFFE8C2", "Gasto"], personal:["FFE8DCF4", "Personal"] };
 const pgCalClase = (p, hoy) => p.estado === "pagado" || p.estado === "anulado" ? p.estado : p.vence < hoy ? "vencido" : p.tipo || "pago-proveedor";
 function armarCalendarioPg(meses, sub, hoy){
@@ -25977,7 +25980,7 @@ function abrirSubirPg(){
       const r = st.r, camb = r.renglones.filter(x => x.que === "cambio"), nue = r.renglones.filter(x => x.que === "nuevo"), mal = r.renglones.filter(x => x.que === "error");
       const n = (k, uno, varios) => k + " " + (k === 1 ? uno : varios);
       h += '<p class="pgx-res"><b>' + txt(st.nombre) + '</b> · ' + [n(camb.length, "pago cambia", "pagos cambian"), nue.length ? n(nue.length, "nuevo", "nuevos") : "", mal.length ? mal.length + " con error" : "",
-        n(r.iguales, "igual que antes", "iguales que antes"), r.cerrados ? n(r.cerrados, "ya pagado o anulado (no se toca)", "ya pagados o anulados (no se tocan)") : "",
+        n(r.iguales, "igual que antes", "iguales que antes"), r.cerrados ? n(r.cerrados, "ya pagado o eliminado (no se toca)", "ya pagados o eliminados (no se tocan)") : "",
         r.salteados ? n(r.salteados, "renglón suelto que no tomé", "renglones sueltos que no tomé") : ""].filter(Boolean).join(" · ") + '</p>';
       h += r.renglones.length ? '<div class="pgx-lista">' + mal.concat(camb, nue).map(renglon).join("") + '</div>' : '<p class="envio-n" style="padding:4px 0 12px">No encontré ningún cambio: ese Excel está igual que la agenda.</p>';
       // Con cambios para revisar, "Otro Excel" va abajo y no tapa Guardar.
@@ -26430,7 +26433,7 @@ async function abrirFormPg(p, tipo){
     if(!nuevo){
       $("pgfVer").textContent = porSem() ? semTxt(aNum($("pgfMonto").value) || 0) : !p.semana ? "" :
         !alcSiguen() ? "Las otras semanas" + (p.repetir ? " y los meses que vienen" : "") + " quedan igual." :
-        "Se deja de pagar por semana: queda este pago" + ($("pgfRep").value === "1" ? ", que se repite todos los meses con ese monto" : "") + ", y los que seguían este mes se anulan.";
+        "Se deja de pagar por semana: queda este pago" + ($("pgfRep").value === "1" ? ", que se repite todos los meses con ese monto" : "") + ", y los que seguían este mes se eliminan.";
       return;
     }
     const n = Math.max(1, Math.floor(+$("pgfCuotas").value || 1)), cada = Math.max(1, Math.floor(+$("pgfCada").value || 30));
@@ -27022,26 +27025,26 @@ function anularSemanaPg(p){
   const viejo = document.getElementById("pgAnuS"); if(viejo) viejo.remove();
   const n = pgDelMes(p).siguen.length, fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "pgAnuS";
-  fondo.innerHTML = '<div class="envio-caja" style="width:min(460px,100%)" role="dialog" aria-label="Anular el pago">' +
-    '<div class="envio-h"><h3>Anular el pago</h3><button class="x" type="button" data-pgs-no aria-label="cerrar">×</button></div>' +
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(460px,100%)" role="dialog" aria-label="Eliminar el pago">' +
+    '<div class="envio-h"><h3>Eliminar el pago</h3><button class="x" type="button" data-pgs-no aria-label="cerrar">×</button></div>' +
     '<p class="envio-n"><b>' + pgQue(p) + '</b><br>Vence el ' + pgDia(p.vence) + ' · ' + pgPl(p) + '</p>' +
     '<div class="campos">' +
-      '<div class="campo ancho"><label for="pgsAlc">Qué se anula</label><select id="pgsAlc"><option value="">Solo este pago: lo demás sigue igual</option>' +
+      '<div class="campo ancho"><label for="pgsAlc">Qué se elimina</label><select id="pgsAlc"><option value="">Solo este pago: lo demás sigue igual</option>' +
         '<option value="s">Este y los que siguen' + (n ? ' (' + (n + 1) + ' de este mes)' : '') + ': no se agenda más</option></select></div>' +
-      '<div class="campo ancho"><label for="pgsMot">Por qué *</label><input id="pgsMot" type="text" style="text-align:left" maxlength="200" autocomplete="off" placeholder="queda en la agenda como anulado"></div>' +
+      '<div class="campo ancho"><label for="pgsMot">Por qué *</label><input id="pgsMot" type="text" style="text-align:left" maxlength="200" autocomplete="off" placeholder="queda anotado en Lo eliminado"></div>' +
     '</div>' +
-    '<div class="envio-acc"><button class="b3" type="button" data-pgs-no>Cancelar</button><button class="b1" type="button" id="pgsOk">Anular</button></div></div>';
+    '<div class="envio-acc"><button class="b3" type="button" data-pgs-no>Cancelar</button><button class="b1" type="button" id="pgsOk">Eliminar</button></div></div>';
   document.body.appendChild(fondo);
   const $ = id => fondo.querySelector("#" + id), fin = () => fondo.remove();
   const guardar = async () => {
     const ok = $("pgsOk"), motivo = $("pgsMot").value.trim(), siguen = $("pgsAlc").value === "s";
     if(ok.disabled) return;
-    if(!motivo){ toast("Decí por qué se anula."); $("pgsMot").focus(); return; }
-    ok.disabled = true; ok.textContent = "Anulando…";
+    if(!motivo){ toast("Decí por qué se elimina."); $("pgsMot").focus(); return; }
+    ok.disabled = true; ok.textContent = "Eliminando…";
     const r = await pedirJson("POST", PG_URL, { accion:"anular", yo: soyYo(), id: p.id, version: p.version, motivo, siguen });
-    if(r.error){ ok.disabled = false; ok.textContent = "Anular"; toast("No se anuló: " + r.error); return; }
+    if(r.error){ ok.disabled = false; ok.textContent = "Eliminar"; toast("No se eliminó: " + r.error); return; }
     fin();
-    toast(siguen ? "Listo: anulado, y no se agenda más." : "Pago anulado." + (r.siguiente ? " Quedaron agendados los del mes que viene." : ""));
+    toast(siguen ? "Listo: eliminado, y no se agenda más." : "Pago eliminado." + (r.siguiente ? " Quedaron agendados los del mes que viene." : ""));
     pintarPagos();
   };
   fondo.addEventListener("click", e => { if(e.target.closest("[data-pgs-no]")) fin(); else if(e.target.closest("#pgsOk")) guardar(); });
@@ -27053,12 +27056,12 @@ function anularSemanaPg(p){
 }
 async function anularPg(p){
   if(p.semana && p.repetir){ anularSemanaPg(p); return; }
-  if(p.repetir && !confirm("Este pago se repite todos los meses. Si lo anulás, NO se agenda el del mes que viene (se corta). Para saltear solo este mes, mejor cambiale la fecha. ¿Lo anulo igual?")) return;
-  const motivo = (prompt("¿Por qué se anula este pago? (queda en la agenda como anulado, no se paga)\\n\\n" + p.proveedor + " · " + pgPl(p)) || "").trim();
+  if(p.repetir && !confirm("Este pago se repite todos los meses. Si lo eliminás, NO se agenda el del mes que viene (se corta). Para saltear solo este mes, mejor cambiale la fecha. ¿Lo elimino igual?")) return;
+  const motivo = (prompt("¿Por qué se elimina este pago? (sale de la agenda y no se paga; queda anotado en Lo eliminado)\\n\\n" + p.proveedor + " · " + pgPl(p)) || "").trim();
   if(!motivo) return;
   const r = await pedirJson("POST", PG_URL, { accion:"anular", yo: soyYo(), id: p.id, version: p.version, motivo });
-  if(r.error){ toast("No se anuló: " + r.error); return; }
-  toast("Pago anulado.");
+  if(r.error){ toast("No se eliminó: " + r.error); return; }
+  toast("Pago eliminado.");
   pintarPagos();
 }
 /** V.0.12.155 (Damián: "la luz varía todos los meses, ¿hay alguna forma después

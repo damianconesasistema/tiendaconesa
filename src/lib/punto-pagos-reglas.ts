@@ -882,8 +882,8 @@ export function revisarExcelPagos(
     if (codigo && !copia && !p) return void mal("Ese pago no está en la agenda (o lo maneja Gerencia). Si es uno nuevo, escribilo en un renglón vacío, abajo de todo.");
     if (p && p.estado !== "pendiente") return void r.cerrados++;
     const sit = pelado(celda("situacion"));
-    if (p && (sit.startsWith("pagad") || sit.startsWith("anulad")))
-      return void mal(sit.startsWith("pagad") ? "Para marcarlo pagado usá el botón Pagar de la agenda (así se anota en la cuenta)." : "Para anularlo usá el botón Anular de la agenda.");
+    if (p && (sit.startsWith("pagad") || /^(anulad|eliminad)/.test(sit)))
+      return void mal(sit.startsWith("pagad") ? "Para marcarlo pagado usá el botón Pagar de la agenda (así se anota en la cuenta)." : "Para eliminarlo usá el botón Eliminar de la agenda.");
 
     // Lo que no tiene columna queda como estaba (o, en uno nuevo, vacío).
     const vence = hay("vence") ? fechaDeExcel(celda("vence")) : (p?.vence ?? null);
@@ -915,7 +915,7 @@ export function revisarExcelPagos(
       return void mal(`Tiene N° de cheque («${nroCheque}») pero la forma no es eCheq ni Cheque: corregí una de las dos.`);
     const repetir = hay("repetir") ? siNoDeExcel(celda("repetir")) : (p?.repetir ?? false);
     if (repetir == null) return void mal(`No entiendo «Se repite» («${t("repetir", 30)}»): va sí o no.`);
-    if (p?.semana && repetir !== p.repetir) return void mal("Ese gasto se paga por semana: cómo se repite se cambia con Editar o Anular en la agenda.");
+    if (p?.semana && repetir !== p.repetir) return void mal("Ese gasto se paga por semana: cómo se repite se cambia con Editar o Eliminar en la agenda.");
     const avisarEsc = t("avisar", 20);
     const avisar = avisarEsc ? Number((/^\d+/.exec(avisarEsc) ?? ["x"])[0]) : (p?.avisar ?? ctx.avisar);
     const d = limpiarDatos({
