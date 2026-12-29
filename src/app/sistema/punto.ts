@@ -854,6 +854,16 @@ table.cx-t td:last-child{min-width:0}
 .cx-tabs{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 8px}
 .cx-tabs button{border:1px solid var(--line-2); background:var(--surface); border-radius:999px; padding:5px 12px; font-size:13px; cursor:pointer}
 .cx-tabs button[aria-pressed="true"]{background:var(--ink); color:#fff; border-color:var(--ink)}
+/* V.0.12.179: todas las cajas de la sucursal, para elegir cuál se ve. */
+.cajas-lista{display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; padding:12px 14px 14px}
+.cajas-lista button{display:flex; flex-direction:column; gap:3px; min-width:0; text-align:left; font:inherit; color:inherit; background:var(--surface); border:1px solid var(--line-2); border-radius:12px; padding:10px 12px; cursor:pointer}
+.cajas-lista button:hover{border-color:var(--ink-3)}
+.cajas-lista button[aria-pressed="true"]{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent)}
+.cajas-lista .nom{font-weight:700; font-size:13.5px; overflow-wrap:anywhere}
+.cajas-lista .que{font-size:12px; color:var(--ink-2); display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center}
+.cajas-lista .sal{font-weight:700; font-size:17px; margin-top:auto; padding-top:3px; white-space:nowrap}
+@media (max-width:640px){ .cajas-lista{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px} .cajas-lista .sal{font-size:15px}
+  #efeCuerpo .tile .v, #cajaPlataTiles .tile .v{font-size:17px; overflow-wrap:anywhere} }
 .cx-tabs button.mal{border-color:var(--bad); color:var(--bad)}
 .cx-tabs button.mal[aria-pressed="true"]{background:var(--bad); color:#fff}
 /* V.0.12.76: con dos cajas de efectivo, cuál se abre o se cierra. */
@@ -3902,12 +3912,31 @@ footer{
     <span class="n" id="cajaVendN"></span>
     <button class="b1" type="button" id="btnCobrarCC" style="margin-left:auto;padding:7px 14px" hidden>Cobrar cuenta corriente</button>
   </div>
+  <!-- V.0.12.179 (Damián: "faltaría la caja de Mercado Pago, la de los
+       bancos"; "ver cada una de las cajas"; "crear nueva caja"). -->
+  <div class="card" id="cajasCard" style="margin-bottom:16px" hidden>
+    <div class="card-h"><h3>Cajas</h3><span class="sub" id="cajasSub"></span>
+      <button class="b1" type="button" id="btnNuevaCaja" style="margin-left:auto;padding:7px 14px" hidden>Nueva caja</button></div>
+    <div class="cajas-lista" id="cajasLista" role="group" aria-label="Qué caja ver"></div>
+  </div>
   <!-- V.0.11.255: la caja de efectivo, con su apertura y su cierre. -->
   <div class="card" id="efeCard" style="margin-bottom:16px">
     <div class="card-h"><h3>Caja de efectivo</h3><span class="sub" id="efeSub"></span>
       <button class="b1" type="button" id="efeAccion" style="margin-left:auto;padding:7px 18px" hidden>Cerrar caja</button></div>
     <div id="efeCajas" class="cx-tabs" role="group" aria-label="Cuál caja" hidden></div>
     <div id="efeCuerpo"></div>
+  </div>
+  <!-- V.0.11.226: la plata de la caja (Gerencia, parte 1: cuentas y gastos).
+       V.0.12.179: la de la caja elegida arriba, pegada a ella. -->
+  <div class="card" id="cajaPlata" style="margin-bottom:16px" hidden>
+    <div class="card-h"><h3>Plata de la caja</h3><span class="sub" id="cajaPlataSub"></span>
+      <span class="cx-tabs" id="cajaPer" role="group" aria-label="De cuándo" style="margin:0 0 0 auto" hidden></span>
+      <label class="ver-elim"><input type="checkbox" data-ver-elim> ver los eliminados</label>
+      <button class="b1" type="button" id="btnAnotarMov" style="padding:7px 14px">Anotar movimiento</button></div>
+    <div class="tiles" id="cajaPlataTiles" style="padding:14px 14px 0"></div>
+    <div class="tabla-wrap"><table>
+      <thead><tr><th>Hora</th><th>Qué</th><th>Rubro y detalle</th><th>Cuenta</th><th>Quién</th><th class="r">Monto</th><th></th></tr></thead>
+      <tbody id="tbPlataCaja"></tbody></table></div>
   </div>
   <div class="hoy" id="hoyTira"></div>
   <div class="tiles" id="cajaTiles"></div>
@@ -3932,16 +3961,6 @@ footer{
       </div>
       <!-- V.0.12.13: "Por vendedor" pasó a Gerencia ("esto en gerencia que se muestre"). -->
     </div>
-  </div>
-  <!-- V.0.11.226: la plata de la caja (Gerencia, parte 1: cuentas y gastos). -->
-  <div class="card" id="cajaPlata" style="margin-top:16px" hidden>
-    <div class="card-h"><h3>Plata de la caja</h3><span class="sub" id="cajaPlataSub"></span>
-      <label class="ver-elim" style="margin-left:auto"><input type="checkbox" data-ver-elim> ver los eliminados</label>
-      <button class="b1" type="button" id="btnAnotarMov" style="padding:7px 14px">Anotar movimiento</button></div>
-    <div class="tiles" id="cajaPlataTiles" style="padding:14px 14px 0"></div>
-    <div class="tabla-wrap"><table>
-      <thead><tr><th>Hora</th><th>Qué</th><th>Rubro y detalle</th><th>Cuenta</th><th>Quién</th><th class="r">Monto</th><th></th></tr></thead>
-      <tbody id="tbPlataCaja"></tbody></table></div>
   </div>
 </section>
 
@@ -13219,6 +13238,7 @@ async function pintarEfectivo(forzar){
   EFE.suc = suc; EFE.en = Date.now();
   if(d.error){ EFE.d = null; EFE.error = d.error; }
   else { EFE.d = d; EFE.error = ""; EFE.caja = (d.estado && d.estado.caja && d.estado.caja.cuentaId) || ""; }
+  pintarCajas();
   dibujarEfectivo();
 }
 /** V.0.12.76 (Damián: "la de efectivo una sea para comprobantes de ARCA y la
@@ -13227,7 +13247,9 @@ async function pintarEfectivo(forzar){
 function pintarCajasEfe(){
   const cb = document.getElementById("efeCajas"); if(!cb) return;
   const cajas = (!EFE.error && EFE.suc && EFE.d && EFE.d.cajas) || [];
-  if(cajas.length < 2){ cb.hidden = true; cb.innerHTML = ""; return; }
+  // V.0.12.179: se eligen arriba, en «Cajas» (con todas); esto queda por si
+  // no se pudieron leer las cuentas.
+  if(cajas.length < 2 || !document.getElementById("cajasCard").hidden){ cb.hidden = true; cb.innerHTML = ""; return; }
   cb.hidden = false;
   cb.innerHTML = cajas.map(k => '<button type="button" data-efe-caja="' + atrib(k.cuentaId || "") + '" aria-pressed="' + (k.cuentaId === EFE.caja ? "true" : "false") + '">' +
     txt(k.nombre) + ' · ' + (k.clase === "arca" ? "facturas" : "Recibo X") + ' · ' + (k.abierta ? (k.vieja ? "abierta de otro día" : "abierta") : "cerrada") + '</button>').join("");
@@ -13713,6 +13735,8 @@ function abrirMovimiento(op){
   const partida = s => activas.some(c => efe(c, s) && c.comprobantes === "arca") && activas.some(c => efe(c, s) && c.comprobantes === "x");
   const para = c => c.tipo === "efectivo" && partida(c.sucursal) ? (c.comprobantes === "arca" ? " (facturas y notas)" : c.comprobantes === "x" ? " (Recibo X)" : "") : "";
   const pre = origenes.find(c => op.caja && c.id === op.caja && efe(c, op.sucursal))
+    // V.0.12.179: la que se está mirando en Caja, también Mercado Pago o un banco.
+    || origenes.find(c => op.caja && c.id === op.caja && c.sucursal === op.sucursal)
     || origenes.find(c => efe(c, op.sucursal) && c.comprobantes === "arca" && partida(op.sucursal))
     || origenes.find(c => efe(c, op.sucursal)) || origenes[0];
   const idLocal = idNuevo();
@@ -13939,33 +13963,130 @@ function abrirMovimiento(op){
   });
 }
 
-/* La plata de la caja: el efectivo de la sucursal elegida, lo de hoy. */
+/* [cajasver:ini] */
+/** V.0.12.179. Damián, 29/12/2026: "faltaría la caja de Mercado Pago, la de
+    los bancos"; "ver cada una de las cajas". Las activas de esa sucursal, en
+    orden alfabético. Al que no es Gerencia el servidor le manda solo el
+    efectivo: los bancos y Mercado Pago no le llegan. */
+function cajasDeSuc(cuentas, suc){
+  return cuentas.filter(c => c.activa && (!suc || c.sucursal === suc))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric:true, sensitivity:"base" }));
+}
+/** La que se está viendo: la elegida; si no, la de efectivo de siempre. */
+function cajaQueSeVe(cajas, elegida, efe){
+  const ef = cajas.filter(c => c.tipo === "efectivo");
+  return cajas.find(c => c.id === elegida) || ef.find(c => efe && c.id === efe) || ef.find(c => c.comprobantes === "arca") || ef[0] || cajas[0] || null;
+}
+/** Si se abre y se cierra contando billetes: las de efectivo. Con una de
+    facturas y otra de Recibo X, solo esas dos (una tercera, la caja chica por
+    ejemplo, lleva saldo y movimientos). */
+function cajaSeAbre(c, cajas){
+  if(!c || c.tipo !== "efectivo") return false;
+  const ef = cajas.filter(x => x.tipo === "efectivo");
+  return !(ef.some(x => x.comprobantes === "arca") && ef.some(x => x.comprobantes === "x")) || !!c.comprobantes;
+}
+/** Lo que entró (ventas cobradas y lo anotado) y lo que salió en esos días. */
+function plataDeCaja(c, movs, desde, hasta){
+  let entro = Math.round((c.ventasPer || 0) * 100), salio = 0, gastos = 0;
+  for(const m of movs){
+    if(m.cuentaId !== c.id || m.anulado) continue;
+    const dia = new Date(Date.parse(m.fecha) - 3*3600e3).toISOString().slice(0, 10);
+    if(dia < desde || dia > hasta) continue;
+    const v = Math.round(m.monto * 100);
+    if(v > 0) entro += v; else salio -= v;
+    if(m.tipo === "gasto") gastos -= v;
+  }
+  return { entro: entro / 100, salio: salio / 100, gastos: gastos / 100 };
+}
+/* [cajasver:fin] */
+/** La caja elegida arriba de todo, y si se ve lo de hoy o lo del mes. */
+const CJ = { id:"", per:"hoy" };
+/** Las tarjetas de las cajas. Devuelve la que se está viendo. */
+function pintarCajas(){
+  const card = document.getElementById("cajasCard"), efe = document.getElementById("efeCard");
+  if(!PLATA.d || PLATA.error){ card.hidden = true; efe.hidden = false; return null; }
+  const suc = S.cajaSuc || "", cajas = cajasDeSuc(PLATA.d.cuentas, suc), c = cajaQueSeVe(cajas, CJ.id, EFE.suc === suc ? EFE.caja : "");
+  card.hidden = !PLATA.d.puedeTodo && cajas.length < 2;
+  efe.hidden = !!c && !cajaSeAbre(c, cajas);
+  document.getElementById("btnNuevaCaja").hidden = !PLATA.d.puedeTodo;
+  document.getElementById("cajasSub").textContent = nomSuc(suc) + " · " + cajas.length + (cajas.length === 1 ? " caja" : " cajas") + " · tocá una para verla";
+  const est = (EFE.suc === suc && EFE.d) || {}, sola = cajas.filter(x => cajaSeAbre(x, cajas)).length === 1;
+  const estado = k => {
+    if(!cajaSeAbre(k, cajas)) return "";
+    const e = (est.cajas || []).find(x => x.cuentaId === k.id) || (sola && est.estado) || null;
+    if(!e) return "";
+    return e.abierta ? (e.vieja ? '<span class="pill p-bad">abierta de otro día</span>' : '<span class="pill p-ok">abierta</span>') : '<span class="pill p-n">cerrada</span>';
+  };
+  const que = k => k.tipo === "banco" ? (k.clase === "ca" ? "Caja de ahorro" : "Cuenta corriente") : k.tipo === "mercadopago" ? "Billetera virtual"
+    : k.comprobantes === "arca" ? "Facturas" : k.comprobantes === "x" ? "Recibo X" : "Efectivo";
+  document.getElementById("cajasLista").innerHTML = cajas.length ? cajas.map(k =>
+    '<button type="button" data-caja-ver="' + atrib(k.id) + '" aria-pressed="' + (c && c.id === k.id ? "true" : "false") + '">' +
+      '<span class="nom">' + txt(k.nombre) + '</span><span class="que">' + que(k) + ' ' + estado(k) + '</span>' +
+      '<span class="sal"' + (k.saldo < 0 ? ' style="color:var(--bad)"' : '') + '>' + plataTxt(k.saldo) + '</span></button>').join("")
+    : '<p class="nota" style="margin:0">Todavía no hay cajas cargadas.</p>';
+  return c;
+}
+document.getElementById("cajasLista").addEventListener("click", e => {
+  const b = e.target.closest("[data-caja-ver]"); if(b) verCaja(b.dataset.cajaVer);
+});
+function verCaja(id){
+  CJ.id = id;
+  const c = pintarCajas();
+  // V.0.12.76: con dos de efectivo, la elegida es la que se abre o se cierra.
+  if(c && c.comprobantes && c.id !== EFE.caja){ EFE.caja = c.id; EFE.en = 0; pintarEfectivo(true); }
+  pintarPlataCaja(false);
+}
+document.getElementById("btnNuevaCaja").addEventListener("click", () => abrirCuenta(null, { suc: S.cajaSuc || S.suc, luego: async c => {
+  CAJAS_VTA.cuando = 0;   // también se puede elegir al cobrar
+  if(c && c.id) CJ.id = c.id;
+  await pintarPlataCaja(true);
+  pintarEfectivo(true);
+} }));
+document.getElementById("cajaPer").addEventListener("click", e => {
+  const b = e.target.closest("[data-caja-per]"); if(!b || b.dataset.cajaPer === CJ.per) return;
+  CJ.per = b.dataset.cajaPer; pintarPlataCaja(true);
+});
+/* La plata de la caja elegida: lo de hoy o, si es Gerencia, lo del mes. */
 async function pintarPlataCaja(forzar){
   const card = document.getElementById("cajaPlata"); if(!card) return;
-  if(forzar || !PLATA.d || Date.now() - PLATA.en > 5000) await traerPlata();
+  const hoyL = hoyLocal(), desdeL = CJ.per === "mes" ? hoyL.slice(0, 8) + "01" : hoyL;
+  // Gerencia → Cuentas pudo dejar leído otro período.
+  const otro = PLATA.d && PLATA.d.puedeTodo && (PLATA.d.desde !== desdeL || PLATA.d.hasta !== hoyL);
+  if(forzar || !PLATA.d || otro || Date.now() - PLATA.en > 5000) await traerPlata(desdeL, hoyL);
+  const c = pintarCajas();
+  pintarCajasEfe();
   if(PLATA.error || !PLATA.d){ card.hidden = true; return; }
   card.hidden = false;
-  const suc = S.cajaSuc || "";
-  const cajas = PLATA.d.cuentas.filter(c => c.tipo === "efectivo" && c.activa && (!suc || c.sucursal === suc));
-  const ids = new Set(cajas.map(c => c.id));
-  const hoy = PLATA.d.hoy;
+  const d = PLATA.d, mes = d.puedeTodo && d.desde !== d.hasta, cuando = mes ? "este mes" : "hoy";
+  const per = document.getElementById("cajaPer");
+  per.hidden = !d.puedeTodo;
+  per.innerHTML = [["hoy", "Hoy"], ["mes", "Este mes"]].map(x => '<button type="button" data-caja-per="' + x[0] + '" aria-pressed="' + (CJ.per === x[0]) + '">' + x[1] + '</button>').join("");
+  document.getElementById("cajaPlataSub").textContent = c ? c.nombre + " · " + nomSuc(c.sucursal) : nomSuc(S.cajaSuc || "");
+  if(!c){
+    document.getElementById("cajaPlataTiles").innerHTML = tile("Sin caja cargada", "—", d.puedeTodo ? "Cargala con Nueva caja" : "Pedile a gerencia que la cargue");
+    document.getElementById("tbPlataCaja").innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">Todavía no hay caja cargada.</td></tr>';
+    return;
+  }
   const diaDe = m => new Date(Date.parse(m.fecha) - 3*3600e3).toISOString().slice(0, 10);
-  const movs = PLATA.d.movimientos.filter(m => ids.has(m.cuentaId) && diaDe(m) === hoy && movVisible(m));
-  const gastos = movs.filter(m => m.tipo === "gasto" && !m.anulado).reduce((a, m) => a - m.monto, 0);
-  const salio = movs.filter(m => !m.anulado && m.monto < 0).reduce((a, m) => a - m.monto, 0);
-  document.getElementById("cajaPlataSub").textContent = suc ? "efectivo de " + nomSuc(suc) : "el efectivo de las tres";
-  document.getElementById("cajaPlataTiles").innerHTML = cajas.length
-    ? tile("Efectivo en la cuenta", plataTxt(cajas.reduce((a, c) => a + c.saldo, 0)), "lo del arranque, lo anotado y las ventas en efectivo") +
-      tile("Gastos de hoy", fmt2(gastos), movs.filter(m => m.tipo === "gasto" && !m.anulado).length + " anotados") +
-      tile("Salió de la caja hoy", fmt2(salio), "gastos, pagos, retiros y depósitos")
-    : tile("Sin caja cargada", "—", PLATA.d.puedeTodo ? "Cargala en Gerencia → Cuentas y gastos" : "Pedile a gerencia que la cargue");
-  document.getElementById("tbPlataCaja").innerHTML = movs.length ? movs.map(filaMov).join("")
-    : '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">Hoy no se anotó nada' + (cajas.length ? "" : " (todavía no hay caja cargada)") + '.</td></tr>';
+  const movs = d.movimientos.filter(m => m.cuentaId === c.id && diaDe(m) >= d.desde && diaDe(m) <= d.hasta && movVisible(m));
+  const x = plataDeCaja(c, d.movimientos, d.desde, d.hasta), nGas = movs.filter(m => m.tipo === "gasto" && !m.anulado).length;
+  document.getElementById("cajaPlataTiles").innerHTML =
+    tile("Saldo", plataTxt(c.saldo), d.sinVentas ? "sin las ventas: no las pude sumar, recargá en un rato"
+      : "lo del arranque, lo anotado y las ventas" + (c.aDebitar < 0 ? " · falta que el banco debite " + fmt2(-c.aDebitar) : ""), "acc") +
+    tile("Entró " + cuando, plataTxt(x.entro), c.nVentasPer ? c.nVentasPer + (c.nVentasPer === 1 ? " venta" : " ventas") + " y lo anotado" : "lo anotado; sin ventas") +
+    tile("Salió " + cuando, fmt2(x.salio), "gastos, pagos, retiros y pases") +
+    tile(mes ? "Gastos del mes" : "Gastos de hoy", fmt2(x.gastos), nGas === 1 ? "1 anotado" : nGas + " anotados");
+  // Las ventas van en un renglón: con él, la lista suma lo mismo que arriba.
+  const vtas = c.nVentasPer ? '<tr><td class="num">' + (mes ? "este mes" : "hoy") + '</td><td>Ventas cobradas</td><td>' + c.nVentasPer + (c.nVentasPer === 1 ? " venta" : " ventas") + '</td><td>' + txt(nombreCuenta(c)) +
+    '</td><td></td><td class="r" style="font-weight:600;color:' + (c.ventasPer < 0 ? "var(--bad)" : "var(--ok)") + '">' + (c.ventasPer < 0 ? "−" : "+") + fmt2(Math.abs(c.ventasPer)) + '</td><td></td></tr>' : "";
+  document.getElementById("tbPlataCaja").innerHTML = vtas + (movs.length ? movs.map(filaMov).join("")
+    : '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">' + (mes ? "Este mes" : "Hoy") + ' no se anotó nada en esta caja.</td></tr>');
 }
 document.getElementById("btnAnotarMov").addEventListener("click", async () => {
   await traerPlata();
   if(PLATA.error){ toast(PLATA.error); return; }
-  abrirMovimiento({ sucursal: S.cajaSuc || PLATA.d.sucursal || S.suc, soloEfectivo: true, caja: EFE.caja, luego: () => pintarPlataCaja(true) });
+  const c = cajaQueSeVe(cajasDeSuc(PLATA.d.cuentas, S.cajaSuc || ""), CJ.id, EFE.caja);
+  abrirMovimiento({ sucursal: S.cajaSuc || PLATA.d.sucursal || S.suc, soloEfectivo: true, caja: c ? c.id : EFE.caja, luego: () => pintarPlataCaja(true) });
 });
 document.getElementById("tbPlataCaja").addEventListener("click", e => clicMov(e, () => pintarPlataCaja(true)));
 
@@ -14196,14 +14317,15 @@ function abrirEmparejar(c){
 }
 document.getElementById("btnNuevaCuenta").addEventListener("click", () => abrirCuenta(null));
 /** Cargar o cambiar una cuenta. */
-function abrirCuenta(c){
+/** V.0.12.179: con "op" (desde Caja), en su sucursal y vuelve ahí. */
+function abrirCuenta(c, op){
   if(document.getElementById("ctaFondo") || !PLATA.d) return;
-  const hoy = PLATA.d.hoy, suc = c ? c.sucursal : (CTA.suc || S.suc || "tsl");
+  const hoy = PLATA.d.hoy, suc = c ? c.sucursal : ((op && op.suc) || CTA.suc || S.suc || "tsl");
   document.body.insertAdjacentHTML("beforeend",
     '<div id="ctaFondo" style="position:fixed;inset:0;background:rgba(20,20,20,.38);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px">' +
     '<div class="card" role="dialog" aria-modal="true" aria-labelledby="ctaTit" style="position:relative;max-width:520px;width:100%;padding:18px">' +
     '<button type="button" id="ctaX" class="cerrar-pop" aria-label="Cerrar" title="Cerrar" style="top:10px;right:10px">&times;</button>' +
-    '<h3 id="ctaTit" style="margin:0 40px 12px 0">' + (c ? 'Cambiar la cuenta' : 'Nueva cuenta') + '</h3>' +
+    '<h3 id="ctaTit" style="margin:0 40px 12px 0">' + (c ? 'Cambiar la cuenta' : op ? 'Nueva caja' : 'Nueva cuenta') + '</h3>' +
     '<div class="mov-form">' +
       '<label>Razón social<select id="ctaSuc"' + (c ? ' disabled' : '') + '>' + SUCURSALES.map(x => '<option value="' + x.id + '"' + (x.id === suc ? ' selected' : '') + '>' + txt(x.n) + '</option>').join("") + '</select></label>' +
       '<label>Qué es<select id="ctaTipo">' + enOrden(Object.keys(TIPO_CTA), t => TIPO_CTA[t]).map(t => '<option value="' + t + '"' + ((c ? c.tipo : "efectivo") === t ? ' selected' : '') + '>' + TIPO_CTA[t] + '</option>').join("") + '</select></label>' +
@@ -14241,8 +14363,8 @@ function abrirCuenta(c){
     const { d } = await pedirSrv(CTA_URL, p);
     g("ctaOk").disabled = false;
     if(!d || d.error){ g("ctaMsg").textContent = "No se guardó: " + ((d && d.error) || "probá de nuevo."); return; }
-    cerrar(); toast("Cuenta " + (c ? "cambiada" : "cargada") + ": " + d.cuenta.nombre + ".");
-    pintarCuentas();
+    cerrar(); toast(op ? "Caja creada: " + d.cuenta.nombre + "." : "Cuenta " + (c ? "cambiada" : "cargada") + ": " + d.cuenta.nombre + ".");
+    if(op) op.luego(d.cuenta); else pintarCuentas();
   });
 }
 async function cambiarRubros(personal){

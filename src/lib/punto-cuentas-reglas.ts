@@ -450,6 +450,24 @@ export function saldoConVentas(
   return { inicial: dePesos(base), anotado: dePesos(anotado), ventas: dePesos(v), n, saldo: dePesos(base + anotado + v), aDebitar: dePesos(aDebitar) };
 }
 
+/** V.0.12.179: lo cobrado en ventas en esa cuenta entre esos dos dias
+ *  (inclusive), desde el dia en que arranco (como el saldo). */
+export function ventasEntre(
+  cuenta: Cuenta,
+  ventas: readonly VentaCobrada[],
+  desde: string,
+  hasta: string,
+): { monto: number; n: number } {
+  let v = 0;
+  let n = 0;
+  for (const x of ventas) {
+    if (x.cuentaId !== cuenta.id || x.dia < cuenta.desde || x.dia < desde || x.dia > hasta) continue;
+    v += aCentavos(x.monto);
+    n += Math.max(0, Math.round(x.n) || 0);
+  }
+  return { monto: dePesos(v), n };
+}
+
 /** V.0.12.60, "Emparejar con el banco": el ajuste que deja el saldo de Punto
  *  igual a lo que dice el banco. Null si ya coincide al centavo; un texto si
  *  lo del banco no es un numero que sirva. */

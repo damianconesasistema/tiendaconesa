@@ -31,6 +31,7 @@ import {
   puedeMover,
   resumenGastos,
   saldoConVentas,
+  ventasEntre,
 } from "@/lib/punto-cuentas-reglas";
 import { cuentaSugerida, gastoDeIA, instruccionesGasto } from "@/lib/punto-gasto-ia";
 import { puedePunto } from "@/lib/punto-permisos";
@@ -169,7 +170,9 @@ export async function GET(req: Request): Promise<Response> {
     return json({
       cuentas: cuentas.map((c) => {
         const s = saldoConVentas(c, deSiempre, cobradas ?? [], hoy);
-        return { ...c, saldo: s.saldo, anotado: s.anotado, ventas: s.ventas, nVentas: s.n, aDebitar: s.aDebitar };
+        // V.0.12.179: las ventas de los dias pedidos, para ver cada caja en Caja.
+        const per = ventasEntre(c, cobradas ?? [], desde, hasta);
+        return { ...c, saldo: s.saldo, anotado: s.anotado, ventas: s.ventas, nVentas: s.n, aDebitar: s.aDebitar, ventasPer: per.monto, nVentasPer: per.n };
       }),
       sinVentas: cobradas === null,
       // El cajero deposita el efectivo en un banco de su sucursal: ve a donde

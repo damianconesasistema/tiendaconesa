@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.178";
+export const APP_VERSION = "V.0.12.179";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.179",
+    date: "2026-12-29",
+    changes: [
+      "Caja: se ven todas las cajas de la sucursal (efectivo, Mercado Pago y bancos), cada una con su saldo. Tocando una se ve lo que entró y salió hoy o en el mes, con sus movimientos. Las de efectivo muestran si están abiertas o cerradas. Mercado Pago y los bancos los ve solo Gerencia.",
+      "Caja: Gerencia crea una caja nueva desde ahí con Nueva caja (antes, solo en Cuentas y gastos).",
+    ],
+  },
   {
     version: "V.0.12.178",
     date: "2026-12-29",
