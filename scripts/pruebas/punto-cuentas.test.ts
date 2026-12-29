@@ -243,3 +243,9 @@ test("cuentaParaElegir: lo que hace falta para elegir, con para qué es la caja 
   };
   assert.deepEqual(cuentaParaElegir(c), { id: "c1", sucursal: "tsl", tipo: "efectivo", nombre: "EFECTIVO 2", banco: "", comprobantes: "x" });
 });
+
+test("lo que cobra la gente es de Gerencia, aunque el rubro sea nuevo", () => {
+  for (const r of ["Aguinaldo", "aguinaldos", "Aguinaldo diciembre", "Vacaciones", "Sueldo", "Adelanto de sueldo", "Jornales", "Indemnización"])
+    assert.equal(esRubroDeGerencia(r), true, r);
+  for (const r of ["Fletes", "Limpieza", "Varios", "Regalos de fin de año"]) assert.equal(esRubroDeGerencia(r), false, r);
+});

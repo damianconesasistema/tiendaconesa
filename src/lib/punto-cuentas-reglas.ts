@@ -186,9 +186,14 @@ const llaveRubro = (r: string) =>
   r.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 const LLAVES_GERENCIA = new Set(RUBROS_DE_GERENCIA.map(llaveRubro));
 
+/** V.0.12.172 (Damián: "el aguinaldo sería aguinaldo y sueldo sería otra
+ *  aparte"): un rubro nuevo con lo que cobra la gente se cuida como Sueldos. */
+const DE_LA_GENTE = /\b(sueldos?|aguinaldos?|vacaciones|jornal|jornales|indemnizacion|indemnizaciones)\b/;
+
 /** ¿Ese rubro es de los que anota y ve solo Gerencia? (sin mirar mayúsculas ni tildes) */
 export function esRubroDeGerencia(rubro: string): boolean {
-  return LLAVES_GERENCIA.has(llaveRubro(String(rubro ?? "")));
+  const r = llaveRubro(String(rubro ?? ""));
+  return LLAVES_GERENCIA.has(r) || DE_LA_GENTE.test(r);
 }
 
 /** Para el que no es Gerencia: los gastos de Gerencia salen sin rubro ni detalle. */
