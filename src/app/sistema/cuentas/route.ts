@@ -3,6 +3,7 @@ import { leerPagoConIA } from "@/lib/leer-comprobante";
 import { limpiarAdjunto, notaAlAnular } from "@/lib/punto-cobranzas-reglas";
 import {
   adjuntoDeMovimiento,
+  anotarDescuentos,
   anotarMovimiento,
   anularMovimiento,
   cobranzaSinAnularDe,
@@ -22,10 +23,12 @@ import {
 } from "@/lib/punto-cuentas";
 import {
   type Cuenta,
+  DESCUENTOS_BANCO,
   ajusteParaEmparejar,
   diaAR,
   esRubroDeGerencia,
   limpiarCuenta,
+  limpiarDescuentosBanco,
   limpiarPedidoMovimiento,
   ocultarRubrosDeGerencia,
   puedeMover,
@@ -189,6 +192,7 @@ export async function GET(req: Request): Promise<Response> {
       resumen: puedeTodo(yo) ? resumenGastos(gastos, todas, desde, hasta) : { porSucursal: {} },
       rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
       rubrosPersonales: puedeTodo(yo) ? await leerRubros("personal") : [],
+      descuentosBanco: puedeTodo(yo) ? DESCUENTOS_BANCO : [],
       puedeTodo: puedeTodo(yo),
       sucursal: yo.sucursal,
       hoy,
@@ -269,6 +273,31 @@ export async function POST(req: Request): Promise<Response> {
       const cuentas = visibles(yo, await listarCuentas()).filter((c) => c.activa && ids.includes(c.id));
       const suc = typeof cuerpo.sucursal === "string" ? cuerpo.sucursal : "";
       return json({ ok: true, gasto: { ...g, cuentaId: cuentaSugerida(g.banco, g.medio, cuentas, suc) } });
+    }
+
+    // V.0.12.181: los impuestos, retenciones y comisiones que descuenta el
+    // banco (o Mercado Pago), copiados a mano del extracto. Solo Gerencia.
+    if (cuerpo.accion === "descuentos-banco") {
+      if (!puedeTodo(yo)) return json({ error: "Los descuentos del banco los anota Gerencia." });
+      const ps = limpiarDescuentosBanco(cuerpo);
+      if (typeof ps === "string") return json({ error: ps });
+      const c = await cuentaPorId(ps[0].cuentaId);
+      if (!c) return json({ error: "Esa cuenta ya no está: recargá la página." });
+      if (c.tipo === "efectivo") return json({ error: "Esto es para un banco o Mercado Pago: en el efectivo no hay descuentos." });
+      const no = puedeMover(yo, ps[0], c, null);
+      if (no) return json({ error: no });
+      // Un dia de antes del arranque no cambiaria el saldo: no emparejaria nada.
+      const dia = ps[0].fecha ? diaAR(ps[0].fecha) : hoyAR();
+      if (dia < c.desde) return json({ error: `Esa cuenta cuenta desde el ${c.desde.split("-").reverse().join("/")}: un descuento de antes ya está en el saldo con el que arrancó.` });
+      const r = await anotarDescuentos(ps, String(cuerpo.idLocal), c, quien);
+      if (typeof r === "string") return json({ error: r });
+      if (!r.yaEstaba)
+        await registrar(
+          "Punto: anotó descuentos del banco",
+          `${c.nombre} (${c.sucursal}) · ${dia.split("-").reverse().join("/")} · ${ps.map((p) => `${p.detalle} ${pesos(p.monto)}`).join(" · ")}`,
+          quien,
+        );
+      return json({ ok: true, ...r });
     }
 
     // V.0.12.60, "Emparejar con el banco": lo que dice el banco hoy. Se anota

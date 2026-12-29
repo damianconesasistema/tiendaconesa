@@ -629,6 +629,26 @@ export const AYUDA: TemaAyuda[] = [
     capturas: [cap("contador.jpg", "Para el contador: un archivo por cada cosa.")],
   },
   {
+    id: "descuentos-banco",
+    grupo: "Venta y caja",
+    titulo: "Impuestos y retenciones del banco",
+    resumen: "Anotar lo que el banco descuenta, para que Punto diga lo mismo que el extracto.",
+    palabras: ["banco", "impuesto al cheque", "retencion", "retenciones", "sircreb", "comision", "ingresos brutos", "iibb", "debito", "extracto", "emparejar", "mercado pago", "cheque"],
+    permisos: ["cuentas"],
+    pasos: [
+      "Entrá a **Caja** y tocá el banco (o Mercado Pago). Después, **Impuestos y retenciones**.",
+      "Poné el día del débito y copiá del extracto cada monto: comisión, impuesto al cheque, IVA, retención de Ingresos Brutos u otro. Los que no te cobraron quedan vacíos.",
+      "En **Cuánto dice el banco** poné el saldo del extracto: te muestra si ya coincide o cuánto falta.",
+      "**Guardar**. Cada descuento queda como un gasto de esa cuenta y baja el saldo.",
+    ],
+    ojo: [
+      "También está en **Gerencia**, **Cuentas y gastos**, con el botón **Impuestos** de cada cuenta.",
+      "Si queda una diferencia que no sabés de qué es, **Emparejar**, en esa misma pantalla, anota un ajuste por lo que falta.",
+      "Si te equivocaste, anulá ese movimiento en la lista y cargalo de nuevo.",
+    ],
+    capturas: [],
+  },
+  {
     id: "transparencia-fiscal",
     grupo: "Reportes",
     titulo: "La Ley 27.743 en la Factura B",

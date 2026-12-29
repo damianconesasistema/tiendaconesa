@@ -14,6 +14,7 @@ import {
   type TipoMovimiento,
   diaAR,
   mismoPedido,
+  mismosDescuentos,
   nombreRubro,
   RUBROS_BASE,
   RUBROS_MAXIMO,
@@ -290,6 +291,45 @@ export async function anotarMovimiento(
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const ya = await yaEstaban();
       if (ya.length) return mismoPedido(ya, p) ? { movimientos: ya, yaEstaba: true } : otroPedido;
+    }
+    throw e;
+  }
+}
+
+/** V.0.12.181: los descuentos del banco de una vez (todos o ninguno). La marca
+ *  es la del formulario: tocar Guardar de nuevo no los anota dos veces. */
+export async function anotarDescuentos(
+  pedidos: readonly PedidoMovimiento[],
+  marca: string,
+  cuenta: Cuenta,
+  quien: string,
+): Promise<{ movimientos: Movimiento[]; yaEstaba: boolean } | string> {
+  const guardados = async () =>
+    (await prisma.puntoMovimiento.findMany({ where: { cuentaId: cuenta.id, idLocal: { startsWith: `${marca}-` } } })).map(movimientoDe);
+  const conLoGuardado = (g: Movimiento[]) =>
+    mismosDescuentos(g, pedidos)
+      ? { movimientos: g, yaEstaba: true }
+      : "Esos descuentos ya se habían guardado con otros montos: cerrá el formulario y fijate en los movimientos de la cuenta.";
+  const antes = await guardados();
+  if (antes.length) return conLoGuardado(antes);
+  const ahora = new Date();
+  try {
+    const filas = await prisma.$transaction(
+      pedidos.map((p) =>
+        prisma.puntoMovimiento.create({
+          data: {
+            idLocal: p.idLocal, grupo: p.idLocal, fecha: p.fecha ? new Date(p.fecha) : ahora, usuario: quien, tipo: p.tipo,
+            rubro: p.rubro, detalle: p.detalle, iva: 0, reparto: Prisma.DbNull,
+            cuentaId: cuenta.id, sucursal: cuenta.sucursal, monto: signoOrigen(p) * p.monto,
+          },
+        }),
+      ),
+    );
+    return { movimientos: filas.map(movimientoDe), yaEstaba: false };
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const ya = await guardados();
+      if (ya.length) return conLoGuardado(ya);
     }
     throw e;
   }

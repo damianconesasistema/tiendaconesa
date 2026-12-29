@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.180";
+export const APP_VERSION = "V.0.12.181";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.181",
+    date: "2026-12-29",
+    changes: [
+      "Caja, bancos y Mercado Pago: Impuestos y retenciones. Se copia del extracto lo que descontó el banco (comisión, impuesto al cheque, IVA, retención de Ingresos Brutos u otro), cada uno queda como gasto de esa cuenta y se ve si el saldo ya coincide con el banco. Solo Gerencia.",
+    ],
+  },
   {
     version: "V.0.12.180",
     date: "2026-12-29",

@@ -3932,6 +3932,7 @@ footer{
     <div class="card-h"><h3>Plata de la caja</h3><span class="sub" id="cajaPlataSub"></span>
       <span class="cx-tabs" id="cajaPer" role="group" aria-label="De cuándo" style="margin:0 0 0 auto" hidden></span>
       <label class="ver-elim"><input type="checkbox" data-ver-elim> ver los eliminados</label>
+      <button class="b2" type="button" id="btnDescBanco" style="padding:7px 14px" hidden>Impuestos y retenciones</button>
       <button class="b1" type="button" id="btnAnotarMov" style="padding:7px 14px">Anotar movimiento</button></div>
     <div class="tiles" id="cajaPlataTiles" style="padding:14px 14px 0"></div>
     <div class="tabla-wrap"><table>
@@ -14061,6 +14062,7 @@ async function pintarPlataCaja(forzar){
   const per = document.getElementById("cajaPer");
   per.hidden = !d.puedeTodo;
   per.innerHTML = [["hoy", "Hoy"], ["mes", "Este mes"]].map(x => '<button type="button" data-caja-per="' + x[0] + '" aria-pressed="' + (CJ.per === x[0]) + '">' + x[1] + '</button>').join("");
+  document.getElementById("btnDescBanco").hidden = !(d.puedeTodo && c && c.tipo !== "efectivo");
   document.getElementById("cajaPlataSub").textContent = c ? c.nombre + " · " + nomSuc(c.sucursal) : nomSuc(S.cajaSuc || "");
   if(!c){
     document.getElementById("cajaPlataTiles").innerHTML = tile("Sin caja cargada", "—", d.puedeTodo ? "Cargala con Nueva caja" : "Pedile a gerencia que la cargue");
@@ -14089,6 +14091,93 @@ document.getElementById("btnAnotarMov").addEventListener("click", async () => {
   abrirMovimiento({ sucursal: S.cajaSuc || PLATA.d.sucursal || S.suc, soloEfectivo: true, caja: c ? c.id : EFE.caja, luego: () => pintarPlataCaja(true) });
 });
 document.getElementById("tbPlataCaja").addEventListener("click", e => clicMov(e, () => pintarPlataCaja(true)));
+document.getElementById("btnDescBanco").addEventListener("click", () => {
+  if(!PLATA.d) return;
+  abrirDescBanco(cajaQueSeVe(cajasDeSuc(PLATA.d.cuentas, S.cajaSuc || ""), CJ.id, EFE.caja), () => pintarPlataCaja(true));
+});
+/* [descbanco:ini] */
+/** V.0.12.181: cuánto suman los descuentos, cómo queda el saldo y cuánto falta
+    (o sobra) para lo que dice el banco. En centavos, para no arrastrar error. */
+function cuentaDescBanco(saldo, montos, banco){
+  const c = x => Math.round((Number(x) || 0) * 100);
+  const total = montos.reduce((a, x) => a + c(x), 0), queda = c(saldo) - total;
+  return { total: total / 100, queda: queda / 100, dif: banco === null ? null : (c(banco) - queda) / 100 };
+}
+/* [descbanco:fin] */
+/* V.0.12.181, Impuestos y retenciones del banco. Damián, 29/12/2026: "cuando se
+   cobra un cheque a veces se cobran impuestos, que son retenciones... para que
+   quede alineado 100% con el banco"; "debería ser manual". Se copian del
+   extracto y cada uno queda como gasto de esa cuenta. Lo hace Gerencia. */
+function abrirDescBanco(c, luego){
+  if(!c || c.tipo === "efectivo" || !PLATA.d || document.getElementById("dbaFondo")) return;
+  const idL = idNuevo(), hoy = PLATA.d.hoy, lista = PLATA.d.descuentosBanco || [];
+  if(!lista.length){ toast("Recargá la página para anotar los descuentos del banco."); return; }
+  const contra = c.tipo === "mercadopago" ? "Mercado Pago" : "el banco";
+  document.body.insertAdjacentHTML("beforeend",
+    '<div id="dbaFondo" class="envio" style="z-index:2000">' +
+    '<div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="dbaTit">' +
+    '<div class="envio-h"><h3 id="dbaTit">Impuestos y retenciones</h3>' +
+      '<button type="button" id="dbaX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
+    '<div class="mov-cuerpo">' +
+    '<p class="nota" style="margin:0 0 12px;padding:0"><b>' + txt(c.nombre) + ' · ' + txt(nomSuc(c.sucursal)) + '</b>. Copiá del extracto lo que descontó ' + contra + '. Los que no te cobró, dejalos vacíos.</p>' +
+    '<div class="mov-form" style="align-items:end">' +
+      '<label>Día del débito<input id="dbaDia" type="date" value="' + (c.desde > hoy ? c.desde : hoy) + '" min="' + c.desde + '" max="' + hoy + '"></label>' +
+      '<label>N° de cheque o detalle<input id="dbaDet" type="text" maxlength="100" autocomplete="off" placeholder="Opcional"></label>' +
+      lista.map(d => '<label>' + txt(d.nombre) + '<input type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" data-dba="' + atrib(d.id) + '"></label>').join("") +
+      '<label>Qué es el otro<input id="dbaOtro" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: sellado"></label>' +
+      '<label class="ancho">Cuánto dice ' + contra + ' después de descontarlos<input id="dbaReal" type="text" inputmode="decimal" autocomplete="off" placeholder="Opcional: para ver si coincide"></label>' +
+    '</div>' +
+    '<p id="dbaRes" style="margin:12px 0 0;font-size:14.5px;min-height:1.3em"></p>' +
+    '<p class="nota" id="dbaMsg" role="status" style="margin:6px 0 0;padding:0;min-height:1.2em"></p>' +
+    '</div>' +
+    '<div class="envio-acc"><button class="b2" type="button" id="dbaNo">Cancelar</button>' +
+      '<button class="b1" type="button" id="dbaSi">Guardar</button></div>' +
+    '</div></div>');
+  const g = id => document.getElementById(id), casillas = [...document.querySelectorAll("[data-dba]")];
+  const cerrar = () => { const f = g("dbaFondo"); if(f) f.remove(); document.removeEventListener("keydown", tecla, true); };
+  const tecla = e => { if(e.key === "Escape"){ e.stopPropagation(); cerrar(); } };
+  document.addEventListener("keydown", tecla, true);
+  const num = i => { const v = i.value.trim(); return v === "" ? null : aNum(v); };
+  const pintar = () => {
+    const r = cuentaDescBanco(c.saldo, casillas.map(num), num(g("dbaReal")));
+    const dif = r.dif === null ? "" : r.dif === 0 ? ' <b style="color:var(--ok)">Coincide con ' + contra + '.</b>'
+      : ' <b style="color:var(--bad)">' + (r.dif < 0 ? "Todavía falta descontar " : "Se descuenta de más: ") + fmt2(Math.abs(r.dif)) + '.</b>';
+    g("dbaRes").innerHTML = r.total || r.dif !== null
+      ? 'Se descuentan <b>' + fmt2(r.total) + '</b>. Punto pasa de ' + plataTxt(c.saldo) + ' a <b>' + plataTxt(r.queda) + '</b>.' + dif
+      : 'Hoy Punto dice <b>' + plataTxt(c.saldo) + '</b>.';
+  };
+  g("dbaFondo").addEventListener("input", () => { g("dbaMsg").textContent = ""; pintar(); });
+  g("dbaFondo").addEventListener("click", e => { if(e.target.id === "dbaFondo") cerrar(); });
+  g("dbaX").onclick = cerrar; g("dbaNo").onclick = cerrar;
+  g("dbaSi").onclick = async () => {
+    const msg = g("dbaMsg"), montos = {};
+    for(const i of casillas){
+      const v = num(i);
+      if(v === null || v === 0) continue;
+      if(!(v > 0)){ msg.textContent = "Ese monto no se entiende: poné solo números, sin el signo menos."; i.focus(); return; }
+      montos[i.dataset.dba] = v;
+    }
+    if(!Object.keys(montos).length){ msg.textContent = "Poné al menos un monto."; casillas[0].focus(); return; }
+    if(montos.otro && !g("dbaOtro").value.trim()){ msg.textContent = "Escribí qué es el otro descuento."; g("dbaOtro").focus(); return; }
+    const dia = g("dbaDia").value;
+    if(!dia){ msg.textContent = "Poné el día del débito."; g("dbaDia").focus(); return; }
+    const p = { accion:"descuentos-banco", idLocal:idL, cuentaId:c.id, montos, detalle:g("dbaDet").value, otro:g("dbaOtro").value };
+    if(dia !== hoy) p.fecha = dia + "T15:00:00.000Z";   // las 12 del mediodía de ese día
+    g("dbaSi").disabled = true; msg.textContent = "Guardando…";
+    const { d, red } = await pedirSrv(CTA_URL, p);
+    if(!g("dbaSi")) return;
+    g("dbaSi").disabled = false;
+    if(!d || d.error){ msg.textContent = red
+      ? "No sé si llegó (" + ((d && d.error) || "sin conexión") + "). Tocá Guardar de nuevo: si ya había llegado, no se anota dos veces."
+      : "No se guardó: " + ((d && d.error) || "probá de nuevo."); return; }
+    const n = Object.keys(montos).length, r = cuentaDescBanco(c.saldo, Object.values(montos), null);
+    cerrar();
+    toast(d.yaEstaba ? "Ya estaban anotados." : (n === 1 ? "1 descuento anotado" : n + " descuentos anotados") + " en " + c.nombre + ": " + fmt2(r.total) + ".");
+    if(luego) luego();
+  };
+  pintar();
+  casillas[0].focus();
+}
 
 /* Gerencia → Cuentas y gastos (V.0.11.226). */
 const CTA = { per:"mes", suc:"", tipo:"", vista:null };
@@ -14179,6 +14268,7 @@ async function pintarCuentas(){
         '<span class="saldo" style="color:' + (c.saldo < 0 ? 'var(--bad)' : 'var(--ink)') + '">' + plataTxt(c.saldo) + '</span>' +
         '<span class="cta-acc">' +
         (d.puedeTodo && c.activa ? '<button class="b2" type="button" data-empar="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Escribí lo que dice el banco hoy: se anota un ajuste por la diferencia">Emparejar</button>' : '') +
+        (d.puedeTodo && c.activa && c.tipo !== "efectivo" ? '<button class="b2" type="button" data-desc-banco="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Lo que descontó el banco: impuesto al cheque, retenciones, comisiones">Impuestos</button>' : '') +
         '<button class="b3" type="button" data-cta="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px">Editar</button></span></div>').join("")
       : '<p class="nota" style="padding:4px 14px 10px;margin:0">Sin cuentas cargadas.</p>');
   }).join("");
@@ -14258,6 +14348,8 @@ document.getElementById("tbCtaMov").addEventListener("click", e => clicMov(e, pi
 document.getElementById("ctaCuentas").addEventListener("click", e => {
   const em = e.target.closest("[data-empar]");
   if(em){ abrirEmparejar((PLATA.d && PLATA.d.cuentas || []).find(c => c.id === em.dataset.empar)); return; }
+  const db = e.target.closest("[data-desc-banco]");
+  if(db){ abrirDescBanco(cuentaPlata(db.dataset.descBanco), pintarCuentas); return; }
   const b = e.target.closest("[data-cta]"); if(b) abrirCuenta(cuentaPlata(b.dataset.cta));
 });
 /* V.0.12.60, Emparejar con el banco. Damián: "¿cuándo yo puedo hacer como un

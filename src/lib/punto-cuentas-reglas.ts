@@ -374,6 +374,60 @@ export function limpiarPedidoMovimiento(x: unknown): PedidoMovimiento | string {
   return { idLocal, tipo, cuentaId, cuentaDestinoId, monto, sentido, rubro, detalle, iva, reparto, fecha };
 }
 
+/**
+ * V.0.12.181. Damián, 29/12/2026: "cuando se cobra un cheque a veces se cobran
+ * impuestos, que son retenciones... agregar esos montos de descuentos que se
+ * hacen, para que quede alineado 100% con el banco"; "debería ser manual
+ * porque no hay forma de deducirlo". Lo que el banco (o Mercado Pago) descuenta
+ * solo: se copia del extracto. Cada uno es un gasto de esa cuenta en su rubro.
+ */
+export const DESCUENTOS_BANCO: readonly { id: string; nombre: string; rubro: string }[] = [
+  { id: "comision", nombre: "Comisión", rubro: "Gastos bancarios" },
+  { id: "cheque", nombre: "Impuesto al cheque (débitos y créditos)", rubro: "Impuestos" },
+  { id: "iva", nombre: "IVA de la comisión", rubro: "Impuestos" },
+  { id: "iibb", nombre: "Retención de Ingresos Brutos", rubro: "Retenciones" },
+  { id: "otro", nombre: "Otro descuento", rubro: "Gastos bancarios" },
+];
+
+/** Lo que viene de la pagina: {idLocal, cuentaId, fecha?, detalle?, otro?,
+ *  montos: {comision, cheque, ...}}. Un pedido por descuento, o el error. */
+export function limpiarDescuentosBanco(x: unknown): PedidoMovimiento[] | string {
+  if (!x || typeof x !== "object") return "No entendí los descuentos.";
+  const o = x as Record<string, unknown>;
+  const base = typeof o.idLocal === "string" ? o.idLocal : "";
+  if (!/^[A-Za-z0-9_-]{6,50}$/.test(base)) return "Falta la marca del formulario: recargá la página.";
+  const montos = o.montos && typeof o.montos === "object" ? (o.montos as Record<string, unknown>) : {};
+  if (Object.keys(montos).some((k) => !DESCUENTOS_BANCO.some((d) => d.id === k))) return "Hay un descuento que no existe: recargá la página.";
+  const extra = texto(o.detalle, 100);
+  const otro = texto(o.otro, 60);
+  const pedidos: PedidoMovimiento[] = [];
+  for (const d of DESCUENTOS_BANCO) {
+    const m = montos[d.id];
+    if (m == null || m === "" || m === 0) continue;
+    if (d.id === "otro" && !otro) return "Escribí qué es el otro descuento.";
+    const p = limpiarPedidoMovimiento({
+      idLocal: `${base}-${d.id}`,
+      tipo: "gasto",
+      cuentaId: o.cuentaId,
+      monto: m,
+      rubro: d.rubro,
+      detalle: (d.id === "otro" ? otro : d.nombre) + (extra ? ` · ${extra}` : ""),
+      fecha: o.fecha,
+    });
+    if (typeof p === "string") return `${d.nombre}: ${p}`;
+    pedidos.push(p);
+  }
+  return pedidos.length ? pedidos : "Poné al menos un monto.";
+}
+
+/** Si lo guardado con esa marca son esos mismos descuentos (el reintento). */
+export function mismosDescuentos(guardados: readonly Movimiento[], pedidos: readonly PedidoMovimiento[]): boolean {
+  return (
+    guardados.length === pedidos.length &&
+    pedidos.every((p) => mismoPedido(guardados.filter((m) => m.grupo === p.idLocal), p))
+  );
+}
+
 /** Si la cuenta de origen recibe o pierde plata. La pata de destino de una
  *  transferencia siempre recibe (+1). */
 export function signoOrigen(p: PedidoMovimiento): 1 | -1 {
