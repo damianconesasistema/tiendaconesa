@@ -1,5 +1,6 @@
 import { registrar } from "@/lib/actividad";
 import { cerrarCaja, desglosesDe, detalleCierre, eliminarCierre, estadoCaja, estadosDeCajas, listarCierres, resetearCaja, resumenDeDia } from "@/lib/punto-cierres";
+import { emparejarConCierre } from "@/lib/punto-cierre-saldo";
 import { generarCierrePdf, nombreArchivoCierre } from "@/lib/punto-cierre-pdf";
 import { historialDeCaja } from "@/lib/punto-cajas-reglas";
 import { emisorDe } from "@/lib/punto-emisor";
@@ -202,6 +203,9 @@ export async function POST(req: Request): Promise<Response> {
     });
     if ("error" in r) return json({ error: r.error });
     const k = r.cierre;
+    // V.0.12.189: el efectivo de Cuentas y gastos queda como la caja. Si falla,
+    // el cierre vale igual y el próximo lo empareja (la diferencia es contra lo contado).
+    await emparejarConCierre(k).catch((e) => console.error("[cierres] no pude emparejar la cuenta de efectivo:", e));
     if (!r.repetido)
       await registrar(
         `Punto: ${accion === "abrir" ? "abrió" : "cerró"} la caja ${k.caja ? k.caja + " " : ""}de ${nombreSucursalPunto(suc)}`,

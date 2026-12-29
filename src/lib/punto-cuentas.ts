@@ -201,7 +201,12 @@ export async function todosLosMovimientosDe(cuentaIds: string[]): Promise<Movimi
  *  credito o de debito va a la caja de su factura. V.0.12.108: cobrada con dos
  *  formas de pago (datos.pagos), cada parte suma en su caja. V.0.12.109: si
  *  las dos partes van a la misma cuenta, cuenta una venta (n), no dos. */
-export async function ventasCobradasPorCuenta(cuentaIds: string[], desdeDia: string): Promise<VentaCobrada[]> {
+export async function ventasCobradasPorCuenta(
+  cuentaIds: string[],
+  desdeDia: string,
+  /** V.0.12.189: solo lo cobrado hasta ese momento (el de un cierre de caja). */
+  hasta: Date | null = null,
+): Promise<VentaCobrada[]> {
   if (!cuentaIds.length) return [];
   // La medianoche de Argentina de ese dia (UTC-3, sin horario de verano).
   const desde = new Date(`${/^\d{4}-\d{2}-\d{2}$/.test(desdeDia) ? desdeDia : "2000-01-01"}T03:00:00.000Z`);
@@ -223,6 +228,7 @@ export async function ventasCobradasPorCuenta(cuentaIds: string[], desdeDia: str
         ) AS p("v") ON TRUE
        WHERE d."tipo" IN ('factura', 'sin-comprobante', 'nota-debito', 'nota-credito')
          AND d."eliminadoEn" IS NULL AND d."createdAt" >= ${desde}
+         ${hasta ? Prisma.sql`AND d."createdAt" <= ${hasta}` : Prisma.empty}
     ) x
     WHERE x."cuenta" IN (${Prisma.join(cuentaIds)})
     GROUP BY x."cuenta", x."dia"`;

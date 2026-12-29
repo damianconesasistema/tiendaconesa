@@ -181,6 +181,8 @@ export const AYUDA: TemaAyuda[] = [
     ],
     ojo: [
       "Gerencia ve además las cajas de Mercado Pago y de los bancos, con su saldo, lo de hoy y lo de este mes, y crea otra con **Nueva caja**. Esas no se abren ni se cierran: el saldo se calcula solo con las ventas cobradas y lo anotado.",
+      "Al cerrar o abrir, el EFECTIVO de Gerencia → Cuentas y gastos queda igual a lo que quedó en la caja: no hay que emparejarlo a mano. Son los pesos; los dólares van aparte.",
+      "Si lo que sale es para un banco de ustedes, anotalo antes de cerrar con **Anotar movimiento** → «Pasar a otra cuenta», así entra en el banco, y no lo pongas también como retiro.",
       "Abrir y cerrar la caja lo puede quien tiene Caja y Cobrar, o Cuentas.",
       "Si queda abierta una caja de otro día, no se puede cobrar con ella hasta cerrarla y volver a abrirla.",
       "Si un cierre quedó mal contado, Gerencia puede eliminar el último de esa caja, y se cuenta de nuevo.",

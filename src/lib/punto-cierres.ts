@@ -4,6 +4,7 @@ import { cuentaCierre, destinoDelRetiro, limpiarBilletes, pesos, type Billetes }
 import { nroVenta } from "@/lib/punto-cobranzas-reglas";
 import { cuentaCierreUsd } from "@/lib/punto-dolares";
 import { conParteEfectivo } from "@/lib/punto-pago-mixto";
+import { marcasDelCierre } from "@/lib/punto-cierre-saldo-reglas";
 import { type DocDia, type MovDia, type ResumenDia, inicioDelDia, resumenDelDia } from "@/lib/punto-resumen-dia-reglas";
 import { esRubroDeGerencia, GASTO_DE_GERENCIA } from "@/lib/punto-cuentas-reglas";
 import {
@@ -139,6 +140,10 @@ async function nombresDe(cs: readonly PuntoCierre[]): Promise<Map<string, string
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
+/** V.0.12.189: lo que el cierre anota solo en la cuenta (lo retirado y la
+ *  diferencia) no cuenta en el arqueo: ya está en lo que quedó en la caja. */
+const SIN_LOS_DEL_CIERRE = Prisma.sql`m."grupo" NOT LIKE 'cierrecaja-%'`;
+
 const TIPOS_PLATA = Prisma.sql`('factura', 'sin-comprobante', 'nota-debito', 'nota-credito')`;
 const SIGNO = Prisma.sql`CASE WHEN "tipo" = 'nota-credito' THEN -"total" ELSE "total" END`;
 /** V.0.12.25: lo que movió en PESOS: pagada en dólares, solo lo que dio en
@@ -269,7 +274,7 @@ async function efectivoEntre(db: Db, sucursal: string, cp: CajaYPartidas, desde:
     const a = plataDeCaja(cobrados, caja.cuentaId, partidas), b = plataDeCaja(devueltos, caja.cuentaId, partidas);
     const [m] = await db.$queryRaw<{ v: number }[]>`
       SELECT COALESCE(SUM(m."monto"), 0)::float8 AS "v" FROM "PuntoMovimiento" m
-       WHERE m."cuentaId" = ${caja.cuentaId} AND m."anuladoEn" IS NULL AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}`;
+       WHERE m."cuentaId" = ${caja.cuentaId} AND m."anuladoEn" IS NULL AND ${SIN_LOS_DEL_CIERRE} AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}`;
     return { ventas: pesos(a.pesos - b.pesos), movimientos: pesos(Number(m?.v ?? 0)), usd: pesos(a.usd - b.usd) };
   }
   const [cobrado] = await db.$queryRaw<{ v: number; u: number }[]>`
@@ -286,7 +291,7 @@ async function efectivoEntre(db: Db, sucursal: string, cp: CajaYPartidas, desde:
   const [movs] = await db.$queryRaw<{ v: number }[]>`
     SELECT COALESCE(SUM(m."monto"), 0)::float8 AS "v"
       FROM "PuntoMovimiento" m JOIN "PuntoCuenta" c ON c."id" = m."cuentaId"
-     WHERE c."sucursal" = ${sucursal} AND c."tipo" = 'efectivo' AND m."anuladoEn" IS NULL
+     WHERE c."sucursal" = ${sucursal} AND c."tipo" = 'efectivo' AND m."anuladoEn" IS NULL AND ${SIN_LOS_DEL_CIERRE}
        AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}`;
   return {
     ventas: pesos(Number(cobrado?.v ?? 0) - Number(devuelto?.v ?? 0)),
@@ -404,7 +409,13 @@ export async function eliminarCierre(id: string, usuario: string): Promise<Cierr
     });
     if (!ult || ult.id !== c.id)
       return "Solo se puede eliminar la última de esa caja (la de más arriba): eliminá primero las más nuevas.";
-    await tx.puntoCierre.update({ where: { id }, data: { reseteadoEn: new Date(), reseteadoPor: usuario } });
+    const ahora = new Date();
+    await tx.puntoCierre.update({ where: { id }, data: { reseteadoEn: ahora, reseteadoPor: usuario } });
+    // V.0.12.189: lo que ese cierre anotó en la cuenta vuelve atrás con él.
+    await tx.puntoMovimiento.updateMany({
+      where: { grupo: { in: marcasDelCierre(id) }, anuladoEn: null },
+      data: { anuladoEn: ahora, anuladoPor: usuario, motivo: `Se eliminó ${c.tipo === "apertura" ? "la apertura" : "el cierre"} de caja` },
+    });
     return aGuardado(c, await nombresDe([c]));
   });
 }
@@ -563,7 +574,7 @@ export async function resumenDeDia(sucursal: string, abrio: Date | null, hasta: 
     prisma.$queryRaw<MovDia[]>`
       SELECT m."tipo", m."monto"::float8 AS "monto", k."nombre" AS "cuenta", (k."tipo" = 'efectivo') AS "efectivo"
         FROM "PuntoMovimiento" m JOIN "PuntoCuenta" k ON k."id" = m."cuentaId"
-       WHERE k."sucursal" = ${sucursal} AND m."anuladoEn" IS NULL AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}`,
+       WHERE k."sucursal" = ${sucursal} AND m."anuladoEn" IS NULL AND ${SIN_LOS_DEL_CIERRE} AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}`,
   ]);
   return { desde: desde.toISOString(), ...resumenDelDia(docs.map((d) => ({ ...d, caja: d.caja ?? "" })), movs, soloCaja) };
 }
@@ -641,7 +652,7 @@ export async function detalleCierre(
   const movs = await prisma.$queryRaw<{ fecha: Date; tipo: string; rubro: string; detalle: string; usuario: string; monto: number }[]>`
     SELECT m."fecha", m."tipo", m."rubro", m."detalle", m."usuario", m."monto"
       FROM "PuntoMovimiento" m JOIN "PuntoCuenta" k ON k."id" = m."cuentaId"
-     WHERE k."sucursal" = ${c.sucursal} AND k."tipo" = 'efectivo' AND m."anuladoEn" IS NULL
+     WHERE k."sucursal" = ${c.sucursal} AND k."tipo" = 'efectivo' AND m."anuladoEn" IS NULL AND ${SIN_LOS_DEL_CIERRE}
        AND ${clase && c.cuentaId ? Prisma.sql`m."cuentaId" = ${c.cuentaId}` : Prisma.sql`TRUE`}
        AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}
      ORDER BY m."fecha"`;
