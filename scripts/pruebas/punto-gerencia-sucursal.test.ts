@@ -36,22 +36,36 @@ test("el aviso de pagos se cuenta por sucursal, sin mezclar montos ni nombres", 
 });
 
 test("la agenda muestra solo los pagos de la sucursal de arriba", () => {
-  const { de, otras } = new Function("SUCURSALES", "puedeSuc", "txt", `${bloque("sucagenda")}; return { de: pgDeSuc, otras: pgOtrasTxt };`)(
-    [{ id: "srl", n: "CONESA SRL" }, { id: "cnc", n: "SANITARIOS CNC" }, { id: "tsl", n: "TRASLASIERRA" }],
-    (id: string) => id !== "cnc", (t: string) => t,
-  ) as { de: (l: Pago[] | undefined, s: string) => Pago[]; otras: (p: unknown, s: string) => string };
+  const de = new Function(`${bloque("sucagenda")}; return pgDeSuc;`)() as (l: Pago[] | undefined, s: string) => Pago[];
   assert.deepEqual(de(PAGOS, "srl").map((p) => p.proveedor), ["Gas inventado"]);
   assert.equal(de(PAGOS, "cnc").length, 0);
   assert.equal(de(PAGOS, "tsl").length, 3);
   assert.deepEqual(de(undefined, "tsl"), []);
-  // De las otras, solo cuántos vencidos o de hoy hay: ni a quién ni cuánto.
-  const a = avisoPorSucursal(PAGOS, HOY);
-  assert.equal(otras(a, "srl"), "En TRASLASIERRA hay 2 pagos vencidos o que vencen hoy");
-  assert.equal(otras(a, "tsl"), "", "lo que vence en unos días no se nombra");
-  assert.equal(otras({ cnc: a.tsl }, "srl"), "", "una sucursal que el usuario no ve");
-  const uno = avisoPorSucursal([PAGOS[0]], HOY);
-  assert.equal(otras({ tsl: uno.tsl, srl: uno.tsl }, "cnc"), "En CONESA SRL hay 1 pago vencido o que vence hoy y en TRASLASIERRA, 1");
-  assert.equal(otras(null, "srl"), "");
+});
+
+// V.0.12.166 (Damián, en CONESA SRL con "En TRASLASIERRA hay 4 pagos
+// vencidos…" arriba): "no debería ver eso de los vencimientos de Traslasierra".
+test("el aviso de arriba: en CONESA SRL no aparece nada de Traslasierra", () => {
+  const f = /\nfunction pintarAvisoPagos\(\)\{[\s\S]*?\n\}/.exec(fuente);
+  assert.ok(f, "falta pintarAvisoPagos");
+  const pintar = (suc: string) => {
+    const b = { hidden: false, className: "", innerHTML: "", dataset: {} as Record<string, string> };
+    let nav = -1;
+    new Function("document", "PG", "pgPuede", "puede", "marcarNavPg", "sucDeTrabajo", "pgHoy", "sessionStorage", "PG_AVISO_KEY", "pgTot", "pgQuienesTxt", "txt", "sucDe",
+      `${f[0].replace(/\\\\/g, "\\")}; pintarAvisoPagos();`)(
+      { getElementById: () => b }, { avisos: { d: avisoPorSucursal(PAGOS.slice(0, 3), HOY), hoy: HOY } }, () => true, () => true, (n: number) => { nav = n; },
+      () => suc, () => HOY, { getItem: () => null }, "k", (n: number) => "$" + n, () => "", (t: string) => t, (id: string) => ({ n: id === "tsl" ? "TRASLASIERRA" : "CONESA SRL" }),
+    );
+    return { ...b, nav };
+  };
+  const srl = pintar("srl");
+  assert.equal(srl.hidden, true);
+  assert.equal(srl.innerHTML, "");
+  assert.equal(srl.nav, 0);
+  const tsl = pintar("tsl");
+  assert.equal(tsl.hidden, false);
+  assert.match(tsl.innerHTML, /TRASLASIERRA/);
+  assert.equal(tsl.nav, 2);
 });
 
 test("al agendar en Buenos Aires se elige entre las dos de ahí, sin Traslasierra", () => {

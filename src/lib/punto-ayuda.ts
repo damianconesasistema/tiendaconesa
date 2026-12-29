@@ -517,7 +517,7 @@ export const AYUDA: TemaAyuda[] = [
     ],
     ojo: [
       "La agenda muestra solo lo de la sucursal elegida arriba. Para ver lo de otra, cambiá la sucursal.",
-      "Lo vencido y lo que vence en esa sucursal aparece como aviso arriba de todo. De las otras dice solo cuántos hay.",
+      "Lo vencido y lo que vence en esa sucursal aparece como aviso arriba de todo. Lo de las otras se ve al cambiar de sucursal.",
       "Esto no mueve stock.",
     ],
     capturas: [],

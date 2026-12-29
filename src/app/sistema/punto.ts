@@ -25528,14 +25528,6 @@ function abrirColPg(col){
     se cargó en Traslasierra, debería ser independiente"): los pagos de esa
     sucursal, y nada más. */
 const pgDeSuc = (pagos, suc) => (pagos || []).filter(p => p.sucursal === suc);
-/** Para que no se pase uno de otra sucursal: cuántos hay vencidos o de hoy, sin
-    decir a quién ni cuánto. */
-function pgOtrasTxt(avisos, suc){
-  const l = SUCURSALES.filter(s => s.id !== suc && puedeSuc(s.id) && avisos && avisos[s.id])
-    .map(s => ({ n: s.n, c: avisos[s.id].resumen.vencido.n + avisos[s.id].resumen.hoy.n })).filter(x => x.c);
-  return l.map((x, i) => i ? "en " + txt(x.n) + ", " + x.c :
-    "En " + txt(x.n) + " hay " + x.c + (x.c === 1 ? " pago vencido o que vence hoy" : " pagos vencidos o que vencen hoy")).join(" y ");
-}
 /* [sucagenda:fin] */
 /** Al cambiar la sucursal de arriba: el aviso y, si está a la vista, la agenda. */
 function pgSegunSucursal(){
@@ -27118,14 +27110,15 @@ function pintarAvisoPagos(){
   const b = document.getElementById("pgAviso"); if(!b) return;
   // V.0.11.284: el aviso, solo Gerencia para arriba (la agenda, el que tiene el permiso).
   if(!PG.avisos || !PG.avisos.d || !pgPuede() || !puede("gerencia")){ b.hidden = true; marcarNavPg(0); return; }
-  // V.0.12.163: el de la sucursal en la que estás.
+  // V.0.12.163: solo el de la sucursal en la que estás. V.0.12.166 (Damián):
+  // "si estoy en Conesa SRL no debería ver los vencimientos de Traslasierra".
   const suc = sucDeTrabajo(), hoy = PG.avisos.hoy, mio = PG.avisos.d[suc] || {}, res = mio.resumen || {}, quienes = mio.quienes;
-  const cero = { n:0, total:0 }, otras = pgOtrasTxt(PG.avisos.d, suc);
+  const cero = { n:0, total:0 };
   const v = res.vencido || cero, h = res.hoy || cero, pr = res.pronto || cero;
   marcarNavPg(v.n + h.n);
-  const clave = (hoy || pgHoy()) + ":" + v.n + ":" + h.n + ":" + pr.n + ":" + otras;
+  const clave = (hoy || pgHoy()) + ":" + v.n + ":" + h.n + ":" + pr.n;
   let cerrado = ""; try{ cerrado = sessionStorage.getItem(PG_AVISO_KEY + "." + suc) || ""; }catch(e){}
-  if(!(v.n + h.n + pr.n || otras) || cerrado === clave){ b.hidden = true; return; }
+  if(!(v.n + h.n + pr.n) || cerrado === clave){ b.hidden = true; return; }
   const partes = [];
   if(v.n) partes.push("<b>" + v.n + (v.n === 1 ? " vencido" : " vencidos") + "</b> (" + pgTot(v.total, v.usd) + ")" + pgQuienesTxt(quienes, "vencido"));
   if(h.n) partes.push("<b>" + h.n + (h.n === 1 ? " vence hoy" : " vencen hoy") + "</b> (" + pgTot(h.total, h.usd) + ")" + pgQuienesTxt(quienes, "hoy"));
@@ -27133,9 +27126,8 @@ function pintarAvisoPagos(){
   b.className = "pg-aviso" + (v.n ? " mal" : "");
   b.dataset.pgVisto = clave;   // no data-clave: ese lleva el dibujo de la llave
   b.dataset.pgSuc = suc;
-  b.innerHTML = '<span>' + (partes.length ? '<b>Pagos y vencimientos de ' + txt(sucDe(suc).n) + ':</b> ' + partes.join(" · ") + (otras ? '. ' : '') : '') +
-      (otras ? otras + '.' : '') + '</span>' +
-    (partes.length ? '<button class="b1 pg-ir" type="button" data-pg-ir>Ver la agenda</button>' : '') +
+  b.innerHTML = '<span><b>Pagos y vencimientos de ' + txt(sucDe(suc).n) + ':</b> ' + partes.join(" · ") + '</span>' +
+    '<button class="b1 pg-ir" type="button" data-pg-ir>Ver la agenda</button>' +
     '<button class="pg-x" type="button" data-pg-cerrar aria-label="Ocultar el aviso" title="Ocultar hasta que cambie algo">×</button>';
   b.hidden = false;
 }
