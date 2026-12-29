@@ -4,8 +4,8 @@ import { cuentaPorId, guardarRubros, leerRubros, listarCuentas } from "@/lib/pun
 import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, nombreRubro, puedeMover, sumarRubro } from "@/lib/punto-cuentas-reglas";
 import { limpiarNros } from "@/lib/punto-facturas-prv-reglas";
 import {
+  anularDelGrupo,
   anularPago,
-  anularSemana,
   aplicarExcelPagos,
   asociarFacturas,
   cambiarPago,
@@ -66,7 +66,9 @@ import { quienEntra } from "../clave";
 //   pagado sin anotarlo en una cuenta).
 // POST {yo, accion}:
 //   - "cargar" + el pago (src/lib/punto-pagos-reglas.ts): uno o en cuotas.
-//   - "cambiar" {id, version, ...}: solo uno pendiente.
+//   - "cambiar" {id, version, ...}: solo uno pendiente. Con siguen: true,
+//     también los que le siguen (por semana, o V.0.12.174 en cuotas, con las
+//     fechas según "fechas": corre, mes o dias + cada). Igual en "anular".
 //   - "excel-revisar" {filas}: V.0.12.85, los renglones del Excel de la agenda
 //     -> la revisión (qué cambia, qué es nuevo, qué está mal). No guarda nada.
 //   - "excel" {cambios, nuevos}: lo tildado de esa revisión, todo o nada.
@@ -117,10 +119,9 @@ const otraSucursal = (yo: YoPunto, suc: string): string | null =>
   yo.sucursales && fueraDeSucursal(yo.sucursales, suc)
     ? `Tu usuario es de ${nombresSucursales(yo.sucursales)}: no ve los pagos de ${nombreSucursalPunto(suc)}.`
     : null;
-/** V.0.12.66: un gasto de un rubro de Gerencia (sueldos, alquiler...) no lo
- *  ve el que no es Gerencia, igual que en Cuentas y gastos. */
-// V.0.12.68: un gasto personal lo ve y lo toca solo Gerencia.
-const oculto = (yo: YoPunto, p: Pick<Pago, "tipo" | "rubro">) => ocultoPara(yo.cerrada ? sinGerencia(yo).permisos : yo.permisos, p);
+/** V.0.12.174: un gasto lo ve y lo toca solo el que tiene Cuentas y gastos,
+ *  con el PIN puesto si usa. */
+const oculto = (yo: YoPunto, p: Pick<Pago, "tipo">) => ocultoPara(yo.cerrada ? sinGerencia(yo).permisos : yo.permisos, p);
 const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 /** El rubro de un gasto agendado: uno de la lista (como está escrito ahí).
  *  V.0.12.152: los personales tienen la suya. */
@@ -132,6 +133,8 @@ function rubroEnLista(yo: YoPunto, rubro: string, rubros: readonly string[]): st
   if (!puedeTodo(yo) && esRubroDeGerencia(r)) return { error: `Un gasto de ${r} lo agenda Gerencia.` };
   return r;
 }
+/** V.0.12.174: si puede tocar también los que le siguen al que cambia. */
+const puedeTocar = (yo: YoPunto) => (p: Pago) => !otraSucursal(yo, p.sucursal) && !oculto(yo, p);
 const queEs = (p: Pick<Pago, "tipo" | "rubro">) =>
   p.tipo === "gasto" ? `un gasto (${p.rubro})` : p.tipo === "personal" ? `un gasto personal${p.rubro ? ` (${p.rubro})` : ""}` : "un pago a proveedor";
 const quePago = (p: Pick<Pago, "proveedor" | "concepto" | "cuota" | "cuotas" | "vence" | "semana">) =>
@@ -309,7 +312,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof p === "string") return json({ error: p });
       const mal = otraSucursal(yo, p.sucursal);
       if (mal) return json({ error: mal });
-      if (oculto(yo, p)) return json({ error: "Un gasto personal lo agenda Gerencia." });
+      if (oculto(yo, p)) return json({ error: "Ese gasto lo agenda Gerencia, en Cuentas y gastos." });
       if (p.rubro) {
         const rb = await rubroValido(yo, p);
         if (typeof rb !== "string") return json(rb);
@@ -345,7 +348,7 @@ export async function POST(req: Request): Promise<Response> {
         if (typeof rb !== "string") return json(rb);
         c.rubro = rb;
       }
-      const x = await cambiarPago(c, quien);
+      const x = await cambiarPago(c, quien, puedeTocar(yo));
       if (typeof x === "string") return json({ error: x });
       const r = x.pago;
       const cambios = [
@@ -357,6 +360,9 @@ export async function POST(req: Request): Promise<Response> {
         // V.0.12.162
         r.semana && (c.siguen || !antes.semana) ? `por semana: ${plataTxt(r.semana.total, r.moneda)} por mes, con ${x.otros} pagos más este mes` : "",
         antes.semana && !r.semana ? "se dejó de pagar por semana" : "",
+        // V.0.12.174
+        antes.rubro !== r.rubro ? `rubro ${antes.rubro || "—"} → ${r.rubro || "—"}` : "",
+        c.siguen && !antes.semana && !r.semana ? (x.otros === 1 ? "también la cuota que falta" : `también las ${x.otros} cuotas que faltan`) : "",
       ].filter(Boolean);
       await registrar("Punto: cambió un pago agendado", `${quePago(r)}${cambios.length ? ` · ${cambios.join(" · ")}` : ""}`, quien);
       await recordarDestinos([c]);
@@ -427,12 +433,13 @@ export async function POST(req: Request): Promise<Response> {
       if (mal) return json({ error: mal });
       if (oculto(yo, antes)) return json({ error: "Ese pago lo maneja Gerencia." });
       // V.0.12.162: uno de los que van por semana (esa semana, o cortarlo).
-      if (antes.semana) {
-        const x = await anularSemana(id, version, quien, motivo, cuerpo.siguen === true);
+      // V.0.12.174: una cuota y las que faltan.
+      if (antes.semana || cuerpo.siguen === true) {
+        const x = await anularDelGrupo(id, version, quien, motivo, cuerpo.siguen === true, puedeTocar(yo));
         if (typeof x === "string") return json({ error: x });
         await registrar(
-          cuerpo.siguen === true ? "Punto: cortó un gasto que iba por semana" : "Punto: anuló un pago agendado",
-          `${quePago(x.pago)} · ${plataTxt(x.pago.monto, x.pago.moneda)}${x.anulados > 1 ? ` y ${x.anulados - 1} más del mes` : ""} · ${motivo}`,
+          cuerpo.siguen === true && antes.semana ? "Punto: cortó un gasto que iba por semana" : "Punto: anuló un pago agendado",
+          `${quePago(x.pago)} · ${plataTxt(x.pago.monto, x.pago.moneda)}${x.anulados > 1 ? ` y ${x.anulados - 1} más${antes.semana ? " del mes" : ""}` : ""} · ${motivo}`,
           quien,
         );
         return json({ ok: true, ...x });

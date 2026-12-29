@@ -29,12 +29,25 @@ export type TipoAgenda = (typeof TIPOS_AGENDA)[number];
 export function tipoMovimientoDe(t: TipoAgenda): "pago-proveedor" | "gasto" | "retiro" {
   return t === "gasto" ? "gasto" : t === "personal" ? "retiro" : "pago-proveedor";
 }
-/** V.0.12.68: el mismo dia del mes siguiente (o el ultimo, si no lo tiene). */
-export function mesSiguiente(dia: string): string {
+/** El mismo dia, n meses despues (o el ultimo del mes, si no lo tiene). */
+function sumarMeses(dia: string, n: number): string {
   const [a, m, d] = dia.split("-").map(Number);
-  const anio = m === 12 ? a + 1 : a, mes = m === 12 ? 1 : m + 1;
+  const t = a * 12 + m - 1 + n, anio = Math.floor(t / 12), mes = (t % 12) + 1;
   const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
   return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
+}
+/** V.0.12.68: el mismo dia del mes siguiente (o el ultimo, si no lo tiene). */
+export const mesSiguiente = (dia: string): string => sumarMeses(dia, 1);
+/** V.0.12.174 (Damián: "esta y las que faltan"): qué pasa con las fechas de
+ *  las cuotas que siguen a la que se cambia. "corre": los mismos días que se
+ *  movió ella; "mes": una por mes desde ella; "dias": cada tantos días. */
+export const FECHAS_CUOTAS = ["corre", "mes", "dias"] as const;
+export type FechasCuotas = (typeof FECHAS_CUOTAS)[number];
+export function fechasQueSiguen(antes: string, ahora: string, siguen: readonly string[], fechas: FechasCuotas, cada: number): string[] {
+  if (fechas === "mes") return siguen.map((_, i) => sumarMeses(ahora, i + 1));
+  if (fechas === "dias") return siguen.map((_, i) => sumarDias(ahora, (i + 1) * cada));
+  const corre = diasEntre(antes, ahora);
+  return siguen.map((f) => (corre ? sumarDias(f, corre) : f));
 }
 /** V.0.12.171 (Damián: "eso sería en lo que es servicios de factura, así que no
  *  aplicaría a todos"): los rubros que llegan con boleta y pueden traer dos
@@ -217,8 +230,12 @@ export type CambioPago = {
   nota: string;
   /** V.0.12.162: repartido por semana (el monto es el total del mes). */
   porSemana?: true;
-  /** De uno que ya va por semana: el cambio va a este y a los que siguen. */
+  /** De uno que ya va por semana, o en cuotas (V.0.12.174): el cambio va a
+   *  este y a los que siguen. */
   siguen?: true;
+  /** En cuotas, las fechas de las que siguen (sin decirlo, "corre"). */
+  fechas?: FechasCuotas;
+  cada?: number;
 };
 
 /** V.0.12.71 (Damián: "se hacen 3 cheques, son 3 comprobantes de eCheq con
@@ -506,7 +523,14 @@ export function limpiarCambioPago(x: unknown): CambioPago | string {
   const d = limpiarDatos(o);
   if (typeof d === "string") return d;
   if (d.repetir && esSi(o.porSemana) && aCentavos(d.monto) < 5) return "El monto no alcanza para repartirlo por semana.";
-  return { id, version, ...d, ...(d.repetir && esSi(o.porSemana) ? { porSemana: true as const } : {}), ...(esSi(o.siguen) ? { siguen: true as const } : {}) };
+  const siguen = esSi(o.siguen), fechas = siguen && o.fechas ? (String(o.fechas) as FechasCuotas) : undefined;
+  if (fechas && !FECHAS_CUOTAS.includes(fechas)) return "Elegí qué pasa con las fechas de las cuotas que faltan.";
+  const cada = fechas === "dias" ? Number(o.cada) : 0;
+  if (fechas === "dias" && !(Number.isInteger(cada) && cada >= 1 && cada <= 366)) return "Poné cada cuántos días vence una cuota (de 1 a 366).";
+  return {
+    id, version, ...d, ...(d.repetir && esSi(o.porSemana) ? { porSemana: true as const } : {}),
+    ...(siguen ? { siguen: true as const } : {}), ...(fechas ? { fechas } : {}), ...(cada ? { cada } : {}),
+  };
 }
 
 /** Lo que viene de la pagina para marcarlo pagado. String = el error. */
@@ -648,15 +672,24 @@ export function resumenAgenda(pagos: readonly (ConVence & ConMonto)[], hoy: stri
 }
 
 /** V.0.12.163 (Damián: "debería ser independiente por sucursal"): el aviso,
- *  cada razón social por su lado. Solo las que tienen algún pago. */
+ *  cada razón social por su lado. Solo las que tienen algún pago.
+ *  V.0.12.174 (Damián: los gastos, "solo en gerencia"): prv, cuántos vencidos o
+ *  de hoy son de proveedores (la marca de esa solapa); gastos, si entre los que
+ *  se avisan hay alguno que no lo es. */
+type AvisoSucursal = { resumen: Resumen; quienes: QuienesAviso; prv: number; gastos: boolean };
 export function avisoPorSucursal(
-  pagos: readonly (ConVence & Pick<Pago, "proveedor" | "sucursal"> & ConMonto)[],
+  pagos: readonly (ConVence & Pick<Pago, "proveedor" | "sucursal"> & { tipo?: string } & ConMonto)[],
   hoy: string,
-): Record<string, { resumen: Resumen; quienes: QuienesAviso }> {
-  const r: Record<string, { resumen: Resumen; quienes: QuienesAviso }> = {};
+): Record<string, AvisoSucursal> {
+  const r: Record<string, AvisoSucursal> = {};
+  const esPrv = (p: { tipo?: string }) => !p.tipo || p.tipo === "pago-proveedor";
   for (const s of new Set(pagos.map((p) => p.sucursal))) {
     const l = pagos.filter((p) => p.sucursal === s);
-    r[s] = { resumen: resumenAgenda(l, hoy), quienes: quienesAviso(l, hoy) };
+    r[s] = {
+      resumen: resumenAgenda(l, hoy), quienes: quienesAviso(l, hoy),
+      prv: l.filter((p) => esPrv(p) && ["vencido", "hoy"].includes(situacion(p, hoy))).length,
+      gastos: l.some((p) => !esPrv(p) && ["vencido", "hoy", "pronto"].includes(situacion(p, hoy))),
+    };
   }
   return r;
 }
@@ -816,7 +849,24 @@ function siNoDeExcel(v: unknown): boolean | null {
 }
 
 /** Lo que se puede tocar por Excel: lo mismo que en el formulario. */
-export type DatosPago = Omit<CambioPago, "id" | "version" | "porSemana" | "siguen">;
+export type DatosPago = Omit<CambioPago, "id" | "version" | "porSemana" | "siguen" | "fechas" | "cada">;
+/** V.0.12.174: cómo queda una de las cuotas que faltan (f) al cambiar otra con
+ *  "esta y las que faltan". Qué es, el rubro, a quién y quién paga quedan
+ *  iguales; lo demás cambia solo si se cambió en esa, así cada una conserva lo
+ *  suyo. El N° de cheque y si se repite son siempre de cada una. */
+export function cuotaQueSigue(antes: DatosPago, ahora: DatosPago, f: DatosPago, vence: string): DatosPago {
+  const plata = ahora.monto !== antes.monto || ahora.moneda !== antes.moneda ? ahora : f;
+  const forma = ahora.forma !== antes.forma ? ahora.forma : f.forma;
+  return {
+    ...f,
+    proveedorId: ahora.proveedorId, proveedor: ahora.proveedor, sucursal: ahora.sucursal, tipo: ahora.tipo, rubro: ahora.rubro,
+    concepto: ahora.concepto !== antes.concepto ? ahora.concepto : f.concepto,
+    monto: plata.monto, moneda: plata.moneda, forma, nroCheque: llevaNroCheque(forma) ? f.nroCheque : "",
+    avisar: ahora.avisar !== antes.avisar ? ahora.avisar : f.avisar,
+    nota: ahora.nota !== antes.nota ? ahora.nota : f.nota,
+    vence, vence2: f.vence2 && esServicio(ahora.rubro) ? sumarDias(f.vence2, diasEntre(f.vence, vence)) : "",
+  };
+}
 export type CampoCambiado = { campo: string; antes: string; ahora: string };
 const diaTxt = (d: string) => d.split("-").reverse().join("/");
 /** Qué cambia de un pago a otro, en palabras (la revisión y la Actividad). */

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.173";
+export const APP_VERSION = "V.0.12.174";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.174",
+    date: "2026-12-29",
+    changes: [
+      "Agenda de pagos: al editar o eliminar una cuota se elige «Solo esta cuota» o «Esta y las que faltan». Al editar, las fechas de las que faltan pueden quedar como están, ir una por mes o cada tantos días, y abajo se ve cómo queda cada una antes de guardar. Lo ya pagado no se toca.",
+      "Proveedores: la agenda muestra solo los pagos a proveedores. Los sueldos, los gastos del negocio y los personales se ven y se agendan solo en Gerencia → Cuentas y gastos. Los vencidos se marcan en la solapa donde está cada uno.",
+      "Los menús para elegir están en orden alfabético: rubros, formas de pago, vendedores, clientes, cuentas, provincias, condición de IVA y los demás. Al anotar un gasto, el rubro ya no viene puesto: hay que elegirlo.",
+    ],
+  },
   {
     version: "V.0.12.173",
     date: "2026-12-29",

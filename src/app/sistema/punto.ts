@@ -1459,6 +1459,11 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .ventana-c input{text-align:left; padding:10px 12px; font-size:14px}
 .ventana-c textarea{margin:0; width:100%; min-height:120px; background:var(--surface); font-size:14px}
 .ventana-c .ms-chips{margin-top:4px}
+.ventana-o{display:grid; gap:8px; padding:14px 16px 0}
+.ventana-o:empty{display:none}
+.ventana-o label{display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line-2); border-radius:10px; font-size:14px; line-height:1.4; cursor:pointer}
+.ventana-o label:has(input:checked){border-color:var(--accent); background:var(--accent-soft)}
+.ventana-o input{margin:0; flex:none; accent-color:var(--accent)}
 .ventana-err{margin:2px 0 0; font-size:13px; font-weight:600; color:var(--bad)}
 .envio textarea{display:block; width:calc(100% - 32px); margin:10px 16px 0;
   border:1px solid var(--line-2); border-radius:10px; padding:11px 12px;
@@ -2760,17 +2765,17 @@ footer{
   <div class="filtros" style="margin:0 0 14px">
     <select id="cpTipo" aria-label="Qué mostrar">
       <option value="">Todo</option>
-      <option value="presupuesto">Presupuestos</option>
+      <option value="eliminados">Eliminados</option>
+      <option value="acopio">En acopio (lo pagado que retira después)</option>
+      <option value="preparacion">En preparación (sin despachar)</option>
+      <option value="envios">Envíos a Córdoba</option>
       <option value="factura">Facturas</option>
-      <option value="sin-comprobante">Sin comprobante</option>
-      <option value="remito">Remitos</option>
-      <option value="pedido-interno">Pedidos internos</option>
       <option value="nota-credito">Notas de crédito</option>
       <option value="nota-debito">Notas de débito</option>
-      <option value="preparacion">En preparación (sin despachar)</option>
-      <option value="acopio">En acopio (lo pagado que retira después)</option>
-      <option value="envios">Envíos a Córdoba</option>
-      <option value="eliminados">Eliminados</option>
+      <option value="pedido-interno">Pedidos internos</option>
+      <option value="presupuesto">Presupuestos</option>
+      <option value="remito">Remitos</option>
+      <option value="sin-comprobante">Sin comprobante</option>
     </select>
     <select id="cpSuc" aria-label="Sucursal" hidden></select>
     <select id="cpDias" aria-label="Desde cuándo">
@@ -3508,14 +3513,14 @@ footer{
        SISTEMA QUE TENGO QUE REALIZAR PAGOS". Se cargan a mano. -->
   <div id="pgSlotPrv"><div class="card" id="pgCard" style="margin-bottom:16px" hidden>
     <div class="card-h">
-      <h3>Agenda de pagos y vencimientos</h3>
+      <h3 id="pgTit">Agenda de pagos y vencimientos</h3>
       <span class="sub" id="pgCount"></span>
       <select id="pgTipo" aria-label="qué pagos" style="margin-left:auto">
         <option value="">Proveedores y gastos</option>
-        <option value="pago-proveedor">Solo proveedores</option>
-        <option value="sueldos" id="pgTipoSue" hidden>Solo sueldos</option>
         <option value="gasto">Solo gastos del negocio</option>
         <option value="personal" id="pgTipoPers" hidden>Solo gastos personales</option>
+        <option value="pago-proveedor">Solo proveedores</option>
+        <option value="sueldos" id="pgTipoSue" hidden>Solo sueldos</option>
       </select>
       <select id="pgVer" aria-label="qué pagos ver">
         <option value="pend">Lo que hay que pagar</option>
@@ -3719,7 +3724,7 @@ footer{
   <div class="pg-push" id="clsPush" style="padding-left:2px" hidden></div>
   <div class="filtros" style="margin:0 0 14px">
     <input id="clsBusca" type="search" placeholder="Buscar: nombre, CUIT, DNI, domicilio, localidad, teléfono o mail" autocomplete="off" style="min-width:320px">
-    <select id="clsIva" aria-label="condición de IVA"><option value="">Toda condición de IVA</option><option>Consumidor Final</option><option>Responsable Inscripto</option><option>Monotributo</option><option>IVA Exento</option></select>
+    <select id="clsIva" aria-label="condición de IVA"><option value="">Toda condición de IVA</option><option>Consumidor Final</option><option>IVA Exento</option><option>Monotributo</option><option>Responsable Inscripto</option></select>
     <select id="clsProv" aria-label="provincia"><option value="">Todas las provincias</option></select>
     <label><input type="checkbox" id="clsBajas"> ver los dados de baja</label>
     <span class="por" style="margin-left:auto">Exportar lo que ves:</span>
@@ -4120,10 +4125,10 @@ footer{
         <input id="cnNom" type="text" placeholder="Como figura en la factura" autocomplete="off"></div>
       <div class="campo"><label for="cnIva">Condición frente al IVA</label>
         <select id="cnIva">
-          <option>Responsable Inscripto</option>
-          <option>Monotributo</option>
-          <option>IVA Exento</option>
           <option selected>Consumidor Final</option>
+          <option>IVA Exento</option>
+          <option>Monotributo</option>
+          <option>Responsable Inscripto</option>
         </select></div>
       <div class="campo"><label for="cnLim">Límite de cuenta corriente</label>
         <input id="cnLim" type="text" inputmode="decimal" autocomplete="off" value="0">
@@ -4134,14 +4139,14 @@ footer{
         <input id="cnLoc" type="text" placeholder="Villa Dolores" autocomplete="off"></div>
       <div class="campo"><label for="cnProv">Provincia</label>
         <select id="cnProv">
-          <option>Córdoba</option>
           <option>Buenos Aires</option>
           <option>Ciudad Autónoma de Buenos Aires</option>
+          <option selected>Córdoba</option>
+          <option>La Rioja</option>
+          <option>Mendoza</option>
+          <option>San Juan</option>
           <option>San Luis</option>
           <option>Santa Fe</option>
-          <option>La Rioja</option>
-          <option>San Juan</option>
-          <option>Mendoza</option>
           <option>Otra</option>
         </select></div>
       <div class="campo"><label for="cnTel">Teléfono</label>
@@ -5679,6 +5684,8 @@ function toast(msg){
      const v = await pedirTexto("Cantidad", "…", { etiqueta:"Cantidad" });   // null = se arrepintió
      const m = await pedirMotivo("Anular", "…", "Anular", ["Está repetido"]); // "" = se arrepintió
      avisar("No se puede", "…");
+   Con "elegir" (V.0.12.174, un alcance: solo esta, esta y las que faltan) la
+   respuesta es { texto, cual }, con el número de la opción.
    Mientras hay una abierta, lo de atrás no anda (tampoco los atajos). */
 const VENTANAS = [];
 let VENTANA_ENTER = false;
@@ -5689,6 +5696,8 @@ function abrirVentana(o){
     fondo.innerHTML = '<div class="envio-caja" role="alertdialog" aria-modal="true" aria-labelledby="' + id + 't" aria-describedby="' + id + 'd">' +
       '<div class="envio-h"><h3 id="' + id + 't"></h3><button class="x" type="button" data-vt-no aria-label="cerrar">×</button></div>' +
       '<p class="ventana-t" id="' + id + 'd"></p>' +
+      (c && c.elegir ? '<div class="ventana-o" role="radiogroup" aria-label="qué alcanza">' + c.elegir.map((t, i) =>
+        '<label><input type="radio" name="' + id + 'o" value="' + i + '"' + (i ? '' : ' checked') + '><span></span></label>').join("") + '</div>' : '') +
       (c ? '<div class="campo ventana-c"><label for="' + id + 'c"></label>' + (c.varias ? '<textarea id="' + id + 'c"></textarea>' : '<input id="' + id + 'c" type="text" autocomplete="off">') +
         '<p class="ventana-err" role="alert" hidden></p>' + (c.opciones ? '<div class="ms-chips"></div>' : '') + '</div>' : '') +
       '<div class="envio-acc">' + (o.no ? '<button class="b3" type="button" data-vt-no data-vt-can></button>' : '') + '<button class="b1" type="button" data-vt-si></button></div></div>';
@@ -5696,7 +5705,8 @@ function abrirVentana(o){
     $("h3").textContent = o.titulo; $(".ventana-t").textContent = o.texto || ""; si.textContent = o.si;
     if(o.no) $("[data-vt-can]").textContent = o.no;
     if(c){
-      $("label").textContent = c.etiqueta || "";
+      $(".ventana-c label").textContent = c.etiqueta || "";
+      (c.elegir || []).forEach((t, i) => { fondo.querySelectorAll(".ventana-o span")[i].textContent = t; });
       campo.value = c.valor || ""; campo.maxLength = c.max || 2000; if(c.ejemplo) campo.placeholder = c.ejemplo;
       for(const t of c.opciones || []){ const b = document.createElement("button"); b.type = "button"; b.className = "ms-chip"; b.textContent = t; $(".ms-chips").appendChild(b); }
     }
@@ -5713,7 +5723,7 @@ function abrirVentana(o){
         if(!c){ fin(true); return; }
         const t = campo.value.trim(), err = $(".ventana-err");
         if(!t && c.falta){ err.textContent = c.falta; err.hidden = false; campo.focus(); return; }
-        fin(t);
+        fin(c.elegir ? { texto: t, cual: +$(".ventana-o input:checked").value } : t);
       } };
     fondo.addEventListener("click", e => {
       const chip = e.target.closest(".ms-chip");
@@ -5760,8 +5770,8 @@ function preguntar(titulo, texto, si, no){ return abrirVentana({ titulo, texto, 
     ejemplo, opciones, falta (el error si queda vacío), varias, max, ok. */
 function pedirTexto(titulo, texto, campo){ return abrirVentana({ titulo, texto, campo, si: campo.ok || "Aceptar", no:"Cancelar" }); }
 /** Por qué se hace algo, con los motivos de siempre a mano. "" = se arrepintió. */
-async function pedirMotivo(titulo, texto, ok, opciones){
-  return (await pedirTexto(titulo, texto, { etiqueta:"Por qué *", ok, opciones, max:200, falta:"Escribí el motivo, o tocá uno de abajo.", ejemplo:"Escribilo o elegí uno de abajo" })) || "";
+async function pedirMotivo(titulo, texto, ok, opciones, elegir){
+  return (await pedirTexto(titulo, texto, { etiqueta:"Por qué *", ok, opciones, elegir, max:200, falta:"Escribí el motivo, o tocá uno de abajo.", ejemplo:"Escribilo o elegí uno de abajo" })) || "";
 }
 /** Algo que hay que leer sí o sí (lo demás va con toast). */
 function avisar(titulo, texto){ return abrirVentana({ titulo, texto, si:"Entendido" }); }
@@ -5800,7 +5810,7 @@ document.getElementById("selSuc").addEventListener("change",e=>{
    toca; aca se puede cambiar para poder mostrar como cambia la venta. */
 function pintarUsuarios(){
   const sel = document.getElementById("selUsuario");
-  sel.innerHTML = VENDEDORES.map(v=>'<option'+(v===S.usuario?" selected":"")+'>'+v+'</option>').join("");
+  sel.innerHTML = enOrden(VENDEDORES).map(v=>'<option'+(v===S.usuario?" selected":"")+'>'+v+'</option>').join("");
   // Con login, el usuario es el que entró: para cambiarlo, Salir.
   sel.disabled = !!VENDEDOR_LOGIN;
   sel.title = VENDEDOR_LOGIN ? "Entraste como " + VENDEDOR_LOGIN + ". Para entrar con otro usuario, tocá Salir." : "";
@@ -6049,7 +6059,7 @@ function pintarCamposVenta(){
   // V.0.12.109: con Remito, tampoco.
   if(S.otra && !otraFormaVa(S.forma, comp)) S.otra = null;
   const opcCli = '<option value=""'+(S.cliente?"":" selected")+'>Consumidor final</option>' +
-    CLIENTES.map(x=>'<option value="'+atrib(x.id)+'"'+(x.id===S.cliente?" selected":"")+'>'+txt(x.n)+'</option>').join("") +
+    enOrden(CLIENTES, x => x.n).map(x=>'<option value="'+atrib(x.id)+'"'+(x.id===S.cliente?" selected":"")+'>'+txt(x.n)+'</option>').join("") +
     '<option value="__nuevo">+ Agregar un cliente nuevo…</option>';
 
   let info;
@@ -6100,7 +6110,7 @@ function pintarCamposVenta(){
       // El vendedor, al lado del cliente: quién vende y a quién.
       '<div class="campo vend"><label for="vtaVend">Vendedor</label>'+
         '<select id="vtaVend"'+(VENDEDOR_LOGIN ? ' disabled title="Entraste como '+VENDEDOR_LOGIN+'. Para vender con otro usuario, tocá Salir."' : '')+'>'+
-          VENDEDORES.map(v=>'<option'+(v===S.usuario?" selected":"")+'>'+v+'</option>').join("")+
+          enOrden(VENDEDORES).map(v=>'<option'+(v===S.usuario?" selected":"")+'>'+v+'</option>').join("")+
         '</select>'+
         '<span class="por">viene de tu usuario</span></div>'+
     '</div>'+
@@ -6790,7 +6800,7 @@ function pintarFiltroVend(){
   if(!ger) S.cajaVend = "";
   const sel = document.getElementById("cajaVend");
   sel.innerHTML = '<option value=""'+(S.cajaVend?"":" selected")+'>Todos</option>'+
-    [...new Set(VENDEDORES.concat(S.ventas.map(v=>v.vend).filter(x => x && x !== "—")))]
+    enOrden([...new Set(VENDEDORES.concat(S.ventas.map(v=>v.vend).filter(x => x && x !== "—")))])
       .map(v=>'<option'+(v===S.cajaVend?" selected":"")+'>'+txt(v)+'</option>').join("");
   const vs = ventasCaja();
   document.getElementById("cajaVendN").textContent = S.cajaVend
@@ -8035,7 +8045,7 @@ function pintarCajaVta(){
   if(pv){ poner('<option value="">Va sola</option>', true, "factura → " + nombreCajaVta(pv.arca) + " · Recibo X → " + nombreCajaVta(pv.x)); return; }
   const elegida = cajaVta();
   poner((elegida ? '' : '<option value="" selected>Elegí la caja</option>') +
-    cs.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === elegida ? ' selected' : '') + '>' + txt(nombreCajaVta(c)) + '</option>').join(""),
+    enOrden(cs, nombreCajaVta).map(c => '<option value="' + atrib(c.id) + '"' + (c.id === elegida ? ' selected' : '') + '>' + txt(nombreCajaVta(c)) + '</option>').join(""),
     false, elegida ? "dónde entra la plata" : "dónde entra la plata: elegila");
 }
 /* V.0.12.108: la otra forma de pago de la venta (S.otra = { forma, monto,
@@ -8081,13 +8091,13 @@ function pintarOtraVta(){
   else {
     const eleg = cajaOtraVta();
     cajaHtml = caja((eleg ? '' : '<option value="" selected>Elegí la caja</option>') +
-      cs.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === eleg ? ' selected' : '') + '>' + txt(nombreCajaVta(c)) + '</option>').join(""), false);
+      enOrden(cs, nombreCajaVta).map(c => '<option value="' + atrib(c.id) + '"' + (c.id === eleg ? ' selected' : '') + '>' + txt(nombreCajaVta(c)) + '</option>').join(""), false);
   }
   el.innerHTML =
     '<div class="vta-otra-fila">' +
       '<div class="campo"><label for="vtaOtraForma">Otra forma de pago</label><select id="vtaOtraForma">' +
         (S.otra.forma ? '' : '<option value="" selected>Elegí</option>') +
-        formas.map(f => '<option value="' + atrib(f) + '"' + (f === S.otra.forma ? ' selected' : '') + '>' + txt(formaCorta(f)) + '</option>').join("") +
+        enOrden(formas, formaCorta).map(f => '<option value="' + atrib(f) + '"' + (f === S.otra.forma ? ' selected' : '') + '>' + txt(formaCorta(f)) + '</option>').join("") +
       '</select></div>' +
       '<div class="campo"><label for="vtaOtraMonto">Cuánto paga así</label><input id="vtaOtraMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0"' +
         (S.otra.monto > 0 ? ' value="' + atrib(plata2(S.otra.monto)) + '"' : '') + '></div>' +
@@ -9155,7 +9165,7 @@ function rubrosConocidos(){
 function pintarRubSel(actual, selId, inpId){
   const sel = document.getElementById(selId), inp = document.getElementById(inpId);
   if(!sel || !inp) return;
-  const ls = rubrosConocidos().concat(["COMBO"]);
+  const ls = enOrden(rubrosConocidos().concat(["COMBO"]));
   sel.innerHTML = ls.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") +
     '<option value="__nuevo">+ Crear un rubro nuevo…</option>';
   const v = limpiarRub(actual);
@@ -12289,6 +12299,15 @@ adjG("adjCancelar").addEventListener("click", ()=>{
 /* =================================================== PRODUCTOS */
 /** Para ordenar texto en castellano, armado una vez. */
 const COLL_ES = new Intl.Collator("es");
+/* [enorden:ini] */
+/** V.0.12.174 (Damián: "ordená siempre alfabéticamente los menús, siempre"):
+    lo que va en un menú, por su nombre. Arriba queda el "Elegí…" y abajo el
+    "+ Agregar…". No toca la lista. */
+function enOrden(l, nombre){
+  const c = enOrden.c || (enOrden.c = new Intl.Collator("es")), n = nombre || (x => x);
+  return l.slice().sort((a, b) => c.compare(String(n(a)), String(n(b))));
+}
+/* [enorden:fin] */
 /** Las marcas con más artículos, para los botones de Artículos. */
 let FCHIPS = [];
 /** Cuántos artículos hay de cada valor de un campo, en una pasada. */
@@ -12355,9 +12374,7 @@ function llenarSelects(){
   // artículos no las muestres, solo proveedores").
   FCHIPS = [...cCat.entries()].filter(([m]) => m && m !== "VARIOS").sort((a, b) => b[1] - a[1]).slice(0, 30)
     .sort((a, b) => COLL_ES.compare(a[0], b[0]));
-  const provs = [...cProv.keys()].sort();
-  const porProv = [...cProv.entries()].sort((a,b)=>b[1]-a[1]);
-  document.getElementById("sProv").innerHTML = porProv.map(([p,n])=>'<option'+(p==="HEINEKEN"?" selected":"")+'>'+p+'</option>').join("");
+  document.getElementById("sProv").innerHTML = enOrden([...cProv.keys()]).map(p=>'<option'+(p==="HEINEKEN"?" selected":"")+'>'+p+'</option>').join("");
 }
 llenarSelects();
 
@@ -13694,8 +13711,10 @@ function abrirMovimiento(op){
     || origenes.find(c => efe(c, op.sucursal) && c.comprobantes === "arca" && partida(op.sucursal))
     || origenes.find(c => efe(c, op.sucursal)) || origenes[0];
   const idLocal = idNuevo();
-  const opc = (l, sel) => l.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === sel ? " selected" : "") + '>' + txt(nomSuc(c.sucursal) + " · " + nombreCuenta(c) + para(c)) + '</option>').join("");
-  const tipos = ["gasto","pago-proveedor","retiro","cobranza","sena","transferencia"].concat(todo ? ["ajuste"] : []);
+  const nomOpc = c => nomSuc(c.sucursal) + " · " + nombreCuenta(c) + para(c);
+  const opc = (l, sel) => enOrden(l, nomOpc).map(c => '<option value="' + atrib(c.id) + '"' + (c.id === sel ? " selected" : "") + '>' + txt(nomOpc(c)) + '</option>').join("");
+  const nomTipo = t => t === "transferencia" ? (op.soloEfectivo ? "Depositar en el banco / pasar a otra cuenta" : "Pasar a otra cuenta") : TIPO_MOV[t];
+  const tipos = enOrden(["gasto","pago-proveedor","retiro","cobranza","sena","transferencia"].concat(todo ? ["ajuste"] : []), nomTipo);
   const hoy = PLATA.d.hoy;
   document.body.insertAdjacentHTML("beforeend",
     '<div id="movFondo" class="envio" style="z-index:2000">' +
@@ -13718,12 +13737,12 @@ function abrirMovimiento(op){
           '<textarea id="movPegar" rows="3" maxlength="4000" placeholder="Pegá acá el texto del pago (el que manda el banco o Mercado Pago)"></textarea>' +
           '<button class="b2" type="button" id="movPegarLeer">Leer los datos</button></div>' +
       '</div>' +
-      '<label>Qué es<select id="movTipo">' + tipos.map(t => '<option value="' + t + '">' + txt(t === "transferencia" ? (op.soloEfectivo ? "Depositar en el banco / pasar a otra cuenta" : "Pasar a otra cuenta") : TIPO_MOV[t]) + '</option>').join("") + '</select></label>' +
+      '<label>Qué es<select id="movTipo">' + tipos.map(t => '<option value="' + t + '"' + (t === "gasto" ? ' selected' : '') + '>' + txt(nomTipo(t)) + '</option>').join("") + '</select></label>' +
       '<label>Monto<input id="movMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>' +
       '<label class="ancho">De qué cuenta<select id="movCuenta"' + (origenes.length < 2 ? " disabled" : "") + '>' + opc(origenes, pre.id) + '</select></label>' +
       '<label class="ancho" id="movDestinoEt" hidden>A qué cuenta<select id="movDestino"></select></label>' +
       '<label id="movSentidoEt" hidden>La plata<select id="movSentido"><option value="sale">Sale</option><option value="entra">Entra</option></select></label>' +
-      '<label id="movRubroEt">Rubro<select id="movRubro">' + PLATA.d.rubros.map(r => '<option>' + txt(r) + '</option>').join("") +
+      '<label id="movRubroEt">Rubro<select id="movRubro"><option value="">Elegí el rubro…</option>' + PLATA.d.rubros.map(r => '<option>' + txt(r) + '</option>').join("") +
         // V.0.12.50 (Damián: "que deje agregar manualmente un item"): uno que no está en la lista.
         '<option value="__otro">+ Otro (escribirlo)</option></select></label>' +
       '<label id="movRubroOtroEt" hidden>Rubro nuevo<input id="movRubroOtro" type="text" maxlength="40" autocomplete="off" placeholder="Ej.: Seguros"' +
@@ -13873,6 +13892,7 @@ function abrirMovimiento(op){
         const ya = PLATA.d.rubros.find(x => plano(x) === plano(r));
         if(ya) r = ya; else rubroNuevo = r;
       }
+      if(!r){ msg.textContent = "Elegí el rubro."; g("movRubro").focus(); return; }
       p.rubro = r;
     }
     if(t === "transferencia"){ p.cuentaDestinoId = g("movDestino").value; if(!p.cuentaDestinoId){ msg.textContent = "No hay otra cuenta a dónde pasarla."; return; } }
@@ -14181,7 +14201,7 @@ function abrirCuenta(c){
     '<h3 id="ctaTit" style="margin:0 40px 12px 0">' + (c ? 'Cambiar la cuenta' : 'Nueva cuenta') + '</h3>' +
     '<div class="mov-form">' +
       '<label>Razón social<select id="ctaSuc"' + (c ? ' disabled' : '') + '>' + SUCURSALES.map(x => '<option value="' + x.id + '"' + (x.id === suc ? ' selected' : '') + '>' + txt(x.n) + '</option>').join("") + '</select></label>' +
-      '<label>Qué es<select id="ctaTipo">' + Object.keys(TIPO_CTA).map(t => '<option value="' + t + '"' + (c && c.tipo === t ? ' selected' : '') + '>' + TIPO_CTA[t] + '</option>').join("") + '</select></label>' +
+      '<label>Qué es<select id="ctaTipo">' + enOrden(Object.keys(TIPO_CTA), t => TIPO_CTA[t]).map(t => '<option value="' + t + '"' + ((c ? c.tipo : "efectivo") === t ? ' selected' : '') + '>' + TIPO_CTA[t] + '</option>').join("") + '</select></label>' +
       '<label class="ancho">Nombre<input id="ctaNombre" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: Caja del mostrador, Mercado Pago, Galicia CA" value="' + atrib(c ? c.nombre : "") + '"></label>' +
       '<label id="ctaBancoEt">Banco<input id="ctaBanco" type="text" maxlength="60" autocomplete="off" value="' + atrib(c ? c.banco : "") + '"></label>' +
       '<label id="ctaClaseEt">Tipo de cuenta<select id="ctaClase"><option value="ca"' + (c && c.clase === "ca" ? " selected" : "") + '>Caja de ahorro</option><option value="cc"' + (c && c.clase === "cc" ? " selected" : "") + '>Cuenta corriente</option></select></label>' +
@@ -14390,7 +14410,7 @@ function entregaDe(p, cant){
 /** Las opciones de cliente del pedido, con Consumidor final primero. */
 function opcionesClientePedido(){
   return '<option value=""'+(PED.cliente ? '' : ' selected')+'>Consumidor final</option>' +
-    CLIENTES.map(c=>'<option value="'+atrib(c.id)+'"'+(c.id===PED.cliente?" selected":"")+'>'+txt(c.n)+'</option>').join("");
+    enOrden(CLIENTES, c => c.n).map(c=>'<option value="'+atrib(c.id)+'"'+(c.id===PED.cliente?" selected":"")+'>'+txt(c.n)+'</option>').join("");
 }
 document.getElementById("selCliente").innerHTML = opcionesClientePedido();
 
@@ -15744,7 +15764,7 @@ function abrirListaPrecios(){
           '<label class="lp-t" id="lpDtoC">Contado: Lista 2 menos <input id="lpDto" type="text" inputmode="decimal" value="' + pTxt(LP.dto) + '" aria-label="descuento de contado"> %</label></div>' +
         '<div class="lp-b"><b>Qué más muestra</b><div class="lp-ts">' + tildes("data-lp-mas", LP_MAS[LP.modo], st.mas) + '</div></div>' +
         '<div class="lp-b campos lp-fil">' +
-          '<div class="campo"><label for="lpGrupo">Separada por</label><select id="lpGrupo">' + Object.keys(LP_GRUPO[LP.modo]).map(k => '<option value="' + k + '">' + LP_GRUPO[LP.modo][k] + '</option>').join("") + '</select></div>' +
+          '<div class="campo"><label for="lpGrupo">Separada por</label><select id="lpGrupo">' + enOrden(Object.keys(LP_GRUPO[LP.modo]), k => LP_GRUPO[LP.modo][k]).map(k => '<option value="' + k + '">' + LP_GRUPO[LP.modo][k] + '</option>').join("") + '</select></div>' +
           '<div class="campo"><label for="lpOrden">Ordenada por</label><select id="lpOrden"><option value="tit">Artículo</option><option value="cod">Código</option></select></div>' +
           (cli ? '<div class="campo"><label for="lpHasta">Precios válidos hasta</label><input id="lpHasta" type="date"></div>' : '') + '</div>' +
         '<p class="lp-res" id="lpRes" aria-live="polite"></p>' +
@@ -17417,7 +17437,7 @@ function pintarListaUs(){
         (function(){
           const pk = perfilDe(t ? t.punto : (Array.isArray(u.punto) ? u.punto : null));
           return '<label class="us-perfil">Perfil <select data-perfil="'+txt(u.id)+'" aria-label="perfil de '+atrib(u.nombre)+'">'+
-            PERFILES_US.map(pf => '<option value="'+pf.k+'"'+(pf.k === pk ? ' selected' : '')+'>'+pf.t+'</option>').join('')+
+            enOrden(PERFILES_US, pf => pf.t).map(pf => '<option value="'+pf.k+'"'+(pf.k === pk ? ' selected' : '')+'>'+pf.t+'</option>').join('')+
             (pk ? '' : '<option value="" selected disabled>Personalizado</option>')+'</select></label>';
         })()+
         // Aparte de los perfiles y de los tildes: el que tiene "todo" tampoco
@@ -17680,7 +17700,7 @@ function abrirClave(u){
 }
 
 // El perfil del usuario nuevo: por defecto Vendedor, el que menos puede.
-document.getElementById("unPerfil").innerHTML = PERFILES_US.map(pf => '<option value="' + pf.k + '"' + (pf.k === "vendedor" ? " selected" : "") + ">" + pf.t + "</option>").join("");
+document.getElementById("unPerfil").innerHTML = enOrden(PERFILES_US, pf => pf.t).map(pf => '<option value="' + pf.k + '"' + (pf.k === "vendedor" ? " selected" : "") + ">" + pf.t + "</option>").join("");
 document.getElementById("unCrear").addEventListener("click", async () => {
   const nombre = document.getElementById("unNom").value.trim(), usuario = document.getElementById("unUsu").value.trim();
   const clave = document.getElementById("unClave").value;
@@ -17715,8 +17735,8 @@ function pintarVerComo(){
   const sel = document.getElementById("vcQuien"); if(!sel) return;
   const antes = sel.value, yo = (PUNTO_YO && PUNTO_YO.usuario) || "";
   const us = US.lista.filter(u => u.activo && u.username !== yo);
-  sel.innerHTML = '<optgroup label="Perfiles">' + PERFILES_US.map(pf => '<option value="pf:'+pf.k+'">'+txt(pf.t)+'</option>').join("") + '</optgroup>' +
-    (us.length ? '<optgroup label="Usuarios">' + us.map(u => '<option value="us:'+txt(u.id)+'">'+txt(u.nombre)+'</option>').join("") + '</optgroup>' : "");
+  sel.innerHTML = '<optgroup label="Perfiles">' + enOrden(PERFILES_US, pf => pf.t).map(pf => '<option value="pf:'+pf.k+'">'+txt(pf.t)+'</option>').join("") + '</optgroup>' +
+    (us.length ? '<optgroup label="Usuarios">' + enOrden(us, u => u.nombre).map(u => '<option value="us:'+txt(u.id)+'">'+txt(u.nombre)+'</option>').join("") + '</optgroup>' : "");
   sel.value = antes && [...sel.options].some(o => o.value === antes) ? antes : "pf:cajero";
   pintarVcSuc();
 }
@@ -18149,7 +18169,7 @@ function opcionesPrv(idLista, base, campo){
     if(!v || vistos.has(k)) continue;
     vistos.add(k); out.push(v);
   }
-  prvG(idLista).innerHTML = out.slice(0, 60).map(v => '<option value="'+atrib(v)+'">').join("");
+  prvG(idLista).innerHTML = enOrden(out.slice(0, 60)).map(v => '<option value="'+atrib(v)+'">').join("");
 }
 function abrirFormPrv(p){
   if(!puede("proveedores")){ toast("Tu usuario no tiene Proveedores."); return; }
@@ -18678,7 +18698,7 @@ prvG("pfFacturas").addEventListener("keydown", e => {
    solo lo que se tocó (PUT). CLI_URL es el de la venta (var, más abajo). */
 const CLSX = { lista:[], error:"", cargado:false, trayendo:false, en:0, vista:[], pagina:0 };
 const clsG = id => document.getElementById(id);
-const IVA_CLS = ["Consumidor Final", "Responsable Inscripto", "Monotributo", "IVA Exento"];
+const IVA_CLS = ["Consumidor Final", "IVA Exento", "Monotributo", "Responsable Inscripto"];
 /** Los que entran en una página. Para algo puntual, el buscador. */
 const TAM_PAG_CLS = 100;
 const vacioCls = t => '<tr><td colspan="10" class="vacio">' + txt(t) + '</td></tr>';
@@ -23999,7 +24019,7 @@ const scPuedePasar = () => puede("productos") || puede("caja") || puede("scrap")
 const scNroRD = n => "RD-" + String(Math.max(0, Math.round(+n || 0))).padStart(8, "0");
 const SC_ESTADO = { esperando:["Esperando nota de crédito","p-warn"], "con-nc":["Con nota de crédito","p-ok"],
   "sin-nc":["Resuelto sin nota de crédito","p-ok"], anulado:["Anulado","p-n"] };
-const SC_MOTIVOS = ["Vino roto", "Falla de fábrica", "Se rompió en el local", "Le falta una pieza"];
+const SC_MOTIVOS = ["Falla de fábrica", "Le falta una pieza", "Se rompió en el local", "Vino roto"];
 /** V.0.12.40: la última opción del menú, para escribirlo a mano (Damián:
     "agregale otro también para poner algo a mano"). */
 const SC_OTRO = "Otro motivo…";
@@ -24960,7 +24980,7 @@ function msEntradaHtml(md){
     '<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12.5px;font-weight:500;text-transform:none;letter-spacing:0">' +
     '<input type="checkbox" id="msGbp"' + (MS.sel === "__gbp" ? ' checked' : '') + '> Volver al de GBP (sacarles el proveedor elegido)</label>';
   if(md.en === "vende") return '<label for="msSel">Se vende</label><select id="msSel">' + opc("__", "Elegí…") +
-    opc("ambos", "Suelto y en combo") + opc("suelto", "Solo suelto") + opc("combo", "Solo en combo") + '</select>';
+    opc("combo", "Solo en combo") + opc("suelto", "Solo suelto") + opc("ambos", "Suelto y en combo") + '</select>';
   if(md.en === "stock") return '<label for="msSel">Depósito y qué hacer</label><select id="msSel">' + opc("__", "Elegí…") +
     ["BA", "TS"].filter(veDep).map(d => opc(d + "=", nombreDep(d) + ": dejarlo en…") + opc(d + "+", nombreDep(d) + ": sumar o restar…")).join("") + '</select>' +
     '<input id="msVal" type="text" inputmode="numeric" autocomplete="off" placeholder="Cantidad (con un menos adelante, resta)" value="' + atrib(MS.val) + '" style="margin-top:6px">';
@@ -25405,15 +25425,23 @@ function pgMesSig(dia){
 /** V.0.12.66: la agenda es una sola y se ve en Proveedores y en Cuentas y gastos. */
 function pgPonerEn(slotId){
   const slot = document.getElementById(slotId), card = document.getElementById("pgCard");
-  if(slot && card && card.parentNode !== slot) slot.appendChild(card);
+  if(!slot || !card || card.parentNode === slot) return;
+  slot.appendChild(card);
+  PG.sit = ""; PG.cols = {};   // lo filtrado allá no va acá: son otros pagos
 }
 const pgEnCuentas = () => { const c = document.getElementById("pgCard"), s = document.getElementById("pgSlotCta"); return !!(c && s && s.contains(c)); };
+/* [pgdonde:ini] */
+/** V.0.12.174 (Damián: "en proveedores debería ver solo proveedores; lo de
+    gastos del negocio y personales solo en gerencia"): qué parte se ve. En
+    Gerencia están todas, con su filtro. */
+const pgTipoVe = () => pgEnCuentas() ? PG.tipo : "pago-proveedor";
+/* [pgdonde:fin] */
 /** V.0.12.66 (Damián): en Buenos Aires se paga con transferencia; en
     Traslasierra, con eCheq o transferencia: ahí no se propone ninguna. */
 const pgFormaDe = suc => suc === "srl" || suc === "cnc" ? "transferencia" : "";
 /** V.0.12.154: "eCheq N° 4512" (con el número, si lo tiene). */
 const pgFormaTxt = p => p.forma ? PG_FORMAS[p.forma] + (p.nroCheque ? " N° " + p.nroCheque : "") : "";
-const PG_FORMAS = { "":"Sin decir", transferencia:"Transferencia", debito:"Débito automático", efectivo:"Efectivo", mercadopago:"Mercado Pago", cheque:"Cheque", echeq:"eCheq", otro:"Otro" };
+const PG_FORMAS = { "":"Sin decir", cheque:"Cheque", debito:"Débito automático", echeq:"eCheq", efectivo:"Efectivo", mercadopago:"Mercado Pago", transferencia:"Transferencia", otro:"Otro" };
 const PG_SIT = { vencido:"Vencidos", hoy:"Vencen hoy", pronto:"Por vencer", despues:"Más adelante" };
 const PG_TIPO_CTA = { efectivo:"efectivo", mercadopago:"Mercado Pago", banco:"banco" };
 /** La agenda vive en Proveedores: hace falta el área y la solapa. */
@@ -25734,10 +25762,13 @@ function pintarListaPg(){
   // lista vacía (antes cortaba antes y no aparecía).
   const op = document.getElementById("pgTipoPers"); if(op) op.hidden = !PG.d.puedeTodo;
   const conSueldos = puede("cuentas"), os = document.getElementById("pgTipoSue"); if(os) os.hidden = !conSueldos;
+  const tipo = pgTipoVe(), enCta = pgEnCuentas(), st = document.getElementById("pgTipo"), sv = document.getElementById("pgVer");
+  st.style.display = enCta ? "" : "none"; sv.style.marginLeft = enCta ? "" : "auto";
+  document.getElementById("pgTit").textContent = enCta ? "Agenda de pagos y vencimientos" : "Agenda de pagos a proveedores";
   const ag = document.getElementById("pgAvisarGen");
   if(ag){ ag.hidden = !PG.d.puedeTodo; if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
   if(!PG.pushVisto){ PG.pushVisto = true; pgPushPintar(); }
-  const suc = sucDeTrabajo(), todos = pgDeSuc(PG.d.pagos, suc).filter(p => !PG.tipo || pgSecDe(p) === PG.tipo);
+  const suc = sucDeTrabajo(), todos = pgDeSuc(PG.d.pagos, suc).filter(p => !tipo || pgSecDe(p) === tipo);
   const cero = () => ({ n:0, c:0, usd:0, perN:0, per:0, perUsd:0 }), r = { vencido: cero(), hoy: cero(), pronto: cero(), despues: cero() };
   for(const p of todos) if(p.estado === "pendiente"){
     const x = r[pgSituacion(p, hoy)], c = Math.round(p.monto * 100), k = p.moneda === "USD" ? "usd" : "c";
@@ -25772,11 +25803,11 @@ function pintarListaPg(){
   let vacia = "";
   if(!lista.length){
     const hay = todos.some(p => p.estado === "pendiente");
-    const que = PG.tipo === "gasto" ? "gastos" : PG.tipo === "sueldos" ? "sueldos" : PG.tipo === "personal" ? "gastos personales" : PG.tipo === "pago-proveedor" ? "pagos a proveedores" : "pagos";
+    const que = tipo === "gasto" ? "gastos" : tipo === "sueldos" ? "sueldos" : tipo === "personal" ? "gastos personales" : tipo === "pago-proveedor" ? "pagos a proveedores" : "pagos";
     const de = " de " + txt(sucDe(suc).n);
     vacia = '<tr><td colspan="8" class="vacio">' + (conCols ? "Ninguno con ese filtro: " + txt(pgColsTxt()) + "." : quiere !== "pendiente" ? "Nada en los últimos 120 días." :
       hay ? "Ninguno con ese filtro." : "No hay " + que + " agendados" + de + ". La agenda muestra lo que <b>hay que pagar</b> (con su vencimiento), para que avise." +
-        (PG.tipo !== "pago-proveedor" ? " Los gastos ya pagados y anotados están en Gerencia → Cuentas y gastos (Gastos por día y por rubro)." : "") +
+        (tipo !== "pago-proveedor" ? " Los gastos ya pagados y anotados están en Gerencia → Cuentas y gastos (Gastos por día y por rubro)." : "") +
         " Tocá <b>Nuevo pago</b> para agendar uno.") + '</td></tr>';
   }
   const cuentaN = id => { const c = (PG.d.cuentas || []).find(x => x.id === id); return c ? c.nombre : ""; };
@@ -25823,7 +25854,7 @@ function pintarListaPg(){
   // V.0.12.152: en tres partes que no se confundan. Con un filtro puesto, solo
   // las que tienen algo.
   const cuantos = (n, tot, usd) => n + (n === 1 ? " pago" : " pagos") + " · " + pgTot(tot, usd);
-  const secs = pgSecciones(lista, montoDe, !!PG.d.puedeTodo || lista.some(p => p.tipo === "personal"), PG.tipo, conSueldos)
+  const secs = pgSecciones(lista, montoDe, !!PG.d.puedeTodo || lista.some(p => p.tipo === "personal"), tipo, conSueldos)
     .filter(s => s.n || (quiere === "pendiente" && !PG.sit && !toks.length && !conCols && (lista.length || s.k === "sueldos")));
   // V.0.12.85: lo que se ve es lo que se baja a Excel o PDF.
   PG.grupos = secs.flatMap(s => s.grupos.map(g => ({ l: g.l, tot: g.tot, usd: g.usd, cuantos: cuantos(g.l.length, g.tot, g.usd),
@@ -26301,6 +26332,24 @@ function pgDelMes(p){
   const sigue = x => x.estado === "pendiente" && x.cuota > p.cuota;
   return { siguen: l.filter(sigue), otros: l.filter(x => !sigue(x)) };
 }
+/* [pgcuo:ini] */
+/** V.0.12.174 (Damián: "esta y las que faltan"): las cuotas sin pagar que
+    siguen a esta, y en qué fechas quedan. Las mismas cuentas que hace el
+    servidor al guardar. */
+function pgFaltan(p){
+  if(!p || p.semana || !(p.cuotas > 1)) return [];
+  return ((PG.d && PG.d.pagos) || []).filter(x => x.grupo === p.grupo && x.estado === "pendiente" && x.cuota > p.cuota).sort((a, b) => a.cuota - b.cuota);
+}
+function pgFechasSiguen(antes, ahora, siguen, fechas, cada){
+  if(fechas === "mes") return siguen.map((_, i) => {
+    const t = +ahora.slice(0, 4) * 12 + +ahora.slice(5, 7) + i, an = Math.floor(t / 12), me = t % 12 + 1;
+    return an + "-" + String(me).padStart(2, "0") + "-" + String(Math.min(+ahora.slice(8, 10), new Date(Date.UTC(an, me, 0)).getUTCDate())).padStart(2, "0");
+  });
+  if(fechas === "dias") return siguen.map((_, i) => pgSumarDias(ahora, (i + 1) * cada));
+  const corre = Math.round((Date.parse(ahora + "T12:00:00Z") - Date.parse(antes + "T12:00:00Z")) / 864e5);
+  return siguen.map(f => pgSumarDias(f, corre));
+}
+/* [pgcuo:fin] */
 /* [sucpago:ini] */
 /** V.0.12.151 (Damián: "si estoy en Traslasierra siempre es lo mismo"): quién
     puede pagar. Con la sucursal de arriba en Traslasierra, solo ella; en Buenos
@@ -26315,7 +26364,7 @@ async function abrirFormPg(p, tipo){
   if(!puede("pagos")){ toast("Tu usuario no tiene la agenda de pagos."); return; }
   const viejo = document.getElementById("pgForm"); if(viejo) viejo.remove();
   try{ await cargarPrvSiFalta(); }catch(e){}
-  const nuevo = !p, idLocal = pgMarca();
+  const nuevo = !p, idLocal = pgMarca(), faltan = pgFaltan(p);
   const sucs = sucsDePago(SUCURSALES.filter(s => puedeSuc(s.id)), S.suc, p);
   if(!sucs.length){ toast("Tu usuario no tiene ninguna razón social."); return; }
   const sucIni = p ? p.sucursal : sucs.length === 1 ? sucs[0].id : (sucs.some(s => s.id === sucDeTrabajo()) ? sucDeTrabajo() : sucs[0].id);
@@ -26323,22 +26372,30 @@ async function abrirFormPg(p, tipo){
   // V.0.12.66: un pago a proveedor o un gasto (con su rubro). Desde Cuentas y
   // gastos arranca en gasto; desde Proveedores, en pago a proveedor.
   const tipoIni = p ? (p.tipo || "pago-proveedor") : tipo || (pgEnCuentas() ? "gasto" : "pago-proveedor");
+  // V.0.12.174: los gastos se agendan en Gerencia.
+  const soloPrv = !pgEnCuentas() && tipoIni === "pago-proveedor" && (nuevo || !puede("cuentas"));
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "pgForm";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(680px,100%)" role="dialog" aria-label="Pago agendado">' +
     '<div class="envio-h"><h3>' + (nuevo ? "Agendar un pago" : "Cambiar el pago") + '</h3>' +
       '<button class="x" type="button" data-pgf-no aria-label="cerrar">×</button></div>' +
     '<p class="envio-n">' + (nuevo ? "A quién, cuánto y cuándo vence. Si va en cuotas (por ejemplo cheques a 30, 60 y 90 días), poné cuántas y cada cuántos días: el total se reparte." :
-      "Cambiá la fecha, el monto o lo que haga falta." + (p.semana ? " Es la semana " + p.cuota + " de " + p.cuotas + "." : p.cuotas > 1 ? " Es la cuota " + p.cuota + " de " + p.cuotas + ": las otras no se tocan." : "")) + '</p>' +
+      "Cambiá la fecha, el monto o lo que haga falta." + (p.semana ? " Es la semana " + p.cuota + " de " + p.cuotas + "." : p.cuotas > 1 ? " Es la cuota " + p.cuota + " de " + p.cuotas + (faltan.length ? ": podés cambiar solo esta, o también las que faltan." : ": las otras no se tocan.") : "")) + '</p>' +
     '<div class="campos">' +
       (p && p.semana ? '<div class="campo ancho"><label for="pgfAlc">Qué cambia</label><select id="pgfAlc"><option value="">Solo este pago</option>' +
-        '<option value="s">Este y los que siguen, también los otros meses</option></select></div>' : '') +
+        '<option value="s">Este y los que siguen, también los otros meses</option></select></div>' :
+      // V.0.12.174: una cuota sola, o con las que faltan (y sus fechas).
+      faltan.length ? '<div class="campo ancho"><label for="pgfAlc">Qué cambia</label><select id="pgfAlc"><option value="">Solo esta cuota</option>' +
+          '<option value="s">Esta y las que faltan</option></select></div>' +
+        '<div class="campo" style="display:none"><label for="pgfFechas">Fechas de las que faltan</label><select id="pgfFechas">' +
+          '<option value="corre">Las que tienen (si movés esta, se corren igual)</option><option value="mes">Una por mes desde esta</option><option value="dias">Cada tantos días</option></select></div>' +
+        '<div class="campo" style="display:none"><label for="pgfCada">Cada cuántos días</label><input id="pgfCada" type="number" min="1" max="366" step="1" value="30"></div>' : '') +
       // V.0.11.284: la lista se abre acá adentro (listaEnVentana), no la del navegador.
-      '<div class="campo"><label for="pgfTipo">Qué es *</label><select id="pgfTipo">' +
-        '<option value="pago-proveedor"' + (tipoIni === "gasto" ? '' : ' selected') + '>Pago a proveedor</option>' +
-        '<option value="gasto"' + (tipoIni === "gasto" ? ' selected' : '') + '>Gasto del negocio</option>' +
+      '<div class="campo"><label for="pgfTipo">Qué es *</label><select id="pgfTipo"' + (soloPrv ? ' disabled title="Los gastos se agendan en Gerencia → Cuentas y gastos"' : '') + '>' +
+        (soloPrv ? '' : '<option value="gasto"' + (tipoIni === "gasto" ? ' selected' : '') + '>Gasto del negocio</option>') +
         // V.0.12.68: lo personal, solo Gerencia. Al pagarlo va como retiro.
-        ((PG.d && PG.d.puedeTodo) || tipoIni === "personal" ? '<option value="personal"' + (tipoIni === "personal" ? ' selected' : '') + '>Gasto personal</option>' : '') +
+        (!soloPrv && ((PG.d && PG.d.puedeTodo) || tipoIni === "personal") ? '<option value="personal"' + (tipoIni === "personal" ? ' selected' : '') + '>Gasto personal</option>' : '') +
+        '<option value="pago-proveedor"' + (tipoIni === "pago-proveedor" ? ' selected' : '') + '>Pago a proveedor</option>' +
         '</select></div>' +
       '<div class="campo dos" id="pgfRubroC"><label for="pgfRubro">Rubro *</label><select id="pgfRubro"></select>' +
         // V.0.12.152 (Damián: "que se pueda agregar manualmente").
@@ -26468,7 +26525,7 @@ async function abrirFormPg(p, tipo){
     const l = ((PG.d && (t === "personal" ? PG.d.rubrosPersonales : PG.d.rubros)) || []).slice();
     if(p && p.rubro && p.tipo === t && l.indexOf(p.rubro) < 0) l.push(p.rubro);
     s.innerHTML = '<option value="">' + (t === "gasto" ? "Elegí el rubro…" : "Sin rubro (opcional)") + '</option>' +
-      l.map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") +
+      enOrden(l).map(r => '<option value="' + atrib(r) + '">' + txt(r) + '</option>').join("") +
       (PG.d && PG.d.puedeTodo ? '<option value="__nuevo">+ Agregar un rubro…</option>' : '');
     s.value = va && [...s.options].some(o => o.value === va) ? va : "";
     verRubNuevo();
@@ -26495,6 +26552,15 @@ async function abrirFormPg(p, tipo){
   // V.0.12.162: lo que se propone al cambiar de modo, mientras no se escriba otra cosa.
   let montoProp = p ? p.monto : 0, venceProp = "";
   const pintarRep = () => {
+    if(faltan.length){
+      // V.0.12.174: con las que faltan, cada una conserva si se repite.
+      const s = alcSiguen(), dias = s && $("pgfFechas").value === "dias", caja = id => $(id).closest(".campo");
+      caja("pgfAlc").classList.toggle("ancho", !s);
+      caja("pgfFechas").style.display = s ? "" : "none"; caja("pgfFechas").classList.toggle("dos", !dias);
+      caja("pgfCada").style.display = dias ? "" : "none";
+      if(s) $("pgfRep").value = p.repetir ? "1" : "";
+      $("pgfRep").disabled = s;
+    }
     if(p && p.semana){
       if(!alcSiguen()) $("pgfRep").value = "s";
       $("pgfRep").disabled = !alcSiguen();
@@ -26517,7 +26583,7 @@ async function abrirFormPg(p, tipo){
     $("pgfCuotas").closest(".campo").style.opacity = rep ? ".45" : "";
   };
   $("pgfRep").addEventListener("change", () => { pintarRep(); ver(); });
-  if($("pgfAlc")) $("pgfAlc").addEventListener("change", () => { pintarRep(); ver(); });
+  for(const id of ["pgfAlc", "pgfFechas"]) if($(id)) $(id).addEventListener("change", () => { pintarRep(); ver(); });
   $("pgfTipo").addEventListener("change", pintarTipo);
   // La forma de pago que se propone según quién paga (se puede cambiar).
   let formaTocada = !nuevo;
@@ -26570,11 +26636,21 @@ async function abrirFormPg(p, tipo){
       (ya ? " (más " + mon(ya) + " que ya están pagados o vencen antes)" : "") + ". Después se agendan solos, todos los " + PG_DIAS_SEM[dia] +
       ": en " + PG_MESES[+mes.slice(5) - 1].toLowerCase() + " son " + sig.length + " de " + mon(sig[0].monto) + ".";
   };
+  // V.0.12.174: cómo quedan las que faltan, antes de guardar.
+  const cuoTxt = () => {
+    const v = $("pgfVence").value; if(!faltan.length || !v) return "";
+    if(!alcSiguen()) return "Las otras cuotas no se tocan.";
+    const m = aNum($("pgfMonto").value) || 0, otra = Math.round(m * 100) !== Math.round(p.monto * 100) || enUsd() !== (p.moneda === "USD");
+    const f = pgFechasSiguen(p.vence, v, faltan.map(x => x.vence), $("pgfFechas").value, Math.max(1, Math.floor(+$("pgfCada").value || 30)));
+    return (faltan.length === 1 ? "También cambia la que falta: " : "También cambian las " + faltan.length + " que faltan: ") +
+      faltan.map((x, i) => "cuota " + x.cuota + ", " + pgDia(f[i]) + ", " + (otra ? mon(m) : pgPl(x))).join(" · ") +
+      ". Quedan con el mismo rubro, a quién y quién paga que esta; lo demás cambia solo si lo cambiás acá.";
+  };
   const ver = () => {
     verNros();
     verMoneda();
     if(!nuevo){
-      $("pgfVer").textContent = porSem() ? semTxt(aNum($("pgfMonto").value) || 0) : !p.semana ? dosTxt() :
+      $("pgfVer").textContent = porSem() ? semTxt(aNum($("pgfMonto").value) || 0) : !p.semana ? [cuoTxt(), dosTxt()].filter(Boolean).join(" ") :
         !alcSiguen() ? "Las otras semanas" + (p.repetir ? " y los meses que vienen" : "") + " quedan igual." :
         "Se deja de pagar por semana: queda este pago" + ($("pgfRep").value === "1" ? ", que se repite todos los meses con ese monto" : "") + ", y los que seguían este mes se eliminan.";
       return;
@@ -26616,7 +26692,8 @@ async function abrirFormPg(p, tipo){
     if(!cuerpo.vence){ toast("Poné la fecha en que vence."); $("pgfVence").focus(); return; }
     if(nuevo){ cuerpo.accion = "cargar"; cuerpo.idLocal = idLocal; cuerpo.cuotas = +$("pgfCuotas").value || 1; cuerpo.cada = +$("pgfCada").value || 30;
       cuerpo.nrosCheque = Array.from({ length: cuotasDe() }, (_, i) => NRO[i] || ""); }
-    else { cuerpo.accion = "cambiar"; cuerpo.id = p.id; cuerpo.version = p.version; }
+    else { cuerpo.accion = "cambiar"; cuerpo.id = p.id; cuerpo.version = p.version;
+      if(faltan.length && cuerpo.siguen){ cuerpo.fechas = $("pgfFechas").value; cuerpo.cada = +$("pgfCada").value || 30; } }
     // V.0.11.285: el número de factura escrito como venga ("2-777") va como
     // en las facturas ("0002-00000777"), así se reconoce después.
     const nroEsc = nuevo ? nroFactTxt(cuerpo.concepto) : "";
@@ -26646,9 +26723,11 @@ async function abrirFormPg(p, tipo){
       factNueva = !rf.error && !rf.yaEstaba;
     }
     toast((cuerpo.porSemana ? "Listo: " + (nuevo ? r.pagos.length : r.otros + 1) + (nuevo || !p.semana ? " pagos" : " pagos por pagar") + " este mes, uno por semana. Los del mes que viene se agendan solos." :
+      cuerpo.siguen && faltan.length ? (r.otros ? "Listo: cambiaron " + (r.otros + 1) + " cuotas." : "Pago cambiado.") :
       cuerpo.siguen ? "Listo: ya no se paga por semana." : nuevo ? (r.pagos.length > 1 ? "Agendadas " + r.pagos.length + " cuotas: la primera vence el " + pgDia(r.pagos[0].vence) + "." :
       (cuerpo.tipo === "pago-proveedor" ? "Pago agendado" : "Gasto agendado") + ": vence el " + pgDia(r.pagos[0].vence) + (cuerpo.repetir ? " y se repite todos los meses" : "") + ".") : "Pago cambiado.") + (factNueva ? " La factura quedó cargada en el proveedor." : "") +
-      (cuerpo.sucursal !== sucDeTrabajo() ? " Está en la agenda de " + sucDe(cuerpo.sucursal).n + ": para verlo, cambiá la sucursal de arriba." : ""));
+      (cuerpo.sucursal !== sucDeTrabajo() ? " Está en la agenda de " + sucDe(cuerpo.sucursal).n + ": para verlo, cambiá la sucursal de arriba." : "") +
+      (cuerpo.tipo !== "pago-proveedor" && !pgEnCuentas() ? " Los gastos se ven en Gerencia → Cuentas y gastos." : ""));
     await pintarPagos();
     if(nuevo && cuerpo.sucursal === sucDeTrabajo() && r.pagos[0].id) pgMostrar(r.pagos[0].id);
   });
@@ -27164,50 +27243,24 @@ async function abrirFactsPg(p){
     if(FP.prv && clavePrv(FP.prv.razonSocial) === clavePrv(p.proveedor)) pintarFactsPrv(FP.prv);
   });
 }
-/** V.0.12.162: uno de los que van por semana: esa semana sola, o se corta. */
-function anularSemanaPg(p){
-  const viejo = document.getElementById("pgAnuS"); if(viejo) viejo.remove();
-  const n = pgDelMes(p).siguen.length, fondo = document.createElement("div");
-  fondo.className = "envio"; fondo.id = "pgAnuS";
-  fondo.innerHTML = '<div class="envio-caja" style="width:min(460px,100%)" role="dialog" aria-label="Eliminar el pago">' +
-    '<div class="envio-h"><h3>Eliminar el pago</h3><button class="x" type="button" data-pgs-no aria-label="cerrar">×</button></div>' +
-    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>Vence el ' + pgVenceTxt(p) + ' · ' + pgPl(p) + '</p>' +
-    '<div class="campos">' +
-      '<div class="campo ancho"><label for="pgsAlc">Qué se elimina</label><select id="pgsAlc"><option value="">Solo este pago: lo demás sigue igual</option>' +
-        '<option value="s">Este y los que siguen' + (n ? ' (' + (n + 1) + ' de este mes)' : '') + ': no se agenda más</option></select></div>' +
-      '<div class="campo ancho"><label for="pgsMot">Por qué *</label><input id="pgsMot" type="text" style="text-align:left" maxlength="200" autocomplete="off" placeholder="queda anotado en Lo eliminado"></div>' +
-    '</div>' +
-    '<div class="envio-acc"><button class="b3" type="button" data-pgs-no>Cancelar</button><button class="b1" type="button" id="pgsOk">Eliminar</button></div></div>';
-  document.body.appendChild(fondo);
-  const $ = id => fondo.querySelector("#" + id), fin = () => fondo.remove();
-  const guardar = async () => {
-    const ok = $("pgsOk"), motivo = $("pgsMot").value.trim(), siguen = $("pgsAlc").value === "s";
-    if(ok.disabled) return;
-    if(!motivo){ toast("Decí por qué se elimina."); $("pgsMot").focus(); return; }
-    ok.disabled = true; ok.textContent = "Eliminando…";
-    const r = await pedirJson("POST", PG_URL, { accion:"anular", yo: soyYo(), id: p.id, version: p.version, motivo, siguen });
-    if(r.error){ ok.disabled = false; ok.textContent = "Eliminar"; toast("No se eliminó: " + r.error); return; }
-    fin();
-    toast(siguen ? "Listo: eliminado, y no se agenda más." : "Pago eliminado." + (r.siguiente ? " Quedaron agendados los del mes que viene." : ""));
-    pintarPagos();
-  };
-  fondo.addEventListener("click", e => { if(e.target.closest("[data-pgs-no]")) fin(); else if(e.target.closest("#pgsOk")) guardar(); });
-  fondo.addEventListener("keydown", e => {
-    if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); }
-    else if(e.key === "Enter" && e.target.tagName === "INPUT"){ e.preventDefault(); e.stopPropagation(); guardar(); }
-  });
-  setTimeout(() => $("pgsMot").focus(), 30);
-}
+/** V.0.12.162: uno de los que van por semana: esa semana sola, o se corta.
+    V.0.12.174 (Damián: "esta y las que faltan"): igual con las cuotas. */
 async function anularPg(p){
-  if(p.semana && p.repetir){ anularSemanaPg(p); return; }
-  const motivo = await pedirMotivo("Eliminar el pago", p.proveedor + (p.concepto ? " · " + p.concepto : "") + (p.cuotas > 1 ? " · cuota " + p.cuota + "/" + p.cuotas : "") +
+  const sem = !!(p.semana && p.repetir), siguen = sem ? pgDelMes(p).siguen : pgFaltan(p), n = siguen.length + 1;
+  const suma = usd => siguen.concat(p).reduce((s, x) => s + ((x.moneda === "USD") === usd ? Math.round(x.monto * 100) : 0), 0) / 100;
+  const elegir = sem ? ["Solo este pago: lo demás sigue igual", "Este y los que siguen" + (n > 1 ? " (" + n + " de este mes)" : "") + ": no se agenda más"] :
+    n > 1 ? ["Solo esta cuota", "Esta y las que faltan: " + n + " cuotas, " + pgTot(suma(false), suma(true))] : null;
+  const m = await pedirMotivo("Eliminar el pago", p.proveedor + (p.concepto ? " · " + p.concepto : "") +
+    (p.semana || p.cuotas > 1 ? " · " + (p.semana ? "semana " : "cuota ") + p.cuota + "/" + p.cuotas : "") +
     "\\nVence el " + pgDia(p.vence) + " · " + pgPl(p) + "\\n\\nSale de la agenda y no se paga. El motivo queda anotado en Lo eliminado." +
-    (p.repetir ? "\\n\\nOJO: se repite todos los meses. Si lo eliminás, el del mes que viene tampoco se agenda. Para saltear solo este mes, mejor cambiale la fecha." : ""),
-    "Eliminar", ["Cargado por error", "Está repetido", "Ya se pagó", "No se paga más"]);
-  if(!motivo) return;
-  const r = await pedirJson("POST", PG_URL, { accion:"anular", yo: soyYo(), id: p.id, version: p.version, motivo });
+    (p.repetir && !sem ? "\\n\\nOJO: se repite todos los meses. Si lo eliminás, el del mes que viene tampoco se agenda. Para saltear solo este mes, mejor cambiale la fecha." : ""),
+    "Eliminar", ["Cargado por error", "Está repetido", "Ya se pagó", "No se paga más"], elegir);
+  if(!m) return;
+  const todos = !!elegir && m.cual === 1;
+  const r = await pedirJson("POST", PG_URL, { accion:"anular", yo: soyYo(), id: p.id, version: p.version, motivo: elegir ? m.texto : m, siguen: todos });
   if(r.error){ toast("No se eliminó: " + r.error); return; }
-  toast("Pago eliminado.");
+  toast(todos && sem ? "Listo: eliminado, y no se agenda más." : todos && r.anulados > 1 ? "Listo: " + r.anulados + " cuotas eliminadas." :
+    "Pago eliminado." + (r.siguiente ? " Quedaron agendados los del mes que viene." : ""));
   pintarPagos();
 }
 /** V.0.12.155 (Damián: "la luz varía todos los meses, ¿hay alguna forma después
@@ -27274,13 +27327,16 @@ async function deshacerPg(p){
 /* El aviso de arriba: lo vencido, lo de hoy y lo que entró en los días de
    aviso. Se puede ocultar con la X: vuelve si cambia algo o al otro día. */
 const PG_AVISO_KEY = "punto.pagos.avisoCerrado";
-function marcarNavPg(n){
-  const a = document.querySelector('#nav [data-v="proveedores"]'); if(!a) return;
-  let s = a.querySelector(".pg-nav");
-  if(!n){ if(s) s.remove(); return; }
-  if(!s){ s = document.createElement("span"); s.className = "pg-nav"; a.appendChild(s); }
-  s.textContent = n > 99 ? "99+" : String(n);
-  s.title = n + (n === 1 ? " pago vencido o que vence hoy" : " pagos vencidos o que vencen hoy");
+/** Los de proveedores en Proveedores y (V.0.12.174) los gastos en Gerencia. */
+function marcarNavPg(prv, gastos){
+  for(const [v, n, q] of [["proveedores", prv, "pago"], ["gerencia", gastos, "gasto"]]){
+    const a = document.querySelector('#nav [data-v="' + v + '"]'); if(!a) continue;
+    let s = a.querySelector(".pg-nav");
+    if(!n){ if(s) s.remove(); continue; }
+    if(!s){ s = document.createElement("span"); s.className = "pg-nav"; a.appendChild(s); }
+    s.textContent = n > 99 ? "99+" : String(n);
+    s.title = n + " " + q + (n === 1 ? " vencido o que vence hoy" : "s vencidos o que vencen hoy");
+  }
 }
 /** V.0.11.284: a quién hay que pagarle ("poneme el proveedor que es"). */
 function pgQuienesTxt(q, s){
@@ -27293,13 +27349,13 @@ function pgQuienesTxt(q, s){
 function pintarAvisoPagos(){
   const b = document.getElementById("pgAviso"); if(!b) return;
   // V.0.11.284: el aviso, solo Gerencia para arriba (la agenda, el que tiene el permiso).
-  if(!PG.avisos || !PG.avisos.d || !pgPuede() || !puede("gerencia")){ b.hidden = true; marcarNavPg(0); return; }
+  if(!PG.avisos || !PG.avisos.d || !pgPuede() || !puede("gerencia")){ b.hidden = true; marcarNavPg(0, 0); return; }
   // V.0.12.163: solo el de la sucursal en la que estás. V.0.12.166 (Damián):
   // "si estoy en Conesa SRL no debería ver los vencimientos de Traslasierra".
   const suc = sucDeTrabajo(), hoy = PG.avisos.hoy, mio = PG.avisos.d[suc] || {}, res = mio.resumen || {}, quienes = mio.quienes;
   const cero = { n:0, total:0 };
   const v = res.vencido || cero, h = res.hoy || cero, pr = res.pronto || cero;
-  marcarNavPg(v.n + h.n);
+  marcarNavPg(mio.prv || 0, v.n + h.n - (mio.prv || 0));
   const clave = (hoy || pgHoy()) + ":" + v.n + ":" + h.n + ":" + pr.n;
   let cerrado = ""; try{ cerrado = sessionStorage.getItem(PG_AVISO_KEY + "." + suc) || ""; }catch(e){}
   if(!(v.n + h.n + pr.n) || cerrado === clave){ b.hidden = true; return; }
@@ -27331,9 +27387,11 @@ document.getElementById("pgAviso").addEventListener("click", e => {
   if(!e.target.closest("[data-pg-ir]")) return;
   irAgendaPg();
 });
+/** V.0.12.174: si hay algún gasto que avisar, en Gerencia, que es donde está todo. */
 function irAgendaPg(){
   PG.ver = "pend"; PG.sit = ""; PG.cols = {}; document.getElementById("pgVer").value = "pend";
-  abrirVista("proveedores");
+  const a = (PG.avisos && PG.avisos.d && PG.avisos.d[sucDeTrabajo()]) || {};
+  abrirVista(a.gastos && puede("cuentas") ? "cuentas" : "proveedores");
   setTimeout(() => { const c = document.getElementById("pgCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
 }
 
@@ -28956,7 +29014,7 @@ function emAcceso(){ return (typeof PUNTO_YO === "object" && PUNTO_YO && PUNTO_Y
 const EM_DIAS = ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"];
 const EM_TIPOS = { falta:"Falta", tarde:"Llegó tarde", antes:"Se fue antes", medica:"Salida médica", cumple:"Cumpleaños",
   colegio:"Acto de colegio", otra:"Otra salida", vacaciones:"Vacaciones", sancion:"Sanción" };
-const EM_SANCION = { llamado:"Llamado de atención", apercibimiento:"Apercibimiento", suspension:"Suspensión" };
+const EM_SANCION = { apercibimiento:"Apercibimiento", llamado:"Llamado de atención", suspension:"Suspensión" };
 function emTiposPara(ger){ return Object.keys(EM_TIPOS).filter(t => ger || (t !== "sancion" && t !== "vacaciones")); }
 /* Juntos como se piden (Damián, por la lista de Daniel: "son tipo de pedido
    para salir antes"). El encargado no ve el grupo de Gerencia. */
@@ -30379,7 +30437,7 @@ gbpG("gbpLimpiar").addEventListener("click", () => { GBP.lotes = {}; pintarLotes
    SALDOS_CC con var: la venta lo lee antes de que corra este bloque. */
 var SALDOS_CC = { en:0, porId:{}, porDoc:{}, porSuc:{}, docs:{}, cargando:null };
 const CB_URL = "/sistema/cobranzas";
-const CB_FORMAS = { transferencia:"Transferencia", efectivo:"Efectivo", mercadopago:"Mercado Pago", cheque:"Cheque" };
+const CB_FORMAS = { cheque:"Cheque", efectivo:"Efectivo", mercadopago:"Mercado Pago", transferencia:"Transferencia" };
 const CB_CUENTAS = { transferencia:["banco","mercadopago"], efectivo:["efectivo"], mercadopago:["mercadopago"], cheque:["banco"] };
 const CB_TIPOS_DEUDA = ["factura", "pedido-interno", "sin-comprobante"];
 const CB = { fondo:null, cli:null, d:null, lista:null, marc:{}, idLocal:"", forma:"transferencia", cuenta:null, dia:"", op:"", nota:"", hecho:null, listo:0, enviando:false };
@@ -30646,7 +30704,7 @@ function cbPintarForm(){
       Object.keys(CB_FORMAS).map(k => '<option value="' + k + '"' + (k === CB.forma ? ' selected' : '') + '>' + CB_FORMAS[k] + '</option>').join("") + '</select></div>' +
     '<div class="campo"><label for="cbCuenta">¿A qué cuenta entró la plata?</label>' +
       (cuentas.length || enCartera
-        ? '<select id="cbCuenta">' + cuentas.map(c => '<option value="' + atrib(c.id) + '"' + (c.id === CB.cuenta ? ' selected' : '') + '>' + nomCta(c) + '</option>').join("") +
+        ? '<select id="cbCuenta">' + enOrden(cuentas, nomCta).map(c => '<option value="' + atrib(c.id) + '"' + (c.id === CB.cuenta ? ' selected' : '') + '>' + nomCta(c) + '</option>').join("") +
           (enCartera ? '<option value=""' + (CB.cuenta === "" ? ' selected' : '') + '>Todavía no se depositó (en cartera)</option>' : '') + '</select>'
         : '<span class="por" style="color:var(--bad)">' + cbSinCuentaTxt(suc) + '</span>') + '</div>' +
     // V.0.12.76 (Damián: "el recibo que se emite, uno que cuente una y otra lo otro").
@@ -31348,7 +31406,8 @@ async function armarPlataHC(fondo, PL, suc, habilitada){
     box.innerHTML = '<label>¿Deja plata ahora?</label><p class="hc-ayuda">No hay ninguna caja de ' + txt(sucDe(suc).n) + ' que tu usuario pueda usar: el pago se anota después desde Clientes → Editar.</p>';
     return;
   }
-  if(formas.indexOf(PL.forma) < 0) PL.forma = formas[0];
+  // La que viene puesta es la de siempre, no la primera del menú.
+  if(formas.indexOf(PL.forma) < 0) PL.forma = ["transferencia", "efectivo", "mercadopago"].find(k => formas.indexOf(k) >= 0) || formas[0];
   const pintar = () => {
     const monto = (box.querySelector("#hcMonto") || {}).value || "", op = (box.querySelector("#hcOp") || {}).value || "";
     const ctas = PL.cuentas.filter(c => (CB_CUENTAS[PL.forma] || []).indexOf(c.tipo) >= 0);
@@ -31356,7 +31415,7 @@ async function armarPlataHC(fondo, PL, suc, habilitada){
       '<div class="hc-monto"><span>$</span><input id="hcMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + atrib(monto) + '"></div>' +
       '<div class="hc-plata-fila">' +
         '<select id="hcForma" aria-label="Cómo pagó">' + formas.map(k => '<option value="' + k + '"' + (k === PL.forma ? ' selected' : '') + '>' + txt(CB_FORMAS[k]) + '</option>').join("") + '</select>' +
-        '<select id="hcCuenta" aria-label="A qué caja entra">' + ctas.map(c => '<option value="' + atrib(c.id) + '">' + txt(c.nombre) + '</option>').join("") + '</select>' +
+        '<select id="hcCuenta" aria-label="A qué caja entra">' + enOrden(ctas, c => c.nombre).map(c => '<option value="' + atrib(c.id) + '"' + (c === ctas[0] ? ' selected' : '') + '>' + txt(c.nombre) + '</option>').join("") + '</select>' +
       '</div>' +
       (PL.forma === "efectivo" ? '' : '<input id="hcOp" type="text" maxlength="120" autocomplete="off" placeholder="Nº de operación (opcional)" value="' + atrib(op) + '" style="margin-top:8px">') +
       '<p class="hc-ayuda">Se anota como pago a cuenta en <b>' + txt(sucDe(suc).n) + '</b> y sale el recibo en PDF para imprimir y que lo firme.</p>';

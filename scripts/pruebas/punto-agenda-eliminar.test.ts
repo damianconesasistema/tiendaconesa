@@ -16,8 +16,8 @@ const desde = (a: string, b: string) => {
 test("en la agenda de pagos el botón dice Eliminar, y ya nada dice Anular", () => {
   assert.match(fuente, /data-pg-anu="' \+ id \+ '"[^>]*>Eliminar<\/button>/);
   assert.match(fuente, /<option value="anulados">Lo eliminado \(120 días\)<\/option>/);
-  const ventanas = desde("function anularSemanaPg(p)", "/** V.0.12.155");
-  const visible = ventanas.replace(/accion:"anular"|anularSemanaPg|anularPg/g, "");
+  const ventanas = desde("async function anularPg(p)", "/** V.0.12.155");
+  const visible = ventanas.replace(/accion:"anular"|anularPg|r\.anulados/g, "");
   assert.doesNotMatch(visible, /[Aa]nul[aáo]/);
 });
 

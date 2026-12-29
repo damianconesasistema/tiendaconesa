@@ -1,6 +1,6 @@
 import { Prisma, type PuntoMovimiento, type PuntoPago } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { type Cuenta, conceptoPago, esRubroDeGerencia } from "@/lib/punto-cuentas-reglas";
+import { type Cuenta, conceptoPago } from "@/lib/punto-cuentas-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import {
   type CambioPago,
@@ -17,9 +17,11 @@ import {
   AVISAR_DEFAULT,
   aCentavos,
   armarCuotas,
+  cuotaQueSigue,
   destinosGuardados,
   detalleMovimiento,
   dolaresTxt,
+  fechasQueSiguen,
   hoyAR,
   limpiarAvisarGeneral,
   mesSiguiente,
@@ -140,13 +142,14 @@ export async function listarPagos(f: { sucursales: readonly string[] | null; dia
   return { pagos, truncado };
 }
 
-/** Lo pendiente, solo lo que hace falta para el aviso. */
-/** V.0.12.66 / V.0.12.68: un gasto de un rubro de Gerencia (sueldos,
- *  alquiler...) o un gasto personal no lo ve el que no es Gerencia. La
- *  agenda y el aviso al celular (V.0.12.72) usan esta misma regla. */
-export const ocultoPara = (permisos: readonly string[] | null, p: Pick<Pago, "tipo" | "rubro">): boolean =>
-  !puedePunto(permisos, "cuentas") && (p.tipo === "personal" || (p.tipo === "gasto" && esRubroDeGerencia(p.rubro)));
+/** Qué no ve cada uno; la agenda y el aviso al celular (V.0.12.72) usan esta
+ *  misma regla. V.0.12.174 (Damián: los gastos, "solo en gerencia"): el que no
+ *  tiene Cuentas y gastos, o tiene el PIN de Gerencia sin poner, recibe solo
+ *  los pagos a proveedores. */
+export const ocultoPara = (permisos: readonly string[] | null, p: Pick<Pago, "tipo">): boolean =>
+  (p.tipo === "gasto" || p.tipo === "personal") && !puedePunto(permisos, "cuentas");
 
+/** Lo pendiente, solo lo que hace falta para el aviso. */
 export async function pendientesParaAviso(sucursales: readonly string[] | null) {
   return prisma.puntoPago.findMany({
     where: { estado: "pendiente", ...deSucursales(sucursales) },
@@ -277,13 +280,19 @@ export async function aplicarExcelPagos(cambios: CambioPago[], nuevos: PedidoPag
   }
 }
 
+/** Si el que cambia puede tocar también ese pago (su sucursal, y si es de Gerencia). */
+type Puede = (p: Pago) => boolean;
+const AJENAS = "Alguno de los que faltan lo maneja Gerencia: elegí solo este.";
+
 /** Cambia uno pendiente (fecha, monto, a quien...). otros: cuántos más
- *  quedaron agendados o cambiados con él (V.0.12.162, por semana). */
-export async function cambiarPago(c: CambioPago, quien: string): Promise<{ pago: Pago; otros: number } | string> {
+ *  quedaron agendados o cambiados con él (V.0.12.162, por semana; V.0.12.174,
+ *  las cuotas que faltan). */
+export async function cambiarPago(c: CambioPago, quien: string, puede: Puede = () => true): Promise<{ pago: Pago; otros: number } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: c.id } });
   if (!antes) return "Ese pago ya no está.";
   const eraSemanal = !!semanaDe(antes);
   if (eraSemanal ? c.siguen : c.porSemana) return cambiarSemanas(antes, c, quien);
+  if (c.siguen) return cambiarCuotas(antes, c, puede);
   const r = await prisma.puntoPago.updateMany({
     where: { id: c.id, estado: "pendiente", version: c.version },
     // V.0.12.162: solo este de los del mes: el reparto y el mes que viene siguen igual.
@@ -297,6 +306,33 @@ export async function cambiarPago(c: CambioPago, quien: string): Promise<{ pago:
 /** De a uno por grupo: si se cierran dos a la vez, el segundo ve al primero. */
 async function trabarGrupo(tx: Prisma.TransactionClient, grupo: string): Promise<void> {
   await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${"pago:" + grupo}))`;
+}
+
+/** V.0.12.174 (Damián: "esta y las que faltan"): esta cuota y las que siguen
+ *  sin pagar, todas o ninguna. Lo pagado, lo eliminado y las de antes no se tocan. */
+async function cambiarCuotas(antes: PuntoPago, c: CambioPago, puede: Puede): Promise<{ pago: Pago; otros: number } | string> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await trabarGrupo(tx, antes.grupo);
+      const siguen = await tx.puntoPago.findMany({ where: { grupo: antes.grupo, estado: "pendiente", cuota: { gt: antes.cuota } }, orderBy: { cuota: "asc" } });
+      if (!siguen.every((f) => puede(pagoDe(f)))) throw new NoSePudo(AJENAS);
+      const era = datosDe(pagoDe(antes)), ahora = datosDe(c);
+      const r = await tx.puntoPago.updateMany({ where: { id: c.id, estado: "pendiente", version: c.version }, data: { ...ahora, version: { increment: 1 } } });
+      if (r.count !== 1) throw new NoSePudo(await porQueNo(c.id, "pendiente"));
+      const fechas = fechasQueSiguen(antes.vence, c.vence, siguen.map((f) => f.vence), c.fechas ?? "corre", c.cada ?? 30);
+      for (const [i, f] of siguen.entries()) {
+        const x = await tx.puntoPago.updateMany({
+          where: { id: f.id, estado: "pendiente", version: f.version },
+          data: { ...datosDe(cuotaQueSigue(era, ahora, pagoDe(f), fechas[i])), version: { increment: 1 } },
+        });
+        if (x.count !== 1) throw new NoSePudo(`La cuota ${f.cuota} la cambió otro recién: no se cambió ninguna. Recargá la agenda y fijate.`);
+      }
+      return { pago: pagoDe(await tx.puntoPago.findUniqueOrThrow({ where: { id: c.id } })), otros: siguen.length };
+    });
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
+    throw e;
+  }
 }
 
 /** V.0.12.162: pasa uno de todos los meses a pagarse por semana, o cambia (o
@@ -465,22 +501,24 @@ export async function anularPago(id: string, version: number, quien: string, mot
 
 /** V.0.12.162: anula uno de los que van por semana. siguen: este y los que
  *  faltan del mes, y no se agenda más (se corta). Si no, esa semana no se paga
- *  y lo demás sigue igual. */
-export async function anularSemana(
-  id: string, version: number, quien: string, motivo: string, siguen: boolean,
+ *  y lo demás sigue igual. V.0.12.174: también una cuota y las que faltan. */
+export async function anularDelGrupo(
+  id: string, version: number, quien: string, motivo: string, siguen: boolean, puede: Puede = () => true,
 ): Promise<{ pago: Pago; anulados: number; siguiente: Pago | null } | string> {
   try {
     return await prisma.$transaction(async (tx) => {
       const p = await tx.puntoPago.findUnique({ where: { id } });
       if (!p) throw new NoSePudo("Ese pago ya no está.");
       await trabarGrupo(tx, p.grupo);
+      const faltan = { grupo: p.grupo, estado: "pendiente", cuota: { gt: p.cuota } };
+      if (siguen && !(await tx.puntoPago.findMany({ where: faltan })).every((f) => puede(pagoDe(f)))) throw new NoSePudo(AJENAS);
       const anulado = { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo, version: { increment: 1 } };
       const r = await tx.puntoPago.updateMany({ where: { id, estado: "pendiente", version }, data: anulado });
       if (r.count !== 1) throw new NoSePudo(await porQueNo(id, "pendiente"));
       let anulados = 1, siguiente: PuntoPago | null = null;
       if (siguen) {
-        anulados += (await tx.puntoPago.updateMany({ where: { grupo: p.grupo, estado: "pendiente", cuota: { gt: p.cuota } }, data: anulado })).count;
-        await tx.puntoPago.updateMany({ where: { grupo: p.grupo }, data: { repetir: false } });
+        anulados += (await tx.puntoPago.updateMany({ where: faltan, data: anulado })).count;
+        if (semanaDe(p)) await tx.puntoPago.updateMany({ where: { grupo: p.grupo }, data: { repetir: false } });
       } else siguiente = (await agendarMesQueViene(tx, p, `x-${p.id}`, quien))[0] ?? null;
       return { pago: pagoDe(await tx.puntoPago.findUniqueOrThrow({ where: { id } })), anulados, siguiente: siguiente ? pagoDe(siguiente) : null };
     });

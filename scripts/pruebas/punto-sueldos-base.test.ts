@@ -462,10 +462,10 @@ test("por semana: «solo este» no toca los demás; «este y los que siguen» re
 test("por semana: anular una sola no corta; «este y los que siguen» sí, y editar lo que quedó no lo revive", async () => {
   const l = await semanal();
   for (const f of l.slice(0, 4)) await pagarSem(f);
-  const una = await PG.anularSemana(String(l[4].id), Number(l[4].version), "ana", "esa no", false);
+  const una = await PG.anularDelGrupo(String(l[4].id), Number(l[4].version), "ana", "esa no", false);
   assert.ok(typeof una === "object" && una.siguiente?.vence === "2027-02-06", String(una));
   const feb = vivosDe(una.siguiente.grupo);
-  const corte = await PG.anularSemana(String(feb[1].id), 1, "ana", "se terminó", true);
+  const corte = await PG.anularDelGrupo(String(feb[1].id), 1, "ana", "se terminó", true);
   assert.ok(typeof corte === "object" && corte.anulados === 3);
   assert.equal(vivosDe(feb[0].grupo).length, 1);
   assert.ok(typeof (await cambiarSem(feb[0], { vence: "2027-02-08", monto: 20000 })) === "object");
@@ -482,4 +482,69 @@ test("por semana: volver a «todos los meses» deja uno solo, y las cuotas comun
   assert.deepEqual([s.siguiente?.vence, s.siguiente?.monto, s.siguientes], ["2027-02-02", 80000, 0]);
   await PG.cargarPagos(RD.limpiarPedidoPago({ ...MES, idLocal: "cuatro-cuotas", repetir: false, cuotas: 4, cada: 7 }) as never, "ana");
   assert.match(String(await cambiarSem(vivosDe("cuatro-cuotas")[0], { porSemana: true })), /cuota de otra carga/);
+});
+
+// V.0.12.174: editar o eliminar una cuota y las que faltan.
+const CUO = { ...MES, rubro: "Sueldos", forma: "", repetir: false, monto: 600.04, vence: "2027-06-30" };
+const enCuotas = async (x: object = {}) => {
+  const p = RD.limpiarPedidoPago({ ...CUO, idLocal: "en-cuotas", avisar: 3, cuotas: 6, cada: 30, ...x });
+  assert.ok(typeof p === "object", String(p));
+  await PG.cargarPagos(p, "ana");
+  return pago.filas.filter((f) => f.grupo === "en-cuotas");
+};
+const cambiarCuo = async (f: Fila, x: object, puede?: (p: { rubro: string }) => boolean) => {
+  const c = RD.limpiarCambioPago({ ...CUO, id: f.id, version: f.version, avisar: 3, monto: f.monto, vence: f.vence, ...x });
+  assert.ok(typeof c === "object", String(c));
+  return PG.cambiarPago(c, "ana", puede);
+};
+
+test("cuotas: «esta y las que faltan» les pone el rubro y una por mes, sin tocar lo pagado, lo eliminado ni los montos", async () => {
+  const l = await enCuotas();
+  await pagarSem(l[3]);
+  await PG.anularPago(String(l[1].id), 1, "ana", "esa no");
+  const pagada = { ...l[3] }, eliminada = { ...l[1] };
+  // Primero sola, como hizo Daniel; después, con las que faltan.
+  assert.ok(typeof (await cambiarCuo(l[0], { rubro: "Aguinaldo", vence: "2027-01-01" })) === "object");
+  assert.deepEqual(l.map((f) => f.rubro), ["Aguinaldo", ...Array(5).fill("Sueldos")]);
+  const r = await cambiarCuo(l[0], { rubro: "Aguinaldo", vence: "2027-01-01", siguen: true, fechas: "mes" });
+  assert.ok(typeof r === "object" && r.otros === 3, String(r));
+  assert.deepEqual([l[0], l[2], l[4], l[5]].map((f) => `${f.cuota} ${f.vence} ${f.rubro} ${f.monto}`),
+    ["1 2027-01-01 Aguinaldo 100", "3 2027-02-01 Aguinaldo 100", "5 2027-03-01 Aguinaldo 100", "6 2027-04-01 Aguinaldo 100.04"]);
+  assert.deepEqual(l[3], pagada);
+  assert.deepEqual(l[1], eliminada);
+  assert.deepEqual(l.map((f) => f.cuotas), Array(6).fill(6));
+});
+
+test("cuotas: desde una del medio no toca las de antes; con la versión vieja o sin permiso no cambia ninguna", async () => {
+  const l = await enCuotas(), foto = () => l.map((f) => ({ ...f }));
+  const vieja = foto();
+  assert.match(String(await cambiarCuo({ ...l[2], version: 9 }, { rubro: "Aguinaldo", siguen: true })), /lo cambió otro/);
+  assert.match(String(await cambiarCuo(l[2], { rubro: "Varios", siguen: true }, () => false)), /Gerencia/);
+  l.forEach((f, i) => Object.assign(f, vieja[i])); // la base de mentira no vuelve atrás sola
+  const r = await cambiarCuo(l[2], { rubro: "Aguinaldo", monto: 200, siguen: true, fechas: "dias", cada: 7 });
+  assert.ok(typeof r === "object" && r.otros === 3);
+  assert.deepEqual(l.slice(0, 2), vieja.slice(0, 2));
+  assert.deepEqual(l.slice(2).map((f) => [f.vence, f.monto]), [["2027-08-29", 200], ["2027-09-05", 200], ["2027-09-12", 200], ["2027-09-19", 200]]);
+});
+
+test("cuotas: eliminar esta y las que faltan deja las de antes y lo pagado", async () => {
+  const l = await enCuotas();
+  await pagarSem(l[4]);
+  assert.match(String(await PG.anularDelGrupo(String(l[2].id), 1, "ana", "no va", true, () => false)), /Gerencia/);
+  l.forEach((f, i) => { if (i !== 4) Object.assign(f, { estado: "pendiente", version: 1, motivo: null }); });
+  const r = await PG.anularDelGrupo(String(l[2].id), 1, "ana", "no va", true);
+  assert.ok(typeof r === "object" && r.anulados === 3 && r.siguiente === null, String(r));
+  assert.deepEqual(l.map((f) => f.estado), ["pendiente", "pendiente", "anulado", "anulado", "pagado", "anulado"]);
+  assert.equal(l[5].motivo, "no va");
+});
+
+// V.0.12.174. Damián, 29/12/2026: "lo de gastos del negocio y personales solo en
+// gerencia".
+test("el que no tiene Cuentas y gastos recibe solo los pagos a proveedores", () => {
+  const luz = { tipo: "gasto", rubro: "Luz" } as const, sueldo = { tipo: "gasto", rubro: "Sueldos" } as const;
+  const casa = { tipo: "personal", rubro: "" } as const, prv = { tipo: "pago-proveedor", rubro: "" } as const;
+  const ve = (permisos: string[] | null) => [prv, luz, sueldo, casa].map((p) => !PG.ocultoPara(permisos, p));
+  assert.deepEqual(ve(["pagos", "proveedores"]), [true, false, false, false]);
+  assert.deepEqual(ve(["pagos", "proveedores", "cuentas"]), [true, true, true, true]);
+  assert.deepEqual(ve(null), [true, true, true, true]);
 });

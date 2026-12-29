@@ -50,6 +50,9 @@ export const RUBROS_PERSONALES_BASE: readonly string[] = [
   "Obra social", "Internet y teléfono", "Luz", "Gas", "Agua", "Impuestos", "Colegio", "Tarjeta", "Varios",
 ];
 export const RUBROS_MAXIMO = 60;
+/** V.0.12.174 (Damián: "ordená siempre alfabéticamente los menús"): como salen
+ *  en todos los menús, también los agregados a mano. */
+export const rubrosEnOrden = (l: readonly string[]): string[] => [...l].sort((a, b) => a.localeCompare(b, "es"));
 /** Las palabras de los rubros, bien escritas: con ellas se corrigen las tildes
  *  y los errores de tipeo. Una que no está acá queda como se escribió. */
 const PALABRAS_RUBRO: readonly string[] = (

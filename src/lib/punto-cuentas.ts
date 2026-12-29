@@ -18,6 +18,7 @@ import {
   RUBROS_BASE,
   RUBROS_MAXIMO,
   RUBROS_PERSONALES_BASE,
+  rubrosEnOrden,
   signoOrigen,
   type VentaCobrada,
 } from "@/lib/punto-cuentas-reglas";
@@ -408,12 +409,12 @@ const LISTA_RUBROS = {
 export async function leerRubros(de: RubrosDe = "gasto"): Promise<string[]> {
   const { key, base } = LISTA_RUBROS[de];
   const f = await prisma.setting.findUnique({ where: { key } });
-  if (!f) return [...base];
+  if (!f) return rubrosEnOrden(base);
   try {
     const l = JSON.parse(f.value);
-    return Array.isArray(l) && l.every((x) => typeof x === "string") && l.length ? l : [...base];
+    return rubrosEnOrden(Array.isArray(l) && l.every((x) => typeof x === "string") && l.length ? l : base);
   } catch {
-    return [...base];
+    return rubrosEnOrden(base);
   }
 }
 
@@ -429,9 +430,9 @@ export async function guardarRubros(lista: unknown[], de: RubrosDe = "gasto"): P
     limpia.push(t);
   }
   if (!limpia.length) return "Dejá al menos un rubro.";
-  const { key } = LISTA_RUBROS[de], value = JSON.stringify(limpia.slice(0, RUBROS_MAXIMO));
+  const rubros = rubrosEnOrden(limpia.slice(0, RUBROS_MAXIMO)), { key } = LISTA_RUBROS[de], value = JSON.stringify(rubros);
   await prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
-  return limpia.slice(0, RUBROS_MAXIMO);
+  return rubros;
 }
 
 /** El dia de hoy en Argentina. */

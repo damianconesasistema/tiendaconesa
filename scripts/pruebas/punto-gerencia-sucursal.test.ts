@@ -50,10 +50,10 @@ test("el aviso de arriba: en CONESA SRL no aparece nada de Traslasierra", () => 
   assert.ok(f, "falta pintarAvisoPagos");
   const pintar = (suc: string) => {
     const b = { hidden: false, className: "", innerHTML: "", dataset: {} as Record<string, string> };
-    let nav = -1;
+    let nav: number[] = [];
     new Function("document", "PG", "pgPuede", "puede", "marcarNavPg", "sucDeTrabajo", "pgHoy", "sessionStorage", "PG_AVISO_KEY", "pgTot", "pgQuienesTxt", "txt", "sucDe",
       `${f[0].replace(/\\\\/g, "\\")}; pintarAvisoPagos();`)(
-      { getElementById: () => b }, { avisos: { d: avisoPorSucursal(PAGOS.slice(0, 3), HOY), hoy: HOY } }, () => true, () => true, (n: number) => { nav = n; },
+      { getElementById: () => b }, { avisos: { d: avisoPorSucursal(PAGOS.slice(0, 3), HOY), hoy: HOY } }, () => true, () => true, (...n: number[]) => { nav = n; },
       () => suc, () => HOY, { getItem: () => null }, "k", (n: number) => "$" + n, () => "", (t: string) => t, (id: string) => ({ n: id === "tsl" ? "TRASLASIERRA" : "CONESA SRL" }),
     );
     return { ...b, nav };
@@ -61,11 +61,31 @@ test("el aviso de arriba: en CONESA SRL no aparece nada de Traslasierra", () => 
   const srl = pintar("srl");
   assert.equal(srl.hidden, true);
   assert.equal(srl.innerHTML, "");
-  assert.equal(srl.nav, 0);
+  assert.deepEqual(srl.nav, [0, 0]);
   const tsl = pintar("tsl");
   assert.equal(tsl.hidden, false);
   assert.match(tsl.innerHTML, /TRASLASIERRA/);
-  assert.equal(tsl.nav, 2);
+  assert.deepEqual(tsl.nav, [2, 0], "en la solapa Proveedores");
+});
+
+// V.0.12.174. Damián, 29/12/2026: "en proveedores debería ver solo proveedores;
+// lo de gastos del negocio y personales solo en gerencia".
+test("en Proveedores se ven solo los pagos a proveedores; en Gerencia, todo", () => {
+  const ve = (enCuentas: boolean, tipo: string) => (new Function("pgEnCuentas", "PG", `${bloque("pgdonde")}; return pgTipoVe();`) as (e: () => boolean, p: object) => string)(() => enCuentas, { tipo });
+  assert.equal(ve(false, ""), "pago-proveedor");
+  assert.equal(ve(false, "gasto"), "pago-proveedor", "lo elegido en Gerencia no va a Proveedores");
+  assert.equal(ve(true, ""), "");
+  assert.equal(ve(true, "personal"), "personal");
+  // La lista, los totales y lo que se baja salen de ahí, no del filtro solo.
+  const lista = fuente.slice(fuente.indexOf("function pintarListaPg(){"), fuente.indexOf("const PG_QUE ="));
+  assert.ok(lista.length > 1000 && !lista.includes("PG.tipo"), "pintarListaPg tiene que usar pgTipoVe()");
+});
+
+test("cada vencido se marca en la solapa donde se ve", () => {
+  const de = (tipo: string, vence: string) => ({ ...pg("tsl", "Alguien inventado", vence, 100), tipo }) as Pago;
+  const a = avisoPorSucursal([de("pago-proveedor", "2026-12-20"), de("gasto", "2026-12-28"), de("personal", "2026-12-20"), de("pago-proveedor", "2026-12-30")], HOY).tsl;
+  assert.deepEqual([a.prv, a.gastos, a.resumen.vencido.n + a.resumen.hoy.n], [1, true, 3]);
+  assert.equal(avisoPorSucursal([de("pago-proveedor", "2026-12-20"), de("gasto", "2027-06-01")], HOY).tsl.gastos, false, "un gasto lejano no avisa");
 });
 
 test("al agendar en Buenos Aires se elige entre las dos de ahí, sin Traslasierra", () => {
