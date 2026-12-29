@@ -128,22 +128,24 @@ export function filasSueldos(personas: readonly PersonaSueldo[], hoy: string): F
       }));
   });
 }
-export type SueldoPrevisto = { sucursal: string; vence: string; monto: number; personas: number };
+export type SueldoPrevisto = { sucursal: string; vence: string; monto: number; personas: number; nombres: string };
 /** V.0.12.175: los que todavía no están en la agenda, juntos por día de pago y
- *  hasta el mismo mes del año que viene. Para el Calendario, sin los nombres. */
+ *  hasta el mismo mes del año que viene. Para el Calendario. */
 export function sueldosPrevistos(personas: readonly PersonaSueldo[], hoy: string): SueldoPrevisto[] {
   const este = hoy.slice(0, 7), hasta = masMeses(este, 12);
   const de = new Map<string, SueldoPrevisto>();
+  const quienes = new Map<string, string[]>();
   for (const p of personas) {
     const modo = modoPersona(p);
     for (let n = Math.max(...mesesAgendados(modo)) + 1; n <= 12; n++)
       for (const vence of vencimientosDelMes(p.sucursal, masMeses(este, n), modo)) {
         if (vence.slice(0, 7) > hasta || !cobraEl(p, vence)) continue;
-        const k = `${p.sucursal}-${vence}`, x = de.get(k) ?? { sucursal: p.sucursal, vence, monto: 0, personas: 0 };
+        const k = `${p.sucursal}-${vence}`, x = de.get(k) ?? { sucursal: p.sucursal, vence, monto: 0, personas: 0, nombres: "" };
+        quienes.set(k, [...(quienes.get(k) ?? []), p.nombre]);
         de.set(k, { ...x, monto: (cent(x.monto) + cent(p.monto)) / 100, personas: x.personas + 1 });
       }
   }
-  return [...de.values()].sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
+  return [...de].map(([k, x]) => ({ ...x, nombres: nombresJuntos(quienes.get(k) ?? []) })).sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
 }
 
 // ------------------------------------------------------------ las personas
@@ -303,10 +305,14 @@ type ParaJuntar = {
   cuentaId?: string | null;
   marcaPago?: string | null;
 };
-/** Los sueldos de un mismo día de pago van en un solo renglón, sin el nombre de
- *  cada uno; el detalle está en Sueldos. Lo anulado no va. */
+const nombresJuntos = (l: readonly string[]): string => [...l].sort((a, b) => a.localeCompare(b, "es")).join(", ");
+/** Los sueldos de un mismo día de pago van en un solo renglón. Lo anulado no va.
+ *  En la agenda, con el nombre completo de cada uno (V.0.12.177, Damián: "por
+ *  qué dice 1 persona, el nombre completo"); en los avisos de arriba y los que
+ *  llegan a la compu o al celular, solo cuántas personas son. */
 type Junto<T> = T & { sueldos?: number; sueldoModo?: ModoSueldo };
-export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[]): Junto<T>[] {
+export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[], conNombres = false): Junto<T>[] {
+  const quienes = new Map<string, string[]>();
   const r: Junto<T>[] = [];
   const de = new Map<string, Junto<T>>();
   for (const p of pagos) {
@@ -319,6 +325,7 @@ export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[]): Junto<
     const sueldoModo = p.concepto ? modoDelConcepto(p.concepto) : modoDe(p.sucursal);
     const clave = ["sueldos", p.sucursal, p.vence, p.estado === "pagado" ? p.pagadoDia || "pagado" : "pendiente", ...(sueldoModo === modoDe(p.sucursal) ? [] : [sueldoModo])].join("-");
     const ya = de.get(clave);
+    quienes.set(clave, [...(quienes.get(clave) ?? []), p.proveedor]);
     if (!ya) {
       const nuevo = { ...p, id: clave, grupo: clave, sueldos: 1, sueldoModo, nota: "", marcaPago: null, comprobante: undefined, comprobantes: undefined };
       de.set(clave, nuevo);
@@ -330,6 +337,6 @@ export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[]): Junto<
     if (p.montoPagado != null) ya.montoPagado = (cent(ya.montoPagado ?? 0) + cent(p.montoPagado)) / 100;
     if (ya.cuentaId !== p.cuentaId) ya.cuentaId = null;
   }
-  for (const x of de.values()) x.proveedor = `Sueldos de ${NOMBRES[x.sucursal] ?? x.sucursal} · ${x.sueldos} ${x.sueldos === 1 ? "persona" : "personas"}`;
+  for (const [clave, x] of de) x.proveedor = conNombres ? nombresJuntos(quienes.get(clave) ?? []) : `Sueldos de ${NOMBRES[x.sucursal] ?? x.sucursal} · ${x.sueldos} ${x.sueldos === 1 ? "persona" : "personas"}`;
   return r;
 }

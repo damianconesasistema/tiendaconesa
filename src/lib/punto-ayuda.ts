@@ -761,6 +761,7 @@ export const AYUDA: TemaAyuda[] = [
       "La primera vez: **Personas y montos**, elegí el nombre de la lista (o escribilo), si cobra por semana o por mes, cuánto y desde cuándo, y **Agregar**. En una misma sucursal puede haber de las dos formas.",
       "Por semana: se paga todos los sábados, 4 o 5 según el mes. Por mes: con recibo, para pagar del 1 al 10.",
       "Para pagar: **Pagar** en el renglón de la agenda, o **Ver el mes** y **Pagar** abajo de ese sábado o de ese mes. Destildá al que no, corregí el monto si esta vez cobra distinto, elegí de dónde sale la plata y confirmá.",
+      "Para saber si una semana ya se pagó: en la agenda queda en verde y dice **Pagado** con la fecha. En **Ver el mes** se ve persona por persona.",
       "En **Ver el mes**, tocando el monto de una persona se paga sola, se cambia ese monto, se marca que esa semana no se le paga o, si ya está pagado, se deshace.",
       "El recibo de sueldo se adjunta al pagar o después, tocando el monto ya pagado.",
     ],

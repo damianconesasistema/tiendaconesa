@@ -552,6 +552,21 @@ test("V.0.12.173: los sueldos son una parte de la agenda, y el aguinaldo va apar
   assert.ok(!fuente.includes('id="suCard"'));
 });
 
+// "más que nada para saber si ya se pagó o no esa semana".
+test("V.0.12.177: los sueldos ya pagados siguen a la vista", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[secpg:ini\] \*\/([\s\S]*?)\/\* \[secpg:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [secpg]");
+  const ya = new Function("COLL_ES", `${m[1].replace(/\\\\/g, "\\")}; return pgSueldosYa;`)(new Intl.Collator("es")) as (pagos: unknown[], hoy: string) => { vence: string }[];
+  const s = (vence: string, estado = "pagado", rubro = "Sueldos") => ({ tipo: "gasto", rubro, sueldos: rubro === "Sueldos" ? 2 : undefined, vence, estado });
+  const l = [s("2027-01-02"), s("2027-01-09"), s("2027-01-16", "pendiente"), s("2026-12-26"), s("2027-01-09", "pagado", "Luz"), s("2027-01-09", "anulado")];
+  assert.deepEqual(ya(l, "2027-01-13").map((p) => p.vence), ["2027-01-02", "2027-01-09"]);
+  // Recién empezado el mes, la última semana del anterior no se pierde.
+  assert.deepEqual(ya([s("2027-01-23"), s("2027-01-30")], "2027-02-02").map((p) => p.vence), ["2027-01-30"]);
+  // Pagado por adelantado, también.
+  assert.deepEqual(ya([s("2027-01-02")], "2026-12-29").map((p) => p.vence), ["2027-01-02"]);
+});
+
 test("V.0.12.158: los títulos de la agenda filtran (todos los eCheq) y ordenan", () => {
   const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
   const m = /\/\* \[colpg:ini\] \*\/([\s\S]*?)\/\* \[colpg:fin\] \*\//.exec(fuente);

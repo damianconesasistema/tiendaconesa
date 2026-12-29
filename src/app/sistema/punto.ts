@@ -1098,6 +1098,9 @@ table.as-t .pill{white-space:nowrap}
 #pgTiles .tile .v span{display:block} #pgTiles .tile .v .usd{font-size:.8em; margin-top:2px}
 #pgTiles .tile.sel{outline:2px solid var(--accent); outline-offset:-2px}
 tr.pg-vencido td{background:var(--bad-soft)}
+tr.pg-ya-f td{background:var(--ok-soft)}
+.pg-ya{color:var(--ok); margin-right:10px}
+.pg-ya::before{content:"✓ "}
 tr.pg-hoy td{background:var(--warn-soft)}
 td.pg-acc{white-space:nowrap; text-align:right}
 td.pg-acc button{padding:4px 10px}
@@ -25701,6 +25704,13 @@ function pgSecciones(lista, montoDe, conPersonal, tipo, conSueldos){
       grupos: [...de.keys()].sort((a, b) => COLL_ES.compare(a, b)).map(g => ({ n: g, l: de.get(g), tot: suma(de.get(g), false), usd: suma(de.get(g), true) })) };
   });
 }
+/** V.0.12.177 (Damián: "más que nada para saber si ya se pagó o no esa
+    semana"): los sueldos ya pagados que siguen a la vista entre los que faltan.
+    Los de este mes en adelante y, si recién empieza, los de la última semana. */
+function pgSueldosYa(pagos, hoy){
+  const semana = new Date(Date.parse(hoy + "T12:00:00Z") - 7 * 864e5).toISOString().slice(0, 10), mes = hoy.slice(0, 8) + "01", desde = semana < mes ? semana : mes;
+  return pagos.filter(p => p.estado === "pagado" && p.vence >= desde && pgSecDe(p) === "sueldos");
+}
 /* [secpg:fin] */
 const PG_SEC = {
   "pago-proveedor": { n:"Proveedores", d:"la mercadería", mas:"Pago a proveedor", nada:"No hay pagos a proveedores agendados." },
@@ -25814,10 +25824,11 @@ function pintarListaPg(){
   }
   const cuentaN = id => { const c = (PG.d.cuentas || []).find(x => x.id === id); return c ? c.nombre : ""; };
   const fila = p => {
-    const s = pgSituacion(p, hoy), id = atrib(p.id), sec = pgSecDe(p), ya = p.estado === "pendiente" && s !== "despues";
-    // V.0.12.153: los sueldos de un mismo día van en un renglón.
+    const s = pgSituacion(p, hoy), id = atrib(p.id), sec = pgSecDe(p);
+    // V.0.12.153: los sueldos de un mismo día van en un renglón. V.0.12.177:
+    // «Pagar» está siempre, no solo desde el viernes (se puede adelantar).
     const cual = ' type="button" data-pg-sueldos="' + atrib(p.sucursal + "|" + p.vence + "|" + (p.sueldoModo || "")) + '"';
-    const acc = p.sueldos ? (ya ? '<button class="b1" data-pg-pagar1' + cual + '>Pagar</button> ' : '') + '<button class="b3"' + cual + '>Ver cada uno</button>'
+    const acc = p.sueldos ? (p.estado === "pendiente" ? '<button class="b1" data-pg-pagar1' + cual + '>Pagar</button> ' : '') + '<button class="b3"' + cual + '>' + (p.sueldos > 1 ? "Ver cada uno" : "Ver el detalle") + '</button>'
       : p.estado === "pendiente"
       ? '<button class="b1" type="button" data-pg-pagar="' + id + '">Pagar</button> <button class="b3" type="button" data-pg-ed="' + id + '">Editar</button> ' +
         '<button class="b3" type="button" data-pg-anu="' + id + '" title="Sacarlo de la agenda: no se paga. Queda en Lo eliminado, con quién y por qué">Eliminar</button>'
@@ -25833,10 +25844,10 @@ function pintarListaPg(){
       ? ' <button class="b3" type="button" data-pg-fact="' + id + '" title="Las facturas del proveedor que paga">Facturas</button>' : '';
     const factExtra = (p.facturas || []).filter(n => String(p.concepto || "").indexOf(n) < 0);
     const pagoDistinto = p.estado === "pagado" && p.montoPagado != null && Math.round(p.montoPagado * 100) !== Math.round(p.monto * 100);
-    const det = p.sueldos ? "Cada persona y su monto, en «Ver cada uno»" : p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : p.moneda === "USD" && !p.pesos ? " · en dólares" : " · sin anotar en una cuenta")
+    const det = p.sueldos ? (p.sueldoModo === "mensual" ? "Sueldo por mes" : "Sueldo por semana") + (p.sueldos > 1 ? " · " + p.sueldos + " personas" : "") : p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : p.moneda === "USD" && !p.pesos ? " · en dólares" : " · sin anotar en una cuenta")
       : p.estado === "anulado" ? "Eliminó " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
       : p.nota ? txt(p.nota) : "Lo agendó " + txt(p.creadoPor);
-    return '<tr data-sec="' + sec + '" class="pg-sec-f' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' pg-' + s : '') + '">' +
+    return '<tr data-sec="' + sec + '" class="pg-sec-f' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' pg-' + s : p.estado === "pagado" && sec === "sueldos" ? ' pg-ya-f' : '') + '">' +
       '<td>' + pgDia(p.vence) + (p.vence2 ? '<small class="fp-sub" title="Segundo vencimiento: hasta ese día se puede pagar">2º ' + pgDia(p.vence2) + '</small>' : '') + '</td>' +
       '<td class="nom">' + txt(p.proveedor) + '<small>' + det + '</small></td>' +
       '<td>' + txt(p.concepto || "—") + (p.semana ? ' <span class="pill p-n" title="' + atrib(pgPl(p, p.semana.total)) + ' por mes, repartidos por semana">semana ' + p.cuota + '/' + p.cuotas + '</span>' :
@@ -25858,6 +25869,9 @@ function pintarListaPg(){
   const cuantos = (n, tot, usd) => n + (n === 1 ? " pago" : " pagos") + " · " + pgTot(tot, usd);
   const secs = pgSecciones(lista, montoDe, !!PG.d.puedeTodo || lista.some(p => p.tipo === "personal"), tipo, conSueldos)
     .filter(s => s.n || (quiere === "pendiente" && !PG.sit && !toks.length && !conCols && (lista.length || s.k === "sueldos")));
+  // Los pagados van en su lugar, sin sumar en lo que falta (con un filtro, no).
+  const yaPag = quiere === "pendiente" && conSueldos && !PG.sit && !toks.length && !conCols ? pgSueldosYa(todos, hoy) : [];
+  const conYa = l => !yaPag.length ? l : PG.ord ? yaPag.concat(l) : yaPag.concat(l).sort((a, b) => a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0);
   // V.0.12.85: lo que se ve es lo que se baja a Excel o PDF.
   PG.grupos = secs.flatMap(s => s.grupos.map(g => ({ l: g.l, tot: g.tot, usd: g.usd, cuantos: cuantos(g.l.length, g.tot, g.usd),
     n: s.k === "sueldos" ? "Sueldos" : s.k === "gasto" ? "Gastos · " + g.n : s.k === "personal" ? "Gastos personales · " + g.n : "Pagos a proveedores" })));
@@ -25868,8 +25882,8 @@ function pintarListaPg(){
     return '<tr class="pg-sec"' + de + '><td colspan="8"><div class="pg-sec-h"><b>' + q.n + '</b><small>' + q.d + '</small>' +
         (!sue ? '<button class="b3" type="button" data-pg-mas="' + s.k + '">+ ' + q.mas + '</button>'
           : conSueldos ? '<button class="b3" type="button" data-pg-su="gente">Personas y montos</button><button class="b3" type="button" data-pg-su="mes">Ver el mes</button>' : '') +
-        '<span class="pg-sec-t">' + (s.n ? cuantos(s.n, s.tot, s.usd) : "") + '</span></div></td></tr>' +
-      (s.n ? s.grupos.map(g => (s.k !== "pago-proveedor" && !sue ? '<tr class="pg-grupo pg-sec-f"' + de + '><td colspan="8"><b>' + txt(g.n) + '</b><span>' + cuantos(g.l.length, g.tot, g.usd) + '</span></td></tr>' : '') +
+        '<span class="pg-sec-t">' + (sue && yaPag.length ? '<span class="pg-ya">' + yaPag.length + (yaPag.length === 1 ? " pagado" : " pagados") + '</span>' + (s.n ? "falta " : "nada pendiente") : "") + (s.n ? cuantos(s.n, s.tot, s.usd) : "") + '</span></div></td></tr>' +
+      (sue && yaPag.length ? conYa(s.grupos.flatMap(g => g.l)).map(fila).join("") : s.n ? s.grupos.map(g => (s.k !== "pago-proveedor" && !sue ? '<tr class="pg-grupo pg-sec-f"' + de + '><td colspan="8"><b>' + txt(g.n) + '</b><span>' + cuantos(g.l.length, g.tot, g.usd) + '</span></td></tr>' : '') +
         g.l.map(fila).join("")).join("") : '<tr class="pg-sec-v"' + de + '><td colspan="8">' + q.nada + '</td></tr>');
   })).join('<tr class="pg-sep"><td colspan="8"></td></tr>');
 }
@@ -25953,7 +25967,7 @@ function pgPrevistos(pagos, todos, hoy, sueldos){
     }
   }
   const con = new Set(pagos.filter(p => p.sueldos && p.estado === "pendiente").map(p => p.sucursal));
-  for(const s of sueldos || []) if(con.has(s.sucursal)) l.push({ tipo:"gasto", rubro:"Sueldos", proveedor:"Sueldos · " + s.personas + (s.personas === 1 ? " persona" : " personas"), concepto:"",
+  for(const s of sueldos || []) if(con.has(s.sucursal)) l.push({ tipo:"gasto", rubro:"Sueldos", proveedor: s.nombres || "Sueldos · " + s.personas + (s.personas === 1 ? " persona" : " personas"), concepto:"",
     sucursal: s.sucursal, moneda:"ARS", monto: s.monto, vence: s.vence, vence2:"", forma:"", cuota:1, cuotas:1, estado:"pendiente", sueldos: s.personas, previsto:true });
   return l;
 }

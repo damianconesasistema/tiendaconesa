@@ -212,6 +212,17 @@ test("en la agenda y en los avisos van juntos: un renglón por día de pago", ()
   assert.doesNotMatch(a?.cuerpo ?? "", /Persona Uno/);
 });
 
+// V.0.12.177 (Damián: "por qué dice 1 persona, el nombre completo").
+test("en la agenda, con el nombre completo de cada uno", () => {
+  const base = { avisar: 1, tipo: "gasto" as const, rubro: "Sueldos", concepto: "Sueldo del sábado 26/12/2026" };
+  const l = juntarSueldos([
+    { ...pago(), ...base, proveedor: "Zoe Prueba" },
+    { ...pago({ id: "x2", grupo: "sueldo-bbb-2026-12-26" }), ...base, proveedor: "Ángel Prueba" },
+    { ...pago({ id: "x3", grupo: "sueldo-ccc-2027-01-02", vence: "2027-01-02" }), ...base, proveedor: "Zoe Prueba" },
+  ], true);
+  assert.deepEqual(l.map((x) => [x.proveedor, x.sueldos]), [["Ángel Prueba, Zoe Prueba", 2], ["Zoe Prueba", 1]]);
+});
+
 test("lo pagado se junta por el día en que se pagó", () => {
   const base = { avisar: 1, proveedor: "Persona Uno", tipo: "gasto" as const, rubro: "Sueldos", concepto: "" };
   const l = juntarSueldos([
@@ -276,9 +287,8 @@ test("V.0.12.175: lo previsto para el Calendario sigue donde termina la agenda, 
   assert.ok(l.every((s) => !agenda.includes(s.vence)));
   assert.equal(l[0].vence, "2027-02-06");
   assert.equal(l.at(-1)?.vence, "2027-12-25");
-  assert.deepEqual(l.filter((s) => s.vence === "2027-02-10"), [{ sucursal: "tsl", vence: "2027-02-10", monto: 900, personas: 1 }]);
-  assert.deepEqual(l.filter((s) => s.vence === "2027-07-10").map((s) => [s.monto, s.personas]), [[1000, 2]], "un sábado 10, los dos");
-  assert.ok(l.every((s) => !("nombre" in s)));
+  assert.deepEqual(l.filter((s) => s.vence === "2027-02-10"), [{ sucursal: "tsl", vence: "2027-02-10", monto: 900, personas: 1, nombres: "Persona Dos" }]);
+  assert.deepEqual(l.filter((s) => s.vence === "2027-07-10").map((s) => [s.monto, s.personas, s.nombres]), [[1000, 2, "Persona Dos, Persona Uno"]], "un sábado 10, los dos");
   // El que deja de cobrar no sigue.
   assert.deepEqual(sueldosPrevistos([{ ...uno, hasta: "2027-01-30" }], hoy), []);
 });

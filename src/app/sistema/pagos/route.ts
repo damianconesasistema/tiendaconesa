@@ -184,12 +184,14 @@ export async function GET(req: Request): Promise<Response> {
       listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerRubros("personal"), leerAvisarGeneral(), leerDestinos(),
       veGastos ? leerPersonas() : [],
     ]);
-    // V.0.12.153: los sueldos de un mismo día, en un solo renglón.
-    const pagos = juntarSueldos(lista.pagos.filter((p) => !oculto(yo, p)));
+    // V.0.12.153: los sueldos de un mismo día, en un solo renglón. V.0.12.177:
+    // en la agenda con el nombre de cada uno; en el aviso de arriba, sin nombres.
+    const visibles = lista.pagos.filter((p) => !oculto(yo, p));
+    const pagos = juntarSueldos(visibles, true);
     return json({
       pagos,
       truncado: lista.truncado,
-      avisos: avisoPorSucursal(pagos, hoy),
+      avisos: avisoPorSucursal(juntarSueldos(visibles), hoy),
       // V.0.12.66: los rubros para agendar un gasto.
       rubros: puedeTodo(yo) ? rubros : rubros.filter((r) => !esRubroDeGerencia(r)),
       rubrosPersonales: puedeTodo(yo) ? rubrosPersonales : [],

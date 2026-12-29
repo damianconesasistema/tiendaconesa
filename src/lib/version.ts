@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.176";
+export const APP_VERSION = "V.0.12.177";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.177",
+    date: "2026-12-29",
+    changes: [
+      "Agenda de pagos: los sueldos dicen el nombre completo de quién cobra, en vez de «1 persona». También en el Calendario y en el PDF. En el aviso de arriba y en el que llega a la compu o al celular siguen sin nombres.",
+      "Sueldos: el botón «Pagar» está siempre en el renglón de la agenda, no solo desde el día antes.",
+      "Sueldos: la semana que ya se pagó queda en su lugar, en verde y con «Pagado» y la fecha, así se ve de un vistazo cuáles faltan. Arriba dice cuántas están pagadas y cuánto falta.",
+    ],
+  },
   {
     version: "V.0.12.176",
     date: "2026-12-29",
