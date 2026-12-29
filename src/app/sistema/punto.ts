@@ -1785,6 +1785,17 @@ body.sin-ts .solo-ts{display:none !important}
 .dos-chicos label{display:block; font-size:12.5px; font-weight:600; color:var(--ink-2); margin-bottom:5px}
 .dos-chicos input{width:100%; border:1px solid var(--line-2); border-radius:10px;
   padding:9px 11px; font-size:14.5px; font-weight:600; background:var(--surface); color:var(--ink)}
+/* V.0.12.165 (Damián: "Lista 1 y Lista 2, markup, un poco más destacado para
+   que se encuentre más fácil"): en su recuadro de color, con los números
+   grandes, como las anotaciones del comprobante. */
+.mk-caja{margin-top:16px; padding:12px 14px 13px; background:var(--accent-soft); border:1px solid #f5c6be;
+  border-left:4px solid var(--accent); border-radius:12px}
+.mk-caja .mk-t{margin-bottom:9px; font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--accent); font-weight:800}
+.mk-caja label b{display:block; font-size:16px; font-weight:800; color:var(--ink); line-height:1.25}
+.mk-caja input[type=number]{border-color:#efb3a9; font-size:20px; font-weight:800; padding:8px 12px}
+.mk-caja .pc-grande{font-size:20px; color:var(--ink)}
+.mk-caja .por{margin-top:8px}
+.mk-caja .por:empty{display:none}
 /* El signo de la moneda, adentro del campo y pegado a la izquierda. */
 /* Lo que falta completar, marcado. */
 .falta input{border-color:var(--bad) !important; background:var(--bad-soft)}
@@ -3029,13 +3040,16 @@ footer{
               <div><label for="xIva">IVA del artículo</label>
                 <select id="xIva"><option value="21">21%</option><option value="10.5">10,5%</option></select></div>
             </div>
-            <div class="sub-campo dos-chicos">
-              <div><label for="xL1">Lista 1, sobre el costo</label>
-                <div class="sku-fila"><input id="xL1" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
-              <div><label for="xL2">Lista 2, sobre la Lista 1</label>
-                <div class="sku-fila"><input id="xL2" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
+            <div class="sub-campo mk-caja" role="group" aria-label="Markup de la Lista 1 y la Lista 2">
+              <div class="mk-t">Markup de las listas de venta</div>
+              <div class="dos-chicos">
+                <div><label for="xL1"><b>Lista 1</b> sobre el costo</label>
+                  <div class="sku-fila"><input id="xL1" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
+                <div><label for="xL2"><b>Lista 2</b> sobre la Lista 1</label>
+                  <div class="sku-fila"><input id="xL2" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
+              </div>
+              <span class="por" id="xListasAviso">Sin Lista 1 quedan a precio de costo.</span>
             </div>
-            <span class="por" id="xListasAviso" style="display:block;margin:6px 0 0">Sin Lista 1 quedan a precio de costo.</span>
           </div>
         </div>
       </div>
@@ -3186,7 +3200,7 @@ footer{
             <div class="solo-ts"><label for="aMinTS">Stock mínimo en Traslasierra</label>
               <input id="aMinTS" type="number" min="0" step="1" value="0"></div>
           </div>
-          <span class="por">Cuando el stock de esa sucursal baja de ahí, hay que pedir. En 0: sin mínimo.</span>
+          <span class="por" style="display:block;margin:6px 0 14px">Cuando el stock de esa sucursal baja de ahí, hay que pedir. En 0: sin mínimo.</span>
         </div>
 
         <div class="col">
@@ -3243,7 +3257,7 @@ footer{
               <div class="plata"><span class="sig">$</span>
                 <input id="aOtro" type="text" inputmode="decimal" value="0,00" autocomplete="off"></div></div>
           </div>
-          <span class="por" style="display:block;margin:-4px 0 14px">Cualquier otro gasto que quieras sumarle al costo. Como el flete, queda fijo aunque cambie la lista.</span>
+          <span class="por" style="display:block;margin:6px 0 14px">Cualquier otro gasto que quieras sumarle al costo. Como el flete, queda fijo aunque cambie la lista.</span>
           <div class="sub-campo">
             <label for="aBulto">Se compra de a</label>
             <div class="sku-fila">
@@ -3252,13 +3266,16 @@ footer{
             </div>
             <span class="por">Si el proveedor lo vende solo en caja cerrada (por ejemplo de a 6), ponelo: el pedido al proveedor se redondea para arriba y queda anotado cuánto necesitabas. 1: se compra suelto.</span>
           </div>
-          <div class="sub-campo dos-chicos">
-            <div><label for="aL1">Lista 1, sobre el costo</label>
-              <div class="sku-fila"><input id="aL1" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
-            <div><label for="aL2">Lista 2, sobre la Lista 1</label>
-              <div class="sku-fila"><input id="aL2" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
+          <div class="sub-campo mk-caja" role="group" aria-label="Markup de la Lista 1 y la Lista 2">
+            <div class="mk-t">Markup de las listas de venta</div>
+            <div class="dos-chicos">
+              <div><label for="aL1"><b>Lista 1</b> sobre el costo</label>
+                <div class="sku-fila"><input id="aL1" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
+              <div><label for="aL2"><b>Lista 2</b> sobre la Lista 1</label>
+                <div class="sku-fila"><input id="aL2" type="number" min="0" max="400" step="0.5" value="25"><span class="pc-grande">%</span></div></div>
+            </div>
+            <span class="por" id="aListasAviso"></span>
           </div>
-          <span class="por" id="aListasAviso" style="display:block;margin:6px 0 14px">La 1 sobre el costo, la 2 sobre la 1.</span>
           <div class="sub-campo">
             <label class="tilde" for="aMay">
               <input type="checkbox" id="aMay">
@@ -8782,7 +8799,7 @@ function altaCuenta(){
   // de costo y el que vende no se entera.
   document.getElementById("aL1").closest("div").classList.toggle("falta", !(l1 > 0));
   document.getElementById("aListasAviso").innerHTML = l1 > 0
-    ? "La 1 sobre el costo, la 2 sobre la 1."
+    ? ""
     : (l1 < 0 ? '<span class="aviso-falta">La Lista 1 queda por debajo del costo.</span>' : '<span class="aviso-falta">Falta la Lista 1.</span>');
 
   const r = (k,v,cls,x) => '<div class="r2'+(cls?" "+cls:"")+'"><span class="k">'+k+'</span>'+
