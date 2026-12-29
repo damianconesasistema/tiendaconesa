@@ -46,18 +46,20 @@ test("están los temas de uso, incluido dónde está cada reporte", () => {
   for (const que of ["Gerencia", "Sacar faltantes", "Excel", "PDF", "Contable"]) assert.ok(rep.includes(que), "reportes: falta " + que);
 });
 
-// V.0.12.88: desde el 11/12/2026 cada sucursal tiene dos cajas de efectivo.
-// Damián: "hace una caja separada cada uno".
-test("la ayuda explica las dos cajas de efectivo", () => {
+// V.0.12.180: una sola caja de efectivo por sucursal. Damián, 29/12/2026:
+// "la caja de efectivo que sea una sola" (del 11/12 al 29/12 fueron dos).
+test("la ayuda explica la caja única de efectivo", () => {
   const de = (id: string) => AYUDA.find((t) => t.id === id)!;
   const caja = textos(de("caja")).join(" ");
-  for (const que of ["**EFECTIVO**", "**EFECTIVO 2**", "Recibo X", "factura"]) assert.ok(caja.includes(que), "caja: falta " + que);
-  assert.match(caja, /cada una/i, "caja: se abren y se cierran por separado");
+  for (const que of ["**EFECTIVO**", "Recibo X", "factura", "una sola caja"]) assert.ok(caja.includes(que), "caja: falta " + que);
+  assert.doesNotMatch(caja, /dos cajas/i, "caja: ya no son dos");
+  // Donde todavía figura EFECTIVO 2, cómo se deja de usar.
+  assert.match(caja, /EFECTIVO 2/, "caja: qué hacer si todavía aparece la otra");
   assert.ok(de("caja").palabras.includes("efectivo 2"), "el buscador encuentra la caja por su nombre");
   const cobrar = textos(de("cobrar")).join(" ");
-  assert.match(cobrar, /EFECTIVO 2/, "cobrar: a qué caja va cada cobro");
+  assert.doesNotMatch(cobrar, /EFECTIVO 2/, "cobrar: todo el efectivo va a la misma caja");
   assert.match(cobrar, /aunque pague con tarjeta/, "cobrar: la caja tiene que estar abierta con cualquier forma de pago");
-  assert.match(textos(de("cuenta-corriente")).join(" "), /EFECTIVO 2/, "cuenta corriente: a qué caja entra");
+  assert.doesNotMatch(textos(de("cuenta-corriente")).join(" "), /EFECTIVO 2/, "cuenta corriente: todo a la misma caja");
 });
 
 test("no da números del negocio: ningún importe en los textos", () => {

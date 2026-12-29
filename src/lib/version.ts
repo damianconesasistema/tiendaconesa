@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.179";
+export const APP_VERSION = "V.0.12.180";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.180",
+    date: "2026-12-29",
+    changes: [
+      "Ayuda: explica la caja única de efectivo por sucursal, con un solo arqueo para facturas y Recibos X.",
+    ],
+  },
   {
     version: "V.0.12.179",
     date: "2026-12-29",
