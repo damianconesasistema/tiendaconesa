@@ -803,24 +803,42 @@ tr.mov-eliminado td:last-child{opacity:1}
 .pgx-ojo{color:var(--warn)}
 .pgp-msg{margin:0; padding:0 16px 8px; font-size:13px; color:var(--ink-2); min-height:1.2em}
 .us-sucs{display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 0}
-.cnt-grilla{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;padding:6px 18px 4px}
-@media (max-width:560px){.cnt-grilla{grid-template-columns:1fr}}
-.cnt-fila{display:grid;grid-template-columns:minmax(78px,auto) 14px 80px 1fr;align-items:center;gap:6px;font-size:14px;text-transform:none;letter-spacing:0;font-weight:600}
-.cnt-fila:last-child{grid-column:1/-1;grid-template-columns:minmax(150px,auto) 0 120px 1fr}
+/* V.0.12.184. Damián, 29/12/2026: "cuando se hace cerrar caja no se lee el
+   monto total, agrandalo". Los billetes a la izquierda y el total al lado;
+   con menos ancho, uno abajo del otro. El botón queda siempre a la vista. */
+.cnt-cols{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);align-items:start}
+.cnt-grilla{display:grid;grid-template-columns:minmax(0,1fr);gap:7px 30px;padding:10px 0 4px 20px}
+#efeConteo .envio-acc{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.cnt-fila{display:grid;grid-template-columns:78px 14px 88px minmax(0,1fr);align-items:center;gap:8px;font-size:16px;text-transform:none;letter-spacing:0;font-weight:600}
+.cnt-fila:last-child{grid-column:1/-1;grid-template-columns:minmax(0,1fr) 160px}
+.cnt-fila:last-child .cnt-x,.cnt-fila:last-child .cnt-sub{display:none}
 .cnt-den{font-family:Montserrat,sans-serif;font-weight:800}
 .cnt-x{color:var(--ink-3);text-align:center}
-.cnt-fila input{width:100%;box-sizing:border-box;text-align:right;font-size:16px;font-weight:700;padding:6px 8px}
-.cnt-sub{text-align:right;color:var(--ink-2);font-variant-numeric:tabular-nums}
-.cnt-cuenta{margin:10px 18px 0;padding:10px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)}
-.cnt-l{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;font-size:14px}
-.cnt-l b{font-variant-numeric:tabular-nums;font-size:16px}
+.cnt-fila input,.cnt-usd input,.cnt-retiro input,.cnt-nota input{box-sizing:border-box;font:inherit;font-size:17px;font-weight:700;padding:8px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--surface);color:var(--ink)}
+.cnt-fila input{width:100%;text-align:right}
+.cnt-usd input,.cnt-retiro input,.cnt-nota input{font-size:16px;font-weight:600}
+.cnt-sub{text-align:right;font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cnt-cuenta{margin:12px 20px 0;padding:10px 14px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)}
+.cnt-l{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px;padding:4px 0;font-size:16px}
+.cnt-l b{margin-left:auto;font-variant-numeric:tabular-nums;font-size:20px;white-space:nowrap}
 .cnt-l.grande{border-top:1px solid var(--line);margin-top:4px;padding-top:7px}
-.cnt-l.grande b{font-family:Montserrat,sans-serif;font-size:22px}
-.cnt-retiro,.cnt-nota,.cnt-usd{display:flex;flex-wrap:wrap;gap:8px 14px;padding:10px 18px 0;font-size:13px;text-transform:none;letter-spacing:0;font-weight:600}
-.cnt-usd label{display:flex;align-items:center;gap:6px}
-.cnt-usd input{width:120px}
-.cnt-retiro label{display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0}
-.cnt-retiro input{width:150px}
+.cnt-l.grande b{font-family:Montserrat,sans-serif;font-size:28px}
+.cnt-retiro,.cnt-nota,.cnt-usd{display:flex;flex-wrap:wrap;gap:10px 20px;padding:12px 20px 0;font-size:15px;text-transform:none;letter-spacing:0;font-weight:600}
+.cnt-usd label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.cnt-usd input{width:130px;text-align:right}
+.cnt-retiro label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;text-transform:none;letter-spacing:0}
+.cnt-retiro input{width:170px;text-align:right}
+.cnt-retiro #cntDestino{width:300px;max-width:100%;text-align:left}
+@media (max-width:940px){
+  .cnt-cols{grid-template-columns:minmax(0,1fr)}
+  .cnt-grilla{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 20px 4px}
+}
+@media (max-width:700px){
+  .cnt-grilla{grid-template-columns:minmax(0,1fr)}
+  .cnt-fila{grid-template-columns:70px 10px 70px minmax(0,1fr);gap:6px}
+  .cnt-fila:last-child{grid-template-columns:minmax(0,1fr) 130px}
+  .cnt-sub{font-size:16px}
+}
 #cntDestino{width:240px}
 #efeCuerpo td small, #gerCierres td small{display:block;color:var(--ink-3);font-size:11.5px;font-weight:500}
 .efe-aviso{margin:12px 16px 0;padding:9px 12px;border-radius:9px;background:var(--accent-soft);font-size:13.5px}
@@ -13327,28 +13345,28 @@ function abrirConteo(acc){
   const idLocal = "cie" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const fondo = document.createElement("div");
   fondo.className = "envio"; fondo.id = "efeConteo";
-  fondo.innerHTML = '<div class="envio-caja" style="width:min(560px,100%)" role="dialog" aria-label="Contar la caja">' +
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(980px,100%)" role="dialog" aria-label="Contar la caja">' +
     '<div class="envio-h"><h3>' + (cerrar ? "Cerrar la caja" : "Abrir la caja") + ' · ' + txt(sucDe(suc).n) +
       (e && e.caja && e.caja.clase !== "todo" ? ' · ' + txt(e.caja.nombre) : '') + '</h3>' +
       '<button class="x" type="button" data-cnt-no aria-label="cerrar">×</button></div>' +
     '<p class="envio-n">' + (cerrar ? "Contá los billetes que hay en la caja y escribí cuántos hay de cada uno." :
       compara ? "Contá los billetes que hay ahora: se compara con lo que quedó al cerrar." :
       "Contá los billetes que hay ahora: con eso arranca la caja.") + '</p>' +
-    '<div class="cnt-grilla">' + BILLETES_AR.map(v =>
+    '<div class="cnt-cols"><div class="cnt-grilla">' + BILLETES_AR.map(v =>
       '<label class="cnt-fila"><span class="cnt-den">' + fmt2(v).replace(",00", "") + '</span><span class="cnt-x">×</span>' +
       '<input type="number" min="0" step="1" inputmode="numeric" data-den="' + v + '" placeholder="0">' +
       '<span class="cnt-sub" data-sub="' + v + '">—</span></label>').join("") +
       '<label class="cnt-fila"><span class="cnt-den">Monedas y otros $</span><span class="cnt-x"></span>' +
       '<input type="text" inputmode="decimal" data-den="monedas" placeholder="0"><span class="cnt-sub" data-sub="monedas">—</span></label>' +
     '</div>' +
-    '<div class="cnt-cuenta" id="cntCuenta"></div>' +
+    '<div><div class="cnt-cuenta" id="cntCuenta"></div>' +
     // V.0.12.25: los dólares de la caja, aparte de los pesos.
     '<div class="cnt-usd"><label>Dólares en la caja US$ <input type="text" inputmode="decimal" id="cntUsd" placeholder="0"></label>' +
       (cerrar ? '<label>Se retiran US$ <input type="text" inputmode="decimal" id="cntUsdRet" placeholder="0"></label>' : '') + '</div>' +
     (cerrar ? '<div class="cnt-retiro">' +
       '<label>Se retira de la caja (al banco, al dueño) $ <input type="text" inputmode="decimal" id="cntRetiro" placeholder="0"></label>' +
       '<label>¿Adónde va? <input type="text" id="cntDestino" maxlength="120" placeholder="Depósito banco, retiro del dueño…"></label></div>' : '') +
-    '<label class="cnt-nota">Nota <input type="text" id="cntNota" maxlength="300" placeholder="opcional"></label>' +
+    '<label class="cnt-nota">Nota <input type="text" id="cntNota" maxlength="300" placeholder="opcional"></label></div></div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-cnt-no>Cancelar</button>' +
       '<button class="b1" type="button" id="cntOk">' + (cerrar ? "Cerrar caja" : "Abrir caja") + '</button></div>' +
   '</div>';
@@ -13361,7 +13379,7 @@ function abrirConteo(acc){
       const c = Math.max(0, Math.floor(+i.value || 0));
       if(c > 0) b[den] = c;
       total += c * +den;
-      fondo.querySelector('[data-sub="' + den + '"]').textContent = c > 0 ? fmt2(c * +den) : "—";
+      fondo.querySelector('[data-sub="' + den + '"]').textContent = c > 0 ? fmt2(c * +den).replace(",00", "") : "—";
     }
     return { b, total: Math.round(total * 100) / 100 };
   };
