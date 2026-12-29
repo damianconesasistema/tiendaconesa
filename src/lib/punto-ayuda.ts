@@ -295,29 +295,31 @@ export const AYUDA: TemaAyuda[] = [
     // Damián, 12/12/2026: "necesito armar una tranferencia de depositos de
     // mercaderia", "es cuando se pasa mercaderia de buenos aires a cordoba".
     // V.0.12.187, 29/12/2026: "no son envíos, son retiros de mercadería que se
-    // lleva con transporte propio".
+    // lleva con transporte propio". V.0.12.190: "entre las tres sucursales".
     id: "envios",
     grupo: "Comprobantes",
-    titulo: "Retirar mercadería para Traslasierra",
-    resumen: "Lo que se retira de CONESA SRL o de SANITARIOS CNC: sale con remito al costo con IVA, entra en el stock de Traslasierra y queda anotado para pagarlo.",
-    palabras: ["retiro de mercaderia", "retirar mercaderia", "transferencia de depositos", "envio a cordoba", "cordoba", "traslasierra", "pasar mercaderia", "entre depositos", "en camino", "faltante", "remito interno", "recibir mercaderia", "mercaderia por pagar", "deuda", "costo"],
+    titulo: "Pasar mercadería de una sucursal a otra",
+    resumen: "Lo que una sucursal se lleva de otra: sale con remito al costo con IVA, entra en el stock cuando confirman que llegó y queda anotado para pagarlo.",
+    palabras: ["retiro de mercaderia", "retirar mercaderia", "transferencia de depositos", "envio a cordoba", "cordoba", "traslasierra", "buenos aires", "pasar mercaderia", "devolver mercaderia", "entre depositos", "entre sucursales", "en camino", "faltante", "remito interno", "recibir mercaderia", "mercaderia por pagar", "deuda", "costo"],
     permisos: ["envios"],
     pasos: [
-      "**Comprobantes → Retiros de mercadería → Anotar retiro**. Elegí de dónde la retirás: **CONESA SRL** o **SANITARIOS CNC**.",
+      "**Comprobantes → Retiros de mercadería → Anotar retiro**. Elegí **de dónde sale** y **quién se la lleva**: CONESA SRL, SANITARIOS CNC o TRASLASIERRA.",
       "Buscá cada artículo por nombre, código o código de barras y poné la cantidad. Abajo se ve el **total al costo con IVA**.",
-      "Poné **quién la retira** (y la patente, si querés) y tocá **Confirmar el retiro**. Baja el stock de Buenos Aires y sale el remito con el costo de cada artículo.",
-      "Mientras viaja queda **en camino**: no cuenta en ninguno de los dos depósitos. En Artículos, el stock de Córdoba dice **+N en camino**.",
-      "Al llegar a Traslasierra, abrí el retiro (está en el aviso de arriba) y tocá **Llegó todo**. Recién ahí suma el stock de Traslasierra.",
+      "Poné **quién la retira** (y la patente, si querés) y tocá **Confirmar el retiro**. Sale el remito con el costo de cada artículo.",
+      "Baja del stock de donde sale y queda **en camino**: no cuenta en ningún stock hasta que llegue.",
+      "Cuando llega, la sucursal que la recibe abre el retiro (está en el aviso de arriba) y toca **Llegó todo**. Ahí entra sola en su stock: no hay que cargarla a mano.",
       "Si no coincide, tocá **Llegó distinto** y cambiá solo lo que no llegó completo (0 si no llegó nada). Lo que faltó queda a la vista hasta que alguien toque **Resolver**.",
-      "Para pagarla (Gerencia): **Gerencia → Cuentas y gastos → Mercadería de Buenos Aires por pagar**. Tocá **Pagar**, elegí de qué caja sale y a cuál entra, y cuánto.",
+      "Para pagarla (Gerencia): **Gerencia → Cuentas y gastos → Mercadería por pagar entre sucursales**. Tocá **Pagar**, elegí de qué caja sale y a cuál entra, y cuánto.",
     ],
     ojo: [
+      "Da lo mismo en qué sucursal estés parado: vale lo que elegís en **De dónde sale** y **Quién se la lleva**.",
+      "CONESA SRL y SANITARIOS CNC comparten el depósito de Buenos Aires: entre ellas el stock no cambia ni hay que confirmar la llegada, solo queda anotado lo que se debe.",
       "Se debe el **costo con IVA del día del retiro**, el mismo que dice el remito, aunque después cambie el precio.",
       "Un pago puede ser de una parte: cubre primero los retiros más viejos. Si se anula en Movimientos, la deuda vuelve sola.",
-      "Lo que vuelve a Buenos Aires no se debe. Lo que se perdió o se rompió en el viaje, sí.",
-      "Es un movimiento interno: no pasa por ARCA. Si en Buenos Aires no alcanza el stock, avisa, pero se puede retirar igual.",
+      "Lo que vuelve a donde salió no se debe. Lo que se perdió o se rompió en el viaje, sí.",
+      "Es un movimiento interno: no pasa por ARCA. Si no alcanza el stock, avisa, pero se puede retirar igual.",
       "Lo que vas cargando queda guardado en esa compu hasta que confirmes: se puede cerrar y seguir después.",
-      "**Anular** un retiro en camino devuelve todo a Buenos Aires. Si Traslasierra ya lo recibió, solo lo anula quien administra los usuarios.",
+      "**Anular** devuelve el stock a como estaba. Uno en camino lo anula el que anota retiros; si ya entró, solo quien administra los usuarios.",
       "Hace falta el permiso **Retiros de mercadería**, que se tilda en Usuarios.",
     ],
     capturas: [],

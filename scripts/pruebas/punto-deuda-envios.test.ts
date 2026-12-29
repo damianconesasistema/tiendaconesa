@@ -8,16 +8,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   type CuentaPago, type EnvioDeuda, type PagoHecho,
-  cubreElPago, detalleDelPago, deudaDe, limpiarPagoDeuda, marcaDePago, porQueNoSePaga, sucursalDePago, valorDe,
+  cubreElPago, detalleDelPago, deudaDe as deudaEntre, deudasDe, limpiarPagoDeuda, marcaDePago, parDePago, porQueNoSePaga, valorDe,
 } from "../../src/lib/punto-deuda-envios-reglas.ts";
 
 const envio = (numero: number, o: Partial<EnvioDeuda> = {}): EnvioDeuda => ({
-  id: "e" + numero, numero, creadoEn: `2026-12-0${numero}T12:00:00.000Z`, sucursal: "srl", lleva: "Beto", estado: "recibido",
+  id: "e" + numero, numero, creadoEn: `2026-12-0${numero}T12:00:00.000Z`, sucursal: "srl", para: "tsl", lleva: "Beto", estado: "recibido",
   renglones: [{ cant: 2, costo: 100 }, { cant: 1, costo: 50.5 }], resoluciones: [], anulado: false, ...o,
 });
-const pago = (monto: number, sucursal = "srl"): PagoHecho => ({ sucursal, monto, fecha: "2026-12-09T12:00:00.000Z", detalle: "", usuario: "ana", cuenta: "BANCO" });
+const pago = (monto: number, sucursal = "srl", deudor = "tsl"): PagoHecho => ({ sucursal, deudor, monto, fecha: "2026-12-09T12:00:00.000Z", detalle: "", usuario: "ana", cuenta: "BANCO" });
 
-test("se debe lo que salió al costo, menos lo que volvió a Buenos Aires", () => {
+const deudaDe = (es: EnvioDeuda[], ps: PagoHecho[], a: string) => deudaEntre(es, ps, a, "tsl");
+
+test("se debe lo que salió al costo, menos lo que volvió", () => {
   assert.equal(valorDe(envio(1)), 250.5);
   assert.equal(valorDe(envio(1, { estado: "camino" })), 250.5, "se debe desde que sale");
   assert.equal(valorDe(envio(1, { resoluciones: [{ i: 0, cant: 1, que: "vuelve" }] })), 150.5);
@@ -50,21 +52,25 @@ test("qué remitos cubre un pago, y cómo queda escrito en las dos cajas", () =>
   const d = deudaDe([envio(1), envio(2), envio(3)], [pago(200)], "srl");
   assert.deepEqual(cubreElPago(d.remitos, 301), [{ numero: 1, monto: 50.5, completo: true }, { numero: 2, monto: 250.5, completo: true }]);
   assert.deepEqual(cubreElPago(d.remitos, 60), [{ numero: 1, monto: 50.5, completo: true }, { numero: 2, monto: 9.5, completo: false }]);
-  assert.equal(detalleDelPago(cubreElPago(d.remitos, 60), "nota mía"), "Mercadería de Buenos Aires · TR-00000001, parte de TR-00000002 · nota mía");
+  assert.equal(detalleDelPago("CONESA SRL", cubreElPago(d.remitos, 60), "nota mía"), "Mercadería de CONESA SRL · TR-00000001, parte de TR-00000002 · nota mía");
   const muchos = Array.from({ length: 40 }, (_, i) => ({ numero: i + 1, monto: 1, completo: true }));
-  assert.ok(detalleDelPago(muchos, "x".repeat(200)).length <= 200);
+  assert.ok(detalleDelPago("CONESA SRL", muchos, "x".repeat(200)).length <= 200);
 });
 
 test("la marca del pago dice de quién es, y no se confunde con otro pase", () => {
-  const m = marcaDePago("cnc", "abc12345");
-  assert.equal(sucursalDePago(m), "cnc");
-  for (const x of ["abc12345", "tfpago-tsl-abc12345", "x-tfpago-srl-abc12345", ""]) assert.equal(sucursalDePago(x), null);
+  assert.equal(marcaDePago("cnc", "tsl", "abc12345"), "tfpago-cnc-abc12345", "como los que ya están guardados");
+  for (const [a, de] of [["cnc", "tsl"], ["tsl", "cnc"], ["srl", "cnc"], ["tsl", "srl"]] as const)
+    assert.deepEqual(parDePago(marcaDePago(a, de, "abc12345")), { sucursal: a, deudor: de });
+  assert.deepEqual(parDePago("tfpago-srl-cnc-abc12345"), { sucursal: "srl", deudor: "tsl" }, "la marca de la página puede empezar con cualquier cosa");
+  for (const x of ["abc12345", "tfpago-otra-abc12345", "tfpago-srl_srl-abc12345", "x-tfpago-srl-abc12345", ""]) assert.equal(parDePago(x), null, x);
 });
 
 test("lo que viene de la página para pagar", () => {
   const bien = { idLocal: "pago-0001", de: "cnc", monto: 100.456, cuentaId: "c1", cuentaDestinoId: "c2", nota: " <b>dos</b>  veces " };
-  assert.deepEqual(limpiarPagoDeuda(bien), { idLocal: "pago-0001", de: "cnc", monto: 100.46, cuentaId: "c1", cuentaDestinoId: "c2", nota: "bdos/b veces" });
-  assert.match(String(limpiarPagoDeuda({ ...bien, de: "tsl" })), /a quién/i);
+  assert.deepEqual(limpiarPagoDeuda(bien), { idLocal: "pago-0001", de: "cnc", deudor: "tsl", monto: 100.46, cuentaId: "c1", cuentaDestinoId: "c2", nota: "bdos/b veces" });
+  assert.match(String(limpiarPagoDeuda({ ...bien, de: "otra" })), /a quién/i);
+  assert.match(String(limpiarPagoDeuda({ ...bien, de: "tsl" })), /a sí misma/i, "sin decir quién paga era Traslasierra");
+  assert.equal((limpiarPagoDeuda({ ...bien, de: "tsl", deudor: "srl" }) as { deudor: string }).deudor, "srl");
   assert.match(String(limpiarPagoDeuda({ ...bien, monto: 0 })), /monto/i);
   assert.match(String(limpiarPagoDeuda({ ...bien, monto: "100" })), /monto/i);
   assert.match(String(limpiarPagoDeuda({ ...bien, cuentaId: "" })), /de qué caja/i);
@@ -76,15 +82,23 @@ test("no se paga de más, ni desde una caja que no es, ni antes del arranque de 
   const d = deudaDe([envio(1)], [], "srl");
   const de: CuentaPago = { sucursal: "tsl", nombre: "EFECTIVO", activa: true, desde: "2026-12-01" };
   const a: CuentaPago = { sucursal: "srl", nombre: "BANCO", activa: true, desde: "2026-12-01" };
-  const no = (monto: number, x = de, y = a, deuda = d) => porQueNoSePaga({ de: "srl", monto }, deuda, x, y, "2026-12-10", "CONESA SRL");
+  const no = (monto: number, x = de, y = a, deuda = d) => porQueNoSePaga({ de: "srl", deudor: "tsl", monto }, deuda, x, y, "2026-12-10", { acreedor: "CONESA SRL", deudor: "TRASLASIERRA" });
   assert.equal(no(250.5), null);
   assert.equal(no(100), null);
   assert.match(String(no(250.51)), /250,50/);
   assert.match(String(no(10, de, a, deudaDe([], [], "srl"))), /no se le debe nada/i);
-  assert.match(String(no(10, { ...de, sucursal: "cnc" })), /Traslasierra/);
+  assert.match(String(no(10, { ...de, sucursal: "cnc" })), /TRASLASIERRA/);
   assert.match(String(no(10, de, { ...a, sucursal: "cnc" })), /CONESA SRL/);
   assert.match(String(no(10, { ...de, activa: false })), /baja/);
   assert.match(String(no(10, de, { ...a, desde: "2026-12-11" })), /BANCO.*11\/12\/2026/);
+});
+
+// Damián, 29/12/2026: "tiene que ser entre las tres sucursales".
+test("cada una con cada una: lo que debe y lo que le deben no se mezclan", () => {
+  const ds = deudasDe([envio(1), envio(2, { sucursal: "tsl", para: "cnc" }), envio(3, { sucursal: "tsl", para: "srl" })], [pago(50, "tsl", "cnc")]);
+  assert.deepEqual(ds.map((d) => [d.deudor, d.sucursal, d.debe]), [["tsl", "srl", 250.5], ["srl", "tsl", 250.5], ["cnc", "tsl", 200.5]]);
+  assert.deepEqual(deudasDe([], []), [], "sin retiros no hay nada que mostrar");
+  assert.equal(deudasDe([], [pago(10)])[0].aFavor, 10, "lo pagado queda a la vista aunque se anulen los retiros");
 });
 
 /* La pantalla hace la misma cuenta que el servidor. */

@@ -3,26 +3,25 @@ import { prisma } from "@/lib/db";
 import { hoyAR } from "@/lib/punto-cuentas";
 import {
   type Deuda, type EnvioDeuda, type PagoHecho, type PedidoPago,
-  MARCA_PAGO, cubreElPago, detalleDelPago, deudaDe, marcaDePago, porQueNoSePaga, sucursalDePago,
+  MARCA_PAGO, cubreElPago, detalleDelPago, deudaDe, deudasDe, marcaDePago, parDePago, porQueNoSePaga,
 } from "@/lib/punto-deuda-envios-reglas";
 import { nombreSucursalPunto } from "@/lib/punto-permisos";
 import { conCandado } from "@/lib/punto-transferencia";
-import { EMISORAS, type RenglonEnvio, type Resolucion } from "@/lib/punto-transferencia-reglas";
+import { type RenglonEnvio, type Resolucion } from "@/lib/punto-transferencia-reglas";
 
-// La mercadería de Buenos Aires por pagar, en la base. Las reglas están en
+// La mercadería retirada por pagar, en la base. Las reglas están en
 // src/lib/punto-deuda-envios-reglas.ts. No hay tabla propia: la deuda sale de
 // los retiros (PuntoTransferencia) y los pagos, de los pases entre cuentas con
 // su marca (PuntoMovimiento). El pago toma el mismo candado que los retiros: si
 // se anula uno mientras se paga, el segundo ve lo que quedó.
 
 type Db = Prisma.TransactionClient | typeof prisma;
-export type Deudas = Record<string, Deuda>;
 
-export async function leerDeudas(db: Db = prisma): Promise<Deudas> {
+async function retirosYPagos(db: Db): Promise<[EnvioDeuda[], PagoHecho[]]> {
   const [filas, pases] = await Promise.all([
     db.puntoTransferencia.findMany({
       where: { anuladoEn: null },
-      select: { id: true, numero: true, creadoEn: true, sucursal: true, lleva: true, estado: true, renglones: true, resoluciones: true },
+      select: { id: true, numero: true, creadoEn: true, sucursal: true, para: true, lleva: true, estado: true, renglones: true, resoluciones: true },
       orderBy: { numero: "asc" },
     }),
     db.puntoMovimiento.findMany({
@@ -32,24 +31,29 @@ export async function leerDeudas(db: Db = prisma): Promise<Deudas> {
     }),
   ]);
   const envios: EnvioDeuda[] = filas.map((f) => ({
-    id: f.id, numero: f.numero, creadoEn: f.creadoEn.toISOString(), sucursal: f.sucursal, lleva: f.lleva, estado: f.estado, anulado: false,
+    id: f.id, numero: f.numero, creadoEn: f.creadoEn.toISOString(), sucursal: f.sucursal, para: f.para, lleva: f.lleva, estado: f.estado, anulado: false,
     renglones: Array.isArray(f.renglones) ? (f.renglones as unknown as RenglonEnvio[]) : [],
     resoluciones: Array.isArray(f.resoluciones) ? (f.resoluciones as unknown as Resolucion[]) : [],
   }));
   const pagos: PagoHecho[] = pases.flatMap((m) => {
-    const sucursal = sucursalDePago(m.idLocal);
-    return sucursal ? [{ sucursal, monto: m.monto, fecha: m.fecha.toISOString(), detalle: m.detalle, usuario: m.usuario, cuenta: m.cuenta.nombre }] : [];
+    const par = parDePago(m.idLocal);
+    return par ? [{ ...par, monto: m.monto, fecha: m.fecha.toISOString(), detalle: m.detalle, usuario: m.usuario, cuenta: m.cuenta.nombre }] : [];
   });
-  return Object.fromEntries(EMISORAS.map((s) => [s, deudaDe(envios, pagos, s)]));
+  return [envios, pagos];
 }
 
-export type PagoGuardado = { yaEstaba: boolean; deudas: Deudas; detalle: string; origen: string; destino: string };
+/** Lo que se deben entre las sucursales: una por cada par con algo. */
+export async function leerDeudas(db: Db = prisma): Promise<Deuda[]> {
+  return deudasDe(...(await retirosYPagos(db)));
+}
 
-/** Anota el pago: sale de la caja de Traslasierra y entra en la otra, las dos
+export type PagoGuardado = { yaEstaba: boolean; deudas: Deuda[]; detalle: string; origen: string; destino: string };
+
+/** Anota el pago: sale de la caja de la que debe y entra en la otra, las dos
  *  cosas o ninguna. El mismo pedido otra vez no paga dos veces. */
 export async function pagarDeuda(p: PedidoPago, quien: string): Promise<PagoGuardado | string> {
   return conCandado<PagoGuardado | string>(async (tx) => {
-    const marca = marcaDePago(p.de, p.idLocal);
+    const marca = marcaDePago(p.de, p.deudor, p.idLocal);
     const [origen, destino, ya] = await Promise.all([
       tx.puntoCuenta.findUnique({ where: { id: p.cuentaId } }),
       tx.puntoCuenta.findUnique({ where: { id: p.cuentaDestinoId } }),
@@ -62,10 +66,11 @@ export async function pagarDeuda(p: PedidoPago, quien: string): Promise<PagoGuar
       if (!igual || ya.some((m) => m.anuladoEn)) return "Ese pago ya se había guardado con otros datos: cerrá la ventana y fijate en Movimientos.";
       return { yaEstaba: true, deudas: await leerDeudas(tx), detalle: ya[0].detalle, ...nombres };
     }
-    const deuda = (await leerDeudas(tx))[p.de];
-    const no = porQueNoSePaga(p, deuda, origen, destino, hoyAR(), nombreSucursalPunto(p.de));
+    const deuda = deudaDe(...(await retirosYPagos(tx)), p.de, p.deudor);
+    const acreedor = nombreSucursalPunto(p.de);
+    const no = porQueNoSePaga(p, deuda, origen, destino, hoyAR(), { acreedor, deudor: nombreSucursalPunto(p.deudor) });
     if (no) return no;
-    const detalle = detalleDelPago(cubreElPago(deuda.remitos, p.monto), p.nota);
+    const detalle = detalleDelPago(acreedor, cubreElPago(deuda.remitos, p.monto), p.nota);
     const base = { idLocal: marca, grupo: marca, fecha: new Date(), usuario: quien, tipo: "transferencia", detalle };
     await tx.puntoMovimiento.create({ data: { ...base, cuentaId: origen.id, sucursal: origen.sucursal, monto: -p.monto } });
     await tx.puntoMovimiento.create({ data: { ...base, cuentaId: destino.id, sucursal: destino.sucursal, monto: p.monto } });

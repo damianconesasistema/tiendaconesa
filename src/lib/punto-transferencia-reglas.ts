@@ -1,18 +1,25 @@
-// Retiros de mercadería del depósito de Buenos Aires al de Córdoba
+// Retiros de mercadería de una sucursal a otra
 // (docs/superpowers/specs/2026-12-12-transferencia-design.md). Damián,
 // 12/12/2026: "es cuando se pasa mercaderia de buenos aires a cordoba",
 // "internamente al valor de costo mas iva", "movimiento interno".
 //
 // Las reglas, sin base: armar el retiro, recibirlo, lo que falta y anularlo.
 // La base está en src/lib/punto-transferencia.ts.
-// - Buenos Aires baja al enviar; Córdoba sube recién al recibir. En el medio
-//   la mercadería está "en camino" y no cuenta en ningún depósito.
+// - Al anotarlo baja el stock de donde sale; el de la que se la lleva sube
+//   recién cuando confirma que llegó. En el medio está "en camino" y no cuenta
+//   en ningún depósito. Damián, 29/12/2026: "una vez que se confirma en la
+//   sucursal que va a recibir, ahí recién se va a ingresar al stock".
 // - Un combo se manda entero, pero mueve las piezas que tenía al salir
-//   (quedan guardadas): si después cambia, en Córdoba entra lo que salió.
+//   (quedan guardadas): si después cambia, entra lo que salió.
 // - V.0.12.187. Damián, 29/12/2026: "no son envíos, son retiros de mercadería
 //   que se lleva con transporte propio". Se elige de quién sale (CONESA SRL o
 //   SANITARIOS CNC) y al costo de ese día queda debiéndose
 //   (src/lib/punto-deuda-envios-reglas.ts).
+// - V.0.12.190. Damián, 29/12/2026: "el movimiento de mercadería tiene que ser
+//   entre las tres sucursales", "se anota a la sucursal de donde se retira, y
+//   se pone la que se lleva la mercadería". CONESA SRL y SANITARIOS CNC
+//   comparten el depósito: entre ellas no se mueve stock ni hay qué recibir,
+//   solo se debe.
 //
 // Sin imports de valores a propósito: lo cargan las pruebas con node solo.
 
@@ -20,8 +27,8 @@ export type Pieza = { cod: string; cant: number };
 export type Mov = { cod: string; cant: number };
 /** fr: se vende fraccionado (caño, 0,5): puede llegar una fracción. */
 export type RenglonEnvio = { cod: string; fab: string; tit: string; cant: number; costo: number; fr?: true; piezas?: Pieza[] };
-/** Qué pasó con lo que faltó: llegó después (sube Córdoba), no se cargó y
- *  vuelve a Buenos Aires, o se perdió o rompió (no vuelve a ningún lado). */
+/** Qué pasó con lo que faltó: llegó después (sube el destino), no se cargó y
+ *  vuelve a donde salió, o se perdió o rompió (no vuelve a ningún lado). */
 export type Que = "llego" | "vuelve" | "perdido";
 export type Resolucion = { idLocal: string; i: number; cod: string; cant: number; que: Que; motivo: string; por: string; nombre: string; en: string };
 export type EstadoEnvio = "camino" | "recibido" | "faltante" | "anulado";
@@ -71,7 +78,8 @@ export const numeroTR = (n: number): string => "TR-" + String(Math.max(0, Math.r
 /* ------------------------------------------------------------- armar */
 
 export type RenglonPedido = { cod: string; cant: number; costo: number };
-export type PedidoEnvio = { idLocal: string; de: string; lleva: string; patente: string; nota: string; renglones: RenglonPedido[] };
+/** para: quién se la lleva. */
+export type PedidoEnvio = { idLocal: string; de: string; para: string; lleva: string; patente: string; nota: string; renglones: RenglonPedido[] };
 
 export function limpiarEnvio(x: unknown): PedidoEnvio | string {
   if (!x || typeof x !== "object") return "No entendí lo que me mandaste.";
@@ -95,7 +103,7 @@ export function limpiarEnvio(x: unknown): PedidoEnvio | string {
     else por.set(cod, { cod, cant, costo });
   }
   if (!por.size) return "Cargá al menos un artículo.";
-  return { idLocal, de: linea(o.de, 10), lleva, patente: linea(o.patente, 12).toUpperCase(), nota: linea(o.nota, 300), renglones: [...por.values()] };
+  return { idLocal, de: linea(o.de, 10), para: linea(o.para, 10), lleva, patente: linea(o.patente, 12).toUpperCase(), nota: linea(o.nota, 300), renglones: [...por.values()] };
 }
 
 /** Los renglones como quedan guardados: con la descripción, el código de
@@ -214,6 +222,9 @@ export function limpiarResolucion(x: unknown): PedidoResolucion | string {
   return { id, idLocal, i, cant, que: o.que, motivo };
 }
 
+/** De qué depósito se habla: el de donde salió o el de la que se la lleva. */
+export type Lado = "origen" | "destino";
+
 /** Qué pasó con (parte de) lo que faltó de un artículo, y qué stock mueve.
  *  El mismo idLocal otra vez (doble toque, corte) no mueve nada. */
 export function resolver(
@@ -221,9 +232,9 @@ export function resolver(
   p: Omit<PedidoResolucion, "id">,
   quien: { usuario: string; nombre: string },
   ahora: string,
-): { resolucion: Resolucion; dep: "BA" | "TS" | null; movs: Mov[]; repetido: boolean } | string {
+): { resolucion: Resolucion; lado: Lado | null; movs: Mov[]; repetido: boolean } | string {
   const ya = e.resoluciones.find((r) => r.idLocal === p.idLocal);
-  if (ya) return { resolucion: ya, dep: null, movs: [], repetido: true };
+  if (ya) return { resolucion: ya, lado: null, movs: [], repetido: true };
   if (e.anulado) return "Ese retiro está anulado.";
   if (!e.recibido) return "Ese retiro todavía no se recibió.";
   const r = e.renglones[p.i];
@@ -234,61 +245,70 @@ export function resolver(
   if (p.cant > falta + 1e-9) return `De ${que} faltan ${cantTxt(falta)}: no pueden ser ${cantTxt(p.cant)}.`;
   if (!r.fr && !entera(p.cant)) return `${que} va en unidades enteras.`;
   const resolucion: Resolucion = { idLocal: p.idLocal, i: p.i, cod: r.cod, cant: p.cant, que: p.que, motivo: p.motivo, por: quien.usuario, nombre: quien.nombre, en: ahora };
-  const dep = p.que === "llego" ? "TS" : p.que === "vuelve" ? "BA" : null;
-  const movs = dep ? movimientos(e.renglones, e.renglones.map((_x, i) => (i === p.i ? p.cant : 0))) : [];
-  return { resolucion, dep, movs, repetido: false };
+  const lado: Lado | null = p.que === "llego" ? "destino" : p.que === "vuelve" ? "origen" : null;
+  const movs = lado ? movimientos(e.renglones, e.renglones.map((_x, i) => (i === p.i ? p.cant : 0))) : [];
+  return { resolucion, lado, movs, repetido: false };
 }
 
 /** Lo que hay que mover para dejar los dos depósitos como antes del retiro:
- *  a Buenos Aires vuelve lo enviado (menos lo que ya volvió) y de Córdoba
+ *  a donde salió vuelve lo enviado (menos lo que ya volvió) y del destino
  *  sale lo que entró. */
-export function alAnular(e: Movido): { BA: Mov[]; TS: Mov[] } {
+export function alAnular(e: Movido): Record<Lado, Mov[]> {
   const de = (i: number, que: Que) => e.resoluciones.reduce((s, x) => s + (x.i === i && x.que === que ? Number(x.cant) || 0 : 0), 0);
   return {
-    BA: movimientos(e.renglones, e.renglones.map((r, i) => r3(r.cant - de(i, "vuelve")))),
-    TS: e.recibido ? movimientos(e.renglones, e.recibido.map((c, i) => r3((Number(c) || 0) + de(i, "llego"))), -1) : [],
+    origen: movimientos(e.renglones, e.renglones.map((r, i) => r3(r.cant - de(i, "vuelve")))),
+    destino: e.recibido ? movimientos(e.renglones, e.recibido.map((c, i) => r3((Number(c) || 0) + de(i, "llego"))), -1) : [],
   };
 }
 
 /* ------------------------------------------------- para el resto de Punto */
 
-export type EnCamino = Record<string, { n: number; de: { numero: number; en: string; cant: number }[] }>;
+export type EnCamino = Record<string, Record<Deposito, number> & { de: { numero: number; en: string; cant: number; para: string }[] }>;
 
-/** Cuánto hay en camino de cada artículo (los combos, por sus piezas). Sin
- *  costos: lo ve cualquiera de Punto. */
-export function enCaminoPorArticulo(envios: readonly (Movido & { numero: number; creadoEn: string })[]): EnCamino {
+/** Cuánto hay en camino de cada artículo hacia cada depósito (los combos,
+ *  por sus piezas). Sin costos: lo ve cualquiera de Punto. */
+export function enCaminoPorArticulo(envios: readonly (Movido & { numero: number; creadoEn: string; para: string })[]): EnCamino {
   const por: EnCamino = Object.create(null);
   for (const e of envios) {
     if (estadoDe(e) !== "camino") continue;
     for (const m of movimientos(e.renglones, e.renglones.map((r) => r.cant))) {
-      const x = (por[m.cod] ??= { n: 0, de: [] });
-      x.n = r3(x.n + m.cant);
-      x.de.push({ numero: e.numero, en: e.creadoEn, cant: m.cant });
+      const x = (por[m.cod] ??= { BA: 0, TS: 0, de: [] }), dep = depositoDe(e.para);
+      x[dep] = r3(x[dep] + m.cant);
+      x.de.push({ numero: e.numero, en: e.creadoEn, cant: m.cant, para: e.para });
     }
   }
   return por;
 }
 
-/** De quién puede salir la mercadería. */
-export const EMISORAS = ["srl", "cnc"] as const;
-export type Emisora = (typeof EMISORAS)[number];
-export const NOMBRE_EMISORA: Record<Emisora, string> = { srl: "CONESA SRL", cnc: "SANITARIOS CNC" };
+export const SUCURSALES_RETIRO = ["srl", "cnc", "tsl"] as const;
+export type SucRetiro = (typeof SUCURSALES_RETIRO)[number];
+export const NOMBRE_SUC: Record<SucRetiro, string> = { srl: "CONESA SRL", cnc: "SANITARIOS CNC", tsl: "TRASLASIERRA" };
+export const nombreSuc = (s: string): string => NOMBRE_SUC[s as SucRetiro] ?? s;
 
-/** Las que puede elegir ese usuario: la suya, si tiene una sola de las dos;
- *  si no (tiene las dos, ninguna o es de Traslasierra), cualquiera. */
-export function emisorasDe(sucursales: readonly string[] | null): Emisora[] {
-  const suyas = EMISORAS.filter((s) => !!sucursales && sucursales.includes(s));
-  return suyas.length ? suyas : [...EMISORAS];
+export type Deposito = "BA" | "TS";
+/** En qué depósito está el stock de esa sucursal. */
+export const depositoDe = (s: string): Deposito => (s === "tsl" ? "TS" : "BA");
+export const mismoDeposito = (de: string, para: string): boolean => depositoDe(de) === depositoDe(para);
+
+/** De cuál sale y cuál se la lleva. Con algunas sucursales nada más, una de
+ *  las dos tiene que ser suya. Sin `para` (una página de antes) es
+ *  Traslasierra, la única que había. */
+export function elegirPar(de: string, para: string, sucursales: readonly string[] | null): { de: SucRetiro; para: SucRetiro } | { error: string } {
+  const una = (x: string) => SUCURSALES_RETIRO.find((s) => s === x);
+  const d = una(de);
+  if (!d) return { error: "Elegí de dónde sale la mercadería. Si no ves la opción, recargá la página." };
+  const p = una(para || (d === "tsl" ? "" : "tsl"));
+  if (!p) return { error: "Elegí quién se la lleva. Si no ves la opción, recargá la página." };
+  if (d === p) return { error: "Sale de una sucursal y se la lleva otra: elegiste la misma." };
+  if (sucursales && sucursales.length && !sucursales.includes(d) && !sucursales.includes(p))
+    return { error: `Tu usuario no anota retiros entre ${NOMBRE_SUC[d]} y ${NOMBRE_SUC[p]}.` };
+  return { de: d, para: p };
 }
 
-/** A nombre de quién sale el remito y a quién se le debe. */
-export function elegirEmisora(pedida: string, sucursales: readonly string[] | null): { de: Emisora } | { error: string } {
-  const hay = emisorasDe(sucursales);
-  const de = hay.find((x) => x === pedida) ?? (!pedida && hay.length === 1 ? hay[0] : null);
-  if (de) return { de };
-  return hay.length === 1
-    ? { error: `Tu usuario solo retira mercadería de ${NOMBRE_EMISORA[hay[0]]}.` }
-    : { error: "Elegí de dónde se retira: CONESA SRL o SANITARIOS CNC. Si no ves la opción, recargá la página." };
+/** La llegada la confirma la sucursal que recibe: con sucursales fijas, tiene
+ *  que ser una de las suyas. */
+export function porQueNoRecibe(para: string, sucursales: readonly string[] | null): string | null {
+  return !sucursales || !sucursales.length || sucursales.includes(para) ? null : `La llegada la confirma ${nombreSuc(para)}, que es la que recibe: tu usuario no trabaja en esa sucursal.`;
 }
 
 /** Armar, recibir, resolver y anular en camino: el permiso «Retiros de

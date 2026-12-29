@@ -3,7 +3,7 @@ import fs from "node:fs";
 import PDFDocument from "pdfkit";
 import type { Emisor } from "@/lib/punto-pdf";
 
-// El remito interno de un retiro de Buenos Aires a Córdoba: lo que va arriba
+// El remito interno de un retiro de una sucursal a otra: lo que va arriba
 // del vehículo, valorizado al costo con IVA, con las firmas del que entrega y
 // del que recibe. Damián, 12/12/2026: "internamente al valor de costo mas
 // iva", "movimiento interno", "si sale con remito obviamente". No es fiscal.
@@ -13,8 +13,11 @@ import type { Emisor } from "@/lib/punto-pdf";
 
 export type DatosEnvioPdf = {
   numero: number;
-  /** De quién sale: CONESA SRL o SANITARIOS CNC. */
+  /** De qué sucursal sale y cuál se la lleva. */
   de: string;
+  para: string;
+  /** Entre dos que comparten el depósito: no hay quien lo reciba. */
+  directo?: boolean;
   creadoEn: string;
   /** Quién lo armó y quién lo lleva (nombres para mostrar). */
   armo: string;
@@ -43,7 +46,7 @@ const fechaHora = (iso: string) =>
 const cantTxt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000).replace(".", ","));
 const plata = (n: number) => (Math.round(n * 100) / 100).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const limpio = (s: string) => String(s ?? "").replace(/[<>]/g, "").trim();
-const QUE = { llego: "llegó después", vuelve: "volvió a Buenos Aires", perdido: "se perdió o se rompió" } as const;
+const QUE = { llego: "llegó después", vuelve: "volvió a donde salió", perdido: "se perdió o se rompió" } as const;
 const nro = (n: number) => "TR-" + String(Math.max(0, Math.round(n))).padStart(8, "0");
 
 function logo(): Buffer | null {
@@ -135,14 +138,14 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
     doc.fillColor(GRIS).font("Helvetica").fontSize(7.5).text(titulo, x, y + 9, { width: ancho });
     doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text(valor, x, y + 22, { width: ancho, lineBreak: false, ellipsis: true });
   };
-  dato("SE RETIRA DE", limpio(d.de), M + 12, 122);
-  dato("VA A", "Depósito Córdoba (Traslasierra)", M + 138, 172);
+  dato("SALE DE", limpio(d.de), M + 12, 145);
+  dato("SE LA LLEVA", limpio(d.para), M + 164, 145);
   dato("LO RETIRA", limpio(d.lleva) || "-", M + 316, d.patente ? 118 : 195);
   if (d.patente) dato("PATENTE", limpio(d.patente), M + 440, 78);
   y += 58;
 
   // ------------------------------------------------------------- RENGLONES
-  const recibido = d.renglones.some((r) => r.llego !== null);
+  const recibido = !d.directo && d.renglones.some((r) => r.llego !== null);
   // De derecha a izquierda: los importes fijos; el artículo, lo que queda.
   const col = { cant: M + 6, cod: M + 46, fab: M + 126, tit: M + 194, llego: 0, falta: 0, costo: der - 146, sub: der - 74 };
   if (recibido) {
@@ -223,7 +226,7 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
 
   // V.0.12.187 (Damián: "cuando vuelvo el próximo mes hago el pago").
   if (d.total > 0 && !d.anulado) {
-    doc.fillColor(GRIS).font("Helvetica").fontSize(8.5).text(`A pagar por Traslasierra a ${limpio(d.de)}, al costo con IVA de la fecha del retiro.`, M + 6, y, { width: anchoUtil - 12, align: "right" });
+    doc.fillColor(GRIS).font("Helvetica").fontSize(8.5).text(`A pagar por ${limpio(d.para)} a ${limpio(d.de)}, al costo con IVA de la fecha del retiro.`, M + 6, y, { width: anchoUtil - 12, align: "right" });
     y += 16;
   }
 
@@ -234,7 +237,7 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
     doc.fillColor(NEGRO).font("Helvetica").fontSize(9).text(limpio(d.nota), M, y + 11, { width: anchoUtil });
     y += 18 + alto;
   }
-  if (d.recibidoEn) {
+  if (d.recibidoEn && !d.directo) {
     if (y + 16 > PIE) otraHoja();
     doc.fillColor(GRIS).font("Helvetica").fontSize(8.5).text(`Recibido en Punto el ${fechaHora(d.recibidoEn)} por ${limpio(d.recibio) || "-"}.`, M, y, { width: anchoUtil });
     y += 16;
@@ -261,7 +264,7 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
   if (y + 96 > PIE) otraHoja();
   const ry = Math.max(y + 8, PIE - 90);
   const mitad = (anchoUtil - 12) / 2;
-  ["Entregó (Buenos Aires)", "Retiró"].forEach((t, i) => {
+  [`Entregó (${limpio(d.de)})`, "Retiró"].forEach((t, i) => {
     const x = M + i * (mitad + 12);
     doc.rect(x, ry, mitad, 82).strokeColor(BORDE).lineWidth(1).stroke();
     doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(9).text(t, x + 10, ry + 8);

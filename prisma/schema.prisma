@@ -1221,8 +1221,10 @@ model PuntoTransferencia {
   numero         Int       @unique
   creadoEn       DateTime  @default(now())
   actualizadoEn  DateTime  @default(now()) @updatedAt
-  /// srl | cnc: a nombre de quien sale el remito.
+  /// srl | cnc | tsl: de donde sale, a nombre de quien va el remito.
   sucursal       String
+  /// srl | cnc | tsl: quien se la lleva y la debe (migracion 98).
+  para           String    @default("tsl")
   usuario        String
   nombre         String
   lleva          String

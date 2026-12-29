@@ -6,12 +6,12 @@ import { sinGerencia } from "@/lib/punto-pin-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../../clave";
 
-// Lo que Traslasierra le debe a CONESA SRL y a SANITARIOS CNC por la mercadería
+// Lo que se deben las sucursales entre ellas por la mercadería
 // retirada (reglas en src/lib/punto-deuda-envios-reglas.ts). Solo Gerencia: el
 // permiso «cuentas», y con el PIN puesto si ese usuario lo tiene.
 //
-// GET -> {deudas: {srl, cnc}}
-// POST {yo, accion:"pagar", idLocal, de, monto, cuentaId, cuentaDestinoId, nota}
+// GET -> {deudas: [{sucursal, deudor, debe, …}]}: deudor le debe a sucursal
+// POST {yo, accion:"pagar", idLocal, de, deudor, monto, cuentaId, cuentaDestinoId, nota}
 // Los errores van con 200 y {error}: Cloudflare tapa los 5xx con su página.
 
 export const dynamic = "force-dynamic";
@@ -70,8 +70,8 @@ export async function POST(req: Request): Promise<Response> {
     if (typeof r === "string") return json({ error: r });
     if (!r.yaEstaba)
       await registrar(
-        `Punto: pagó mercadería a ${nombreSucursalPunto(p.de)}`,
-        `$ ${p.monto.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · ${r.origen} (Traslasierra) → ${r.destino} · ${r.detalle}`,
+        `Punto: ${nombreSucursalPunto(p.deudor)} le pagó mercadería a ${nombreSucursalPunto(p.de)}`,
+        `$ ${p.monto.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · ${r.origen} (${nombreSucursalPunto(p.deudor)}) → ${r.destino} · ${r.detalle}`,
         yo.usuario,
       );
     return json({ ok: true, yaEstaba: r.yaEstaba, deudas: r.deudas });

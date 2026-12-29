@@ -13,8 +13,9 @@ import {
   type Resolucion,
   alAnular,
   armarRenglones,
-  elegirEmisora,
-  emisorasDe,
+  depositoDe,
+  elegirPar,
+  mismoDeposito,
   enCaminoPorArticulo,
   estadoDe,
   faltaDe,
@@ -26,6 +27,7 @@ import {
   movimientos,
   numeroTR,
   permisosEnvio,
+  porQueNoRecibe,
   recibir,
   resolver,
   totalDe,
@@ -122,23 +124,23 @@ test("el faltante se resuelve de a partes", () => {
   const e: Movido = { ...envio([{ cod: "A", cant: 5 }]), recibido: [2] };
   assert.equal(faltaDe(e, 0), 3);
   const r1 = ok(resolver(e, res({ n: "0001", cant: 1, que: "llego" }), ANA, AHORA));
-  assert.deepEqual([r1.dep, r1.movs], ["TS", [{ cod: "A", cant: 1 }]]);
+  assert.deepEqual([r1.lado, r1.movs], ["destino", [{ cod: "A", cant: 1 }]]);
   e.resoluciones.push(r1.resolucion);
   assert.equal(faltaDe(e, 0), 2);
   const otra = ok(resolver(e, res({ n: "0001", cant: 1, que: "llego" }), ANA, AHORA));
   assert.deepEqual([otra.repetido, otra.movs], [true, []], "el doble toque no suma otra vez");
   assert.match(String(resolver(e, res({ n: "0002", cant: 3, que: "vuelve" }), ANA, AHORA)), /faltan 2/);
   const r2 = ok(resolver(e, res({ n: "0003", cant: 2, que: "perdido", motivo: "se rompieron" }), ANA, AHORA));
-  assert.deepEqual([r2.dep, r2.movs], [null, []], "lo perdido no vuelve a ningún stock");
+  assert.deepEqual([r2.lado, r2.movs], [null, []], "lo perdido no vuelve a ningún stock");
   e.resoluciones.push(r2.resolucion);
   assert.equal(estadoDe(e), "recibido");
   assert.match(String(resolver(e, res({ n: "0004", cant: 1, que: "llego" }), ANA, AHORA)), /no falta/i);
 });
 
-test("lo que vuelve sube Buenos Aires, y lo perdido pide el motivo", () => {
+test("lo que vuelve sube donde salió, y lo perdido pide el motivo", () => {
   const e: Movido = { ...envio([{ cod: "C", cant: 2 }]), recibido: [1] };
   const r = ok(resolver(e, res({ cant: 1, que: "vuelve" }), ANA, AHORA));
-  assert.deepEqual([r.dep, r.movs], ["BA", [{ cod: "A", cant: 2 }, { cod: "B", cant: 1 }]]);
+  assert.deepEqual([r.lado, r.movs], ["origen", [{ cod: "A", cant: 2 }, { cod: "B", cant: 1 }]]);
   assert.match(String(limpiarResolucion({ id: "env1", idLocal: "resol-0009", i: 0, cant: 1, que: "perdido", motivo: " " })), /qué pasó/i);
   assert.equal(typeof limpiarResolucion({ id: "env1", idLocal: "resol-0009", i: 0, cant: 1, que: "regalado" }), "string");
 });
@@ -159,35 +161,36 @@ test("anular deja los dos depósitos como estaban antes del envío, en cualquier
   ];
   for (const c of casos) {
     const e: Movido = { ...envio(rs), recibido: c.recibido };
-    const saldo = { BA: new Map<string, number>(), TS: new Map<string, number>() };
-    const mover = (dep: "BA" | "TS", movs: Mov[]) => {
+    const saldo = { origen: new Map<string, number>(), destino: new Map<string, number>() };
+    const mover = (dep: "origen" | "destino", movs: Mov[]) => {
       for (const m of movs) saldo[dep].set(m.cod, Math.round(((saldo[dep].get(m.cod) ?? 0) + m.cant) * 1000) / 1000);
     };
-    mover("BA", movimientos(e.renglones, e.renglones.map((r) => r.cant), -1));
-    if (e.recibido) mover("TS", movimientos(e.renglones, e.recibido));
+    mover("origen", movimientos(e.renglones, e.renglones.map((r) => r.cant), -1));
+    if (e.recibido) mover("destino", movimientos(e.renglones, e.recibido));
     c.resuelve.forEach(([i, cant, que], n) => {
       const r = ok(resolver(e, res({ n: "100" + n, i, cant, que, motivo: "x" }), ANA, AHORA));
-      if (r.dep) mover(r.dep, r.movs);
+      if (r.lado) mover(r.lado, r.movs);
       e.resoluciones.push(r.resolucion as Resolucion);
     });
     const v = alAnular(e);
-    mover("BA", v.BA);
-    mover("TS", v.TS);
-    for (const dep of ["BA", "TS"] as const) for (const [cod, n] of saldo[dep]) assert.equal(n, 0, `${c.nombre}: ${cod} en ${dep}`);
+    mover("origen", v.origen);
+    mover("destino", v.destino);
+    for (const dep of ["origen", "destino"] as const) for (const [cod, n] of saldo[dep]) assert.equal(n, 0, `${c.nombre}: ${cod} en ${dep}`);
   }
 });
 
 test("lo que está en camino de cada artículo, por piezas", () => {
-  const base = { creadoEn: AHORA };
+  const base = { creadoEn: AHORA, para: "tsl" };
   const por = enCaminoPorArticulo([
     { ...envio([{ cod: "C", cant: 2 }, { cod: "A", cant: 1 }]), numero: 8, ...base },
     { ...envio([{ cod: "A", cant: 4 }]), numero: 9, ...base },
     { ...envio([{ cod: "A", cant: 50 }]), recibido: [10], numero: 7, ...base },
     { ...envio([{ cod: "A", cant: 50 }]), anulado: true, numero: 6, ...base },
+    { ...envio([{ cod: "B", cant: 3 }]), numero: 10, ...base, para: "cnc" },
   ]);
   assert.deepEqual({ ...por }, {
-    A: { n: 9, de: [{ numero: 8, en: AHORA, cant: 5 }, { numero: 9, en: AHORA, cant: 4 }] },
-    B: { n: 2, de: [{ numero: 8, en: AHORA, cant: 2 }] },
+    A: { BA: 0, TS: 9, de: [{ numero: 8, en: AHORA, cant: 5, para: "tsl" }, { numero: 9, en: AHORA, cant: 4, para: "tsl" }] },
+    B: { BA: 3, TS: 2, de: [{ numero: 8, en: AHORA, cant: 2, para: "tsl" }, { numero: 10, en: AHORA, cant: 3, para: "cnc" }] },
   });
   assert.equal(Object.getPrototypeOf(por), null, "un código que se llame como algo de JavaScript no rompe nada");
 });
@@ -214,16 +217,46 @@ test("el número y los permisos", () => {
   assert.deepEqual(permisosEnvio(() => false, true), { envia: false, anulaRecibido: false });
 });
 
-test("de quién sale: se elige entre CONESA SRL y SANITARIOS CNC; el que tiene una sola, esa", () => {
-  for (const s of [null, ["srl", "cnc"], ["srl", "cnc", "tsl"], ["tsl"], []]) {
-    assert.deepEqual(emisorasDe(s), ["srl", "cnc"]);
-    assert.deepEqual(elegirEmisora("cnc", s), { de: "cnc" });
-    assert.match((elegirEmisora("", s) as { error: string }).error, /Elegí.*CONESA SRL o SANITARIOS CNC/);
-    assert.match((elegirEmisora("tsl", s) as { error: string }).error, /Elegí/);
-  }
-  assert.deepEqual(emisorasDe(["cnc", "tsl"]), ["cnc"]);
-  assert.deepEqual(elegirEmisora("", ["cnc"]), { de: "cnc" }, "con una sola no hace falta decirlo");
-  assert.match((elegirEmisora("srl", ["cnc"]) as { error: string }).error, /tu usuario/i);
-  assert.equal(ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { de: "cnc" }))).de, "cnc");
-  assert.equal(ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }]))).de, "");
+// Damián, 29/12/2026: "el movimiento de mercadería tiene que ser entre las
+// tres sucursales", "se anota a la sucursal de donde se retira y se pone la que
+// se lleva la mercadería".
+test("de cuál sale y cuál se la lleva: cualquiera de las tres, y nunca la misma", () => {
+  for (const s of [null, ["srl", "cnc", "tsl"], []])
+    for (const de of ["srl", "cnc", "tsl"])
+      for (const para of ["srl", "cnc", "tsl"]) {
+        const r = elegirPar(de, para, s);
+        if (de === para) assert.match((r as { error: string }).error, /la misma/i);
+        else assert.deepEqual(r, { de, para });
+      }
+  assert.match((elegirPar("", "tsl", null) as { error: string }).error, /de dónde sale/i);
+  assert.match((elegirPar("tsl", "", null) as { error: string }).error, /quién se la lleva/i);
+  assert.match((elegirPar("otra", "tsl", null) as { error: string }).error, /de dónde sale/i);
+  assert.deepEqual(elegirPar("cnc", "", null), { de: "cnc", para: "tsl" }, "una página de antes no manda para quién: era Traslasierra");
+});
+
+test("el que tiene algunas sucursales anota solo donde está una de las suyas", () => {
+  assert.deepEqual(elegirPar("cnc", "tsl", ["cnc"]), { de: "cnc", para: "tsl" });
+  assert.deepEqual(elegirPar("tsl", "cnc", ["cnc"]), { de: "tsl", para: "cnc" });
+  assert.match((elegirPar("srl", "tsl", ["cnc"]) as { error: string }).error, /tu usuario/i);
+  assert.deepEqual(elegirPar("srl", "tsl", ["tsl"]), { de: "srl", para: "tsl" });
+});
+
+test("CONESA SRL y SANITARIOS CNC comparten el depósito: entre ellas no se mueve stock", () => {
+  assert.deepEqual(["srl", "cnc", "tsl"].map(depositoDe), ["BA", "BA", "TS"]);
+  assert.equal(mismoDeposito("srl", "cnc"), true);
+  assert.equal(mismoDeposito("tsl", "cnc"), false);
+});
+
+test("el pedido dice de dónde y para quién", () => {
+  const p = ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { de: "tsl", para: "cnc" })));
+  assert.deepEqual([p.de, p.para], ["tsl", "cnc"]);
+  const viejo = ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }])));
+  assert.deepEqual([viejo.de, viejo.para], ["", ""]);
+});
+
+test("la llegada la confirma la sucursal que recibe", () => {
+  assert.equal(porQueNoRecibe("cnc", null), null, "sin sucursales fijas, cualquiera");
+  assert.equal(porQueNoRecibe("cnc", []), null);
+  assert.equal(porQueNoRecibe("cnc", ["srl", "cnc"]), null);
+  assert.match(porQueNoRecibe("cnc", ["tsl"]) ?? "", /SANITARIOS CNC/);
 });

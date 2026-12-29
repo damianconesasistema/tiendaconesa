@@ -21,8 +21,8 @@ const cantDe = (v: string) => {
 };
 const esEntera = (n: number) => Math.abs(n - Math.round(n)) < 0.0005;
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const P = new Function("cantTxt", "cantDe", "esEntera", trozo("envios") + "; return { tfFalta, tfFaltaTotal, tfTotal, tfUnidades, tfAvisoStock, tfPiezas, tfJuntos, tfLlegada, tfBorradorLeido, tfTrasEnviar, tfTrasResolver, tfBuscar };")(
-  cantTxt, cantDe, esEntera,
+const P = new Function("cantTxt", "cantDe", "esEntera", "sucDe", trozo("envios") + "; return { tfFalta, tfFaltaTotal, tfTotal, tfUnidades, tfAvisoStock, tfPiezas, tfJuntos, tfLlegada, tfBorradorLeido, tfTrasEnviar, tfTrasResolver, tfBuscar, tfParas };")(
+  cantTxt, cantDe, esEntera, (id: string) => ({ n: { srl: "CONESA SRL", cnc: "SANITARIOS CNC", tsl: "TRASLASIERRA" }[id] }),
 ) as Record<string, (...a: any[]) => any>;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -51,10 +51,10 @@ test("unidades y total, como en el servidor", () => {
   assert.equal(P.tfUnidades(ren), unidadesDe(ren));
 });
 
-test("avisa si en Buenos Aires no alcanza, y deja seguir", () => {
-  assert.equal(P.tfAvisoStock(5, 5), "");
-  assert.match(P.tfAvisoStock(2, 5), /hay 2.*faltan 3/i);
-  assert.match(P.tfAvisoStock(0, 5), /no hay/i);
+test("avisa si donde sale no alcanza, y deja seguir", () => {
+  assert.equal(P.tfAvisoStock(5, 5, "Traslasierra"), "");
+  assert.match(P.tfAvisoStock(2, 5, "Traslasierra"), /En Traslasierra hay 2.*faltan 3/i);
+  assert.match(P.tfAvisoStock(0, 5, "Buenos Aires"), /no hay en Buenos Aires/i);
 });
 
 // Cada renglón alcanza solo, pero el suelto y el que va adentro del combo
@@ -62,10 +62,10 @@ test("avisa si en Buenos Aires no alcanza, y deja seguir", () => {
 test("avisa si un suelto y un combo juntos no alcanzan", () => {
   const combos: Record<string, { cod: string; cant: number }[]> = { COMBO: [{ cod: "INO", cant: 1 }, { cod: "TAPA", cant: 2 }], OTRO: [{ cod: "INO", cant: 1 }] };
   const hay: Record<string, number> = { INO: 3, TAPA: 10, CAN: 1 };
-  const j = (...r: [string, number][]) => P.tfJuntos(r.map(([cod, cant]) => ({ cod, cant })), (c: string) => combos[c] || null, (c: string) => hay[c] || 0);
+  const j = (...r: [string, number][]) => P.tfJuntos(r.map(([cod, cant]) => ({ cod, cant })), (c: string) => combos[c] || null, (c: string) => hay[c] || 0, "Traslasierra");
   const mal = j(["INO", 2], ["COMBO", 2], ["CAN", 1]);
   assert.match(mal[0], /INO/);
-  assert.match(mal[0], /salen 4.*hay 3/);
+  assert.match(mal[0], /salen 4 y en Traslasierra hay 3/);
   assert.equal(mal[1], mal[0], "lo dice en los dos renglones");
   assert.equal(mal[2], "");
   assert.deepEqual(j(["INO", 1], ["COMBO", 2]), ["", ""], "justo alcanza");
@@ -94,14 +94,21 @@ test("lo que llegó: hay que decir algo de cada uno, y no más de lo que salió"
 
 test("el borrador: solo lo que sirve, y nunca se abre el de otro formato", () => {
   const ok = { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "", cant: 1 }, { cod: "B", cant: "x" }], lleva: "Beto", patente: "AB", nota: "n" };
-  assert.deepEqual(P.tfBorradorLeido(JSON.stringify(ok)), { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "B", cant: 0 }], de: "", lleva: "Beto", patente: "AB", nota: "n" });
+  assert.deepEqual(P.tfBorradorLeido(JSON.stringify(ok)), { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "B", cant: 0 }], de: "", para: "", lleva: "Beto", patente: "AB", nota: "n" });
+  const b = P.tfBorradorLeido(JSON.stringify({ ...ok, de: "tsl", para: "cnc" }));
+  assert.deepEqual([b.de, b.para], ["tsl", "cnc"]);
   for (const malo of [null, "", "{", "[]", "3", JSON.stringify({ ren: [] }), JSON.stringify({ ...ok, idLocal: 4 })]) assert.equal(P.tfBorradorLeido(malo), null, String(malo));
 });
 
 // Revisión final (12/12/2026): se cortó la respuesta y la persona cerró la
 // ventana en vez de reintentar. El borrador quedó con una marca ya usada.
 test("después de confirmar: lo que cargó no se pierde y no se da por enviado lo que no salió", () => {
-  const e = (estado: string) => ({ numero: 7, estado });
+  const e = (estado: string, directo = false) => ({ numero: 7, estado, directo, sucursal: "srl", para: "tsl" });
+  const ya = P.tfTrasEnviar({ envio: e("recibido", true), yaEstaba: false, distinto: false });
+  assert.equal(ya.salio, true);
+  assert.match(ya.toast, /^Listo: TR-00000007.*TRASLASIERRA/);
+  assert.doesNotMatch(ya.toast, /en camino/);
+  assert.equal(P.tfTrasEnviar({ envio: e("recibido", true), yaEstaba: true, distinto: false }).salio, true, "el reintento de uno entre las dos que comparten el depósito");
   const nuevo = P.tfTrasEnviar({ envio: e("camino"), yaEstaba: false, distinto: false });
   assert.equal(nuevo.salio, true);
   assert.match(nuevo.toast, /^Listo: TR-00000007 está en camino/);
@@ -122,12 +129,12 @@ test("después de confirmar: lo que cargó no se pierde y no se da por enviado l
 });
 
 test("al resolver un faltante se cuenta lo que quedó guardado, no lo elegido en pantalla", () => {
-  const envio = { resoluciones: [{ ...res(0, 2), idLocal: "uno", cod: "A", que: "llego" }, { ...res(1, 1), idLocal: "dos", cod: "B", que: "vuelve" }] };
-  assert.match(P.tfTrasResolver({ envio, yaEstaba: false }, "dos"), /^Guardado: 1 × B volvió a Buenos Aires/);
+  const envio = { sucursal: "tsl", para: "cnc", resoluciones: [{ ...res(0, 2), idLocal: "uno", cod: "A", que: "llego" }, { ...res(1, 1), idLocal: "dos", cod: "B", que: "vuelve" }] };
+  assert.match(P.tfTrasResolver({ envio, yaEstaba: false }, "dos"), /^Guardado: 1 × B volvió a TRASLASIERRA/);
   const ya = P.tfTrasResolver({ envio, yaEstaba: true }, "uno");
   assert.match(ya, /ya había quedado guardado/i);
   assert.match(ya, /2 × A llegó después/);
-  assert.doesNotMatch(ya, /Buenos Aires/);
+  assert.match(ya, /stock de SANITARIOS CNC/);
 });
 
 test("el buscador: las palabras salteadas, y primero el código justo", () => {
@@ -141,4 +148,12 @@ test("el buscador: las palabras salteadas, y primero el código justo", () => {
   assert.deepEqual(b("20"), ["20", "10203"], "el código justo va primero");
   assert.deepEqual(b("nada"), []);
   assert.deepEqual(b("  "), []);
+});
+
+test("quién se la puede llevar: las otras dos, y si el usuario tiene algunas, que esté una suya", () => {
+  assert.deepEqual(P.tfParas("srl", null), ["cnc", "tsl"]);
+  assert.deepEqual(P.tfParas("tsl", null), ["srl", "cnc"]);
+  assert.deepEqual(P.tfParas("srl", ["cnc"]), ["cnc"]);
+  assert.deepEqual(P.tfParas("cnc", ["cnc"]), ["srl", "tsl"]);
+  assert.deepEqual(P.tfParas("", null), []);
 });

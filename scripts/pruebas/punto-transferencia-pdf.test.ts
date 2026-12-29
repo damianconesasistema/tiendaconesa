@@ -10,7 +10,7 @@ const EMISOR = { nombre: "SANITARIOS DE PRUEBA", razonSocial: "PRUEBA SA", cuit:
 const ren = (n: number, o: Partial<DatosEnvioPdf["renglones"][number]> = {}) =>
   Array.from({ length: n }, (_, i) => ({ cod: "P" + (100 + i), fab: "F" + i, tit: "ARTICULO DE PRUEBA " + i, cant: 2, costo: 1500.5, llego: null, falta: 0, ...o }));
 const datos = (o: Partial<DatosEnvioPdf> = {}): DatosEnvioPdf => ({
-  numero: 7, de: "SANITARIOS CNC", creadoEn: "2026-12-12T15:00:00.000Z", armo: "Ana", lleva: "Beto", patente: "AB 123 CD", nota: "", renglones: ren(5), unidades: 10, total: 15005,
+  numero: 7, de: "SANITARIOS CNC", para: "TRASLASIERRA", creadoEn: "2026-12-12T15:00:00.000Z", armo: "Ana", lleva: "Beto", patente: "AB 123 CD", nota: "", renglones: ren(5), unidades: 10, total: 15005,
   recibidoEn: null, recibio: "", resueltos: [], anulado: false, ...o,
 });
 /** El texto del PDF: pdfkit escribe los textos en hexadecimal adentro de
@@ -38,8 +38,8 @@ test("el remito dice qué es, de dónde a dónde, quién lo lleva y cuánto vale
   assert.equal(b.subarray(0, 4).toString(), "%PDF");
   const { texto, hojas } = leer(b);
   assert.equal(hojas, 1);
-  for (const que of ["REMITO INTERNO", "TR-00000007", "Buenos Aires", "Traslasierra", "Beto", "AB 123 CD", "P100", "F0", "1.500,50", "3.001,00", "15.005,00",
-    "Movimiento interno. No válido como factura.", "Entregó (Buenos Aires)", "Retiró", "SE RETIRA DE", "SANITARIOS CNC", "A pagar por Traslasierra a SANITARIOS CNC"]) assert.ok(texto.includes(que), "falta: " + que + "\n" + texto);
+  for (const que of ["REMITO INTERNO", "TR-00000007", "SANITARIOS CNC", "TRASLASIERRA", "Beto", "AB 123 CD", "P100", "F0", "1.500,50", "3.001,00", "15.005,00",
+    "Movimiento interno. No válido como factura.", "Entregó (SANITARIOS CNC)", "Retiró", "SALE DE", "SE LA LLEVA", "A pagar por TRASLASIERRA a SANITARIOS CNC"]) assert.ok(texto.includes(que), "falta: " + que + "\n" + texto);
   assert.ok(!texto.includes("LLEGÓ"), "antes de recibirlo no dice cuánto llegó");
 });
 
@@ -47,7 +47,7 @@ test("uno largo sigue en otra hoja, con las firmas al final", async () => {
   const { texto, hojas } = leer(await generarEnvioPdf(datos({ renglones: ren(80), unidades: 160 }), EMISOR));
   assert.ok(hojas >= 2 && hojas <= 4, "hojas: " + hojas);
   assert.ok(texto.includes("P179"));
-  assert.equal(texto.split("Entregó (Buenos Aires)").length - 1, 1);
+  assert.equal(texto.split("Entregó (SANITARIOS CNC)").length - 1, 1);
 });
 
 test("recibido con faltante, sin costo y anulado", async () => {
@@ -72,7 +72,7 @@ test("el remito reimpreso dice qué pasó con lo que faltó", async () => {
   assert.ok(!leer(await generarEnvioPdf(datos({ ...o, anulado: true }), EMISOR)).texto.includes("QUÉ PASÓ CON LO QUE FALTÓ"), "anulado, todo volvió a como estaba");
   const muchos = leer(await generarEnvioPdf(datos({ ...o, renglones: ren(30, { llego: 1 }), resueltos: Array.from({ length: 30 }, () => resueltos[1]) }), EMISOR));
   assert.equal(muchos.texto.split("P101: se perdió").length - 1, 30);
-  assert.equal(muchos.texto.split("Entregó (Buenos Aires)").length - 1, 1);
+  assert.equal(muchos.texto.split("Entregó (SANITARIOS CNC)").length - 1, 1);
 });
 
 test("el título de lo que faltó no queda solo al pie de una hoja", async () => {

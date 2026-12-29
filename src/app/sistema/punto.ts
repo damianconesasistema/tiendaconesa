@@ -4047,7 +4047,7 @@ footer{
   <!-- V.0.12.187 (Damián: "cuando vuelvo el próximo mes hago el pago de esa
        mercadería, siempre del costo más IVA"). -->
   <div class="card" id="ctaDeuda" style="margin-bottom:16px" hidden>
-    <div class="card-h" style="flex-wrap:wrap"><h3>Mercadería de Buenos Aires por pagar</h3><span class="sub">al costo con IVA del día que se retiró</span>
+    <div class="card-h" style="flex-wrap:wrap"><h3>Mercadería por pagar entre sucursales</h3><span class="sub">al costo con IVA del día que se retiró</span>
       <label class="ver-elim" style="margin-left:auto"><input type="checkbox" id="deVerPagos"> ver los ya pagados</label></div>
     <div id="deCuerpo"></div>
   </div>
@@ -4879,18 +4879,19 @@ function acCelda(p, d){
     atrib(cantTxt(n) + " vendidos esperando retiro (acopio): en el depósito hay " + cantTxt(((p.dep && +p.dep[d]) || 0) + n)) +
     '">+' + cantTxt(n) + ' en acopio</small>';
 }
-/* Los retiros de mercadería de Buenos Aires para Traslasierra (más abajo).
-   TF.por[cod] = {n, de:[{numero, en, cant}]}: lo que salió de Buenos Aires y
-   todavía no llegó; no cuenta en ningún depósito. TF.abiertos: los envíos en
+/* Los retiros de mercadería entre las sucursales (más abajo). TF.por[cod] =
+   {BA, TS, de:[{numero, en, cant, para}]}: lo que salió para ese depósito y
+   todavía no llegó; no cuenta en ninguno. TF.abiertos: los que siguen en
    camino o con faltante, para el aviso de arriba. */
 const TF_URL = "/sistema/transferencias";
 const TF = { por:{}, abiertos:[], puede:{}, firma:"", sinPintar:false };
-function tfEnCamino(p){ const x = p && TF.por[p.cod]; return x ? (+x.n || 0) : 0; }
-/** El "+N en camino" debajo del stock de Córdoba, en Artículos. */
+/** Lo que está en camino a ese depósito; sin decir cuál, a los dos. */
+function tfEnCamino(p, d){ const x = p && TF.por[p.cod]; return !x ? 0 : d ? (+x[d] || 0) : (+x.BA || 0) + (+x.TS || 0); }
+/** El "+N en camino" debajo del stock, en Artículos. */
 function tfCelda(p, d){
-  const n = d === "TS" ? tfEnCamino(p) : 0; if(!(n > 0)) return "";
+  const n = tfEnCamino(p, d); if(!(n > 0)) return "";
   return '<small style="display:block;color:var(--ink-2);font-weight:600;white-space:nowrap" title="' +
-    atrib(cantTxt(n) + " que ya salieron de Buenos Aires: entran en este stock cuando se reciba el envío") + '">+' + cantTxt(n) + ' en camino</small>';
+    atrib(cantTxt(n) + " que ya salieron: entran en este stock cuando se reciba el retiro") + '">+' + cantTxt(n) + ' en camino</small>';
 }
 /** El stock contesta por el depósito de la sucursal en la que se está.
     V.0.12.39: lo que hay para vender (sin lo que está en scrap). */
@@ -5384,7 +5385,7 @@ function informesEnMiSucursal(){
 function avisarVista(v){
   window.scrollTo({top:0,behavior:"instant"});
   if(PINGER.abierta && PIN_VISTAS.indexOf(v) < 0) cerrarGer();
-  pintarAvisoPagos();
+  pintarAvisoPagos(); pintarAvisoEnvios();
   const enGer = x => GERENCIA_ADENTRO.indexOf(x) >= 0;
   if((v === "caja" && VISTA_ABIERTA !== "caja") || (enGer(v) && !enGer(VISTA_ABIERTA))) informesEnMiSucursal();
   if(v==="productos"){ pintarProd(); setTimeout(() => { try{ revisarBorradorAlta().catch(() => {}); }catch(e){} }, 0); }
@@ -14308,11 +14309,11 @@ function abrirDescBanco(c, luego){
   casillas[0].focus();
 }
 
-/* V.0.12.187, la mercadería de Buenos Aires por pagar. Damián, 29/12/2026: "voy
+/* V.0.12.187, la mercadería retirada por pagar. Damián, 29/12/2026: "voy
    a la SRL y retiro X mercadería, después voy a CNC... que me diga el costo para
    que yo cuando vuelvo el próximo mes hago el pago". Sale de los retiros; el
-   pago es un pase de una caja de Traslasierra a una de la otra (reglas en
-   src/lib/punto-deuda-envios-reglas.ts). */
+   pago es un pase de una caja de la que debe a una de la otra (reglas en
+   src/lib/punto-deuda-envios-reglas.ts). V.0.12.190: entre las tres. */
 const DEU_URL = "/sistema/transferencias/deuda", DEU = { d:null, error:"", ver:false, pedido:0 };
 /* [deudaenv:ini] */
 /** Qué retiros cubre un pago de ese monto, del más viejo al más nuevo: la misma
@@ -14336,7 +14337,7 @@ async function pintarDeudaEnv(){
   if(!PLATA.d || !PLATA.d.puedeTodo){ card.hidden = true; return; }
   const este = ++DEU.pedido, d = await pedirJson("GET", DEU_URL);
   if(este !== DEU.pedido) return;
-  DEU.error = !d || d.error || !d.deudas ? (d && d.error) || "No pude leer la mercadería por pagar." : "";
+  DEU.error = !d || d.error || !Array.isArray(d.deudas) ? (d && d.error) || "No pude leer la mercadería por pagar." : "";
   if(!DEU.error) DEU.d = d.deudas;
   dibujarDeudaEnv();
 }
@@ -14344,42 +14345,41 @@ function dibujarDeudaEnv(){
   const card = document.getElementById("ctaDeuda"), caja = document.getElementById("deCuerpo");
   card.hidden = false;
   if(DEU.error || !DEU.d){ caja.innerHTML = '<p class="nota" style="padding:12px 14px;margin:0">' + txt(DEU.error || "Buscando…") + '</p>'; return; }
-  // En Traslasierra, lo que debe a cada una; en las otras, lo que le deben a esa.
-  const cuales = CTA.suc === "tsl" ? ["srl", "cnc"] : [CTA.suc];
-  caja.innerHTML = cuales.map(s => {
-    const x = DEU.d[s]; if(!x) return "";
-    const n = txt(sucDe(s).n), filas = x.remitos.filter(r => DEU.ver || r.debe > 0), sin = x.remitos.filter(r => r.debe > 0).reduce((a, r) => a + r.sinCosto, 0);
-    return '<div class="de-suc"><div class="de-cab"><div><b>' + (CTA.suc === "tsl" ? 'Se le debe a ' + n : 'Traslasierra le debe a ' + n) + '</b>' +
+  // Primero lo que debe la sucursal en la que se está; después lo que le deben.
+  const cuales = DEU.d.filter(x => x.deudor === CTA.suc).concat(DEU.d.filter(x => x.sucursal === CTA.suc));
+  if(!cuales.length){ caja.innerHTML = '<p class="nota" style="padding:12px 14px;margin:0">No hay retiros anotados. Se anotan en Comprobantes → Retiros de mercadería.</p>'; return; }
+  caja.innerHTML = cuales.map(x => {
+    const n = txt(sucDe(x.sucursal).n), filas = x.remitos.filter(r => DEU.ver || r.debe > 0), sin = x.remitos.filter(r => r.debe > 0).reduce((a, r) => a + r.sinCosto, 0);
+    return '<div class="de-suc"><div class="de-cab"><div><b>' + (x.deudor === CTA.suc ? 'Se le debe a ' + n : txt(sucDe(x.deudor).n) + ' le debe a ' + n) + '</b>' +
         (x.aFavor > 0 ? '<small>Se pagó de más ' + fmt2(x.aFavor) + ': queda a cuenta de los próximos retiros.</small>' : '') +
         (sin ? '<small style="color:var(--warn)">' + (sin === 1 ? 'Hay 1 artículo sin costo: no suma.' : 'Hay ' + sin + ' artículos sin costo: no suman.') + '</small>' : '') + '</div>' +
       '<span class="de-monto">' + fmt2(x.debe) + '</span>' +
-      (x.debe > 0 ? '<button class="b1" type="button" data-de-pagar="' + s + '" style="padding:7px 18px">Pagar</button>' : '') + '</div>' +
+      (x.debe > 0 ? '<button class="b1" type="button" data-de-pagar="' + DEU.d.indexOf(x) + '" style="padding:7px 18px">Pagar</button>' : '') + '</div>' +
       (filas.length ? '<div class="tabla-wrap"><table class="densa"><thead><tr><th>Fecha</th><th>Remito</th><th>Quién retiró</th><th class="r">Al costo con IVA</th><th class="r">Pagado</th><th class="r">Falta pagar</th></tr></thead><tbody>' +
         filas.map(r => '<tr><td class="num">' + fechaAR(r.creadoEn) + '</td><td>' +
           (tfVe() ? '<button class="b3" type="button" data-tf-abrir="' + atrib(r.id) + '" title="Ver qué se retiró" style="padding:3px 10px;white-space:nowrap">' + tfNro(r.numero) + '</button>' : '<b>' + tfNro(r.numero) + '</b>') +
           '</td><td>' + txt(r.lleva) + '</td><td class="r num">' + fmt2(r.total) + '</td><td class="r num">' + (r.pagado > 0 ? fmt2(r.pagado) : "—") + '</td>' +
           '<td class="r num" style="font-weight:700">' + (r.debe > 0 ? fmt2(r.debe) : '<span class="pill p-ok">pagado</span>') + '</td></tr>').join("") + '</tbody></table></div>'
-        : '<p class="nota" style="padding:0 14px 12px;margin:0">' + (x.remitos.length ? 'Está todo pagado.' : 'No hay retiros anotados. Se anotan en Comprobantes → Retiros de mercadería.') + '</p>') +
+        : '<p class="nota" style="padding:0 14px 12px;margin:0">Está todo pagado.</p>') +
       (x.pagos.length ? '<p class="nota" style="padding:8px 14px 12px;margin:0">Últimos pagos: ' + x.pagos.slice(0, 3).map(p => fechaAR(p.fecha) + ' <b>' + fmt2(p.monto) + '</b> (entró en ' + txt(p.cuenta) + ')').join(" · ") +
         '. Para deshacer uno, anulalo abajo, en Movimientos.</p>' : '') + '</div>';
   }).join("");
 }
 document.getElementById("deVerPagos").addEventListener("change", e => { DEU.ver = e.target.checked; if(DEU.d) dibujarDeudaEnv(); });
-document.getElementById("deCuerpo").addEventListener("click", e => { const b = e.target.closest("[data-de-pagar]"); if(b) abrirPagoDeuda(b.dataset.dePagar); });
-function abrirPagoDeuda(s){
-  const x = DEU.d && DEU.d[s];
+document.getElementById("deCuerpo").addEventListener("click", e => { const b = e.target.closest("[data-de-pagar]"); if(b) abrirPagoDeuda(DEU.d && DEU.d[+b.dataset.dePagar]); });
+function abrirPagoDeuda(x){
   if(!x || !(x.debe > 0) || !PLATA.d || document.getElementById("depFondo")) return;
-  const n = sucDe(s).n, idL = acIdLocal();
+  const s = x.sucursal, n = sucDe(s).n, nd = sucDe(x.deudor).n, idL = acIdLocal();
   const cajas = suc => PLATA.d.cuentas.filter(c => c.activa && c.sucursal === suc).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  const de = cajas("tsl"), a = cajas(s);
-  if(!de.length || !a.length){ toast("Falta una caja en " + (de.length ? n : "TRASLASIERRA") + ": cargala en Cuentas."); return; }
+  const de = cajas(x.deudor), a = cajas(s);
+  if(!de.length || !a.length){ toast("Falta una caja en " + (de.length ? n : nd) + ": cargala en Cuentas."); return; }
   const ops = cs => (cs.length > 1 ? '<option value="">Elegí…</option>' : '') + cs.map(c => '<option value="' + atrib(c.id) + '">' + txt(c.nombre) + '</option>').join("");
   document.body.insertAdjacentHTML("beforeend",
     '<div id="depFondo" class="envio" style="z-index:2000"><div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="depTit">' +
     '<div class="envio-h"><h3 id="depTit">Pagarle a ' + txt(n) + '</h3><button type="button" id="depX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
     '<div class="mov-cuerpo"><p class="nota" style="margin:0 0 12px;padding:0">Se le deben <b>' + fmt2(x.debe) + '</b> de mercadería. Podés pagar todo o una parte.</p>' +
     '<div class="mov-form" style="align-items:end">' +
-      '<label>Sale de (Traslasierra)<select id="depDe">' + ops(de) + '</select></label>' +
+      '<label>Sale de (' + txt(nd) + ')<select id="depDe">' + ops(de) + '</select></label>' +
       '<label>Entra en (' + txt(n) + ')<select id="depA">' + ops(a) + '</select></label>' +
       '<label>Cuánto pagás<input id="depMonto" type="text" inputmode="decimal" autocomplete="off" value="' + num2(x.debe) + '"></label>' +
       '<label>Detalle<input id="depNota" type="text" maxlength="100" autocomplete="off" placeholder="Opcional"></label></div>' +
@@ -14406,7 +14406,7 @@ function abrirPagoDeuda(s){
     if(!g("depA").value){ msg.textContent = "Elegí a qué caja entra la plata."; g("depA").focus(); return; }
     if(!(m > 0) || m > x.debe + 0.004){ msg.textContent = "Revisá el monto: hasta " + fmt2(x.debe) + "."; g("depMonto").focus(); return; }
     g("depSi").disabled = true; msg.textContent = "Guardando…";
-    const { d, red } = await pedirSrv(DEU_URL, { accion:"pagar", idLocal:idL, de:s, monto:m, cuentaId:g("depDe").value, cuentaDestinoId:g("depA").value, nota:g("depNota").value });
+    const { d, red } = await pedirSrv(DEU_URL, { accion:"pagar", idLocal:idL, de:s, deudor:x.deudor, monto:m, cuentaId:g("depDe").value, cuentaDestinoId:g("depA").value, nota:g("depNota").value });
     if(!g("depSi")) return;
     g("depSi").disabled = false;
     if(!d || d.error){ msg.textContent = red
@@ -22528,10 +22528,10 @@ function cxRevisarPunto(m){
       // V.0.12.95: el stock es lo que hay para vender; lo del acopio ya salió.
       if(d["stock" + dep] !== undefined && acopioDe(p, dep) > 0)
         r.avisos.push("tiene " + cantTxt(acopioDe(p, dep)) + " en acopio en " + nombreDep(dep) + ": el stock es lo que hay para vender, no sumes lo que está en acopio");
-      // Lo que está en camino a Córdoba no cuenta en ningún depósito.
+      // Lo que está en camino no cuenta en ningún depósito.
       if(d["stock" + dep] !== undefined && tfEnCamino(p) > 0)
-        r.avisos.push("tiene " + cantTxt(tfEnCamino(p)) + " en camino a Córdoba: " +
-          (dep === "TS" ? "se suman solos al recibir el envío, no los sumes" : "ya salieron del stock de Buenos Aires, no los sumes"));
+        r.avisos.push("tiene " + cantTxt(tfEnCamino(p)) + " en camino en un retiro: " +
+          (tfEnCamino(p, dep) > 0 ? "se suman solos al recibirlo, no los sumes" : "ya salieron de este stock, no los sumes"));
     }
     if(col.mba >= 0 || col.mts >= 0){
       const h = minimoDe(a);
@@ -28643,7 +28643,7 @@ function ponerCabCp(ac){
   if(tr.dataset.modo === modo) return;
   tr.dataset.modo = modo;
   tr.innerHTML = modo === "envios"
-    ? '<th>Salió</th><th>Retiro</th><th>De dónde y quién</th><th>Artículos</th><th class="r">Al costo</th><th></th>'
+    ? '<th>Salió</th><th>Retiro</th><th>De dónde a dónde</th><th>Artículos</th><th class="r">Al costo</th><th></th>'
     : ac
     ? '<th>Desde</th><th>Acopio</th><th>Cliente</th><th>Falta retirar</th><th class="r">Unid.</th><th></th>'
     : '<th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th></th>';
@@ -29057,12 +29057,13 @@ function abrirAnularAcopio(a){
   fondo.querySelector("#acMot").focus();
 }
 
-/* ======================================= LOS ENVÍOS A CÓRDOBA
+/* ======================================= LOS RETIROS ENTRE SUCURSALES
    Damián, 12/12/2026: "necesito armar una tranferencia de depositos de
    mercaderia", "es cuando se pasa mercaderia de buenos aires a cordoba",
-   "internamente al valor de costo mas iva". Buenos Aires arma el envío (baja
-   su stock y sale el remito interno), Córdoba dice qué llegó (sube el suyo) y
-   lo que falta queda a la vista hasta que alguien diga qué pasó
+   "internamente al valor de costo mas iva". Baja el stock de donde sale; el de
+   la que se la lleva sube recién cuando dice qué llegó, y lo que falta queda a
+   la vista hasta que alguien diga qué pasó.
+   V.0.12.190, 29/12/2026: "tiene que ser entre las tres sucursales"
    (docs/superpowers/specs/2026-12-12-transferencia-design.md, servidor en
    src/app/sistema/transferencias/route.ts). TF está arriba, con el acopio. */
 /* [envios:ini] Las cuentas, iguales a las de src/lib/punto-transferencia-
@@ -29082,11 +29083,11 @@ function tfTotal(ren){
   const c2 = n => Math.round((+n || 0) * 100) / 100;
   return c2((ren || []).reduce((s, r) => s + c2((+r.cant || 0) * (+r.costo || 0)), 0));
 }
-/** Si en Buenos Aires no alcanza se avisa, pero se puede mandar igual. */
-function tfAvisoStock(hay, cant){
+/** Si donde sale no alcanza se avisa, pero se puede retirar igual. */
+function tfAvisoStock(hay, cant, donde){
   const h = +hay || 0, f = tfR3((+cant || 0) - h);
   if(!(f > 0)) return "";
-  return h > 0 ? "En Buenos Aires hay " + cantTxt(h) + ": faltan " + cantTxt(f) + "." : "No hay en Buenos Aires según Punto.";
+  return h > 0 ? "En " + donde + " hay " + cantTxt(h) + ": faltan " + cantTxt(f) + "." : "No hay en " + donde + " según Punto.";
 }
 /** Las piezas de un código, o null si va él mismo: la misma regla que baja el
     stock en el servidor (piezasDe, src/lib/punto-acopio-reglas.ts): las del
@@ -29103,7 +29104,7 @@ function tfPiezas(cod, artDe){
 /** V.0.12.102: cada renglón puede alcanzar por su cuenta y juntos no: el
     artículo suelto y los combos que lo llevan salen del mismo stock. Uno por
     renglón: "" o el aviso. piezasDe(cod): las del combo, o null. */
-function tfJuntos(ren, piezasDe, hayDe){
+function tfJuntos(ren, piezasDe, hayDe, donde){
   const usos = {};
   (ren || []).forEach((r, i) => {
     const c = +r.cant || 0; if(!(c > 0)) return;
@@ -29116,7 +29117,7 @@ function tfJuntos(ren, piezasDe, hayDe){
   for(const cod of Object.keys(usos)){
     const u = usos[cod], hay = +hayDe(cod) || 0;
     if(u.de.length < 2 || !(tfR3(u.n - hay) > 0)) continue;
-    for(const i of u.de) if(!out[i]) out[i] = "Sumando los " + u.de.length + " renglones que llevan " + cod + ", salen " + cantTxt(u.n) + " y en Buenos Aires hay " + cantTxt(hay) + ".";
+    for(const i of u.de) if(!out[i]) out[i] = "Sumando los " + u.de.length + " renglones que llevan " + cod + ", salen " + cantTxt(u.n) + " y en " + donde + " hay " + cantTxt(hay) + ".";
   }
   return out;
 }
@@ -29135,23 +29136,30 @@ function tfLlegada(ren, valores){
   }
   return { llego };
 }
+const TF_SUCS = ["srl", "cnc", "tsl"];
+/** Quién se la puede llevar: las otras dos. Con algunas sucursales nada más
+    (suyas), una de las dos tiene que ser suya: igual que en el servidor. */
+function tfParas(de, suyas){
+  return TF_SUCS.filter(x => de && x !== de && (!suyas || suyas.indexOf(de) >= 0 || suyas.indexOf(x) >= 0));
+}
 /** El retiro a medio armar que quedó en esta compu, o null. */
 function tfBorradorLeido(t){
   let b = null; try{ b = JSON.parse(t); }catch(e){ return null; }
   if(!b || typeof b !== "object" || typeof b.idLocal !== "string" || !Array.isArray(b.ren)) return null;
   const s = x => typeof x === "string" ? x : "";
   return { idLocal: b.idLocal, ren: b.ren.filter(r => r && typeof r.cod === "string" && r.cod).map(r => ({ cod: r.cod, cant: typeof r.cant === "number" && r.cant > 0 ? r.cant : 0 })),
-    de: b.de === "srl" || b.de === "cnc" ? b.de : "", lleva: s(b.lleva), patente: s(b.patente), nota: s(b.nota) };
+    de: TF_SUCS.indexOf(b.de) >= 0 ? b.de : "", para: TF_SUCS.indexOf(b.para) >= 0 && b.para !== b.de ? b.para : "", lleva: s(b.lleva), patente: s(b.patente), nota: s(b.nota) };
 }
 function tfNro(n){ return "TR-" + String(+n || 0).padStart(8, "0"); }
-const TF_QUE = { llego:"llegó después", vuelve:"volvió a Buenos Aires", perdido:"se perdió o se rompió" };
-/** Lo que se dice después de confirmar. salio: lo cargado es ese retiro y está
-    en camino. Si no (la marca ya estaba usada: se había cortado la respuesta y
+/** Qué pasó con lo que faltó del retiro e. */
+function tfQue(e, que){ return que === "vuelve" ? "volvió a " + sucDe(e.sucursal).n : que === "llego" ? "llegó después" : "se perdió o se rompió"; }
+/** Lo que se dice después de confirmar. salio: lo cargado es ese retiro, y
+    está en camino, o cerrado si comparten el depósito (directo). Si no (la marca ya estaba usada: se había cortado la respuesta y
     cerraron la ventana), no se movió nada: lo cargado sigue en el borrador. */
 function tfTrasEnviar(d){
   const e = d.envio, n = tfNro(e.numero);
-  if(!d.yaEstaba || (!d.distinto && e.estado === "camino"))
-    return { salio:true, aviso:"", toast:(d.yaEstaba ? "Ya estaba guardado: " : "Listo: ") + n + " está en camino. Sale el remito para que viaje con la mercadería." };
+  if(!d.yaEstaba || (!d.distinto && (e.estado === "camino" || (e.directo && e.estado === "recibido"))))
+    return { salio:true, aviso:"", toast:(d.yaEstaba ? "Ya estaba guardado: " : "Listo: ") + n + (e.directo ? " quedó anotado para " + sucDe(e.para).n : " está en camino") + ". Sale el remito para que viaje con la mercadería." };
   const hoy = { recibido:"recibido", faltante:"recibido con faltante", anulado:"anulado" }[e.estado];
   return { salio:false, toast:"Ahora no se envió nada: " + n + " ya estaba guardado de antes.",
     aviso: n + " ya se había guardado antes, cuando se cortó la respuesta" + (hoy ? ", y hoy está " + hoy : "") + (d.distinto ? ", y no es igual a lo último que cargaste" : "") +
@@ -29161,8 +29169,8 @@ function tfTrasEnviar(d){
     reintento, puede no ser lo que se eligió ahora. */
 function tfTrasResolver(d, idLocal){
   const r = ((d.envio || {}).resoluciones || []).find(x => x.idLocal === idLocal); if(!r) return "Guardado.";
-  return (d.yaEstaba ? "Ya había quedado guardado antes: " : "Guardado: ") + cantTxt(r.cant) + " × " + r.cod + " " + TF_QUE[r.que] +
-    (r.que === "llego" ? " (está en el stock de Córdoba)" : r.que === "perdido" ? " (no vuelve a ningún stock)" : "") + "." + (d.yaEstaba ? " Ahora no se cambió nada." : "");
+  return (d.yaEstaba ? "Ya había quedado guardado antes: " : "Guardado: ") + cantTxt(r.cant) + " × " + r.cod + " " + tfQue(d.envio, r.que) +
+    (r.que === "llego" ? " (está en el stock de " + sucDe(d.envio.para).n + ")" : r.que === "perdido" ? " (no vuelve a ningún stock)" : "") + "." + (d.yaEstaba ? " Ahora no se cambió nada." : "");
 }
 /** Busca como en Artículos: todas las palabras, en cualquier orden; el código
     justo va primero. textoDe(p): donde se busca, ya sin acentos. */
@@ -29208,15 +29216,16 @@ function tfTrasCambio(){
   try{ if(vistaActual() === "comprobantes" && document.getElementById("cpTipo").value === "envios") cargarEnviosCp("ya"); }catch(e){}
 }
 
-/* El aviso de arriba: al que trabaja en Traslasierra, lo que viene en camino;
-   a Gerencia, lo que faltó. La X lo oculta por hoy (o hasta que haya otro). */
+/* El aviso de arriba: en la sucursal a la que va, lo que viene en camino; a
+   Gerencia, lo que faltó. Solo lo de la sucursal en la que se está. La X lo oculta por hoy (o hasta que haya otro). */
 const TF_AVISO_KEY = "punto.envios.avisoCerrado";
 function pintarAvisoEnvios(){
   const b = document.getElementById("tfAviso"); if(!b) return;
   let cam = [], fal = [];
   try{
-    if(tfVe() && puedeSuc("tsl")) cam = TF.abiertos.filter(x => x.estado === "camino");
-    if(tfVe() && puede("gerencia")) fal = TF.abiertos.filter(x => x.estado === "faltante");
+    const aca = sucDeTrabajo(), va = x => puedeSuc(x) && (!aca || x === aca);
+    if(tfVe()) cam = TF.abiertos.filter(x => x.estado === "camino" && va(x.para));
+    if(tfVe() && puede("gerencia")) fal = TF.abiertos.filter(x => x.estado === "faltante" && (va(x.para) || va(x.sucursal)));
   }catch(e){}
   if(!cam.length && !fal.length){ b.hidden = true; return; }
   const clave = hoyLocal() + "|" + cam.map(x => x.numero).join(",") + "|" + fal.map(x => x.numero + ":" + x.falta).join(",");
@@ -29226,10 +29235,10 @@ function pintarAvisoEnvios(){
   const bt = (x, t) => ' <button class="b2" type="button" data-tf-abrir="' + atrib(x.id) + '" style="padding:4px 12px">' + txt(tfNro(x.numero) + " · " + t) + '</button>';
   const sumaF = tfR3(fal.reduce((s, x) => s + (+x.falta || 0), 0));
   b.innerHTML = '<span>' +
-    (cam.length ? '<b>' + (cam.length === 1 ? 'Hay 1 retiro en camino' : 'Hay ' + cam.length + ' retiros en camino') + ' desde Buenos Aires.</b> Cuando ' +
+    (cam.length ? '<b>' + (cam.length === 1 ? 'Hay 1 retiro en camino' : 'Hay ' + cam.length + ' retiros en camino') + '.</b> Cuando ' +
       (cam.length === 1 ? 'llegue, abrilo' : 'lleguen, abrilos') + ' y tocá «Llegó todo».' + cam.slice(0, 4).map(x => bt(x, tfUn(x.unidades))).join("") : '') +
     (cam.length && fal.length ? '<br>' : '') +
-    (fal.length ? '<b>' + (sumaF === 1 ? 'Falta 1 unidad' : 'Faltan ' + cantTxt(sumaF) + ' unidades') + '</b> de lo que se retiró de Buenos Aires.' +
+    (fal.length ? '<b>' + (sumaF === 1 ? 'Falta 1 unidad' : 'Faltan ' + cantTxt(sumaF) + ' unidades') + '</b> de lo que se retiró.' +
       fal.slice(0, 4).map(x => bt(x, x.falta === 1 ? "falta 1" : "faltan " + cantTxt(x.falta))).join("") : '') + '</span>' +
     (puede("comprobantes") ? '<button class="b1 pg-ir" type="button" data-tf-ir>Ver todos</button>' : '') +
     '<button class="pg-x" type="button" data-tf-cerrar aria-label="Ocultar el aviso" title="Ocultar por hoy">×</button>';
@@ -29254,8 +29263,8 @@ function pintarEnvioFicha(p){
   const caja = document.getElementById("aEnvioCaja"); if(!caja) return;
   const x = p && TF.por[p.cod], de = (x && x.de) || [];
   caja.hidden = !de.length; if(!de.length) return;
-  document.getElementById("aEnvioInfo").innerHTML = "<b>En camino a Córdoba: " + cantTxt(x.n) +
-    ".</b> Ya salió del stock de Buenos Aires y entra en el de Córdoba cuando lo reciban.";
+  document.getElementById("aEnvioInfo").innerHTML = "<b>En camino: " + ["BA", "TS"].filter(d => +x[d] > 0).map(d => cantTxt(x[d]) + " a " + nombreDep(d)).join(" y ") +
+    ".</b> Ya salió de un stock y entra en el otro cuando lo reciban.";
   document.getElementById("aEnvioDe").innerHTML = de.map(v => {
     const t = tfNro(v.numero) + " · salió el " + fechaAR(v.en) + " · " + cantTxt(v.cant);
     const ab = TF.abiertos.find(y => y.numero === v.numero);
@@ -29263,7 +29272,7 @@ function pintarEnvioFicha(p){
   }).join("");
 }
 
-/* ---- Comprobantes → Retiros a Córdoba */
+/* ---- Comprobantes → Retiros de mercadería */
 async function cargarEnviosCp(silencioso){
   // El refresco es cada 15 segundos: acá alcanza con uno por minuto.
   if(silencioso === true && Date.now() - (CP.enviosEn || 0) < 60e3) return;
@@ -29299,21 +29308,21 @@ function pintarListaEnviosCp(){
   const toks = plano(document.getElementById("cpBusca").value).split(/\\s+/).filter(Boolean);
   const lista = todos.filter(x => ver === "todos" || x.estado === ver).filter(x => {
     if(!toks.length) return true;
-    const t = plano(tfNro(x.numero) + " " + sucDe(x.sucursal).n + " " + x.lleva + " " + x.patente + " " + x.nombre + " " + x.usuario + " " + x.nota + " " +
+    const t = plano(tfNro(x.numero) + " " + sucDe(x.sucursal).n + " " + sucDe(x.para).n + " " + x.lleva + " " + x.patente + " " + x.nombre + " " + x.usuario + " " + x.nota + " " +
       (x.renglones || []).map(r => r.cod + " " + r.fab + " " + r.tit).join(" "));
     return toks.every(k => t.indexOf(k) >= 0);
   });
-  cuenta.textContent = "De Buenos Aires a Traslasierra · " + lista.length + (lista.length === 1 ? " retiro" : " retiros") + " · los últimos 6 meses y lo que sigue abierto";
+  cuenta.textContent = lista.length + (lista.length === 1 ? " retiro" : " retiros") + " · los últimos 6 meses y lo que sigue abierto";
   const fila = x => {
     const bt = (acc, t, cl, ti) => '<button class="' + cl + '" type="button" data-tf-acc="' + acc + '" data-id="' + atrib(x.id) + '"' + (ti ? ' title="' + atrib(ti) + '"' : '') + '>' + t + '</button>';
     return '<tr class="cp-fila" data-tf-fila="' + atrib(x.id) + '">' +
       '<td class="num" style="font-size:12.5px">' + fechaAR(x.creadoEn) + '<small>' + horaAR(x.creadoEn) + '</small></td>' +
-      '<td><b>' + tfNro(x.numero) + '</b> ' + tfPill(x) + '<small>' + (x.estado === "camino" ? 'salió ' + acHace(x.creadoEn) : x.estado === "anulado" ? txt(x.motivoAnula || "") : 'recibido el ' + fechaAR(x.recibidoEn)) + '</small></td>' +
-      '<td><b>' + txt(sucDe(x.sucursal).n) + '</b><small>lo retiró ' + txt(x.lleva) + (x.patente ? ' · ' + txt(x.patente) : '') + '</small></td>' +
+      '<td><b>' + tfNro(x.numero) + '</b> ' + tfPill(x) + '<small>' + (x.estado === "camino" ? 'salió ' + acHace(x.creadoEn) : x.estado === "anulado" ? txt(x.motivoAnula || "") : (x.directo ? 'cerrado el ' : 'recibido el ') + fechaAR(x.recibidoEn)) + '</small></td>' +
+      '<td><b>' + txt(sucDe(x.sucursal).n) + ' → ' + txt(sucDe(x.para).n) + '</b><small>se la llevó ' + txt(x.lleva) + (x.patente ? ' · ' + txt(x.patente) : '') + '</small></td>' +
       '<td>' + txt(tfQueLleva(x, 2)) + '<small>armó ' + txt(x.nombre || x.usuario) + '</small></td>' +
       '<td class="r" style="font-weight:600">' + fmt2(x.total) + '<small>' + tfUn(x.unidades) + '</small></td>' +
       '<td class="r cp-acc">' +
-        (x.estado === "camino" ? bt("ver", "Recibir", "b1", "Decir qué llegó a Córdoba") : x.estado === "faltante" ? bt("ver", "Resolver", "b1", "Decir qué pasó con lo que faltó") : bt("ver", "Ver", "b2")) +
+        (x.estado === "camino" && puedeSuc(x.para) ? bt("ver", "Recibir", "b1", "Decir qué llegó") : x.estado === "faltante" ? bt("ver", "Resolver", "b1", "Decir qué pasó con lo que faltó") : bt("ver", "Ver", "b2")) +
         bt("remito", "Remito", "b2", "Imprime el remito interno") +
       '</td></tr>';
   };
@@ -29380,20 +29389,27 @@ async function tfGuardar(v, boton, cuerpo){
   return d;
 }
 
-/* ---- armar: sale de Buenos Aires */
+/* ---- armar: sale de una y se la lleva otra */
 const tfClaveBorrador = () => "punto.envio.borrador." + soyYo();
 function tfArmar(){
   if(!tfVe()){ toast("Tu usuario no tiene «Retiros de mercadería» (se tilda en Usuarios)."); return; }
-  // V.0.12.187: de quién se retira. Si estás parado en una de las dos, esa.
-  const deHay = ((TF.puede && TF.puede.de) || ["srl", "cnc"]).filter(x => x === "srl" || x === "cnc");
-  const deAca = deHay.length === 1 ? deHay[0] : deHay.find(x => x === sucDeTrabajo()) || "";
-  const nuevo = () => ({ idLocal: acIdLocal(), ren:[], de: deAca, lleva:"", patente:"", nota:"" });
+  // V.0.12.190: de cuál sale y cuál se la lleva. Parado en CONESA SRL o en
+  // SANITARIOS CNC, sale de esa; en Traslasierra se elige.
+  const suyas = Array.isArray(TF.puede && TF.puede.suyas) ? TF.puede.suyas : null, aca = sucDeTrabajo();
+  const deHay = TF_SUCS.filter(x => tfParas(x, suyas).length), deAca = aca && aca !== "tsl" && deHay.indexOf(aca) >= 0 ? aca : "";
+  // Para quién, si no se eligió: la sucursal en la que se está; si no, Traslasierra.
+  const paraDe = de => { const l = tfParas(de, suyas); return l.length === 1 ? l[0] : l.indexOf(aca) >= 0 ? aca : l.indexOf("tsl") >= 0 ? "tsl" : ""; };
+  const nuevo = () => ({ idLocal: acIdLocal(), ren:[], de: deAca, para: paraDe(deAca), lleva:"", patente:"", nota:"" });
   let guardado = null; try{ guardado = tfBorradorLeido(localStorage.getItem(tfClaveBorrador())); }catch(e){}
   let ed = guardado || nuevo();
   if(deHay.indexOf(ed.de) < 0) ed.de = deAca;
+  if(tfParas(ed.de, suyas).indexOf(ed.para) < 0) ed.para = paraDe(ed.de);
+  const dep = () => ed.de ? sucDe(ed.de).dep : "BA", mismo = () => !!ed.para && sucDe(ed.para).dep === dep();
   const v = tfVentana("tfArma", "Retiro de mercadería",
-    '<p class="envio-n">Lo que te llevás de Buenos Aires para Traslasierra. Va al <b>costo con IVA</b> y queda anotado para pagarlo después. Es un movimiento interno: no pasa por ARCA.</p>' +
-    '<div class="envio-link"><label>De dónde la retirás *</label><div class="solapas" id="tfDe" role="group" aria-label="De dónde la retirás" style="margin:0"></div></div>' +
+    '<p class="envio-n">Mercadería que pasa de una sucursal a otra. Va al <b>costo con IVA</b> y queda anotado lo que le debe la que se la lleva. Es un movimiento interno: no pasa por ARCA.</p>' +
+    '<div class="envio-link"><label>De dónde sale *</label><div class="solapas" id="tfDe" role="group" aria-label="De dónde sale" style="margin:0;flex-wrap:wrap;overflow:visible"></div></div>' +
+    '<div class="envio-link" id="tfParaCaja"><label>Quién se la lleva *</label><div class="solapas" id="tfPara" role="group" aria-label="Quién se la lleva" style="margin:0;flex-wrap:wrap;overflow:visible"></div></div>' +
+    '<p class="nota" id="tfStockN" style="margin:10px 2px 4px"></p>' +
     '<div class="envio-link tf-busca"><label for="tfArt">Artículos *</label><div style="position:relative">' +
       '<input id="tfArt" type="text" placeholder="Nombre, código o código de barras" autocomplete="off" spellcheck="false">' +
       '<div class="combo-res" id="tfRes" hidden></div></div></div>' +
@@ -29405,7 +29421,17 @@ function tfArmar(){
     '</div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-tf-no>Seguir después</button><button class="b3" type="button" id="tfVaciar">Vaciar</button>' +
       '<button class="b1" type="button" id="tfOk">Confirmar el retiro</button></div>');
-  const pintarDe = () => { $("#tfDe").innerHTML = deHay.map(x => '<button type="button" data-tf-de="' + x + '" aria-pressed="' + (ed.de === x) + '">' + txt(sucDe(x).n) + '</button>').join(""); };
+  const pintarDe = () => {
+    const bt = (at, x, si, t) => '<button type="button" ' + at + '="' + x + '" aria-pressed="' + si + '">' + txt(t) + '</button>';
+    $("#tfDe").innerHTML = deHay.map(x => bt("data-tf-de", x, ed.de === x, sucDe(x).n)).join("");
+    $("#tfParaCaja").hidden = !ed.de;
+    $("#tfPara").innerHTML = tfParas(ed.de, suyas).map(x => bt("data-tf-para", x, ed.para === x, sucDe(x).n)).join("");
+    $("#tfStockN").hidden = !ed.para;
+    if(!ed.para) return;
+    const n = sucDe(ed.para).n;
+    $("#tfStockN").textContent = mismo() ? sucDe(ed.de).n + " y " + n + " comparten el depósito: el stock no cambia. Queda anotado lo que se debe."
+      : "Sale del stock de " + sucDe(ed.de).n + " y queda en camino. Entra en el de " + n + " cuando allá confirmen que llegó.";
+  };
   const $ = v.$, q = $("#tfArt"), res = $("#tfRes");
   // Lo cargado queda en esta compu (sin los costos) hasta confirmar: cerrar
   // sin querer, o un corte, no lo pierde. Con su marca: si se había guardado y
@@ -29414,16 +29440,16 @@ function tfArmar(){
   const conCosto = () => ed.ren.map(r => { const p = prod(r.cod); return { cod:r.cod, cant:r.cant, costo: p ? cent(p.costo) : 0 }; });
   const cuentas = () => {
     const cc = conCosto();
-    const juntos = tfJuntos(ed.ren, c => tfPiezas(c, x => { const a = prod(x); return a && !a.aMano ? a : null; }), c => paraVenderDe(prod(c), "BA"));
+    const juntos = tfJuntos(ed.ren, c => tfPiezas(c, x => { const a = prod(x); return a && !a.aMano ? a : null; }), c => paraVenderDe(prod(c), dep()), nombreDep(dep()));
     for(const f of v.f.querySelectorAll("[data-tf-i]")){
       const i = +f.dataset.tfI, r = ed.ren[i], p = r && prod(r.cod); if(!r) continue;
-      const hay = p ? paraVenderDe(p, "BA") : 0, ya = tfEnCamino(p), ojo = p ? tfAvisoStock(hay, r.cant) || juntos[i] : "Ya no está en Artículos: sacalo del retiro.";
-      f.querySelector(".tf-info").innerHTML = (p ? 'Buenos Aires: ' + cantTxt(hay) + (veDep("TS") ? ' · Córdoba: ' + cantTxt(paraVenderDe(p, "TS")) : '') +
+      const hay = p ? paraVenderDe(p, dep()) : 0, ya = tfEnCamino(p), ojo = p ? tfAvisoStock(hay, r.cant, nombreDep(dep())) || juntos[i] : "Ya no está en Artículos: sacalo del retiro.";
+      f.querySelector(".tf-info").innerHTML = (p ? ["BA", "TS"].filter(d => d === dep() || veDep(d)).map(d => nombreDep(d) + ': ' + cantTxt(paraVenderDe(p, d))).join(" · ") +
         (ya > 0 ? ' · <b>' + cantTxt(ya) + ' ya en camino</b>' : '') + ' · ' + (cc[i].costo > 0 ? fmt2(cc[i].costo) + ' c/u' : 'sin costo') : '') + (ojo ? ' <b class="tf-ojo">' + txt(ojo) + '</b>' : '');
       f.querySelector(".tf-plata").textContent = cc[i].costo > 0 ? fmt2(cent(r.cant * cc[i].costo)) : "—";
     }
     $("#tfTot").innerHTML = ed.ren.length ? '<span>' + ed.ren.length + (ed.ren.length === 1 ? ' artículo' : ' artículos') + ' · ' + tfUn(tfUnidades(cc)) + '</span><b>Total al costo con IVA ' + fmt2(tfTotal(cc)) + '</b>' +
-      (ed.de && tfTotal(cc) > 0 ? '<small style="flex-basis:100%;text-align:right;color:var(--ink-2)">Queda anotado para pagarle a ' + txt(sucDe(ed.de).n) + '</small>' : '') : '';
+      (ed.de && ed.para && tfTotal(cc) > 0 ? '<small style="flex-basis:100%;text-align:right;color:var(--ink-2)">' + txt(sucDe(ed.para).n) + ' se lo queda debiendo a ' + txt(sucDe(ed.de).n) + '</small>' : '') : '';
     $("#tfVaciar").hidden = !(ed.ren.length || ed.lleva || ed.patente || ed.nota);
   };
   const pintar = () => {
@@ -29452,7 +29478,7 @@ function tfArmar(){
     if(t.length < 2){ cerrarRes(); return; }
     const todos = tfBuscar(PRODUCTOS.filter(x => x && !x.aMano), t, x => textoBuscaArt(x) + " " + plano(x.cod) + " " + plano(x.codProv || ""));
     hits = todos.slice(0, 12);
-    res.innerHTML = hits.length ? hits.map((x, i) => '<button type="button" data-tf-hit="' + i + '">' + txt(x.cod + " · " + x.tit) + ' <small>hay ' + cantTxt(paraVenderDe(x, "BA")) + '</small></button>').join("") +
+    res.innerHTML = hits.length ? hits.map((x, i) => '<button type="button" data-tf-hit="' + i + '">' + txt(x.cod + " · " + x.tit) + ' <small>hay ' + cantTxt(paraVenderDe(x, dep())) + '</small></button>').join("") +
         (todos.length > 12 ? '<div class="vacio">Hay ' + (todos.length - 12) + ' más: escribí otra palabra para achicar.</div>' : '')
       : '<div class="vacio">No encontré ese artículo.</div>';
     res.hidden = false;
@@ -29479,12 +29505,14 @@ function tfArmar(){
   v.f.addEventListener("keydown", e => { if(e.key === "Enter" && e.target.matches("[data-tf-c]")){ e.preventDefault(); e.stopPropagation(); q.focus(); } });
   v.f.addEventListener("click", async e => {
     if(v.guardando) return;
-    const de = e.target.closest("[data-tf-de]"); if(de){ ed.de = de.dataset.tfDe; guardar(); pintarDe(); cuentas(); return; }
+    const de = e.target.closest("[data-tf-de]"); if(de){ ed.de = de.dataset.tfDe; if(tfParas(ed.de, suyas).indexOf(ed.para) < 0) ed.para = paraDe(ed.de); guardar(); pintarDe(); cuentas(); return; }
+    const pa = e.target.closest("[data-tf-para]"); if(pa){ ed.para = pa.dataset.tfPara; guardar(); pintarDe(); cuentas(); return; }
     const h = e.target.closest("[data-tf-hit]"); if(h){ sumar(hits[+h.dataset.tfHit]); return; }
     const x = e.target.closest("[data-tf-x]"); if(x){ ed.ren.splice(+x.closest("[data-tf-i]").dataset.tfI, 1); guardar(); pintar(); return; }
     if(e.target.closest("#tfVaciar")){ if((await preguntar("Vaciar el retiro", "¿Saco todo lo cargado en este retiro?", "Vaciar"))){ ed = nuevo(); guardar(); poner(); q.focus(); } return; }
     const ok = e.target.closest("#tfOk"); if(!ok) return;
-    if(!ed.de){ toast("Elegí de dónde la retirás: CONESA SRL o SANITARIOS CNC."); $("#tfDe button").focus(); return; }
+    if(!ed.de){ toast("Elegí de dónde sale."); $("#tfDe button").focus(); return; }
+    if(!ed.para){ toast("Elegí quién se la lleva."); $("#tfPara button").focus(); return; }
     if(!ed.ren.length){ toast("Cargá al menos un artículo."); q.focus(); return; }
     for(let i = 0; i < ed.ren.length; i++){
       const r = ed.ren[i], p = prod(r.cod);
@@ -29492,7 +29520,7 @@ function tfArmar(){
       if(mal){ toast(mal); const c = v.f.querySelector('[data-tf-i="' + i + '"] [data-tf-c]'); if(c) c.focus(); return; }
     }
     if(!ed.lleva.trim()){ toast("Escribí quién la retira."); $("#tfLleva").focus(); return; }
-    const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, de: ed.de, lleva: ed.lleva, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
+    const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, de: ed.de, para: ed.para, lleva: ed.lleva, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
     if(!d) return;
     const q2 = tfTrasEnviar(d);
     v.fin();
@@ -29518,10 +29546,10 @@ async function tfAbrir(id){
 function tfVer(x, modo, aviso){
   const puedeEnviar = tfVe(), distinto = modo === "distinto" && x.estado === "camino", res = typeof modo === "number" ? modo : -1;
   const anula = x.estado === "camino" ? puedeEnviar : x.estado !== "anulado" && !!(TF.puede && TF.puede.anulaRecibido);
-  const recibido = Array.isArray(x.recibido), cols = recibido ? 4 : distinto ? 3 : 2;
+  const recibido = Array.isArray(x.recibido) && !x.directo, cols = recibido ? 4 : distinto ? 3 : 2;
   const fila = (r, i) => {
     const falta = tfFalta(x, i);
-    const hechos = (x.resoluciones || []).filter(y => y.i === i).map(y => '<small>' + cantTxt(y.cant) + ' ' + TF_QUE[y.que] + (y.motivo ? ': ' + txt(y.motivo) : '') + ' · ' + txt(y.nombre || y.por) + ', ' + fechaHoraAR(y.en) + '</small>').join("");
+    const hechos = (x.resoluciones || []).filter(y => y.i === i).map(y => '<small>' + cantTxt(y.cant) + ' ' + txt(tfQue(x, y.que)) + (y.motivo ? ': ' + txt(y.motivo) : '') + ' · ' + txt(y.nombre || y.por) + ', ' + fechaHoraAR(y.en) + '</small>').join("");
     return '<tr><td><span class="num">' + txt(r.cod) + '</span> ' + txt(r.tit) + '<small>' + (r.fab ? 'fáb. ' + txt(r.fab) + ' · ' : '') + (r.costo > 0 ? fmt2(r.costo) + ' c/u · ' + fmt2(cent(r.cant * r.costo)) : 'sin costo') + '</small>' + hechos + '</td>' +
       '<td class="r">' + cantTxt(r.cant) + '</td>' +
       (recibido ? '<td class="r">' + cantTxt(x.recibido[i]) + '</td><td class="r">' + (falta > 0 ? '<b class="tf-ojo">' + cantTxt(falta) + '</b>' +
@@ -29529,15 +29557,16 @@ function tfVer(x, modo, aviso){
       (distinto ? '<td class="r"><input type="text" inputmode="decimal" data-sin-miles autocomplete="off" data-tf-l value="' + cantTxt(r.cant) + '" aria-label="Llegaron de ' + atrib(r.tit) + '"></td>' : '') + '</tr>' +
       (res === i && falta > 0 ? '<tr><td colspan="' + cols + '"><div class="tf-res"><b>¿Qué pasó con lo que faltó?</b>' +
         '<label>Cuántos<input id="tfRC" type="text" inputmode="decimal" data-sin-miles autocomplete="off" value="' + cantTxt(falta) + '"></label>' +
-        '<label>Qué pasó<select id="tfRQ"><option value="">Elegí…</option><option value="llego">Llegó después (suma en Córdoba)</option><option value="vuelve">No se cargó: vuelve a Buenos Aires</option><option value="perdido">Se perdió o se rompió</option></select></label>' +
+        '<label>Qué pasó<select id="tfRQ"><option value="">Elegí…</option><option value="llego">Llegó después (suma en ' + txt(sucDe(x.para).n) + ')</option><option value="vuelve">No se cargó: vuelve a ' + txt(sucDe(x.sucursal).n) + '</option><option value="perdido">Se perdió o se rompió</option></select></label>' +
         '<label class="tf-ancho">Motivo<input id="tfRM" type="text" maxlength="200" autocomplete="off"></label>' +
         '<div class="tf-ancho tf-der"><button class="b3" type="button" data-tf-volver>Cancelar</button> <button class="b1" type="button" id="tfROk">Guardar</button></div></div></td></tr>' : '');
   };
   const v = tfVentana("tfVer", "Retiro " + tfNro(x.numero),
     (aviso ? '<p class="envio-n"><b class="tf-ojo">' + txt(aviso) + '</b></p>' : '') +
-    '<p class="envio-n">' + tfPill(x) + ' Retirado de <b>' + txt(sucDe(x.sucursal).n) + '</b> para Traslasierra · salió el ' + fechaHoraAR(x.creadoEn) + ' (' + acHace(x.creadoEn) + ')<br>' +
-      'Lo retira <b>' + txt(x.lleva) + '</b>' + (x.patente ? ' · ' + txt(x.patente) : '') + ' · lo armó ' + txt(x.nombre || x.usuario) +
-      (recibido ? '<br>Lo recibió ' + txt(x.recibidoNombre || x.recibidoPor) + ' el ' + fechaHoraAR(x.recibidoEn) : '') +
+    '<p class="envio-n">' + tfPill(x) + ' De <b>' + txt(sucDe(x.sucursal).n) + '</b> a <b>' + txt(sucDe(x.para).n) + '</b> · salió el ' + fechaHoraAR(x.creadoEn) + ' (' + acHace(x.creadoEn) + ')<br>' +
+      'Se la lleva <b>' + txt(x.lleva) + '</b>' + (x.patente ? ' · ' + txt(x.patente) : '') + ' · lo armó ' + txt(x.nombre || x.usuario) +
+      (x.directo ? '<br>Comparten el depósito: el stock no cambió.'
+        : recibido ? '<br>Lo recibió ' + txt(x.recibidoNombre || x.recibidoPor) + ' el ' + fechaHoraAR(x.recibidoEn) : '') +
       (x.estado === "anulado" ? '<br>Lo anuló ' + txt(x.anuladoPor) + ' el ' + fechaHoraAR(x.anuladoEn) + ': ' + txt(x.motivoAnula || "") : '') +
       (x.nota ? '<br>Nota: ' + txt(x.nota) : '') + '</p>' +
     (distinto ? '<p class="envio-n"><b>Cambiá solo lo que no coincide.</b> Si de algo no llegó nada, poné 0.</p>' : '') +
@@ -29548,12 +29577,12 @@ function tfVer(x, modo, aviso){
       ? '<button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfLOk">Guardar lo que llegó</button>'
       : '<button class="b3" type="button" data-tf-no>Cerrar</button>' + (anula ? '<button class="b3" type="button" data-tf-anular>Anular</button>' : '') +
         '<button class="b2" type="button" data-tf-remito>Remito</button>' +
-        (x.estado === "camino" && puedeEnviar ? '<button class="b2" type="button" data-tf-distinto>Llegó distinto</button><button class="b1" type="button" data-tf-todo>Llegó todo</button>' : '')) + '</div>', true);
+        (x.estado === "camino" && puedeEnviar && puedeSuc(x.para) ? '<button class="b2" type="button" data-tf-distinto>Llegó distinto</button><button class="b1" type="button" data-tf-todo>Llegó todo</button>' : '')) + '</div>', true);
   const idLocal = acIdLocal();
   const llego = async (boton, cuerpo) => {
     const d = await tfGuardar(v, boton, Object.assign({ accion:"recibir", id: x.id }, cuerpo)); if(!d) return;
     toast(d.yaEstaba ? "Ese retiro ya lo había recibido " + (d.envio.recibidoNombre || d.envio.recibidoPor) + ": queda como se cargó esa vez."
-      : d.envio.estado === "faltante" ? "Guardado: lo que llegó ya está en el stock de Córdoba. Lo que faltó queda a la vista." : "Listo: llegó todo y ya está en el stock de Córdoba.");
+      : d.envio.estado === "faltante" ? "Guardado: lo que llegó ya está en el stock de " + sucDe(x.para).n + ". Lo que faltó queda a la vista." : "Listo: llegó todo y ya está en el stock de " + sucDe(x.para).n + ".");
     tfVer(d.envio);
   };
   v.f.addEventListener("click", async e => {
@@ -29587,11 +29616,11 @@ function tfVer(x, modo, aviso){
   if(pri) pri.focus();
 }
 function tfAnular(x){
-  const llego = Array.isArray(x.recibido);
+  const llego = Array.isArray(x.recibido), de = txt(sucDe(x.sucursal).n), para = txt(sucDe(x.para).n), mismo = sucDe(x.sucursal).dep === sucDe(x.para).dep;
   const v = tfVentana("tfVer", "Anular el retiro " + tfNro(x.numero),
-    '<p class="envio-n">' + (llego
-      ? '<b>Córdoba ya lo recibió.</b> Al anularlo, lo que entró sale del stock de Córdoba y vuelve al de Buenos Aires. Si allá ya se vendió algo, revisá ese stock después.'
-      : 'Todavía está en camino: la mercadería vuelve al stock de Buenos Aires.') + ' El retiro no se borra: queda como anulado.</p>' +
+    '<p class="envio-n">' + (mismo ? de + ' y ' + para + ' comparten el depósito: el stock no cambia, y deja de deberse.' : llego
+      ? '<b>Ya entró en ' + para + '.</b> Al anularlo, lo que entró sale de ese stock y vuelve al de ' + de + '. Si ya se vendió algo, revisá ese stock después.'
+      : 'Todavía está en camino: la mercadería vuelve al stock de ' + de + '.') + ' El retiro no se borra: queda como anulado.</p>' +
     '<div class="campos"><div class="campo" style="grid-column:1 / -1"><label for="tfMot">Por qué se anula *</label><input id="tfMot" type="text" maxlength="200" autocomplete="off"></div></div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfAOk">Anular el retiro</button></div>');
   v.f.addEventListener("click", async e => {
@@ -29602,7 +29631,7 @@ function tfAnular(x){
     if(!motivo){ toast("Escribí por qué se anula."); v.$("#tfMot").focus(); return; }
     const d = await tfGuardar(v, ok, { accion:"anular", id: x.id, motivo, estaba: x.estado }); if(!d) return;
     v.fin();
-    toast(d.yaEstaba ? "Ese retiro ya estaba anulado." : "Anulado " + tfNro(x.numero) + ": la mercadería volvió al stock de Buenos Aires.");
+    toast(d.yaEstaba ? "Ese retiro ya estaba anulado." : "Anulado " + tfNro(x.numero) + (mismo ? "." : ": la mercadería volvió al stock de " + sucDe(x.sucursal).n + "."));
   });
   v.$("#tfMot").focus();
 }
@@ -30847,11 +30876,11 @@ async function leerGbpVarios(files){
 
 /** Lo que se va a guardar, por Excel, con el cruce entre ellos. */
 /** El stock de GBP pisa el de Punto: avisa si algo de lo que se trae está en
-    camino a Córdoba (no cuenta en ningún depósito hasta que se recibe). */
+    camino en un retiro (no cuenta en ningún depósito hasta que se recibe). */
 function avisoEnCaminoGbp(listas){
   const n = listas ? listas.filas.filter(a => tfEnCamino(a) > 0).length : 0;
   return !n ? "" : '<br><b style="color:var(--bad)">Ojo:</b> ' + (n === 1 ? "1 de esos artículos tiene" : n + " de esos artículos tienen") +
-    " mercadería en camino a Córdoba. El stock del Excel reemplaza al de Punto: fijate que Buenos Aires ya no la tenga y que Córdoba todavía no la cuente.";
+    " mercadería en camino en un retiro. El stock del Excel reemplaza al de Punto: fijate que de donde salió ya no la tenga y que la otra todavía no la cuente.";
 }
 function pintarLotesGbp(mal){
   const L = GBP.lotes;

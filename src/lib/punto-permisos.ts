@@ -110,7 +110,7 @@ export const ACCIONES_PUNTO: readonly DatosPermisoPunto[] = [
     id: "envios",
     nombre: "Retiros de mercadería",
     ayuda:
-      "Anota la mercadería que se retira de Buenos Aires para Traslasierra, la recibe allá y resuelve lo que faltó. Ve el costo de lo que se retira. Está en Comprobantes (hace falta también esa solapa).",
+      "Anota la mercadería que una sucursal se lleva de otra, la recibe y resuelve lo que faltó. Ve el costo de lo que se retira. Está en Comprobantes (hace falta también esa solapa).",
   },
   // V.0.12.10. Damian, 2/12/2026: "lo que necesito que [el encargado] en su
   // usuario tenga esa opcion de habilitar la cuenta corriente" / "es una

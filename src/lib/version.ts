@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.190";
+export const APP_VERSION = "V.0.12.191";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.191",
+    date: "2026-12-29",
+    changes: [
+      "Retiros de mercadería, ahora entre las tres sucursales: se elige de dónde sale y quién se la lleva.",
+      "Sale con remito y queda en camino. Entra en el stock de la que se la lleva recién cuando esa sucursal confirma que llegó.",
+      "Gerencia → Cuentas y gastos: «Mercadería por pagar entre sucursales» muestra lo que debe la sucursal en la que se está y lo que le deben, con el botón Pagar.",
+    ],
+  },
   {
     version: "V.0.12.190",
     date: "2026-12-29",

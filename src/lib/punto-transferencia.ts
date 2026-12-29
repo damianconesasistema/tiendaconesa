@@ -4,7 +4,9 @@ import { type StockArticulo, articulosEnTx, moverStockEnTx, piezasEnTx } from "@
 import { siguienteTransferencia } from "@/lib/punto-documentos";
 import {
   type EnCamino,
+  type Lado,
   type EstadoEnvio,
+  type Mov,
   type Movido,
   type PedidoEnvio,
   type PedidoLlegada,
@@ -13,25 +15,29 @@ import {
   type Resolucion,
   alAnular,
   armarRenglones,
-  elegirEmisora,
+  depositoDe,
+  elegirPar,
   enCaminoPorArticulo,
   estadoDe,
   faltaTotal,
+  mismoDeposito,
   mismoPedido,
   movimientos,
+  nombreSuc,
+  porQueNoRecibe,
   recibir,
   resolver,
   totalDe,
   unidadesDe,
 } from "@/lib/punto-transferencia-reglas";
 
-// Los retiros de Buenos Aires a Córdoba en la base (migración 78). Las reglas
+// Los retiros de una sucursal a otra en la base (migraciones 78 y 98). Las reglas
 // están en src/lib/punto-transferencia-reglas.ts; el diseño, en
 // docs/superpowers/specs/2026-12-12-transferencia-design.md.
 // - El stock se mueve en la misma transacción que guarda el retiro: o las dos
 //   cosas, o ninguna.
 // - Todo lo que escribe pasa por un candado (pg_advisory_xact_lock) y lee el
-//   retiro después de tomarlo: si Buenos Aires anula mientras Córdoba recibe,
+//   retiro después de tomarlo: si uno anula mientras el otro recibe,
 //   gana el primero y el otro ve lo que quedó.
 // - Repetido (doble toque, corte): se devuelve lo que ya estaba y no se mueve
 //   nada otra vez.
@@ -54,7 +60,12 @@ export type Envio = {
   id: string;
   numero: number;
   creadoEn: string;
+  /** De dónde sale. */
   sucursal: string;
+  /** Quién se la lleva. */
+  para: string;
+  /** Entre dos que comparten el depósito: quedó cerrado al anotarlo. */
+  directo: boolean;
   usuario: string;
   nombre: string;
   lleva: string;
@@ -94,6 +105,8 @@ function envioDe(f: PuntoTransferencia): Envio {
     numero: f.numero,
     creadoEn: f.creadoEn.toISOString(),
     sucursal: f.sucursal,
+    para: f.para,
+    directo: !!f.recibidoEn && +f.recibidoEn === +f.creadoEn,
     usuario: f.usuario,
     nombre: f.nombre,
     lleva: f.lleva,
@@ -143,22 +156,35 @@ async function stockDe(tx: Prisma.TransactionClient, renglones: RenglonEnvio[]):
   return [...arts.values()].map((a) => ({ cod: a.cod, BA: Number(a.stockBA) || 0, TS: Number(a.stockTS) || 0 }));
 }
 
+/** Mueve el stock del depósito de cada lado. Entre dos que comparten el
+ *  depósito no se mueve nada. Cada uno trae los dos depósitos: del artículo
+ *  que cambió en los dos vale el último. */
+async function mover(tx: Prisma.TransactionClient, f: { sucursal: string; para: string }, movs: Partial<Record<Lado, Mov[]>>): Promise<StockArticulo[]> {
+  if (mismoDeposito(f.sucursal, f.para)) return [];
+  const por = new Map<string, StockArticulo>();
+  for (const [lado, suc] of [["origen", f.sucursal], ["destino", f.para]] as const)
+    for (const x of await moverStockEnTx(tx, depositoDe(suc), movs[lado] ?? [], true)) por.set(x.cod, x);
+  return [...por.values()];
+}
+
 /* -------------------------------------------------------------- escribir */
 
-/** Guarda el retiro y baja el stock de Buenos Aires. `distinto`: ya estaba
+/** Guarda el retiro y baja el stock de donde sale. Entre dos que comparten el
+ *  depósito no hay stock que mover y queda cerrado. `distinto`: ya estaba
  *  guardado (se había cortado la respuesta) con otra cosa que la de ahora. */
 export async function enviar(
   p: PedidoEnvio,
   quien: Quien,
   sucursales: readonly string[] | null,
 ): Promise<(Hecho & { distinto: boolean }) | string> {
-  const emisora = elegirEmisora(p.de, sucursales);
-  if ("error" in emisora) return emisora.error;
+  const par = elegirPar(p.de, p.para, sucursales);
+  if ("error" in par) return par.error;
+  const directo = mismoDeposito(par.de, par.para);
   return conCandado(async (tx) => {
     const ya = await tx.puntoTransferencia.findUnique({ where: { idLocal: p.idLocal } });
     if (ya) {
       const envio = envioDe(ya);
-      const distinto = !mismoPedido(envio.renglones, p.renglones) || envio.sucursal !== emisora.de || envio.lleva !== p.lleva || envio.patente !== p.patente || envio.nota !== p.nota;
+      const distinto = !mismoPedido(envio.renglones, p.renglones) || envio.sucursal !== par.de || envio.para !== par.para || envio.lleva !== p.lleva || envio.patente !== p.patente || envio.nota !== p.nota;
       return { envio, yaEstaba: true, distinto, stock: await stockDe(tx, envio.renglones) };
     }
     const cods = p.renglones.map((r) => r.cod);
@@ -173,12 +199,16 @@ export async function enviar(
       piezas,
     );
     if (typeof renglones === "string") throw new NoSePudo(renglones);
-    const stock = await moverStockEnTx(tx, "BA", movimientos(renglones, renglones.map((r) => r.cant), -1), true);
+    const cants = renglones.map((r) => r.cant);
+    const stock = await mover(tx, { sucursal: par.de, para: par.para }, { origen: movimientos(renglones, cants, -1) });
+    const ahora = new Date();
     const f = await tx.puntoTransferencia.create({
       data: {
         idLocal: p.idLocal,
         numero: await siguienteTransferencia(tx),
-        sucursal: emisora.de,
+        sucursal: par.de,
+        para: par.para,
+        ...(directo ? { creadoEn: ahora, recibido: cants as unknown as Prisma.InputJsonValue, recibidoEn: ahora, recibidoPor: quien.usuario, recibidoNombre: quien.nombre, estado: "recibido" } : {}),
         usuario: quien.usuario,
         nombre: quien.nombre,
         lleva: p.lleva,
@@ -193,16 +223,18 @@ export async function enviar(
   });
 }
 
-/** Córdoba dice qué llegó: sube su stock. Una sola vez. */
-export async function recibirEnvio(p: PedidoLlegada, quien: Quien): Promise<Hecho | string> {
+/** El que se la llevó dice qué llegó: sube su stock. Una sola vez. */
+export async function recibirEnvio(p: PedidoLlegada, quien: Quien, sucursales: readonly string[] | null): Promise<Hecho | string> {
   return conCandado(async (tx) => {
     const f = await elEnvio(tx, p.id);
     const m = movidoDe(f);
     if (m.anulado) throw new NoSePudo("Ese retiro está anulado: no se puede recibir.");
     if (m.recibido) return { envio: envioDe(f), yaEstaba: true, stock: await stockDe(tx, m.renglones) };
+    const no = porQueNoRecibe(f.para, sucursales);
+    if (no) throw new NoSePudo(no);
     const recibido = recibir(m.renglones, p);
     if (typeof recibido === "string") throw new NoSePudo(recibido);
-    const stock = await moverStockEnTx(tx, "TS", movimientos(m.renglones, recibido), true);
+    const stock = await mover(tx, f, { destino: movimientos(m.renglones, recibido) });
     const listo = await tx.puntoTransferencia.update({
       where: { id: f.id },
       data: {
@@ -225,7 +257,7 @@ export async function resolverFaltante(p: PedidoResolucion, quien: Quien): Promi
     const r = resolver(m, p, quien, new Date().toISOString());
     if (typeof r === "string") throw new NoSePudo(r);
     if (r.repetido) return { envio: envioDe(f), yaEstaba: true, resolucion: r.resolucion, stock: await stockDe(tx, m.renglones) };
-    const stock = r.dep ? await moverStockEnTx(tx, r.dep, r.movs, true) : [];
+    const stock = r.lado ? await mover(tx, f, { [r.lado]: r.movs }) : [];
     const resoluciones = [...m.resoluciones, r.resolucion];
     const listo = await tx.puntoTransferencia.update({
       where: { id: f.id },
@@ -250,15 +282,11 @@ export async function anularEnvio(
     if (p.estaba !== estado)
       throw new NoSePudo(
         p.estaba === "camino" && m.recibido
-          ? "Córdoba lo recibió recién: no se anuló. Volvé a abrirlo para ver qué llegó."
+          ? `${nombreSuc(f.para)} lo recibió recién: no se anuló. Volvé a abrirlo para ver qué llegó.`
           : "Cambió mientras lo mirabas: no se anuló. Volvé a abrirlo.",
       );
-    if (m.recibido && !anulaRecibido) throw new NoSePudo("Ya lo recibió Córdoba: anularlo lo hace quien administra los usuarios de Punto.");
-    const v = alAnular(m);
-    const enBA = await moverStockEnTx(tx, "BA", v.BA, true);
-    const enTS = await moverStockEnTx(tx, "TS", v.TS, true);
-    // Cada uno trae los dos depósitos: del que cambió en los dos vale el último.
-    const stock = [...new Map([...enBA, ...enTS].map((x) => [x.cod, x])).values()];
+    if (m.recibido && !anulaRecibido) throw new NoSePudo(`Ya entró en ${nombreSuc(f.para)}: anularlo lo hace quien administra los usuarios de Punto.`);
+    const stock = await mover(tx, f, alAnular(m));
     const listo = await tx.puntoTransferencia.update({
       where: { id: f.id },
       data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien.usuario, motivoAnula: p.motivo },
@@ -286,7 +314,7 @@ export async function envioPorId(id: string): Promise<Envio | null> {
   return f ? envioDe(f) : null;
 }
 
-export type Abierto = { id: string; numero: number; creadoEn: string; estado: EstadoEnvio; lleva: string; unidades: number; falta: number };
+export type Abierto = { id: string; numero: number; creadoEn: string; sucursal: string; para: string; estado: EstadoEnvio; lleva: string; unidades: number; falta: number };
 
 /** Para el aviso de arriba y la marca de Artículos: lo que sigue en camino o
  *  con faltante. Sin costos. */
@@ -295,6 +323,6 @@ export async function resumenEnvios(): Promise<{ enCamino: EnCamino; abiertos: A
   const envios = filas.map(envioDe);
   return {
     enCamino: enCaminoPorArticulo(envios.map((e) => ({ ...e, anulado: e.estado === "anulado" }))),
-    abiertos: envios.map(({ id, numero, creadoEn, estado, lleva, unidades, falta }) => ({ id, numero, creadoEn, estado, lleva, unidades, falta })),
+    abiertos: envios.map(({ id, numero, creadoEn, sucursal, para, estado, lleva, unidades, falta }) => ({ id, numero, creadoEn, sucursal, para, estado, lleva, unidades, falta })),
   };
 }
