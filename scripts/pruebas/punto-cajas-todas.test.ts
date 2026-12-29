@@ -13,7 +13,8 @@ const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.met
 const bloque = /\/\* \[cajasver:ini\] \*\/([\s\S]*?)\/\* \[cajasver:fin\] \*\//.exec(fuente);
 const f = () => {
   assert.ok(bloque, "falta el bloque [cajasver]");
-  return new Function(`${bloque[1].replace(/\\\\/g, "\\")}; return { deSuc: cajasDeSuc, ver: cajaQueSeVe, abre: cajaSeAbre, per: plataDeCaja };`)() as {
+  return new Function(`${bloque[1].replace(/\\\\/g, "\\")}; return { deSuc: cajasDeSuc, ver: cajaQueSeVe, abre: cajaSeAbre, per: plataDeCaja, lista: cuentasDeLista };`)() as {
+    lista: (c: C[], suc: string, bajas: boolean) => { ver: C[]; bajas: number };
     deSuc: (c: C[], suc: string) => C[];
     ver: (c: C[], elegida: string, efe: string) => C | null;
     abre: (c: C | null, cajas: C[]) => boolean;
@@ -31,6 +32,16 @@ test("todas las cajas activas de la sucursal, en orden alfabético", () => {
   assert.deepEqual(f().deSuc(TODAS, "tsl").map((c) => c.id), ["b1", "e1", "e2", "mp"]);
   assert.deepEqual(f().deSuc(TODAS, "srl").map((c) => c.id), ["otra"]);
   assert.equal(TODAS[0].id, "mp", "no desordena la lista original");
+});
+
+// V.0.12.182 (Damián, 29/12/2026, por la caja que quedó de baja: "sacala del
+// sistema, en las 3 sucursales").
+test("en Cuentas, las dadas de baja no se ven salvo que se pidan", () => {
+  assert.deepEqual(f().lista(TODAS, "tsl", false).ver.map((c) => c.id), ["mp", "e2", "e1", "b1"]);
+  assert.equal(f().lista(TODAS, "tsl", false).bajas, 1, "dice cuántas hay");
+  assert.deepEqual(f().lista(TODAS, "tsl", true).ver.map((c) => c.id), ["mp", "e2", "e1", "b1", "vieja"]);
+  assert.deepEqual(f().lista(TODAS, "srl", false), { ver: [TODAS[5]], bajas: 0 });
+  assert.equal(f().lista(TODAS, "", false).bajas, 1, "sin sucursal elegida, todas");
 });
 
 test("arranca en el efectivo de las facturas; después, la que se eligió", () => {

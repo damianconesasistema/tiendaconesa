@@ -170,7 +170,7 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Venta y caja",
     titulo: "Abrir y cerrar la caja",
     resumen: "La caja de efectivo: el conteo de la mañana, los movimientos y el cierre del día.",
-    palabras: ["caja", "cajas", "nueva caja", "crear caja", "banco", "mercado pago", "efectivo", "efectivo 2", "recibo x", "abrir caja", "cerrar caja", "arqueo", "cierre", "billetes", "retiro", "movimiento", "gasto", "apertura"],
+    palabras: ["caja", "cajas", "nueva caja", "crear caja", "banco", "mercado pago", "efectivo", "recibo x", "abrir caja", "cerrar caja", "arqueo", "cierre", "billetes", "retiro", "movimiento", "gasto", "apertura"],
     permisos: ["caja"],
     pasos: [
       "Entrá a **Caja**. Cada sucursal tiene una sola caja de efectivo, **EFECTIVO**: ahí entra lo cobrado en efectivo con factura, con Recibo X o como pedido interno.",
@@ -181,7 +181,6 @@ export const AYUDA: TemaAyuda[] = [
     ],
     ojo: [
       "Gerencia ve además las cajas de Mercado Pago y de los bancos, con su saldo, lo de hoy y lo de este mes, y crea otra con **Nueva caja**. Esas no se abren ni se cierran: el saldo se calcula solo con las ventas cobradas y lo anotado.",
-      "Si en tu sucursal todavía aparece **EFECTIVO 2**, es la caja de los Recibos X y se sigue abriendo y cerrando aparte hasta que Gerencia la junte con EFECTIVO.",
       "Abrir y cerrar la caja lo puede quien tiene Caja y Cobrar, o Cuentas.",
       "Si queda abierta una caja de otro día, no se puede cobrar con ella hasta cerrarla y volver a abrirla.",
       "Si un cierre quedó mal contado, Gerencia puede eliminar el último de esa caja, y se cuenta de nuevo.",

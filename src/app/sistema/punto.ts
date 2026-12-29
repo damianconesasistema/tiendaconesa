@@ -4041,7 +4041,8 @@ footer{
       </div>
       <div class="card" style="margin-bottom:16px">
         <div class="card-h"><h3>Cuentas</h3><span class="sub">lo anotado y las ventas cobradas</span>
-          <button class="b2" type="button" id="btnNuevaCuenta" style="margin-left:auto;padding:5px 12px">Nueva cuenta</button></div>
+          <label class="ver-elim" id="ctaVerBajasEt" style="margin-left:auto" hidden><input type="checkbox" id="ctaVerBajas"> ver las dadas de baja</label>
+          <button class="b2" type="button" id="btnNuevaCuenta" style="padding:5px 12px">Nueva cuenta</button></div>
         <div id="ctaCuentas"></div>
       </div>
       <div class="card">
@@ -13973,6 +13974,13 @@ function cajasDeSuc(cuentas, suc){
   return cuentas.filter(c => c.activa && (!suc || c.sucursal === suc))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric:true, sensitivity:"base" }));
 }
+/** V.0.12.182. Damián, 29/12/2026, por la caja que quedó de baja: "sacala
+    del sistema, en las 3 sucursales". Las de baja no se listan en Cuentas,
+    salvo que se pidan; se cuentan, para poder volver a verlas. */
+function cuentasDeLista(cuentas, suc, bajas){
+  const l = cuentas.filter(c => !suc || c.sucursal === suc);
+  return { ver: l.filter(c => c.activa || bajas), bajas: l.filter(c => !c.activa).length };
+}
 /** La que se está viendo: la elegida; si no, la de efectivo de siempre. */
 function cajaQueSeVe(cajas, elegida, efe){
   const ef = cajas.filter(c => c.tipo === "efectivo");
@@ -14252,7 +14260,7 @@ async function pintarCuentas(){
     : '<p class="nota" style="margin:0">Sin gastos ' + nombre + '.</p>';
   // Las cuentas, por razón social.
   document.getElementById("ctaCuentas").innerHTML = SUCURSALES.filter(x => !suc || x.id === suc).map(x => {
-    const cs = d.cuentas.filter(c => c.sucursal === x.id);
+    const cs = cuentasDeLista(d.cuentas, x.id, CTA.bajas).ver;
     return '<div class="cta-grupo">' + txt(x.n) + '</div>' + (cs.length ? cs.map(c =>
       '<div class="cta-fila"><div><b>' + txt(c.nombre) + '</b>' + (c.activa ? '' : ' <span class="pill p-n">dada de baja</span>') +
         // V.0.12.76: para qué comprobantes es la caja de efectivo.
@@ -14272,6 +14280,8 @@ async function pintarCuentas(){
         '<button class="b3" type="button" data-cta="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px">Editar</button></span></div>').join("")
       : '<p class="nota" style="padding:4px 14px 10px;margin:0">Sin cuentas cargadas.</p>');
   }).join("");
+  const nBajas = cuentasDeLista(d.cuentas, suc, false).bajas;
+  document.getElementById("ctaVerBajasEt").hidden = !nBajas || !d.puedeTodo;
   // Los movimientos del período.
   const nAnul = todosMovs.filter(m => m.anulado && !m.eliminado).length;
   const deTipo = CTA.vista.movs;
@@ -14288,6 +14298,7 @@ async function pintarCuentas(){
   document.getElementById("btnNuevaCuenta").hidden = document.getElementById("btnRubros").hidden = !d.puedeTodo;
   document.getElementById("ctaDestCard").hidden = !d.puedeTodo || !puede("pagos");
 }
+document.getElementById("ctaVerBajas").addEventListener("change", e => { CTA.bajas = e.target.checked; pintarCuentas(); });
 document.getElementById("ctaPeriodo").addEventListener("click", e => {
   const b = e.target.closest("[data-per]"); if(!b) return;
   CTA.per = b.dataset.per;
