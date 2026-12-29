@@ -14,6 +14,7 @@ import type { Instrumentation } from "next";
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   avisosAlCelular();
+  ventasWeb();
   const g = globalThis as unknown as { __tiendaSyncMarca?: string; __tiendaSyncReloj?: ReturnType<typeof setInterval> };
   if (g.__tiendaSyncReloj) return;
   const { randomUUID } = await import("node:crypto");
@@ -36,6 +37,31 @@ export async function register(): Promise<void> {
   primera.unref?.();
   g.__tiendaSyncReloj = setInterval(vuelta, 15 * 60_000);
   g.__tiendaSyncReloj.unref?.();
+}
+
+/** V.0.12.192: las ventas de la tienda web entran solas en CONESA SRL, cada 2
+ *  minutos (src/lib/punto-venta-web.ts). Damián, 29/12/2026: "¿la estás
+ *  anotando en la sucursal de Conesa SRL?... por eso debería entrar". */
+function ventasWeb(): void {
+  const g = globalThis as unknown as { __puntoVentasWebReloj?: ReturnType<typeof setInterval> };
+  if (g.__puntoVentasWebReloj) return;
+  const vuelta = async () => {
+    try {
+      await (await import("@/lib/punto-venta-web")).ventasWebAPunto();
+    } catch (e) {
+      const { anotarError } = await import("@/lib/errores");
+      await anotarError({
+        donde: "ventas de la web en Punto",
+        que: `No pude mirar los pedidos; se prueba de nuevo en 2 minutos. ${String((e as Error)?.message || e).slice(0, 200)}`,
+        tipo: "en el servidor, al pasar las ventas de la web a Punto",
+        usuario: "sistema",
+      });
+    }
+  };
+  const primera = setTimeout(vuelta, 60_000);
+  primera.unref?.();
+  g.__puntoVentasWebReloj = setInterval(vuelta, 2 * 60_000);
+  g.__puntoVentasWebReloj.unref?.();
 }
 
 /** V.0.12.72: los avisos al celular, a las 7 de la mañana

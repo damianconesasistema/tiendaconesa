@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.191";
+export const APP_VERSION = "V.0.12.192";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.192",
+    date: "2026-12-29",
+    changes: [
+      "Las ventas de la tienda web entran solas en CONESA SRL cuando Mercado Pago aprueba el pago: suman en su cuenta de Mercado Pago y en Rentabilidad, y bajan el stock de Buenos Aires. En Comprobantes figuran como «Venta web» con el número del pedido.",
+      "La comisión de Mercado Pago se anota sola como gasto de esa cuenta.",
+      "Si el pedido se cancela o se devuelve el pago, la venta, el stock y la comisión se deshacen solos. Si se cambia un artículo del pedido, cambia la venta. La factura se sigue haciendo desde el pedido.",
+      "Retiros de mercadería: donde decía «Quién se la lleva» ahora dice «A qué sucursal va», y abajo aclara de dónde a dónde va y quién queda debiendo.",
+    ],
+  },
   {
     version: "V.0.12.191",
     date: "2026-12-29",

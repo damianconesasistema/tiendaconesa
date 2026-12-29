@@ -104,10 +104,9 @@ function factorGbp(a: ArticuloPrecio): number | null {
 export const esComboPunto = (a: ArticuloPrecio): boolean =>
   !!(a.combo && Array.isArray(a.combo.piezas) && a.combo.piezas.length);
 
-/** La Lista 2 (1 pago) de ese articulo, en pesos con centavos. Null si es un
- *  combo de Punto (la web arma los suyos con sus piezas) o no tiene precio. */
-export function listaDosDePunto(a: ArticuloPrecio, ctx: ContextoPrecio): number | null {
-  if (esComboPunto(a)) return null;
+/** Las cuentas de un articulo suelto: su Lista 2 sin el flete, el costo de la
+ *  mercaderia y el costo entero (con IVA, flete y otro costo). */
+function cuentasDe(a: ArticuloPrecio, ctx: ContextoPrecio): { L2: number; costoProd: number; costo: number } {
   const iva = num(a.iva) || 21;
   const usd = a.mon === "USD";
   const dol = usd ? dolarDelArticulo(a, ctx) : 0;
@@ -115,7 +114,6 @@ export function listaDosDePunto(a: ArticuloPrecio, ctx: ContextoPrecio): number 
   const facDol = usd && ref > 0 && dol > 0 ? dol / ref : 1;
   const L1 = cent(num(a.lista1) * facDol);
   const L2 = cent(num(a.lista2) * facDol);
-  if (!(L2 > 0)) return null;
   const listaArs = usd ? (dol > 0 ? cent(num(a.lista) * dol) : 0) : num(a.lista);
   // La cadena de GBP cuenta si hay lista del proveedor (como dtosGbp con lista 1).
   const fGbp = factorGbp(a);
@@ -126,9 +124,40 @@ export function listaDosDePunto(a: ArticuloPrecio, ctx: ContextoPrecio): number 
   const fletePct = fleteFijo ? 0 : ctx.fletePct(String(a.cat ?? ""));
   const flete = fleteFijo || cent((costoProd * fletePct) / 100);
   const otro = num(a.otroCosto) > 0 ? cent(num(a.otroCosto)) : 0;
-  const costo = cent(costoProd + flete + otro);
-  const factor = (flete > 0 || otro > 0) && costoProd > 0 ? costo / costoProd : 1;
-  return cent(L2 * factor);
+  return { L2, costoProd, costo: cent(costoProd + flete + otro) };
+}
+
+/** La Lista 2 (1 pago) de ese articulo, en pesos con centavos. Null si es un
+ *  combo de Punto (la web arma los suyos con sus piezas) o no tiene precio. */
+export function listaDosDePunto(a: ArticuloPrecio, ctx: ContextoPrecio): number | null {
+  if (esComboPunto(a)) return null;
+  const { L2, costoProd, costo } = cuentasDe(a, ctx);
+  if (!(L2 > 0)) return null;
+  return cent(L2 * (costo > costoProd && costoProd > 0 ? costo / costoProd : 1));
+}
+
+/** V.0.12.192: el costo de hoy de un articulo suelto, con IVA y flete. */
+export const costoDePunto = (a: ArticuloPrecio, ctx: ContextoPrecio): number => cuentasDe(a, ctx).costo;
+
+/** V.0.12.192: el costo de un codigo: el del articulo, o la suma de las piezas
+ *  si es un combo de Punto o de la web ("8030+11180"). Null si no se sabe. */
+export function costoDeCodigo(cod: string, porCod: ReadonlyMap<string, ArticuloPrecio>, ctx: ContextoPrecio): number | null {
+  const a = porCod.get(cod);
+  const piezas: { cod: string; cant: number }[] | null =
+    a && esComboPunto(a)
+      ? (a.combo!.piezas as { cod?: unknown; cant?: unknown }[]).map((p) => ({ cod: String(p?.cod ?? ""), cant: num(p?.cant) || 1 }))
+      : !a && cod.includes("+")
+        ? cod.split("+").map((c) => ({ cod: c.trim(), cant: 1 }))
+        : null;
+  if (!piezas) return a ? costoDePunto(a, ctx) || null : null;
+  let t = 0;
+  for (const p of piezas) {
+    const x = porCod.get(p.cod);
+    const c = x && !esComboPunto(x) ? costoDePunto(x, ctx) : 0;
+    if (!(c > 0)) return null;
+    t += c * p.cant;
+  }
+  return cent(t);
 }
 
 // ------------------------------------------------ la web toma estos precios

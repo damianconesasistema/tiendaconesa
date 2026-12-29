@@ -131,7 +131,11 @@ export type DocumentoNuevo = {
   redondeo: number;
   /** V.0.12.36: las anotaciones que salen al pie del PDF ("" = ninguna). */
   notaPie: string;
+  /** V.0.12.192: el pedido de la tienda web del que sale. Lo pone solo el
+   *  servidor (punto-venta-web.ts), nunca la pantalla. */
+  web: VentaWeb | null;
 };
+export type VentaWeb = { orden: string; numero: number; firma: string };
 
 export type DocumentoGuardado = {
   id: string;
@@ -291,6 +295,7 @@ export function limpiarDocumento(x: unknown): { doc: DocumentoNuevo } | { error:
       pagos,
       redondeo: limpiarRedondeo(o.redondeo),
       notaPie: limpiarNotaPie(o.notaPie),
+      web: null,
     },
   };
 }
@@ -644,6 +649,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
     ...(d.redondeo ? { redondeo: d.redondeo } : {}),
     // V.0.12.36: las anotaciones del pie del PDF (solo en el papel).
     ...(d.notaPie ? { notaPie: d.notaPie } : {}),
+    ...(d.web ? { web: d.web } : {}),
     // El presupuesto viejo que este pone a precios de hoy. No es origenId:
     // ese quiere decir "se vendio de", y el viejo no se vendio.
     ...(d.actualizaDe ? { actualizaDe: d.actualizaDe } : {}),
@@ -850,6 +856,9 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       : {}) as Record<string, unknown>;
     const marcas = Array.isArray(prev.marcas) ? (prev.marcas as unknown[]).filter((m) => typeof m === "string") : [];
     if (marcas.includes(d.idLocal)) return { doc: aGuardado(actual), repetido: true };
+    // V.0.12.192: la de la web sigue a su pedido.
+    if (prev.web && !d.web)
+      return { error: "Es una venta de la tienda web: el artículo se cambia en Web → Pedidos y acá se actualiza sola." };
     if (actual.eliminadoEn) return { error: "Ese comprobante está eliminado: recuperalo antes de cambiarlo." };
 
     const veces = entero(prev.ed, 0, 1_000_000);
@@ -942,6 +951,7 @@ async function editar(ed: Edicion, d: DocumentoNuevo, usuario: string): Promise<
       ...(d.redondeo ? { redondeo: d.redondeo } : {}),
       // V.0.12.36: las anotaciones del pie, las de ahora (vienen de la pantalla).
       ...(d.notaPie ? { notaPie: d.notaPie } : {}),
+      ...(d.web ? { web: d.web } : {}),
       // V.0.12.18: la caja donde entro la plata no cambia al editarlo.
       ...(prev.caja !== undefined ? { caja: prev.caja } : {}),
       // V.0.12.108: y las dos formas de pago, como estaban.

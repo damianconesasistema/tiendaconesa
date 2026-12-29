@@ -303,7 +303,7 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["retiro de mercaderia", "retirar mercaderia", "transferencia de depositos", "envio a cordoba", "cordoba", "traslasierra", "buenos aires", "pasar mercaderia", "devolver mercaderia", "entre depositos", "entre sucursales", "en camino", "faltante", "remito interno", "recibir mercaderia", "mercaderia por pagar", "deuda", "costo"],
     permisos: ["envios"],
     pasos: [
-      "**Comprobantes → Retiros de mercadería → Anotar retiro**. Elegí **de dónde sale** y **quién se la lleva**: CONESA SRL, SANITARIOS CNC o TRASLASIERRA.",
+      "**Comprobantes → Retiros de mercadería → Anotar retiro**. Elegí **de dónde sale** y **a qué sucursal va**: CONESA SRL, SANITARIOS CNC o TRASLASIERRA.",
       "Buscá cada artículo por nombre, código o código de barras y poné la cantidad. Abajo se ve el **total al costo con IVA**.",
       "Poné **quién la retira** (y la patente, si querés) y tocá **Confirmar el retiro**. Sale el remito con el costo de cada artículo.",
       "Baja del stock de donde sale y queda **en camino**: no cuenta en ningún stock hasta que llegue.",
@@ -312,7 +312,7 @@ export const AYUDA: TemaAyuda[] = [
       "Para pagarla (Gerencia): **Gerencia → Cuentas y gastos → Mercadería por pagar entre sucursales**. Tocá **Pagar**, elegí de qué caja sale y a cuál entra, y cuánto.",
     ],
     ojo: [
-      "Da lo mismo en qué sucursal estés parado: vale lo que elegís en **De dónde sale** y **Quién se la lleva**.",
+      "Da lo mismo en qué sucursal estés parado: vale lo que elegís en **De dónde sale** y **A qué sucursal va**.",
       "CONESA SRL y SANITARIOS CNC comparten el depósito de Buenos Aires: entre ellas el stock no cambia ni hay que confirmar la llegada, solo queda anotado lo que se debe.",
       "Se debe el **costo con IVA del día del retiro**, el mismo que dice el remito, aunque después cambie el precio.",
       "Un pago puede ser de una parte: cubre primero los retiros más viejos. Si se anula en Movimientos, la deuda vuelve sola.",
@@ -815,6 +815,13 @@ export const AYUDA: TemaAyuda[] = [
     pasos: [
       "En **Web** está el panel de la tienda online, con tu usuario: pedidos, productos, precios y lo demás.",
       "Lo que cambies ahí cambia en la tienda. **Abrirlo en otra pestaña** lo muestra más grande.",
+      "Cuando Mercado Pago aprueba el pago, la venta entra sola en **CONESA SRL** (tarda hasta 2 minutos): suma en la cuenta de Mercado Pago y en Rentabilidad, y baja el stock de Buenos Aires. En **Comprobantes** figura como **Venta web** con el número del pedido.",
+    ],
+    ojo: [
+      "La comisión de Mercado Pago se anota sola, aparte, como un gasto de esa cuenta: no la cargues a mano.",
+      "Si el pedido se cancela o Mercado Pago devuelve el pago, la venta, el stock y la comisión se deshacen solos. Si en el pedido se cambia un artículo, cambia también la venta.",
+      "La factura se sigue haciendo desde el pedido: acá no se factura.",
+      "Entran las que se pagan por Mercado Pago desde el 29/12/2026. Las que se coordinan por WhatsApp o transferencia no entran solas.",
     ],
     capturas: [],
   },

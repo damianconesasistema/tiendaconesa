@@ -13622,7 +13622,7 @@ function pintarCaja(){
       '<td style="font-weight:600;white-space:nowrap">'+(v.web?'<span class="pill p-n">web</span> ':'')+(v.vend||"—")+'</td>'+
       '<td class="nom" style="min-width:260px">'+n+' art. <small>'+q.slice(0,72)+(q.length>72?"…":"")+'</small></td>'+
       '<td style="font-size:12.5px;color:var(--ink-2)">'+formasTxtVta(v.forma, v.pagos, formaCorta)+'</td>'+
-      '<td>'+(v.facturada?'<span class="pill p-ok">factura</span>':'<span class="pill p-n">sin factura</span>')+'</td>'+
+      '<td>'+(v.facturada?'<span class="pill p-ok">factura</span>':v.web?'—':'<span class="pill p-n">sin factura</span>')+'</td>'+
       '<td class="r">'+fmt(ventaCobrado(v))+'</td></tr>';
   }).join("");
 
@@ -15802,7 +15802,8 @@ function pintarContable(){
   const vs = filtrar(id);
   const quien = id ? sucDe(id).n : "las tres razones sociales";
   const fact = vs.filter(v=>v.facturada).concat(factPedidoDe(id));
-  const sinF = vs.filter(v=>!v.facturada);
+  // V.0.12.192: las de la tienda web se facturan en su pedido, no acá.
+  const sinF = vs.filter(v=>!v.facturada && !v.web), webs = vs.filter(v=>v.web);
   const ncs  = id ? NOTAS_CREDITO.filter(n=>n.suc===id) : NOTAS_CREDITO;
 
   const totF = fact.reduce((a,v)=>a+ventaCobrado(v),0);
@@ -15814,7 +15815,8 @@ function pintarContable(){
     tile("IVA débito fiscal", fmt(iva21(totF-totNC)), "21% · es lo que se le debe a ARCA") +
     tile("Total facturado", fmt(totF), fact.length+" comprobantes · "+quien) +
     tile("Notas de crédito", fmt(totNC), ncs.length+" · se restan del libro") +
-    tile("Sin comprobante", fmt(totSinF), sinF.length+" ventas · NO van al libro", totSinF>0?"alerta":"");
+    tile("Sin comprobante", fmt(totSinF), sinF.length+" ventas · NO van al libro", totSinF>0?"alerta":"") +
+    (webs.length ? tile("Tienda web", fmt(webs.reduce((a,v)=>a+ventaCobrado(v),0)), webs.length+(webs.length===1?" venta":" ventas")+" · la factura está en el pedido") : "");
 
   // Las bajadas.
   document.getElementById("bajadas").innerHTML = [
@@ -16355,7 +16357,7 @@ document.getElementById("bajadas").addEventListener("click",e=>{
       const t = ventaCobrado(v);
       const co = v.linea.reduce((a,l)=>a+pdl(l).costo*l.cant,0);
       const c = clienteDeVenta(v);
-      f.push([HOY, v.hora, sucDe(v.suc).n, sucDe(v.suc).pv, v.nro||"", v.facturada?("Factura "+v.letra):"Sin comprobante",
+      f.push([HOY, v.hora, sucDe(v.suc).n, sucDe(v.suc).pv, v.nro||"", v.facturada?("Factura "+v.letra):v.web?"Tienda web":"Sin comprobante",
               v.facturada?"SI":"NO", v.vend, formasTxtVta(v.forma, v.pagos, formaCorta), c?c.n:"Consumidor final",
               num2(neto21(t)), num2(iva21(t)), num2(t), num2(co), num2(ventaBase(v)-co)]);
     }
@@ -16626,12 +16628,13 @@ function ventaDeDocumento(g){
   const facturada = g.letra === "A" || g.letra === "B";
   return {
     hora: horaAR(g.createdAt), suc: g.sucursal, puesto: sinEtiquetas(g.puesto), vend: sinEtiquetas(g.vendedor),
-    forma: MULT[dt.forma] ? dt.forma : "01-Efectivo",
+    forma: MULT[dt.forma] || dt.web ? dt.forma : "01-Efectivo",
     // V.0.12.108: cobrada con dos formas de pago, las dos con su monto.
     pagos: Array.isArray(dt.pagos) && dt.pagos.length ? dt.pagos.map(p => ({ forma: String((p && p.forma) || ""), monto: +(p && p.monto) || 0 })) : null,
     // Solo la factura va al libro. Un remito o un pedido interno tienen
     // número, pero no son facturas (antes entraban al Libro IVA).
-    facturada, web:false, ped: "P-" + g.pedido,
+    // V.0.12.192: entró sola de la tienda web (src/lib/punto-venta-web.ts).
+    facturada, web: !!dt.web, ped: "P-" + g.pedido,
     dep: dt.deposito === "TS" ? "TS" : "BA", traida: !!dt.traida,
     linea: lineasDeDocumento(g),
     // Lo cobrado ya trae el descuento: la base y el margen tambien.
@@ -16947,7 +16950,7 @@ async function pintarComprobantes(silencioso){
     CP.docs = d.documentos || []; CP.hayMas = !!d.hayMas; CP.error = "";
     // En preparación: lo emitido (no presupuestos) que todavía nadie despachó.
     // V.0.12.95: lo que está en acopio sale con los retiros, no espera despacho.
-    if(tipo === "preparacion") CP.docs = CP.docs.filter(x => x && x.tipo !== "presupuesto" && !(x.datos && x.datos.despacho) && !x.acopio);
+    if(tipo === "preparacion") CP.docs = CP.docs.filter(x => x && x.tipo !== "presupuesto" && !(x.datos && x.datos.despacho) && !x.acopio && !esVentaWeb(x));
     if(d.contadores) sincronizarNumeros(d.contadores);
   }catch(e){
     if(este !== CP.pedido) return;
@@ -16965,7 +16968,16 @@ async function pintarComprobantes(silencioso){
   pintarListaCp();
 }
 
+/** V.0.12.192: la venta que entró sola de la tienda web. Los artículos, el
+    armado y la factura son del pedido (Web → Pedidos): acá no se tocan. */
+const esVentaWeb = d => !!(d && (d.datos || {}).web);
+function verPedidoWeb(d){
+  const f = document.getElementById("webFrame");
+  if(f) f.setAttribute("src", "/admin/pedidos/" + encodeURIComponent(String(d.datos.web.orden || "")));
+  abrirVista("web");
+}
 function nombreDoc(g){
+  if(esVentaWeb(g)) return "Venta web #" + (+g.datos.web.numero || "");
   const t = NOMBRE_TIPO[g.tipo] || g.tipo;
   return g.tipo === "factura" ? t + " " + g.letra : t;
 }
@@ -16996,12 +17008,14 @@ function pintarListaCp(){
       nombreDoc(d) + " " + ren.map(r => r.cod + " " + r.tit).join(" "));
     return toks.every(x => t.indexOf(x) >= 0);
   });
-  const suma = tipo => lista.filter(d => d.tipo === tipo && !d.eliminado).reduce((a, d) => a + d.total, 0);
+  const suma = tipo => lista.filter(d => d.tipo === tipo && !d.eliminado && !esVentaWeb(d)).reduce((a, d) => a + d.total, 0);
+  const webs = lista.filter(d => esVentaWeb(d) && !d.eliminado);
   // V.0.100.1: los presupuestos van en su propia lista, abajo.
   const comps = lista.filter(d => d.tipo !== "presupuesto"), presus = lista.filter(d => d.tipo === "presupuesto");
   cuenta.textContent = sucDe(sucDeCaja()).n + " · " + comps.length + (comps.length === 1 ? " comprobante" : " comprobantes") +
     (lista.some(d => d.tipo === "factura") ? " · facturado " + fmt(suma("factura")) : "") +
-    (lista.some(d => d.tipo === "sin-comprobante") ? " · sin comprobante " + fmt(suma("sin-comprobante")) : "") +
+    (lista.some(d => d.tipo === "sin-comprobante" && !esVentaWeb(d)) ? " · sin comprobante " + fmt(suma("sin-comprobante")) : "") +
+    (webs.length ? " · tienda web " + fmt(webs.reduce((a, d) => a + d.total, 0)) : "") +
     (lista.some(d => d.tipo === "nota-credito") ? " · notas de crédito " + fmt(suma("nota-credito")) : "") +
     (CP.hayMas ? " · se ven los últimos 500" : "");
   cuentaP.textContent = presus.length + (presus.length === 1 ? " presupuesto" : " presupuestos") +
@@ -17099,6 +17113,7 @@ function clicCp(e){
 function accionCp(d, a, acc){
   {
     if(a === "editar"){ if(d.tipo === "presupuesto") editarPresu(d); else editarVenta(d); }
+    if(a === "pedidoweb") verPedidoWeb(d);
     if(a === "actualizar") actualizarPresu(d);
     if(a === "pdf") traerPdf(d, acc, false);
     if(a === "whats") mandarPorWhats(d);
@@ -17148,6 +17163,8 @@ function accionesCp(d, vendido){
   const bt = (acc, texto, clase, titulo) => '<button class="' + (clase || "b2") + '" type="button" data-acc="' + acc +
     '" data-id="' + id + '"' + (titulo ? ' title="' + titulo + '"' : '') + '>' + texto + '</button>';
   if(d.eliminado) return bt("pdf", "PDF") + (puede("eliminar") ? bt("recuperar", "Recuperar", "b2", "Vuelve a la lista y a la Caja") : "");
+  if(esVentaWeb(d)) return (puede("web") ? bt("pedidoweb", "Ver el pedido", "b2", "Lo abre en Web: ahí se prepara, se cambia un artículo o se factura") : "") +
+    bt("pdf", "PDF", "b2", "Bajar el PDF") + (puede("eliminar") ? bt("eliminar", "Eliminar", "b3", "Sale de la lista y de la cuenta; se puede recuperar. Si el pedido se cancela o se devuelve, sale sola") : "");
   const whats = bt("whats", "WhatsApp", "b2", "Mandarle al cliente el detalle con el link al PDF");
   const presuLibre = d.tipo === "presupuesto" && !vendido && puede("venta");
   return cbBotonCp(d, bt) +
@@ -17556,7 +17573,7 @@ async function editarPresu(d){
     precio con que se vendió; "Guardar cambios" lo guarda con el mismo
     número y el stock se acomoda a la diferencia. */
 const esVentaEditable = d => ["pedido-interno","sin-comprobante","remito","factura"].indexOf(d.tipo) >= 0 &&
-  !d.eliminado && !((d.datos || {}).arca || {}).cae &&
+  !d.eliminado && !((d.datos || {}).arca || {}).cae && !esVentaWeb(d) &&
   // V.0.11.302: el pedido ya facturado y la factura de un pedido no se cambian.
   !(d.tipo === "pedido-interno" && d.vendidoEn) && !(d.datos || {}).dePedido;
 async function editarVenta(d){
@@ -28543,7 +28560,7 @@ function porQueNoAcopio(d){
 }
 /** «Pasar a acopio»: el que despacha, o el cajero que lo cobró (se olvidó de la casilla). */
 function puedePasarAcopio(d){
-  return !!d && !d.acopio && !porQueNoAcopio(d) && (puede("despachar") || (puede("cobrar") && d.usuario === soyYo()));
+  return !!d && !d.acopio && !esVentaWeb(d) && !porQueNoAcopio(d) && (puede("despachar") || (puede("cobrar") && d.usuario === soyYo()));
 }
 function acRetira(){ return !!(ACOPIO.puede && ACOPIO.puede.retira) || puede("despachar"); }
 /** Los abiertos del cliente en esta razón social (por su ficha o, si el
@@ -29408,7 +29425,7 @@ function tfArmar(){
   const v = tfVentana("tfArma", "Retiro de mercadería",
     '<p class="envio-n">Mercadería que pasa de una sucursal a otra. Va al <b>costo con IVA</b> y queda anotado lo que le debe la que se la lleva. Es un movimiento interno: no pasa por ARCA.</p>' +
     '<div class="envio-link"><label>De dónde sale *</label><div class="solapas" id="tfDe" role="group" aria-label="De dónde sale" style="margin:0;flex-wrap:wrap;overflow:visible"></div></div>' +
-    '<div class="envio-link" id="tfParaCaja"><label>Quién se la lleva *</label><div class="solapas" id="tfPara" role="group" aria-label="Quién se la lleva" style="margin:0;flex-wrap:wrap;overflow:visible"></div></div>' +
+    '<div class="envio-link" id="tfParaCaja"><label>A qué sucursal va *</label><div class="solapas" id="tfPara" role="group" aria-label="A qué sucursal va" style="margin:0;flex-wrap:wrap;overflow:visible"></div></div>' +
     '<p class="nota" id="tfStockN" style="margin:10px 2px 4px"></p>' +
     '<div class="envio-link tf-busca"><label for="tfArt">Artículos *</label><div style="position:relative">' +
       '<input id="tfArt" type="text" placeholder="Nombre, código o código de barras" autocomplete="off" spellcheck="false">' +
@@ -29429,8 +29446,8 @@ function tfArmar(){
     $("#tfStockN").hidden = !ed.para;
     if(!ed.para) return;
     const n = sucDe(ed.para).n;
-    $("#tfStockN").textContent = mismo() ? sucDe(ed.de).n + " y " + n + " comparten el depósito: el stock no cambia. Queda anotado lo que se debe."
-      : "Sale del stock de " + sucDe(ed.de).n + " y queda en camino. Entra en el de " + n + " cuando allá confirmen que llegó.";
+    $("#tfStockN").innerHTML = '<b>Va de ' + txt(sucDe(ed.de).n) + ' a ' + txt(n) + ', y ' + txt(n) + ' se lo queda debiendo.</b><br>' + txt(mismo() ? sucDe(ed.de).n + " y " + n + " comparten el depósito: el stock no cambia. Queda anotado lo que se debe."
+      : "Sale del stock de " + sucDe(ed.de).n + " y queda en camino. Entra en el de " + n + " cuando allá confirmen que llegó.");
   };
   const $ = v.$, q = $("#tfArt"), res = $("#tfRes");
   // Lo cargado queda en esta compu (sin los costos) hasta confirmar: cerrar

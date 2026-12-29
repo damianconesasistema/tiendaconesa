@@ -565,7 +565,8 @@ export async function resumenDeDia(sucursal: string, abrio: Date | null, hasta: 
     prisma.$queryRaw<(Omit<DocDia, "caja"> & { caja: string | null })[]>`
       SELECT d."tipo", d."total"::float8 AS "total", COALESCE(d."datos"->>'forma', '') AS "forma",
              COALESCE(d."datos"->'caja'->>'nombre', f."datos"->'caja'->>'nombre') AS "caja",
-             d."datos"->'pagos' AS "pagos", d."datos"->'dolares' AS "dolares", (d."createdAt" <= ${desde}) AS "devuelto"
+             d."datos"->'pagos' AS "pagos", d."datos"->'dolares' AS "dolares", (d."createdAt" <= ${desde}) AS "devuelto",
+             COALESCE(jsonb_typeof(d."datos"->'web') = 'object', false) AS "web"
         FROM "PuntoDocumento" d
         LEFT JOIN "PuntoDocumento" f ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
        WHERE d."sucursal" = ${sucursal} AND d."tipo" IN ${TIPOS_PLATA}

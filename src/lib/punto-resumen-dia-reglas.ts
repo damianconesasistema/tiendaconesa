@@ -19,6 +19,8 @@ export type DocDia = {
   dolares: { usd?: number; cotizacion?: number; pesos?: number; vuelto?: number } | null;
   /** De otro día y eliminado hoy: la plata se devolvió. */
   devuelto: boolean;
+  /** V.0.12.192: entró sola de la tienda web. */
+  web?: boolean;
 };
 export type MovDia = { tipo: string; monto: number; cuenta: string; efectivo: boolean };
 export type LineaDia = { que: string; n: number; monto: number };
@@ -91,7 +93,7 @@ export function resumenDelDia(docs: readonly DocDia[], movs: readonly MovDia[], 
     if (d.devuelto) comp.sumar("Eliminados de otro día (se devolvió)", "2", t);
     else {
       if (d.tipo === "factura" || d.tipo === "sin-comprobante") ventas++;
-      comp.sumar(COMPROBANTE[d.tipo] ?? d.tipo, "1", t);
+      comp.sumar(d.web ? "Ventas de la tienda web" : (COMPROBANTE[d.tipo] ?? d.tipo), "1", t);
     }
     if (Array.isArray(d.pagos) && d.pagos.length) {
       for (const p of d.pagos as { forma?: unknown; monto?: unknown; caja?: { nombre?: unknown } }[])

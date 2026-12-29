@@ -184,3 +184,13 @@ test("la ventana de cerrar muestra lo mismo", () => {
   assert.match(html({ desde: DIA.desde, ...resumenDelDia([], []) }, "S"), /No hubo ventas/);
   assert.equal(html(null, "S"), "");
 });
+
+test("V.0.12.192: las ventas de la tienda web van aparte de los recibos", () => {
+  const r = resumenDelDia(
+    [doc({ tipo: "sin-comprobante", total: 40 }), doc({ tipo: "sin-comprobante", total: 500, forma: "09-Tienda web", caja: "MERCADO PAGO", web: true })],
+    [],
+  );
+  assert.equal(r.ventas, 2);
+  assert.deepEqual(r.comprobantes.map((x) => [x.que, x.monto]), [["Recibos X", 40], ["Ventas de la tienda web", 500]]);
+  assert.deepEqual(r.cobrado.map((x) => x.que), ["Efectivo", "Tienda web · MERCADO PAGO"]);
+});
