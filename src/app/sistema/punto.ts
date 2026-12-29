@@ -1217,9 +1217,13 @@ table.angosta td.nom{min-width:0; white-space:normal}
 .barra{display:grid; grid-template-columns:96px 1fr 104px; gap:11px; align-items:center; font-size:13px}
 .barra .et{color:var(--ink-2); font-weight:500}
 .barra .pista{height:10px; background:var(--surface-3); border-radius:999px; overflow:hidden}
-.barra .fill{height:100%; background:var(--accent); border-radius:999px}
+/* display:block: es un span, y sin eso el ancho no corre y la barra sale vacía (V.0.12.193). */
+.barra .fill{display:block; height:100%; background:var(--accent); border-radius:999px}
 .barra .fill.f2{background:var(--ink-3)}
 .barra .vl{text-align:right; font-family:var(--font-m); font-size:12.5px; font-variant-numeric:tabular-nums}
+/* Con el nombre del artículo entero arriba y la barra abajo. */
+.barras.largas .barra{grid-template-columns:1fr 104px; gap:5px 11px}
+.barras.largas .et{grid-column:1 / -1; overflow-wrap:anywhere}
 
 .hallazgos{display:flex; flex-direction:column; gap:0}
 .hz{display:flex; gap:11px; padding:12px 14px; border-bottom:1px solid var(--line); align-items:flex-start}
@@ -4153,7 +4157,7 @@ footer{
       </div>
       <div class="card">
         <div class="card-h"><h3>Lo que más margen dejó</h3></div>
-        <div class="barras" id="gerTop"></div>
+        <div class="barras largas" id="gerTop"></div>
       </div>
     </div>
   </div>
@@ -13183,7 +13187,7 @@ document.getElementById("btnAplicarTodo").addEventListener("click",()=>aplicar(t
 /* ======================================================= CAJA */
 function barra(et, v, max, f2){
   return '<div class="barra"><span class="et">'+et+'</span>'+
-    '<span class="pista"><span class="fill'+(f2?" f2":"")+'" style="width:'+(max>0?Math.max(2,v/max*100):0).toFixed(1)+'%"></span></span>'+
+    '<span class="pista"><span class="fill'+(f2?" f2":"")+'" style="width:'+(max>0&&v>0?Math.max(2,v/max*100):0).toFixed(1)+'%"></span></span>'+
     '<span class="vl">'+fmt(v)+'</span></div>';
 }
 function pintarCajaSucs(){
@@ -14730,6 +14734,9 @@ function pintarGerencia(){
   const cobrado = vs.reduce((a,v)=>a+ventaCobrado(v),0);
   const marg = vs.reduce((a,v)=>a+ventaMargen(v),0);
   const fact = vs.filter(v=>v.facturada).reduce((a,v)=>a+ventaCobrado(v),0);
+  // V.0.12.193: las de la tienda web se facturan en su pedido: no cuentan acá.
+  const sinFact = vs.filter(v=>!v.facturada && !v.web).reduce((a,v)=>a+ventaCobrado(v),0);
+  const deWeb = vs.filter(v=>v.web && !v.facturada).reduce((a,v)=>a+ventaCobrado(v),0);
   const bajo = PRODUCTOS.filter(p=>margen(p)<0);
   const flojos = PRODUCTOS.filter(p=>{const m=margen(p); return m>=0 && m<S.objetivo;});
   const expuesto = bajo.reduce((a,p)=>a+(p.costo-p.contado)*p.stock,0);
@@ -14737,7 +14744,7 @@ function pintarGerencia(){
   document.getElementById("gerTiles").innerHTML =
     tile("Vendido hoy", fmt(cobrado), vs.length+" ventas"+(S_FIL.ger ? " en "+sucDe(S_FIL.ger).n : ", mostrador y web")) +
     tile("Margen bruto", fmt(marg), pct(div0(marg, base-marg)*100)+" sobre el costo", "bien") +
-    tile("Salió con factura", (div0(fact, cobrado)*100).toFixed(0)+"%", fmt(fact)+" de "+fmt(cobrado)) +
+    tile("Salió con factura", (div0(fact, fact+sinFact)*100).toFixed(0)+"%", fmt(fact)+" de "+fmt(fact+sinFact)+(deWeb ? " · sin contar la web" : "")) +
     tile("Se venden bajo costo", fmt0(bajo.length), "artículos del catálogo", bajo.length?"alerta":"") +
     tile("Plata en riesgo", fmt(expuesto), "si se vende todo ese stock", expuesto>0?"alerta":"");
 
@@ -14777,8 +14784,7 @@ function pintarGerencia(){
     ord[ord.length-1][0]+" con "+pct(ord[ord.length-1][1])+".</b> No venden distinto: venden cosas distintas.",
     "Sirve para saber qué mercadería mueve cada uno, no para retar a nadie."]);
 
-  const sinFact = vs.filter(v=>!v.facturada).reduce((a,v)=>a+ventaCobrado(v),0);
-  hz.push(["v","5","<b>"+fmt(sinFact)+" salió sin factura hoy</b>, el "+(100-div0(fact, cobrado)*100).toFixed(0)+"% del día.",
+  hz.push(["v","5","<b>"+fmt(sinFact)+" salió sin factura hoy</b>, el "+(div0(sinFact, fact+sinFact)*100).toFixed(0)+"% de lo que se vendió en el mostrador.",
     "Está en el mismo registro que el resto: un solo libro, con el dato adentro. Si no, la gerencia no sabe cuánto vendió de verdad."]);
 
   document.getElementById("hallazgos").innerHTML = hz.map(([c,n,t,e])=>
@@ -14800,14 +14806,13 @@ function pintarGerencia(){
     .map(k=>barra(k, pm[k].m, mxm)).join("");
 
   document.getElementById("gerFact").innerHTML =
-    barra("Con factura", fact, cobrado) + barra("Sin factura", cobrado-fact, cobrado, true);
+    barra("Con factura", fact, cobrado) + barra("Sin factura", sinFact, cobrado, true) +
+    (deWeb ? barra("Tienda web", deWeb, cobrado, true) : "");
 
-  const top = {};
-  for(const v of vs) for(const l of v.linea){ const p=pdl(l); top[p.cod]=(top[p.cod]||0)+(p.contado-p.costo)*l.cant; }
-  const t5 = Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,6);
-  const mxt = t5.length?t5[0][1]:1;
-  document.getElementById("gerTop").innerHTML = t5.map(([c,v])=>
-    barra(((prod(c) || {tit:c}).tit || c).split(/[·(]/)[0].slice(0,26), v, mxt)).join("");
+  const top = masMargen(vs).slice(0, 6);
+  document.getElementById("gerTop").innerHTML = top.length
+    ? top.map(g=>barra(txt(g.tit), g.deja, top[0].deja)).join("")
+    : '<p class="nota" style="padding:0 14px">'+(vs.length ? "Hoy ninguna venta dejó margen." : "Todavía no hay ventas.")+'</p>';
 }
 
 /* ========================================================= PEDIDOS
@@ -15670,6 +15675,19 @@ function agrupar(vs, clave){
     });
   }
   return m;
+}
+/** V.0.12.193: lo que dejó cada artículo (lo vendido con el descuento, menos
+    el costo), el que más dejó primero. Lo que dio pérdida no va. */
+function masMargen(vs){
+  const m = {};
+  for(const v of vs){
+    const ve = vendidosDe(v);
+    v.linea.forEach((l, i) => {
+      const p = pdl(l), g = m[p.cod] || (m[p.cod] = {cod:p.cod, tit:p.tit || p.cod, deja:0});
+      g.deja += ve[i] - p.costo * l.cant;
+    });
+  }
+  return Object.values(m).filter(g => g.deja > 0).sort((a, b) => b.deja - a.deja);
 }
 /* [rentalin:fin] */
 const filaMargen = (nom, g, mx) => {

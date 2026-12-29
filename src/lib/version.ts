@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.192";
+export const APP_VERSION = "V.0.12.193";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.193",
+    date: "2026-12-29",
+    changes: [
+      "Gerencia: «Lo que más margen dejó» ya resta el descuento de la venta (antes tomaba el precio de lista) y muestra el nombre entero del artículo.",
+      "Las barras de Caja, Gerencia, Rentabilidad y Cuentas y gastos salían vacías: ahora se llenan según el monto.",
+    ],
+  },
   {
     version: "V.0.12.192",
     date: "2026-12-29",
