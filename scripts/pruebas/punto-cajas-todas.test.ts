@@ -37,9 +37,9 @@ test("todas las cajas activas de la sucursal, en orden alfabético", () => {
 // V.0.12.182 (Damián, 29/12/2026, por la caja que quedó de baja: "sacala del
 // sistema, en las 3 sucursales").
 test("en Cuentas, las dadas de baja no se ven salvo que se pidan", () => {
-  assert.deepEqual(f().lista(TODAS, "tsl", false).ver.map((c) => c.id), ["mp", "e2", "e1", "b1"]);
+  assert.deepEqual(f().lista(TODAS, "tsl", false).ver.map((c) => c.id), ["b1", "e1", "e2", "mp"], "en orden alfabético, como en Caja");
   assert.equal(f().lista(TODAS, "tsl", false).bajas, 1, "dice cuántas hay");
-  assert.deepEqual(f().lista(TODAS, "tsl", true).ver.map((c) => c.id), ["mp", "e2", "e1", "b1", "vieja"]);
+  assert.deepEqual(f().lista(TODAS, "tsl", true).ver.map((c) => c.id), ["vieja", "b1", "e1", "e2", "mp"]);
   assert.deepEqual(f().lista(TODAS, "srl", false), { ver: [TODAS[5]], bajas: 0 });
   assert.equal(f().lista(TODAS, "", false).bajas, 1, "sin sucursal elegida, todas");
 });

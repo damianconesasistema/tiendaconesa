@@ -1158,15 +1158,12 @@ td.pg-acc button{padding:4px 10px}
 #unSuc{display:flex; flex-wrap:wrap; gap:6px 14px; padding:6px 0}
 #unSuc .us-suc{display:inline-flex; white-space:nowrap; margin:0; color:var(--ink)}
 #unSuc .us-suc input, .us-sucs input[type=checkbox]{width:auto; min-width:0; padding:0; margin:0; border:0; box-shadow:none}
-.cta-fila{display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center; padding:9px 14px; border-top:1px solid var(--line); font-size:13.5px}
+/* V.0.12.183: los botones van abajo; al lado, con tres, apretaban el nombre. */
+.cta-fila{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; padding:9px 14px; border-top:1px solid var(--line); font-size:13.5px}
 .cta-fila:first-child{border-top:0}
 .cta-fila small{display:block; color:var(--ink-3); font-size:12px}
 .cta-fila .saldo{font-family:var(--font-m); font-weight:700; font-variant-numeric:tabular-nums}
-.cta-fila .cta-acc{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end}
-@media (max-width:640px){
-  .cta-fila{grid-template-columns:minmax(0,1fr) auto}
-  .cta-fila .cta-acc{grid-column:1 / -1; justify-content:flex-start}
-}
+.cta-fila .cta-acc{grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap}
 #ctaFechas[hidden]{display:none !important}
 .cta-grupo{padding:8px 14px 2px; font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-3)}
 @media (max-width:560px){ .mov-form{grid-template-columns:1fr} }
@@ -13978,7 +13975,8 @@ function cajasDeSuc(cuentas, suc){
     del sistema, en las 3 sucursales". Las de baja no se listan en Cuentas,
     salvo que se pidan; se cuentan, para poder volver a verlas. */
 function cuentasDeLista(cuentas, suc, bajas){
-  const l = cuentas.filter(c => !suc || c.sucursal === suc);
+  const l = cuentas.filter(c => !suc || c.sucursal === suc)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { numeric:true, sensitivity:"base" }));
   return { ver: l.filter(c => c.activa || bajas), bajas: l.filter(c => !c.activa).length };
 }
 /** La que se está viendo: la elegida; si no, la de efectivo de siempre. */
