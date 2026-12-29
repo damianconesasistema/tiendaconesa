@@ -1,5 +1,5 @@
 import { registrar } from "@/lib/actividad";
-import { cerrarCaja, desglosesDe, detalleCierre, eliminarCierre, estadoCaja, estadosDeCajas, listarCierres, resetearCaja } from "@/lib/punto-cierres";
+import { cerrarCaja, desglosesDe, detalleCierre, eliminarCierre, estadoCaja, estadosDeCajas, listarCierres, resetearCaja, resumenDeDia } from "@/lib/punto-cierres";
 import { generarCierrePdf, nombreArchivoCierre } from "@/lib/punto-cierre-pdf";
 import { historialDeCaja } from "@/lib/punto-cajas-reglas";
 import { emisorDe } from "@/lib/punto-emisor";
@@ -86,6 +86,7 @@ export async function GET(req: Request): Promise<Response> {
         movimientosDetalle: det.movimientos,
         // V.0.12.80: de dónde vino el efectivo (solo Gerencia; si no, null).
         desglose: det.desglose ?? null,
+        dia: det.dia ?? null,
       };
       const pdf = await generarCierrePdf(datos, await emisorDe(c.sucursal));
       return new Response(new Uint8Array(pdf), {
@@ -110,6 +111,11 @@ export async function GET(req: Request): Promise<Response> {
       return json({ error: `Tu usuario no ve la caja de ${nombreSucursalPunto(suc)}.` }, 403);
     const pedida = u.searchParams.get("caja");
     const estado = await estadoCaja(suc, pedida);
+    // V.0.12.188: ?dia=1 -> todo lo del día de esa sucursal, para la ventana de cerrar.
+    if (u.searchParams.get("dia") === "1") {
+      const abrio = estado.abierta && estado.desde ? new Date(estado.desde) : null;
+      return json({ dia: await resumenDeDia(suc, abrio, new Date(), !esGerencia(yo)) });
+    }
     // V.0.12.76: partida, la Caja ve el historial de la caja que mira;
     // Gerencia (sin pedir una) ve el de las dos.
     const [cierres, cajas] = await Promise.all([

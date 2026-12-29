@@ -170,14 +170,14 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Venta y caja",
     titulo: "Abrir y cerrar la caja",
     resumen: "La caja de efectivo: el conteo de la mañana, los movimientos y el cierre del día.",
-    palabras: ["caja", "cajas", "nueva caja", "crear caja", "banco", "mercado pago", "efectivo", "recibo x", "abrir caja", "cerrar caja", "arqueo", "cierre", "billetes", "retiro", "movimiento", "gasto", "apertura"],
+    palabras: ["caja", "cajas", "nueva caja", "crear caja", "banco", "mercado pago", "efectivo", "recibo x", "abrir caja", "cerrar caja", "arqueo", "cierre", "resumen del dia", "billetes", "retiro", "movimiento", "gasto", "apertura"],
     permisos: ["caja"],
     pasos: [
       "Entrá a **Caja**. Cada sucursal tiene una sola caja de efectivo, **EFECTIVO**: ahí entra lo cobrado en efectivo con factura, con Recibo X o como pedido interno.",
       "A la mañana, **Abrir caja**: contá los billetes de cada valor y poné las monedas y los dólares.",
       "Lo que entra o sale durante el día y no es una venta va con **Anotar movimiento**.",
       "A la noche, **Cerrar caja**: contá de nuevo, poné cuánto se retira y adónde va.",
-      "Punto te muestra lo contado, lo que tendría que haber, la diferencia y lo que queda para mañana. Imprimilo.",
+      "Punto te muestra lo contado, lo que tendría que haber, la diferencia y lo que queda para mañana. Más abajo, en la misma ventana, el **Resumen del día** de la sucursal: lo cobrado con cada forma de pago, los comprobantes y lo anotado. Imprimilo: sale todo junto.",
     ],
     ojo: [
       "Gerencia ve además las cajas de Mercado Pago y de los bancos, con su saldo, lo de hoy y lo de este mes, y crea otra con **Nueva caja**. Esas no se abren ni se cierran: el saldo se calcula solo con las ventas cobradas y lo anotado.",

@@ -827,6 +827,13 @@ tr.mov-eliminado td:last-child{opacity:1}
 .cnt-l b{margin-left:auto;font-variant-numeric:tabular-nums;font-size:20px;white-space:nowrap}
 .cnt-l.grande{border-top:1px solid var(--line);margin-top:4px;padding-top:7px}
 .cnt-l.grande b{font-family:Montserrat,sans-serif;font-size:28px}
+.cnt-dia{margin:16px 20px 0;padding-top:14px;border-top:1px solid var(--line)}
+.cnt-dia h4{margin:0 0 2px;font-size:15px}
+.cnt-dia .nota{padding:0}
+.cnt-dia .cnt-l{font-size:14.5px;padding:3px 0;flex-wrap:nowrap}
+.cnt-dia .cnt-l b{font-size:16px;font-weight:600}
+.cnt-dia .cnt-l.fuerte,.cnt-dia .cnt-l.fuerte b{font-weight:800}
+.dia-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:6px 36px;margin-top:8px}
 .cnt-retiro,.cnt-nota,.cnt-usd{display:flex;flex-wrap:wrap;gap:10px 20px;padding:12px 20px 0;font-size:15px;text-transform:none;letter-spacing:0;font-weight:600}
 .cnt-usd label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .cnt-usd input{width:130px;text-align:right}
@@ -13398,6 +13405,28 @@ function dibujarEfectivo(){
     '</div>' + hist;
 }
 
+/* [diacierre:ini] */
+/** V.0.12.188 (Damián: "cuando el encargado haga el cierre del día, hagas un
+    resumen de todo"): todo lo del día de la sucursal, no solo el efectivo. */
+function resumenDiaHtml(d, suc){
+  if(!d) return "";
+  const l = (que, n, v, fuerte) => '<div class="cnt-l' + (fuerte ? ' fuerte' : '') + '"><span>' + txt(que) + (n ? ' <small>(' + n + ')</small>' : '') + '</span><b>' + v + '</b></div>';
+  const plata = n => (n < 0 ? "−" : "") + fmt2(Math.abs(n));
+  const lineas = xs => xs.map(x => l(x.que, x.n, plata(x.monto))).join("");
+  const de = new Date(d.desde), ayer = de.getUTCHours() !== 3 || de.getUTCMinutes() !== 0;
+  const cc = d.cuentaCorriente;
+  return '<h4>Resumen del día · ' + txt(suc) + '</h4>' +
+    '<p class="nota">' + (ayer ? 'Cuenta desde que se abrió la caja, ' + fechaHoraAR(d.desde) + '. ' : '') + 'Todas las formas de pago. Lo que se cuenta y se cierra acá arriba es solo el efectivo.</p>' +
+    '<div class="dia-cols"><div>' +
+      (d.cobrado.length || cc.n || d.usd ? lineas(d.cobrado) + l("Total cobrado en ventas", 0, plata(d.totalCobrado), true) +
+        (d.usd ? l("Cobrado en dólares", 0, "US$ " + d.usd.toLocaleString("es-AR", { maximumFractionDigits: 2 })) : "") +
+        (cc.n ? l("Vendido en cuenta corriente, a cobrar", cc.n, plata(cc.monto)) : "")
+      : '<p class="nota">No hubo ventas.</p>') +
+    '</div><div>' + l(d.ventas === 1 ? "Vendido en 1 venta" : "Vendido en " + d.ventas + " ventas", 0, plata(d.vendido), true) +
+      lineas(d.comprobantes) + lineas(d.anotado) + '</div></div>';
+}
+/* [diacierre:fin] */
+
 /* ---- el panel de billetes */
 function abrirConteo(acc){
   const d = EFE.d, e = d && d.estado, suc = EFE.suc;
@@ -13432,6 +13461,7 @@ function abrirConteo(acc){
       '<label>Se retira de la caja (al banco, al dueño) $ <input type="text" inputmode="decimal" id="cntRetiro" placeholder="0"></label>' +
       '<label>¿Adónde va lo que se retira? <input type="text" id="cntDestino" maxlength="120" placeholder="Depósito banco, retiro del dueño…"></label></div>' : '') +
     '<label class="cnt-nota">Nota <input type="text" id="cntNota" maxlength="300" placeholder="opcional"></label></div></div>' +
+    (cerrar ? '<div class="cnt-dia" id="cntDia"><p class="nota">Armando el resumen del día…</p></div>' : '') +
     '<div class="envio-acc"><button class="b3" type="button" data-cnt-no>Cancelar</button>' +
       '<button class="b1" type="button" id="cntOk">' + (cerrar ? "Cerrar caja" : "Abrir caja") + '</button></div>' +
   '</div>';
@@ -13496,6 +13526,10 @@ function abrirConteo(acc){
     if(cerrar && c && c.id && (await preguntar("Caja cerrada", "Caja cerrada: " + difTxt(c.diferencia) + ".\\n\\n¿Imprimís el detalle del cierre para entregar a Gerencia?", "Imprimir el detalle", "Ahora no"))) imprimirCierre(c.id);
   });
   cuenta();
+  if(cerrar) pedirJson("GET", CIE_URL + "?dia=1&suc=" + encodeURIComponent(suc) + (e && e.caja && e.caja.cuentaId ? "&caja=" + encodeURIComponent(e.caja.cuentaId) : "")).then(r => {
+    // Informa y nada más: si no llega, la caja se cierra igual.
+    fondo.querySelector("#cntDia").innerHTML = r && r.dia ? resumenDiaHtml(r.dia, sucDe(suc).n) : '<p class="nota">No pude armar el resumen del día. La caja se puede cerrar igual.</p>';
+  });
   setTimeout(() => { const p = fondo.querySelector("input[data-den]"); if(p) p.focus(); }, 0);
 }
 document.getElementById("efeAccion").addEventListener("click", async e => {

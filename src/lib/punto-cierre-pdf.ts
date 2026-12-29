@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import PDFDocument from "pdfkit";
 import type { Emisor } from "@/lib/punto-pdf";
+import type { ResumenDia } from "@/lib/punto-resumen-dia-reglas";
 
 // El detalle de un cierre (o una apertura) de la caja de efectivo, para
 // imprimir y entregar a Gerencia (V.0.12.15). Damian, 2/12/2026: "necesito que
@@ -37,6 +38,8 @@ export type DetalleCierrePdf = {
   /** V.0.12.80 (Damián: "Una caja, Gerencia desglosa"): de dónde vino el
    *  efectivo. Solo en el que pide Gerencia; null = el PDF de siempre. */
   desglose?: { facturas: number; x: number; aCuenta: number; usd: { facturas: number; x: number } } | null;
+  /** V.0.12.188: todo lo del día de la sucursal (no solo el efectivo). */
+  dia?: (ResumenDia & { desde: string }) | null;
   /** Los movimientos del efectivo (gastos y retiros en negativo). */
   movimientosDetalle: { hora: string; que: string; detalle: string; usuario: string; monto: number }[];
 };
@@ -130,7 +133,7 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
     y += alto;
     doc.moveTo(M, y).lineTo(der, y).strokeColor(BORDE).lineWidth(0.5).stroke();
   };
-  doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text("RESUMEN", M, y);
+  doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text(cierre ? "LA CAJA DE EFECTIVO" : "RESUMEN", M, y);
   y += 16;
   if (cierre) {
     fila("Con cuánto abrió", pesos(c.apertura));
@@ -147,6 +150,27 @@ export async function generarCierrePdf(c: DetalleCierrePdf, emisor: Emisor): Pro
     if (Math.abs(c.diferencia) > 0.004) fila("Diferencia", diferenciaTxt(c.diferencia), true, ROJO);
   }
   y += 14;
+
+  // ------------------------------------------------------ RESUMEN DEL DÍA
+  // V.0.12.188 (Damián: "hagas un resumen de todo", "de cada sucursal").
+  const dia = cierre ? c.dia : null;
+  if (dia) {
+    lugar(90);
+    // De la medianoche, salvo que la caja haya quedado abierta de otro día.
+    const desdeAyer = new Date(dia.desde).getUTCHours() !== 3 || new Date(dia.desde).getUTCMinutes() !== 0;
+    doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text("RESUMEN DEL DÍA", M, y);
+    doc.fillColor(GRIS).font("Helvetica").fontSize(8)
+      .text("todas las formas de pago, no solo el efectivo" + (desdeAyer ? " · desde el " + hora(dia.desde) : ""), M + 110, y + 1.5);
+    y += 16;
+    fila("Vendido en el día (" + dia.ventas + (dia.ventas === 1 ? " venta)" : " ventas)"), pesos(dia.vendido), true);
+    for (const l of dia.cobrado) fila(`${l.que} (${l.n})`, conSigno(l.monto));
+    fila("Total cobrado en ventas", pesos(dia.totalCobrado), true);
+    if (Math.abs(dia.usd) > 0.004) fila("Cobrado en dólares", "US$ " + dia.usd.toLocaleString("es-AR", { maximumFractionDigits: 2 }));
+    if (dia.cuentaCorriente.n) fila(`Vendido en cuenta corriente, a cobrar (${dia.cuentaCorriente.n})`, pesos(dia.cuentaCorriente.monto));
+    for (const l of dia.comprobantes) fila(`${l.que} (${l.n})`, l.monto < 0 ? conSigno(l.monto) : pesos(l.monto));
+    for (const l of dia.anotado) fila(`${l.que} (${l.n})`, conSigno(l.monto));
+    y += 14;
+  }
 
   // ------------------------------------------------------------- DESGLOSE
   // V.0.12.80 (Damián: "Una caja, Gerencia desglosa"): de dónde vino el

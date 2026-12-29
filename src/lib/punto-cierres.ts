@@ -4,6 +4,7 @@ import { cuentaCierre, destinoDelRetiro, limpiarBilletes, pesos, type Billetes }
 import { nroVenta } from "@/lib/punto-cobranzas-reglas";
 import { cuentaCierreUsd } from "@/lib/punto-dolares";
 import { conParteEfectivo } from "@/lib/punto-pago-mixto";
+import { type DocDia, type MovDia, type ResumenDia, inicioDelDia, resumenDelDia } from "@/lib/punto-resumen-dia-reglas";
 import { esRubroDeGerencia, GASTO_DE_GERENCIA } from "@/lib/punto-cuentas-reglas";
 import {
   type CajaDeCierre,
@@ -534,7 +535,38 @@ export type DetalleCierre = {
   movimientos: { hora: string; que: string; detalle: string; usuario: string; monto: number }[];
   /** V.0.12.80: de dónde vino el efectivo. Solo para Gerencia y la caja única. */
   desglose?: Desglose | null;
+  /** V.0.12.188: todo lo del día de la sucursal, no solo el efectivo. */
+  dia?: DiaDeCierre | null;
 };
+
+/** V.0.12.188: el resumen del día, con desde cuándo cuenta. */
+export type DiaDeCierre = ResumenDia & { desde: string };
+
+/** V.0.12.188 (Damián: "cuando el encargado haga el cierre del día, hagas un
+ *  resumen de todo", "de cada una de las sucursales"): lo cobrado con cada
+ *  forma de pago, los comprobantes y lo anotado en las cajas de esa sucursal,
+ *  de la medianoche a `hasta` (si la caja quedó abierta de otro día, desde que
+ *  se abrió). El que no es Gerencia ve del banco solo lo que cobra. */
+export async function resumenDeDia(sucursal: string, abrio: Date | null, hasta: Date, soloCaja: boolean): Promise<DiaDeCierre> {
+  const medianoche = inicioDelDia(hasta);
+  const desde = abrio && abrio < medianoche ? abrio : medianoche;
+  const [docs, movs] = await Promise.all([
+    prisma.$queryRaw<(Omit<DocDia, "caja"> & { caja: string | null })[]>`
+      SELECT d."tipo", d."total"::float8 AS "total", COALESCE(d."datos"->>'forma', '') AS "forma",
+             COALESCE(d."datos"->'caja'->>'nombre', f."datos"->'caja'->>'nombre') AS "caja",
+             d."datos"->'pagos' AS "pagos", d."datos"->'dolares' AS "dolares", (d."createdAt" <= ${desde}) AS "devuelto"
+        FROM "PuntoDocumento" d
+        LEFT JOIN "PuntoDocumento" f ON d."tipo" IN ('nota-credito', 'nota-debito') AND f."id" = d."datos"->>'facturaId'
+       WHERE d."sucursal" = ${sucursal} AND d."tipo" IN ${TIPOS_PLATA}
+         AND ((d."createdAt" > ${desde} AND d."createdAt" <= ${hasta} AND (d."eliminadoEn" IS NULL OR d."eliminadoEn" > ${hasta}))
+           OR (d."createdAt" <= ${desde} AND d."eliminadoEn" > ${desde} AND d."eliminadoEn" <= ${hasta}))`,
+    prisma.$queryRaw<MovDia[]>`
+      SELECT m."tipo", m."monto"::float8 AS "monto", k."nombre" AS "cuenta", (k."tipo" = 'efectivo') AS "efectivo"
+        FROM "PuntoMovimiento" m JOIN "PuntoCuenta" k ON k."id" = m."cuentaId"
+       WHERE k."sucursal" = ${sucursal} AND m."anuladoEn" IS NULL AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}`,
+  ]);
+  return { desde: desde.toISOString(), ...resumenDelDia(docs.map((d) => ({ ...d, caja: d.caja ?? "" })), movs, soloCaja) };
+}
 
 /** El cierre con lo cobrado en efectivo y los movimientos del efectivo de su
  *  tiempo (desde el cierre anterior hasta ese). La apertura, sin listas. */
@@ -613,9 +645,15 @@ export async function detalleCierre(
        AND ${clase && c.cuentaId ? Prisma.sql`m."cuentaId" = ${c.cuentaId}` : Prisma.sql`TRUE`}
        AND m."fecha" > ${desde} AND m."fecha" <= ${hasta}
      ORDER BY m."fecha"`;
+  // Un agregado: si falla, el detalle sale igual, sin él.
+  const dia = await resumenDeDia(c.sucursal, desde, hasta, ocultarGerencia).catch((e) => {
+    console.error("[cierres] no pude armar el resumen del día:", e);
+    return null;
+  });
   return {
     cierre,
     ventas,
+    dia,
     desglose: ocultarGerencia ? null : (await desglosesDe([cierre]))[cierre.id] ?? null,
     movimientos: movs.map((m) => {
       const gasto = m.tipo === "gasto";
