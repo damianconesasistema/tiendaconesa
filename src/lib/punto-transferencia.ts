@@ -13,6 +13,7 @@ import {
   type Resolucion,
   alAnular,
   armarRenglones,
+  elegirEmisora,
   enCaminoPorArticulo,
   estadoDe,
   faltaTotal,
@@ -20,18 +21,17 @@ import {
   movimientos,
   recibir,
   resolver,
-  sucursalEmisora,
   totalDe,
   unidadesDe,
 } from "@/lib/punto-transferencia-reglas";
 
-// Los envíos de Buenos Aires a Córdoba en la base (migración 78). Las reglas
+// Los retiros de Buenos Aires a Córdoba en la base (migración 78). Las reglas
 // están en src/lib/punto-transferencia-reglas.ts; el diseño, en
 // docs/superpowers/specs/2026-12-12-transferencia-design.md.
-// - El stock se mueve en la misma transacción que guarda el envío: o las dos
+// - El stock se mueve en la misma transacción que guarda el retiro: o las dos
 //   cosas, o ninguna.
 // - Todo lo que escribe pasa por un candado (pg_advisory_xact_lock) y lee el
-//   envío después de tomarlo: si Buenos Aires anula mientras Córdoba recibe,
+//   retiro después de tomarlo: si Buenos Aires anula mientras Córdoba recibe,
 //   gana el primero y el otro ve lo que quedó.
 // - Repetido (doble toque, corte): se devuelve lo que ya estaba y no se mueve
 //   nada otra vez.
@@ -117,7 +117,7 @@ function envioDe(f: PuntoTransferencia): Envio {
 
 /** Una transacción con el candado tomado. Lo que no se puede vuelve como
  *  texto, y no queda nada a medias. */
-async function conCandado<T>(hacer: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | string> {
+export async function conCandado<T>(hacer: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | string> {
   try {
     return await prisma.$transaction(async (tx) => {
       await candado(tx);
@@ -131,11 +131,11 @@ async function conCandado<T>(hacer: (tx: Prisma.TransactionClient) => Promise<T>
 
 async function elEnvio(tx: Prisma.TransactionClient, id: string): Promise<PuntoTransferencia> {
   const f = ID_VALIDO.test(id) ? await tx.puntoTransferencia.findUnique({ where: { id } }) : null;
-  if (!f) throw new NoSePudo("Ese envío no está: recargá la lista.");
+  if (!f) throw new NoSePudo("Ese retiro no está: recargá la lista.");
   return f;
 }
 
-/** El stock de ahora de lo que movió ese envío. Es la respuesta a un pedido
+/** El stock de ahora de lo que movió ese retiro. Es la respuesta a un pedido
  *  repetido: la página del que lo reintentó (un corte) quedó con el de antes. */
 async function stockDe(tx: Prisma.TransactionClient, renglones: RenglonEnvio[]): Promise<StockArticulo[]> {
   const cods = movimientos(renglones, renglones.map((r) => r.cant)).map((m) => m.cod);
@@ -145,18 +145,20 @@ async function stockDe(tx: Prisma.TransactionClient, renglones: RenglonEnvio[]):
 
 /* -------------------------------------------------------------- escribir */
 
-/** Guarda el envío y baja el stock de Buenos Aires. `distinto`: ya estaba
+/** Guarda el retiro y baja el stock de Buenos Aires. `distinto`: ya estaba
  *  guardado (se había cortado la respuesta) con otra cosa que la de ahora. */
 export async function enviar(
   p: PedidoEnvio,
   quien: Quien,
   sucursales: readonly string[] | null,
 ): Promise<(Hecho & { distinto: boolean }) | string> {
+  const emisora = elegirEmisora(p.de, sucursales);
+  if ("error" in emisora) return emisora.error;
   return conCandado(async (tx) => {
     const ya = await tx.puntoTransferencia.findUnique({ where: { idLocal: p.idLocal } });
     if (ya) {
       const envio = envioDe(ya);
-      const distinto = !mismoPedido(envio.renglones, p.renglones) || envio.lleva !== p.lleva || envio.patente !== p.patente || envio.nota !== p.nota;
+      const distinto = !mismoPedido(envio.renglones, p.renglones) || envio.sucursal !== emisora.de || envio.lleva !== p.lleva || envio.patente !== p.patente || envio.nota !== p.nota;
       return { envio, yaEstaba: true, distinto, stock: await stockDe(tx, envio.renglones) };
     }
     const cods = p.renglones.map((r) => r.cod);
@@ -176,7 +178,7 @@ export async function enviar(
       data: {
         idLocal: p.idLocal,
         numero: await siguienteTransferencia(tx),
-        sucursal: sucursalEmisora(sucursales),
+        sucursal: emisora.de,
         usuario: quien.usuario,
         nombre: quien.nombre,
         lleva: p.lleva,
@@ -196,7 +198,7 @@ export async function recibirEnvio(p: PedidoLlegada, quien: Quien): Promise<Hech
   return conCandado(async (tx) => {
     const f = await elEnvio(tx, p.id);
     const m = movidoDe(f);
-    if (m.anulado) throw new NoSePudo("Ese envío está anulado: no se puede recibir.");
+    if (m.anulado) throw new NoSePudo("Ese retiro está anulado: no se puede recibir.");
     if (m.recibido) return { envio: envioDe(f), yaEstaba: true, stock: await stockDe(tx, m.renglones) };
     const recibido = recibir(m.renglones, p);
     if (typeof recibido === "string") throw new NoSePudo(recibido);
@@ -233,7 +235,7 @@ export async function resolverFaltante(p: PedidoResolucion, quien: Quien): Promi
   });
 }
 
-/** Anula y deja los dos depósitos como antes del envío. `estaba`: el estado
+/** Anula y deja los dos depósitos como antes del retiro. `estaba`: el estado
  *  que veía el que lo anula; si cambió en el medio, no se anula a ciegas. */
 export async function anularEnvio(
   p: { id: string; motivo: string; estaba: string },

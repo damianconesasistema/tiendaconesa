@@ -217,7 +217,7 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["comprobantes", "buscar factura", "reimprimir", "pdf", "imprimir", "remito", "historial", "ventas anteriores", "whatsapp"],
     permisos: ["comprobantes"],
     pasos: [
-      "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, En acopio, Envíos a Córdoba, Scrap, Eliminados o todo.",
+      "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, En acopio, Retiros de mercadería, Scrap, Eliminados o todo.",
       "Elegí el período: de Hoy a Último año (de entrada, los últimos 30 días).",
       "En el buscador poné el cliente, el número, el vendedor o un artículo.",
       "Tocá el renglón para ver los artículos. Ahí están **PDF**, **Imprimir**, **WhatsApp** y **Remito**.",
@@ -292,26 +292,31 @@ export const AYUDA: TemaAyuda[] = [
   {
     // Damián, 12/12/2026: "necesito armar una tranferencia de depositos de
     // mercaderia", "es cuando se pasa mercaderia de buenos aires a cordoba".
+    // V.0.12.187, 29/12/2026: "no son envíos, son retiros de mercadería que se
+    // lleva con transporte propio".
     id: "envios",
     grupo: "Comprobantes",
-    titulo: "Enviar mercadería a Córdoba",
-    resumen: "Sale del stock de Buenos Aires, viaja con su remito y entra en el de Córdoba cuando la reciben.",
-    palabras: ["transferencia de depositos", "envio a cordoba", "cordoba", "traslasierra", "pasar mercaderia", "entre depositos", "en camino", "faltante", "remito interno", "recibir mercaderia"],
+    titulo: "Retirar mercadería para Traslasierra",
+    resumen: "Lo que se retira de CONESA SRL o de SANITARIOS CNC: sale con remito al costo con IVA, entra en el stock de Traslasierra y queda anotado para pagarlo.",
+    palabras: ["retiro de mercaderia", "retirar mercaderia", "transferencia de depositos", "envio a cordoba", "cordoba", "traslasierra", "pasar mercaderia", "entre depositos", "en camino", "faltante", "remito interno", "recibir mercaderia", "mercaderia por pagar", "deuda", "costo"],
     permisos: ["envios"],
     pasos: [
-      "**Comprobantes → Envíos a Córdoba → Armar envío**. Buscá cada artículo por nombre, código o código de barras y poné la cantidad.",
-      "Poné **quién lo lleva** (y la patente, si querés) y tocá **Confirmar el envío**. Baja el stock de Buenos Aires y sale el remito para que viaje con la mercadería.",
+      "**Comprobantes → Retiros de mercadería → Anotar retiro**. Elegí de dónde la retirás: **CONESA SRL** o **SANITARIOS CNC**.",
+      "Buscá cada artículo por nombre, código o código de barras y poné la cantidad. Abajo se ve el **total al costo con IVA**.",
+      "Poné **quién la retira** (y la patente, si querés) y tocá **Confirmar el retiro**. Baja el stock de Buenos Aires y sale el remito con el costo de cada artículo.",
       "Mientras viaja queda **en camino**: no cuenta en ninguno de los dos depósitos. En Artículos, el stock de Córdoba dice **+N en camino**.",
-      "Cuando llega, en Córdoba abrí el envío (está en el aviso de arriba) y tocá **Llegó todo**. Recién ahí suma el stock de Córdoba.",
-      "Si no coincide, tocá **Llegó distinto** y cambiá solo lo que no llegó completo (0 si no llegó nada).",
-      "Lo que faltó queda a la vista hasta que alguien toque **Resolver**: llegó después, vuelve a Buenos Aires, o se perdió o se rompió.",
+      "Al llegar a Traslasierra, abrí el retiro (está en el aviso de arriba) y tocá **Llegó todo**. Recién ahí suma el stock de Traslasierra.",
+      "Si no coincide, tocá **Llegó distinto** y cambiá solo lo que no llegó completo (0 si no llegó nada). Lo que faltó queda a la vista hasta que alguien toque **Resolver**.",
+      "Para pagarla (Gerencia): **Gerencia → Cuentas y gastos → Mercadería de Buenos Aires por pagar**. Tocá **Pagar**, elegí de qué caja sale y a cuál entra, y cuánto.",
     ],
     ojo: [
-      "Va valorizado al **costo con IVA**. Es un movimiento interno: no pasa por ARCA ni mueve la caja.",
-      "Si en Buenos Aires no alcanza el stock, avisa, pero se puede enviar igual.",
+      "Se debe el **costo con IVA del día del retiro**, el mismo que dice el remito, aunque después cambie el precio.",
+      "Un pago puede ser de una parte: cubre primero los retiros más viejos. Si se anula en Movimientos, la deuda vuelve sola.",
+      "Lo que vuelve a Buenos Aires no se debe. Lo que se perdió o se rompió en el viaje, sí.",
+      "Es un movimiento interno: no pasa por ARCA. Si en Buenos Aires no alcanza el stock, avisa, pero se puede retirar igual.",
       "Lo que vas cargando queda guardado en esa compu hasta que confirmes: se puede cerrar y seguir después.",
-      "**Anular** un envío en camino devuelve todo a Buenos Aires. Si Córdoba ya lo recibió, solo lo anula quien administra los usuarios.",
-      "Hace falta el permiso **Envíos entre depósitos**, que se tilda en Usuarios.",
+      "**Anular** un retiro en camino devuelve todo a Buenos Aires. Si Traslasierra ya lo recibió, solo lo anula quien administra los usuarios.",
+      "Hace falta el permiso **Retiros de mercadería**, que se tilda en Usuarios.",
     ],
     capturas: [],
   },

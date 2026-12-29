@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.186";
+export const APP_VERSION = "V.0.12.187";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.187",
+    date: "2026-12-29",
+    changes: [
+      "«Envíos a Córdoba» ahora se llama «Retiros de mercadería»: lo que se retira de Buenos Aires para Traslasierra. Al anotarlo se elige de dónde sale, CONESA SRL o SANITARIOS CNC, y el remito sale a ese nombre.",
+      "Gerencia → Cuentas y gastos: «Mercadería de Buenos Aires por pagar», lo que Traslasierra le debe a cada una, retiro por retiro, al costo con IVA del día que se retiró. Con Pagar se elige de qué caja sale y a cuál entra, todo o una parte.",
+      "Rentabilidad: el margen objetivo toma el cambio apenas se escribe y queda guardado para todas las compus y las tres sucursales (antes seguía en 35).",
+      "Cuentas y gastos: se ve lo cobrado en ventas en esos días, en total y en qué caja entró (antes solo se veía lo anotado a mano).",
+    ],
+  },
   {
     version: "V.0.12.186",
     date: "2026-12-29",

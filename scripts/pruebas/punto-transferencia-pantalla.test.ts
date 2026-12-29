@@ -94,7 +94,7 @@ test("lo que llegó: hay que decir algo de cada uno, y no más de lo que salió"
 
 test("el borrador: solo lo que sirve, y nunca se abre el de otro formato", () => {
   const ok = { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "", cant: 1 }, { cod: "B", cant: "x" }], lleva: "Beto", patente: "AB", nota: "n" };
-  assert.deepEqual(P.tfBorradorLeido(JSON.stringify(ok)), { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "B", cant: 0 }], lleva: "Beto", patente: "AB", nota: "n" });
+  assert.deepEqual(P.tfBorradorLeido(JSON.stringify(ok)), { idLocal: "abcdefgh-1", ren: [{ cod: "A", cant: 2 }, { cod: "B", cant: 0 }], de: "", lleva: "Beto", patente: "AB", nota: "n" });
   for (const malo of [null, "", "{", "[]", "3", JSON.stringify({ ren: [] }), JSON.stringify({ ...ok, idLocal: 4 })]) assert.equal(P.tfBorradorLeido(malo), null, String(malo));
 });
 
@@ -111,7 +111,7 @@ test("después de confirmar: lo que cargó no se pierde y no se da por enviado l
   const otro = P.tfTrasEnviar({ envio: e("camino"), yaEstaba: true, distinto: true });
   assert.equal(otro.salio, false, "lo último que cargó no salió: sigue en el borrador");
   assert.match(otro.aviso, /no es igual a lo último que cargaste/);
-  assert.match(otro.aviso, /sigue en «Armar envío»/);
+  assert.match(otro.aviso, /sigue en «Anotar retiro»/);
   for (const [estado, dice] of [["anulado", /anulado/], ["recibido", /recibido/], ["faltante", /recibido con faltante/]] as const) {
     const r = P.tfTrasEnviar({ envio: e(estado), yaEstaba: true, distinto: false });
     assert.equal(r.salio, false, estado);

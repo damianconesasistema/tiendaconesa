@@ -13,11 +13,11 @@ import {
   resumenEnvios,
 } from "@/lib/punto-transferencia";
 import { generarEnvioPdf, nombreArchivoEnvio } from "@/lib/punto-transferencia-pdf";
-import { faltaDe, limpiarEnvio, limpiarLlegada, limpiarResolucion, numeroTR, permisosEnvio } from "@/lib/punto-transferencia-reglas";
+import { NOMBRE_EMISORA, emisorasDe, faltaDe, limpiarEnvio, limpiarLlegada, limpiarResolucion, numeroTR, permisosEnvio } from "@/lib/punto-transferencia-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { quienEntra } from "../clave";
 
-// Envíos de mercadería del depósito de Buenos Aires al de Córdoba
+// Retiros de mercadería del depósito de Buenos Aires al de Córdoba
 // (docs/superpowers/specs/2026-12-12-transferencia-design.md; reglas en
 // src/lib/punto-transferencia-reglas.ts, base en src/lib/punto-transferencia.ts).
 //
@@ -25,9 +25,9 @@ import { quienEntra } from "../clave";
 //   en camino de cada artículo, sin costos. Cualquiera de Punto (lo muestra
 //   Artículos); abiertos (para el aviso de arriba) viene vacío sin el permiso.
 // GET -> {envios, enCamino, puede}; GET ?id=ID -> {envio, puede};
-// GET ?pdf=ID -> el remito interno. Con el permiso «Envíos entre depósitos».
+// GET ?pdf=ID -> el remito interno. Con el permiso «Retiros de mercadería».
 // POST {yo, accion}, con el permiso:
-//   - "enviar" {idLocal, lleva, patente, nota, renglones:[{cod, cant, costo}]}
+//   - "enviar" {idLocal, de: "srl"|"cnc", lleva, patente, nota, renglones:[{cod, cant, costo}]}
 //   - "recibir" {id, todo:true} o {id, llego:[{i, cant}]}
 //   - "resolver" {id, idLocal, i, cant, que:"llego"|"vuelve"|"perdido", motivo}
 //   - "anular" {id, motivo, estaba}: si ya se recibió, solo quien administra
@@ -59,8 +59,9 @@ async function quienSoy(): Promise<YoPunto | Response> {
   return yo;
 }
 
-const SIN_PERMISO = "Tu usuario no tiene «Envíos entre depósitos» (se tilda en Usuarios).";
-const permisosDe = (yo: YoPunto) => permisosEnvio((id) => puedePunto(yo.permisos, id), yo.adminUsuarios);
+const SIN_PERMISO = "Tu usuario no tiene «Retiros de mercadería» (se tilda en Usuarios).";
+const permisosDe = (yo: YoPunto) => ({ ...permisosEnvio((id) => puedePunto(yo.permisos, id), yo.adminUsuarios), de: emisorasDe(yo.sucursales) });
+const deQuien = (e: Envio) => NOMBRE_EMISORA[e.sucursal === "cnc" ? "cnc" : "srl"];
 const texto = (x: unknown, max: number) =>
   typeof x === "string" ? x.replace(/[<>\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 const cantTxt = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
@@ -93,15 +94,16 @@ export async function GET(req: Request): Promise<Response> {
     const id = u.searchParams.get("id");
     if (id) {
       const envio = await envioPorId(id);
-      return envio ? json({ envio, puede }) : json({ error: "No encontré ese envío." });
+      return envio ? json({ envio, puede }) : json({ error: "No encontré ese retiro." });
     }
     const pdf = u.searchParams.get("pdf");
     if (pdf) {
       const e = await envioPorId(pdf);
-      if (!e) return json({ error: "No encontré ese envío." });
+      if (!e) return json({ error: "No encontré ese retiro." });
       const archivo = await generarEnvioPdf(
         {
           numero: e.numero,
+          de: deQuien(e),
           creadoEn: e.creadoEn,
           armo: e.nombre || e.usuario,
           lleva: e.lleva,
@@ -138,7 +140,7 @@ export async function GET(req: Request): Promise<Response> {
     const [envios, r] = await Promise.all([listarEnvios(), resumenEnvios()]);
     return json({ envios, enCamino: r.enCamino, puede });
   } catch {
-    return json({ error: "No pude leer los envíos: probá de nuevo en un momento." });
+    return json({ error: "No pude leer los retiros: probá de nuevo en un momento." });
   }
 }
 
@@ -164,7 +166,7 @@ export async function POST(req: Request): Promise<Response> {
       const r = await enviar(p, quien, yo.sucursales);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
-        await registrar(`Punto: envío ${numeroTR(r.envio.numero)} a Córdoba`, `Lo lleva ${r.envio.lleva} · ${cantTxt(r.envio.unidades)} unidades · ${queLleva(r.envio)}`, quien.usuario);
+        await registrar(`Punto: retiro de mercadería ${numeroTR(r.envio.numero)}`, `De ${deQuien(r.envio)} · $ ${r.envio.total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} al costo con IVA · lo retira ${r.envio.lleva} · ${cantTxt(r.envio.unidades)} unidades · ${queLleva(r.envio)}`, quien.usuario);
       return json({ ok: true, ...r });
     }
     if (cuerpo.accion === "recibir") {
@@ -173,7 +175,7 @@ export async function POST(req: Request): Promise<Response> {
       const r = await recibirEnvio(p, quien);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
-        await registrar(`Punto: recibió el envío ${numeroTR(r.envio.numero)}`, r.envio.falta > 0 ? `Faltó ${queFalta(r.envio)}` : "Llegó todo", quien.usuario);
+        await registrar(`Punto: recibió el retiro ${numeroTR(r.envio.numero)}`, r.envio.falta > 0 ? `Faltó ${queFalta(r.envio)}` : "Llegó todo", quien.usuario);
       return json({ ok: true, ...r });
     }
     if (cuerpo.accion === "resolver") {
@@ -183,7 +185,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
-          `Punto: envío ${numeroTR(r.envio.numero)} · ${QUE[r.resolucion.que]}`,
+          `Punto: retiro ${numeroTR(r.envio.numero)} · ${QUE[r.resolucion.que]}`,
           `${cantTxt(r.resolucion.cant)} × ${r.resolucion.cod}${r.resolucion.motivo ? " · " + r.resolucion.motivo : ""}`,
           quien.usuario,
         );
@@ -196,10 +198,10 @@ export async function POST(req: Request): Promise<Response> {
       const r = await anularEnvio({ id, motivo, estaba: String(cuerpo.estaba ?? "") }, quien, puede.anulaRecibido);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
-        await registrar(`Punto: anuló el envío ${numeroTR(r.envio.numero)}`, `${motivo} · ${r.envio.recibido ? "ya lo había recibido Córdoba" : "estaba en camino"}`, quien.usuario);
+        await registrar(`Punto: anuló el retiro ${numeroTR(r.envio.numero)}`, `${motivo} · ${r.envio.recibido ? "ya lo había recibido Córdoba" : "estaba en camino"}`, quien.usuario);
       return json({ ok: true, ...r });
     }
-    return json({ error: "No sé qué querés hacer con el envío." });
+    return json({ error: "No sé qué querés hacer con el retiro." });
   } catch {
     return json({ error: "No se pudo: probá de nuevo en un momento." });
   }

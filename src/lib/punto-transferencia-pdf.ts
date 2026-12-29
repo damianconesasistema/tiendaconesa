@@ -3,7 +3,7 @@ import fs from "node:fs";
 import PDFDocument from "pdfkit";
 import type { Emisor } from "@/lib/punto-pdf";
 
-// El remito interno de un envío de Buenos Aires a Córdoba: lo que va arriba
+// El remito interno de un retiro de Buenos Aires a Córdoba: lo que va arriba
 // del vehículo, valorizado al costo con IVA, con las firmas del que entrega y
 // del que recibe. Damián, 12/12/2026: "internamente al valor de costo mas
 // iva", "movimiento interno", "si sale con remito obviamente". No es fiscal.
@@ -13,6 +13,8 @@ import type { Emisor } from "@/lib/punto-pdf";
 
 export type DatosEnvioPdf = {
   numero: number;
+  /** De quién sale: CONESA SRL o SANITARIOS CNC. */
+  de: string;
   creadoEn: string;
   /** Quién lo armó y quién lo lleva (nombres para mostrar). */
   armo: string;
@@ -115,7 +117,7 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
     .font("Helvetica")
     .fontSize(8.5)
     .fillColor(GRIS)
-    .text("Envío entre depósitos", dx, tope + 30)
+    .text("Retiro de mercadería", dx, tope + 30)
     .font("Helvetica-Bold")
     .fontSize(11)
     .fillColor(NEGRO)
@@ -133,9 +135,9 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
     doc.fillColor(GRIS).font("Helvetica").fontSize(7.5).text(titulo, x, y + 9, { width: ancho });
     doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(10).text(valor, x, y + 22, { width: ancho, lineBreak: false, ellipsis: true });
   };
-  dato("SALE DE", "Depósito Buenos Aires", M + 12, 122);
+  dato("SE RETIRA DE", limpio(d.de), M + 12, 122);
   dato("VA A", "Depósito Córdoba (Traslasierra)", M + 138, 172);
-  dato("LO LLEVA", limpio(d.lleva) || "-", M + 316, d.patente ? 118 : 195);
+  dato("LO RETIRA", limpio(d.lleva) || "-", M + 316, d.patente ? 118 : 195);
   if (d.patente) dato("PATENTE", limpio(d.patente), M + 440, 78);
   y += 58;
 
@@ -219,6 +221,12 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
     y += 14;
   }
 
+  // V.0.12.187 (Damián: "cuando vuelvo el próximo mes hago el pago").
+  if (d.total > 0 && !d.anulado) {
+    doc.fillColor(GRIS).font("Helvetica").fontSize(8.5).text(`A pagar por Traslasierra a ${limpio(d.de)}, al costo con IVA de la fecha del retiro.`, M + 6, y, { width: anchoUtil - 12, align: "right" });
+    y += 16;
+  }
+
   if (d.nota) {
     const alto = doc.font("Helvetica").fontSize(9).heightOfString(limpio(d.nota), { width: anchoUtil });
     if (y + alto + 22 > PIE) otraHoja();
@@ -232,7 +240,7 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
     y += 16;
   }
   // Sin esto, reimpreso decía que llegó de menos y que no faltaba nada.
-  // Anulado no va: todo volvió a como estaba antes del envío.
+  // Anulado no va: todo volvió a como estaba antes del retiro.
   if (d.resueltos.length && !d.anulado) {
     for (const [i, r] of d.resueltos.entries()) {
       const t = `${cantTxt(r.cant)} de ${limpio(r.cod)}: ${QUE[r.que]}${r.motivo ? `. ${limpio(r.motivo)}` : ""} · ${limpio(r.nombre) || "-"}, ${fechaHora(r.en)}`;
@@ -253,7 +261,7 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
   if (y + 96 > PIE) otraHoja();
   const ry = Math.max(y + 8, PIE - 90);
   const mitad = (anchoUtil - 12) / 2;
-  ["Entregó (Buenos Aires)", "Recibió (Córdoba)"].forEach((t, i) => {
+  ["Entregó (Buenos Aires)", "Retiró"].forEach((t, i) => {
     const x = M + i * (mitad + 12);
     doc.rect(x, ry, mitad, 82).strokeColor(BORDE).lineWidth(1).stroke();
     doc.fillColor(NEGRO).font("Helvetica-Bold").fontSize(9).text(t, x + 10, ry + 8);
@@ -273,7 +281,7 @@ export async function generarEnvioPdf(d: DatosEnvioPdf, emisor: Emisor): Promise
       .fillColor(GRIS)
       .font("Helvetica")
       .fontSize(7.5)
-      .text("Movimiento interno. No válido como factura." + (d.anulado ? " Este envío está anulado." : ""), M, H - 44, { width: anchoUtil - 100 })
+      .text("Movimiento interno. No válido como factura." + (d.anulado ? " Este retiro está anulado." : ""), M, H - 44, { width: anchoUtil - 100 })
       .text(`${nro(d.numero)} · Hoja ${i - rango.start + 1} de ${rango.count}`, der - 130, H - 44, { width: 130, align: "right" });
   }
   doc.end();

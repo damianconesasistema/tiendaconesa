@@ -85,16 +85,16 @@ test("la ayuda explica el acopio", () => {
 
 // Los envíos entre depósitos. Damián, 12/12/2026: "es cuando se pasa
 // mercaderia de buenos aires a cordoba", "internamente al valor de costo".
-test("la ayuda explica los envíos a Córdoba", () => {
+test("la ayuda explica los retiros de mercadería", () => {
   const t = AYUDA.find((x) => x.id === "envios");
   assert.ok(t, "falta el tema envios");
   assert.equal(t.grupo, "Comprobantes");
   assert.deepEqual(t.permisos, ["envios"]);
   const s = textos(t).join(" ");
-  for (const que of ["Armar envío", "Confirmar el envío", "remito", "en camino", "Llegó todo", "Llegó distinto", "Resolver", "costo", "Anular", "Envíos entre depósitos", "no pasa por ARCA"])
+  for (const que of ["Anotar retiro", "Confirmar el retiro", "CONESA SRL", "SANITARIOS CNC", "Pagar", "remito", "en camino", "Llegó todo", "Llegó distinto", "Resolver", "costo", "Anular", "Retiros de mercadería", "no pasa por ARCA"])
     assert.ok(s.includes(que), "envios: falta " + que);
-  for (const p of ["transferencia de depositos", "cordoba", "pasar mercaderia"]) assert.ok(t.palabras.includes(p), "el buscador no encuentra: " + p);
-  assert.match(textos(AYUDA.find((x) => x.id === "comprobantes")!).join(" "), /Envíos a Córdoba/, "comprobantes: falta el tipo Envíos a Córdoba");
+  for (const p of ["retirar mercaderia", "transferencia de depositos", "cordoba", "pasar mercaderia"]) assert.ok(t.palabras.includes(p), "el buscador no encuentra: " + p);
+  assert.match(textos(AYUDA.find((x) => x.id === "comprobantes")!).join(" "), /Retiros de mercadería/, "comprobantes: falta el tipo Retiros de mercadería");
 });
 
 // El fichero de empleados. No es un permiso de Punto (el que tiene "todo"

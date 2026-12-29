@@ -10,7 +10,7 @@ const EMISOR = { nombre: "SANITARIOS DE PRUEBA", razonSocial: "PRUEBA SA", cuit:
 const ren = (n: number, o: Partial<DatosEnvioPdf["renglones"][number]> = {}) =>
   Array.from({ length: n }, (_, i) => ({ cod: "P" + (100 + i), fab: "F" + i, tit: "ARTICULO DE PRUEBA " + i, cant: 2, costo: 1500.5, llego: null, falta: 0, ...o }));
 const datos = (o: Partial<DatosEnvioPdf> = {}): DatosEnvioPdf => ({
-  numero: 7, creadoEn: "2026-12-12T15:00:00.000Z", armo: "Ana", lleva: "Beto", patente: "AB 123 CD", nota: "", renglones: ren(5), unidades: 10, total: 15005,
+  numero: 7, de: "SANITARIOS CNC", creadoEn: "2026-12-12T15:00:00.000Z", armo: "Ana", lleva: "Beto", patente: "AB 123 CD", nota: "", renglones: ren(5), unidades: 10, total: 15005,
   recibidoEn: null, recibio: "", resueltos: [], anulado: false, ...o,
 });
 /** El texto del PDF: pdfkit escribe los textos en hexadecimal adentro de
@@ -39,7 +39,7 @@ test("el remito dice qué es, de dónde a dónde, quién lo lleva y cuánto vale
   const { texto, hojas } = leer(b);
   assert.equal(hojas, 1);
   for (const que of ["REMITO INTERNO", "TR-00000007", "Buenos Aires", "Traslasierra", "Beto", "AB 123 CD", "P100", "F0", "1.500,50", "3.001,00", "15.005,00",
-    "Movimiento interno. No válido como factura.", "Entregó (Buenos Aires)", "Recibió (Córdoba)"]) assert.ok(texto.includes(que), "falta: " + que + "\n" + texto);
+    "Movimiento interno. No válido como factura.", "Entregó (Buenos Aires)", "Retiró", "SE RETIRA DE", "SANITARIOS CNC", "A pagar por Traslasierra a SANITARIOS CNC"]) assert.ok(texto.includes(que), "falta: " + que + "\n" + texto);
   assert.ok(!texto.includes("LLEGÓ"), "antes de recibirlo no dice cuánto llegó");
 });
 

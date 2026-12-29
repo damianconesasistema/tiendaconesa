@@ -7,13 +7,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Cuenta, type VentaCobrada, ventasEntre } from "../../src/lib/punto-cuentas-reglas.ts";
 
-type C = { id: string; sucursal: string; tipo: string; nombre: string; activa: boolean; comprobantes?: string; ventasPer?: number };
+type C = { id: string; sucursal: string; tipo: string; nombre: string; activa: boolean; comprobantes?: string; ventasPer?: number; nVentasPer?: number };
 type M = { cuentaId: string; fecha: string; monto: number; tipo: string; anulado?: boolean };
 const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
 const bloque = /\/\* \[cajasver:ini\] \*\/([\s\S]*?)\/\* \[cajasver:fin\] \*\//.exec(fuente);
 const f = () => {
   assert.ok(bloque, "falta el bloque [cajasver]");
-  return new Function(`${bloque[1].replace(/\\\\/g, "\\")}; return { deSuc: cajasDeSuc, ver: cajaQueSeVe, abre: cajaSeAbre, per: plataDeCaja, lista: cuentasDeLista };`)() as {
+  return new Function(`${bloque[1].replace(/\\\\/g, "\\")}; return { deSuc: cajasDeSuc, ver: cajaQueSeVe, abre: cajaSeAbre, per: plataDeCaja, lista: cuentasDeLista, ventas: ventasDeCajas };`)() as {
+    ventas: (c: C[]) => { monto: number; n: number; cajas: C[] };
     lista: (c: C[], suc: string, bajas: boolean) => { ver: C[]; bajas: number };
     deSuc: (c: C[], suc: string) => C[];
     ver: (c: C[], elegida: string, efe: string) => C | null;
@@ -74,6 +75,18 @@ test("lo que entró y salió: ventas más lo anotado en esos días, al centavo",
   ];
   assert.deepEqual(f().per({ ...TODAS[0], ventasPer: 1000.05 }, movs, "2026-12-29", "2026-12-29"), { entro: 1050.35, salio: 101.3, gastos: 101.1 });
   assert.deepEqual(f().per(TODAS[0], movs, "2026-12-01", "2026-12-29"), { entro: 50.3, salio: 108.3, gastos: 108.1 });
+});
+
+// Damián, 29/12/2026: "acá estoy, en cuentas y gastos hoy, Sanitarios CNC, y no
+// aparece la venta que se hizo".
+test("Cuentas y gastos suma lo cobrado en ventas, caja por caja", () => {
+  const con = (id: string, ventasPer: number, nVentasPer: number, x: Partial<C> = {}) => caja(id, "banco", id.toUpperCase(), { ventasPer, nVentasPer, ...x });
+  const l = [con("z", 0.1, 1), con("a", 0.2, 2), con("nada", 0, 0), con("nc", -5, 1), con("vieja", 7, 1, { activa: false })];
+  const r = f().ventas(l);
+  assert.equal(r.monto, 2.3);
+  assert.equal(r.n, 5);
+  assert.deepEqual(r.cajas.map((c) => c.id), ["a", "nc", "vieja", "z"], "en orden alfabético y solo las que cobraron");
+  assert.deepEqual(f().ventas([]), { monto: 0, n: 0, cajas: [] });
 });
 
 test("las ventas de esos días en esa caja, desde que arrancó", () => {

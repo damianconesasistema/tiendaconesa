@@ -646,6 +646,10 @@ td.nom small{display:block; color:var(--ink-2); font-size:12px; font-weight:500;
 
 /* ---------------------------------------------------------- tiles */
 .tiles{display:grid; grid-template-columns:repeat(auto-fit,minmax(176px,1fr)); gap:12px; margin-bottom:16px}
+/* Son seis y con millones: de a tres, para que el número entre. */
+#ctaTiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:760px){#ctaTiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:460px){#ctaTiles{grid-template-columns:1fr}}
 /* V.0.11.226: lo anulado se ve, tachado. */
 tr.mov-anulado td{color:var(--ink-3); text-decoration:line-through}
 tr.mov-anulado td:last-child{text-decoration:none}
@@ -1179,6 +1183,11 @@ td.pg-acc button{padding:4px 10px}
 /* V.0.12.183: los botones van abajo; al lado, con tres, apretaban el nombre. */
 .cta-fila{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; padding:9px 14px; border-top:1px solid var(--line); font-size:13.5px}
 .cta-fila:first-child{border-top:0}
+.de-suc + .de-suc{border-top:1px solid var(--line)}
+.de-cab{display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; padding:12px 14px}
+.de-cab > div{flex:1 1 220px; font-size:14.5px}
+.de-cab small{display:block; margin-top:2px; font-size:12px; color:var(--ink-3)}
+.de-monto{font-family:var(--font-m); font-weight:700; font-size:20px; font-variant-numeric:tabular-nums; white-space:nowrap}
 /* Las tablas de la columna finita de Rentabilidad: que entren sin correrlas. */
 table.angosta th, table.angosta td{padding-left:6px; padding-right:6px; font-size:12.5px}
 table.angosta th{font-size:10.5px; letter-spacing:.03em}
@@ -1608,7 +1617,7 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 #acForm .campo input, #acCarga .campo input, #acAnula .campo input{text-align:left}
 #acForm .ac-h5, #csAcopio .ac-h5{margin:0 0 6px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-2)}
 #acForm td small, #csAcopio td small{display:block; margin-top:1px; font-size:11.5px; color:var(--ink-3)}
-/* Los envíos a Córdoba: armar, recibir y lo que faltó. */
+/* Los retiros de mercadería: armar, recibir y lo que faltó. */
 .tf-vent .campo input{text-align:left}
 /* En el celular la ventana tapa el lugar de los avisos: con ella, adelante. */
 body:has(.tf-vent) #toast{z-index:3000; pointer-events:none}
@@ -2665,6 +2674,7 @@ footer{
        pinta nada. Su lugar es este: es con lo que se mide si una venta deja. -->
   <div class="filtros" style="margin:0 0 16px">
     <label>Margen objetivo <input id="fObj" type="number" value="35" min="0" max="90" step="1">%</label>
+    <span class="nota" id="fObjMsg" role="status" style="padding:0;align-self:center">El mismo para las tres sucursales.</span>
   </div>
   <div class="tiles" id="rentaTiles"></div>
 
@@ -2802,13 +2812,13 @@ footer{
       <option value="eliminados">Eliminados</option>
       <option value="acopio">En acopio (lo pagado que retira después)</option>
       <option value="preparacion">En preparación (sin despachar)</option>
-      <option value="envios">Envíos a Córdoba</option>
       <option value="factura">Facturas</option>
       <option value="nota-credito">Notas de crédito</option>
       <option value="nota-debito">Notas de débito</option>
       <option value="pedido-interno">Pedidos internos</option>
       <option value="presupuesto">Presupuestos</option>
       <option value="remito">Remitos</option>
+      <option value="envios">Retiros de mercadería</option>
       <option value="sin-comprobante">Sin comprobante</option>
     </select>
     <select id="cpSuc" aria-label="Sucursal" hidden></select>
@@ -4027,6 +4037,13 @@ footer{
        hacer una agenda de pagos y vencimientos", "los proveedores también
        deberían estar ahí donde están los gastos"): la misma agenda que en
        Proveedores; se muda acá al abrir esta pantalla. -->
+  <!-- V.0.12.187 (Damián: "cuando vuelvo el próximo mes hago el pago de esa
+       mercadería, siempre del costo más IVA"). -->
+  <div class="card" id="ctaDeuda" style="margin-bottom:16px" hidden>
+    <div class="card-h" style="flex-wrap:wrap"><h3>Mercadería de Buenos Aires por pagar</h3><span class="sub">al costo con IVA del día que se retiró</span>
+      <label class="ver-elim" style="margin-left:auto"><input type="checkbox" id="deVerPagos"> ver los ya pagados</label></div>
+    <div id="deCuerpo"></div>
+  </div>
   <div id="pgSlotCta"></div>
   <div class="dos">
     <div>
@@ -4855,7 +4872,7 @@ function acCelda(p, d){
     atrib(cantTxt(n) + " vendidos esperando retiro (acopio): en el depósito hay " + cantTxt(((p.dep && +p.dep[d]) || 0) + n)) +
     '">+' + cantTxt(n) + ' en acopio</small>';
 }
-/* Los envíos de Buenos Aires a Córdoba (más abajo, LOS ENVÍOS A CÓRDOBA).
+/* Los retiros de mercadería de Buenos Aires para Traslasierra (más abajo).
    TF.por[cod] = {n, de:[{numero, en, cant}]}: lo que salió de Buenos Aires y
    todavía no llegó; no cuenta en ningún depósito. TF.abiertos: los envíos en
    camino o con faltante, para el aviso de arriba. */
@@ -5638,8 +5655,9 @@ const CP_ACC = [
   // V.0.12.95: lo pagado que el cliente retira después.
   ["acopio", "En acopio", "warehouse"],
   // Damián, 12/12/2026: "es cuando se pasa mercaderia de buenos aires a
-  // cordoba". Solo con el permiso «Envíos entre depósitos».
-  ["envios", "Envíos a Córdoba", "truck"],
+  // cordoba". Solo con el permiso «Retiros de mercadería» (V.0.12.187: "no son
+  // envíos, son retiros").
+  ["envios", "Retiros de mercadería", "truck"],
   // V.0.12.40: Damián, "esto del scrap debería aparecer en comprobante en el
   // recuadro de las opciones". V.0.12.44: abre la ventana flotante de Pasar a
   // scrap ahí mismo ("pongas la flotante dentro de comprobantes sin que
@@ -12547,7 +12565,6 @@ document.getElementById("revFiltro").addEventListener("click", e => {
 
 function pintarProd(){
   pintarRevisar();
-  S.objetivo = +document.getElementById("fObj").value || 35;
   const fp = document.getElementById("fProv").value;
   const fr = document.getElementById("fRub").value;
   const fc = document.getElementById("fCat").value;
@@ -12642,8 +12659,43 @@ function pintarProd(){
   try{ pintarSelArt(); }catch(e){}
 }
 for(const id of ["fProv","fRub"]) document.getElementById(id).addEventListener("input",pintarProd);
-// El objetivo ahora vive en Rentabilidad, que es la pantalla que lo usa.
-document.getElementById("fObj").addEventListener("input",()=>{ if(vistaActual() === "productos") pintarProd(); pintarRenta(); });
+/* [objetivo:ini] V.0.12.187. Damián, 29/12/2026: "el margen objetivo le puse 25 y
+   no toma el cambio". Rentabilidad no lo leía y al recargar volvía a 35: ahora
+   se pinta al escribir y queda en el servidor, igual para todas las compus. */
+/** De 0 a 90, con un decimal (igual que src/lib/punto-objetivo-reglas.ts). */
+function objetivoLeido(x){
+  if(typeof x !== "number" && typeof x !== "string") return null;
+  const t = String(x).trim().replace(",", "."), n = t ? Number(t) : NaN;
+  return n >= 0 && n <= 90 ? Math.round(n * 10) / 10 : null;
+}
+function ponerObjetivo(x){
+  const n = objetivoLeido(x);
+  if(n === null) return false;
+  S.objetivo = n; pintarRenta();
+  return true;
+}
+/* [objetivo:fin] */
+let OBJ_GUARDADO = S.objetivo;
+{
+  const f = document.getElementById("fObj"), m = document.getElementById("fObjMsg");
+  f.addEventListener("input", () => { ponerObjetivo(f.value); });
+  f.addEventListener("change", async () => {
+    if(!ponerObjetivo(f.value)){ ponerObjetivo(OBJ_GUARDADO); f.value = OBJ_GUARDADO; m.textContent = "Va de 0 a 90."; return; }
+    const n = S.objetivo; f.value = n; m.textContent = "Guardando…";
+    const { d } = await pedirSrv("/sistema/objetivo", { objetivo:n });
+    if(n !== S.objetivo) return;   // ya puso otro
+    if(!d || d.error){ m.textContent = "No se guardó: " + ((d && d.error) || "probá de nuevo."); return; }
+    OBJ_GUARDADO = n; m.textContent = "Guardado: " + String(n).replace(".", ",") + " % para las tres sucursales.";
+  });
+}
+async function traerObjetivo(){
+  const d = await pedirJson("GET", "/sistema/objetivo"), n = d && !d.error ? objetivoLeido(d.objetivo) : null, f = document.getElementById("fObj");
+  if(n === null || document.activeElement === f) return;
+  OBJ_GUARDADO = n; f.value = n;
+  if(n === S.objetivo) return;
+  S.objetivo = n;
+  try{ repintarTodo(); }catch(e){ /* todavía no hay nada pintado */ }
+}
 /** De dónde sale el número (o el texto) de cada columna. */
 /** La Lista 1 de un artículo: la Lista 2 sin su porcentaje (con el flete, como la 2). */
 const lista1De = p => cent((+p.unPago || 0) / (1 + (isFinite(+p.l2) ? +p.l2 : 25) / 100));
@@ -13036,7 +13088,7 @@ function pintarCadena(){
 document.getElementById("btnSim").addEventListener("click",()=>{
   const a = alcance();
   if(!a.length){ toast("Primero elegí a quiénes les cambiás el precio."); return; }
-  const obj = S.objetivo = +document.getElementById("fObj").value || 35;
+  const obj = S.objetivo;
 
   // Sin lista del proveedor no hay de dónde sacar el costo: esos quedan afuera.
   const sinLista = a.filter(p => !(p.lista > 0)).length;
@@ -14036,7 +14088,15 @@ function plataDeCaja(c, movs, desde, hasta){
   }
   return { entro: entro / 100, salio: salio / 100, gastos: gastos / 100 };
 }
+/** V.0.12.187: lo cobrado en ventas en esos días, y en qué cajas. */
+function ventasDeCajas(cuentas){
+  const cajas = cuentas.filter(c => c.nVentasPer > 0).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  return { monto: cajas.reduce((a, c) => a + Math.round((c.ventasPer || 0) * 100), 0) / 100, n: cajas.reduce((a, c) => a + c.nVentasPer, 0), cajas };
+}
 /* [cajasver:fin] */
+/** El renglón con las ventas de una caja: con él, la lista suma lo mismo que arriba. */
+const filaVentas = (c, cuando) => '<tr><td class="num">' + txt(cuando) + '</td><td>Ventas cobradas</td><td>' + c.nVentasPer + (c.nVentasPer === 1 ? " venta" : " ventas") + '</td><td>' + txt(nombreCuenta(c)) +
+  '</td><td></td><td class="r" style="font-weight:600;color:' + (c.ventasPer < 0 ? "var(--bad)" : "var(--ok)") + '">' + (c.ventasPer < 0 ? "−" : "+") + fmt2(Math.abs(c.ventasPer)) + '</td><td></td></tr>';
 /** La caja elegida arriba de todo, y si se ve lo de hoy o lo del mes. */
 const CJ = { id:"", per:"hoy" };
 /** Las tarjetas de las cajas. Devuelve la que se está viendo. */
@@ -14115,9 +14175,7 @@ async function pintarPlataCaja(forzar){
     tile("Entró " + cuando, plataTxt(x.entro), c.nVentasPer ? c.nVentasPer + (c.nVentasPer === 1 ? " venta" : " ventas") + " y lo anotado" : "lo anotado; sin ventas") +
     tile("Salió " + cuando, fmt2(x.salio), "gastos, pagos, retiros y pases") +
     tile(mes ? "Gastos del mes" : "Gastos de hoy", fmt2(x.gastos), nGas === 1 ? "1 anotado" : nGas + " anotados");
-  // Las ventas van en un renglón: con él, la lista suma lo mismo que arriba.
-  const vtas = c.nVentasPer ? '<tr><td class="num">' + (mes ? "este mes" : "hoy") + '</td><td>Ventas cobradas</td><td>' + c.nVentasPer + (c.nVentasPer === 1 ? " venta" : " ventas") + '</td><td>' + txt(nombreCuenta(c)) +
-    '</td><td></td><td class="r" style="font-weight:600;color:' + (c.ventasPer < 0 ? "var(--bad)" : "var(--ok)") + '">' + (c.ventasPer < 0 ? "−" : "+") + fmt2(Math.abs(c.ventasPer)) + '</td><td></td></tr>' : "";
+  const vtas = c.nVentasPer ? filaVentas(c, mes ? "este mes" : "hoy") : "";
   document.getElementById("tbPlataCaja").innerHTML = vtas + (movs.length ? movs.map(filaMov).join("")
     : '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">' + (mes ? "Este mes" : "Hoy") + ' no se anotó nada en esta caja.</td></tr>');
 }
@@ -14216,6 +14274,118 @@ function abrirDescBanco(c, luego){
   casillas[0].focus();
 }
 
+/* V.0.12.187, la mercadería de Buenos Aires por pagar. Damián, 29/12/2026: "voy
+   a la SRL y retiro X mercadería, después voy a CNC... que me diga el costo para
+   que yo cuando vuelvo el próximo mes hago el pago". Sale de los retiros; el
+   pago es un pase de una caja de Traslasierra a una de la otra (reglas en
+   src/lib/punto-deuda-envios-reglas.ts). */
+const DEU_URL = "/sistema/transferencias/deuda", DEU = { d:null, error:"", ver:false, pedido:0 };
+/* [deudaenv:ini] */
+/** Qué retiros cubre un pago de ese monto, del más viejo al más nuevo: la misma
+    cuenta que hace el servidor. */
+function deCubre(remitos, monto){
+  const c = n => Math.round((Number(n) || 0) * 100), out = [];
+  let queda = c(monto);
+  for(const r of remitos){
+    const d = c(r.debe);
+    if(!(queda > 0)) break;
+    if(!(d > 0)) continue;
+    const p = Math.min(d, queda);
+    queda -= p;
+    out.push({ numero: r.numero, monto: p / 100, completo: p === d });
+  }
+  return out;
+}
+/* [deudaenv:fin] */
+async function pintarDeudaEnv(){
+  const card = document.getElementById("ctaDeuda");
+  if(!PLATA.d || !PLATA.d.puedeTodo){ card.hidden = true; return; }
+  const este = ++DEU.pedido, d = await pedirJson("GET", DEU_URL);
+  if(este !== DEU.pedido) return;
+  DEU.error = !d || d.error || !d.deudas ? (d && d.error) || "No pude leer la mercadería por pagar." : "";
+  if(!DEU.error) DEU.d = d.deudas;
+  dibujarDeudaEnv();
+}
+function dibujarDeudaEnv(){
+  const card = document.getElementById("ctaDeuda"), caja = document.getElementById("deCuerpo");
+  card.hidden = false;
+  if(DEU.error || !DEU.d){ caja.innerHTML = '<p class="nota" style="padding:12px 14px;margin:0">' + txt(DEU.error || "Buscando…") + '</p>'; return; }
+  // En Traslasierra, lo que debe a cada una; en las otras, lo que le deben a esa.
+  const cuales = CTA.suc === "tsl" ? ["srl", "cnc"] : [CTA.suc];
+  caja.innerHTML = cuales.map(s => {
+    const x = DEU.d[s]; if(!x) return "";
+    const n = txt(sucDe(s).n), filas = x.remitos.filter(r => DEU.ver || r.debe > 0), sin = x.remitos.filter(r => r.debe > 0).reduce((a, r) => a + r.sinCosto, 0);
+    return '<div class="de-suc"><div class="de-cab"><div><b>' + (CTA.suc === "tsl" ? 'Se le debe a ' + n : 'Traslasierra le debe a ' + n) + '</b>' +
+        (x.aFavor > 0 ? '<small>Se pagó de más ' + fmt2(x.aFavor) + ': queda a cuenta de los próximos retiros.</small>' : '') +
+        (sin ? '<small style="color:var(--warn)">' + (sin === 1 ? 'Hay 1 artículo sin costo: no suma.' : 'Hay ' + sin + ' artículos sin costo: no suman.') + '</small>' : '') + '</div>' +
+      '<span class="de-monto">' + fmt2(x.debe) + '</span>' +
+      (x.debe > 0 ? '<button class="b1" type="button" data-de-pagar="' + s + '" style="padding:7px 18px">Pagar</button>' : '') + '</div>' +
+      (filas.length ? '<div class="tabla-wrap"><table class="densa"><thead><tr><th>Fecha</th><th>Remito</th><th>Quién retiró</th><th class="r">Al costo con IVA</th><th class="r">Pagado</th><th class="r">Falta pagar</th></tr></thead><tbody>' +
+        filas.map(r => '<tr><td class="num">' + fechaAR(r.creadoEn) + '</td><td>' +
+          (tfVe() ? '<button class="b3" type="button" data-tf-abrir="' + atrib(r.id) + '" title="Ver qué se retiró" style="padding:3px 10px;white-space:nowrap">' + tfNro(r.numero) + '</button>' : '<b>' + tfNro(r.numero) + '</b>') +
+          '</td><td>' + txt(r.lleva) + '</td><td class="r num">' + fmt2(r.total) + '</td><td class="r num">' + (r.pagado > 0 ? fmt2(r.pagado) : "—") + '</td>' +
+          '<td class="r num" style="font-weight:700">' + (r.debe > 0 ? fmt2(r.debe) : '<span class="pill p-ok">pagado</span>') + '</td></tr>').join("") + '</tbody></table></div>'
+        : '<p class="nota" style="padding:0 14px 12px;margin:0">' + (x.remitos.length ? 'Está todo pagado.' : 'No hay retiros anotados. Se anotan en Comprobantes → Retiros de mercadería.') + '</p>') +
+      (x.pagos.length ? '<p class="nota" style="padding:8px 14px 12px;margin:0">Últimos pagos: ' + x.pagos.slice(0, 3).map(p => fechaAR(p.fecha) + ' <b>' + fmt2(p.monto) + '</b> (entró en ' + txt(p.cuenta) + ')').join(" · ") +
+        '. Para deshacer uno, anulalo abajo, en Movimientos.</p>' : '') + '</div>';
+  }).join("");
+}
+document.getElementById("deVerPagos").addEventListener("change", e => { DEU.ver = e.target.checked; if(DEU.d) dibujarDeudaEnv(); });
+document.getElementById("deCuerpo").addEventListener("click", e => { const b = e.target.closest("[data-de-pagar]"); if(b) abrirPagoDeuda(b.dataset.dePagar); });
+function abrirPagoDeuda(s){
+  const x = DEU.d && DEU.d[s];
+  if(!x || !(x.debe > 0) || !PLATA.d || document.getElementById("depFondo")) return;
+  const n = sucDe(s).n, idL = acIdLocal();
+  const cajas = suc => PLATA.d.cuentas.filter(c => c.activa && c.sucursal === suc).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const de = cajas("tsl"), a = cajas(s);
+  if(!de.length || !a.length){ toast("Falta una caja en " + (de.length ? n : "TRASLASIERRA") + ": cargala en Cuentas."); return; }
+  const ops = cs => (cs.length > 1 ? '<option value="">Elegí…</option>' : '') + cs.map(c => '<option value="' + atrib(c.id) + '">' + txt(c.nombre) + '</option>').join("");
+  document.body.insertAdjacentHTML("beforeend",
+    '<div id="depFondo" class="envio" style="z-index:2000"><div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="depTit">' +
+    '<div class="envio-h"><h3 id="depTit">Pagarle a ' + txt(n) + '</h3><button type="button" id="depX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
+    '<div class="mov-cuerpo"><p class="nota" style="margin:0 0 12px;padding:0">Se le deben <b>' + fmt2(x.debe) + '</b> de mercadería. Podés pagar todo o una parte.</p>' +
+    '<div class="mov-form" style="align-items:end">' +
+      '<label>Sale de (Traslasierra)<select id="depDe">' + ops(de) + '</select></label>' +
+      '<label>Entra en (' + txt(n) + ')<select id="depA">' + ops(a) + '</select></label>' +
+      '<label>Cuánto pagás<input id="depMonto" type="text" inputmode="decimal" autocomplete="off" value="' + num2(x.debe) + '"></label>' +
+      '<label>Detalle<input id="depNota" type="text" maxlength="100" autocomplete="off" placeholder="Opcional"></label></div>' +
+    '<p id="depRes" style="margin:12px 0 0;font-size:14.5px;min-height:1.3em"></p>' +
+    '<p class="nota" id="depMsg" role="status" style="margin:6px 0 0;padding:0;min-height:1.2em"></p></div>' +
+    '<div class="envio-acc"><button class="b2" type="button" id="depNo">Cancelar</button><button class="b1" type="button" id="depSi">Pagar</button></div></div></div>');
+  const g = id => document.getElementById(id);
+  const cerrar = () => { const f = g("depFondo"); if(f) f.remove(); document.removeEventListener("keydown", tecla, true); };
+  const tecla = e => { if(e.key === "Escape"){ e.stopPropagation(); cerrar(); } };
+  document.addEventListener("keydown", tecla, true);
+  const monto = () => aNum(g("depMonto").value.trim());
+  const pintar = () => {
+    const m = monto(), cu = m > 0 ? deCubre(x.remitos, m) : [];
+    g("depRes").innerHTML = !(m > 0) ? "" : m > x.debe + 0.004 ? '<b style="color:var(--bad)">Es más de lo que se debe.</b>'
+      : 'Cubre ' + cu.slice(0, 5).map(c => (c.completo ? '' : 'parte de ') + '<b>' + tfNro(c.numero) + '</b>').join(", ") + (cu.length > 5 ? ' y ' + (cu.length - 5) + ' más' : '') +
+        '. Después se le ' + (x.debe - m > 0.004 ? 'deben <b>' + fmt2(cent(x.debe - m)) + '</b>.' : 'debe <b>nada</b>.');
+  };
+  g("depFondo").addEventListener("input", () => { g("depMsg").textContent = ""; pintar(); });
+  g("depFondo").addEventListener("click", e => { if(e.target.id === "depFondo") cerrar(); });
+  g("depX").onclick = cerrar; g("depNo").onclick = cerrar;
+  g("depSi").onclick = async () => {
+    const msg = g("depMsg"), m = monto();
+    if(!g("depDe").value){ msg.textContent = "Elegí de qué caja sale la plata."; g("depDe").focus(); return; }
+    if(!g("depA").value){ msg.textContent = "Elegí a qué caja entra la plata."; g("depA").focus(); return; }
+    if(!(m > 0) || m > x.debe + 0.004){ msg.textContent = "Revisá el monto: hasta " + fmt2(x.debe) + "."; g("depMonto").focus(); return; }
+    g("depSi").disabled = true; msg.textContent = "Guardando…";
+    const { d, red } = await pedirSrv(DEU_URL, { accion:"pagar", idLocal:idL, de:s, monto:m, cuentaId:g("depDe").value, cuentaDestinoId:g("depA").value, nota:g("depNota").value });
+    if(!g("depSi")) return;
+    g("depSi").disabled = false;
+    if(!d || d.error){ msg.textContent = red
+      ? "No sé si llegó (" + ((d && d.error) || "sin conexión") + "). Tocá Pagar de nuevo: si ya había llegado, no se paga dos veces."
+      : "No se guardó: " + ((d && d.error) || "probá de nuevo."); return; }
+    cerrar();
+    toast(d.yaEstaba ? "Ese pago ya estaba guardado." : "Pagado a " + n + ": " + fmt2(m) + ". Queda anotado en las dos cajas.");
+    pintarCuentas();
+  };
+  pintar();
+  g(de.length > 1 ? "depDe" : "depA").focus();
+}
+
 /* Gerencia → Cuentas y gastos (V.0.11.226). */
 const CTA = { per:"mes", suc:"", tipo:"", vista:null };
 const hoyLocal = () => new Date(Date.now() - 3*3600e3).toISOString().slice(0, 10);
@@ -14266,8 +14436,11 @@ async function pintarCuentas(){
   CTA.vista = { movs: movs.filter(m => !m.anulado && !m.eliminado), nombre, suc, desde, hasta, truncado: !!d.truncado };
   const hoyGasto = Object.entries(ps).filter(([k]) => !suc || k === suc).reduce((a, [, x]) => a + ((x.porDia || {})[d.hoy] || 0), 0);
   const cuentas = d.cuentas.filter(c => !suc || c.sucursal === suc);
+  const vt = ventasDeCajas(cuentas);
   const sale = t => vivos.filter(m => m.tipo === t).reduce((a, m) => a - m.monto, 0);
+  // V.0.12.187. Damián: "en cuentas y gastos hoy, y no aparece la venta que se hizo".
   document.getElementById("ctaTiles").innerHTML =
+    tile("Cobrado en ventas", d.sinVentas ? "—" : plataTxt(vt.monto), d.sinVentas ? "no las pude sumar: recargá en un rato" : (vt.n === 1 ? "1 venta" : vt.n + " ventas") + ", " + nombre) +
     tile("Gastos de hoy", desde <= d.hoy && d.hoy <= hasta ? fmt2(hoyGasto) : "—", suc ? nomSuc(suc) : "las tres razones sociales") +
     tile(CTA.per === "mes" ? "Gastos del mes" : "Gastos del período", fmt2(sumaPor(ps, suc)), nombre) +
     tile("Plata en las cuentas", plataTxt(cuentas.filter(c => c.activa).reduce((a, c) => a + c.saldo, 0)), cuentas.filter(c => c.activa).length + (d.sinVentas ? " cuentas activas; no pude sumar las ventas: recargá en un rato" : " cuentas activas, con las ventas cobradas")) +
@@ -14319,13 +14492,15 @@ async function pintarCuentas(){
     : vivos.length + " " + nombre + (nAnul ? " (y " + nAnul + " anulados)" : "") +
     (nElim ? " · " + nElim + (nElim === 1 ? " eliminado" : " eliminados") + (PLATA.verElim ? "" : " (no se ven)") : "") +
     (d.truncado ? " · se ven los últimos 5.000 (los totales de arriba son de todos)" : "");
-  document.getElementById("tbCtaMov").innerHTML = movs.length ? movs.map(filaMov).join("")
-    : '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">No hay movimientos ' + nombre + '.</td></tr>';
+  const vtas = CTA.tipo ? "" : vt.cajas.map(c => filaVentas(c, nombre)).join("");
+  document.getElementById("tbCtaMov").innerHTML = vtas + (movs.length ? movs.map(filaMov).join("")
+    : '<tr><td colspan="7" style="text-align:center;color:var(--ink-3);padding:18px">No hay ' + (vtas ? 'otros ' : '') + 'movimientos ' + nombre + '.</td></tr>');
   document.getElementById("ctaRubrosLista").textContent = d.rubros.join(" · ");
   document.getElementById("ctaRubPers").hidden = !d.puedeTodo;
   document.getElementById("ctaRubPersLista").textContent = (d.rubrosPersonales || []).join(" · ");
   document.getElementById("btnNuevaCuenta").hidden = document.getElementById("btnRubros").hidden = !d.puedeTodo;
   document.getElementById("ctaDestCard").hidden = !d.puedeTodo || !puede("pagos");
+  pintarDeudaEnv();
 }
 document.getElementById("ctaVerBajas").addEventListener("change", e => { CTA.bajas = e.target.checked; pintarCuentas(); });
 document.getElementById("ctaPeriodo").addEventListener("click", e => {
@@ -14513,7 +14688,6 @@ document.getElementById("btnRubPers").addEventListener("click", () => cambiarRub
 
 /* =================================================== GERENCIA */
 function pintarGerencia(){
-  S.objetivo = +document.getElementById("fObj").value || 35;
   // V.0.11.254: con su sucursal, como Caja ("lo mismo gerencia").
   solapas("gerSucs", "ger");
   pintarCierresGer();
@@ -25239,7 +25413,7 @@ function abrirMasivo(){
 }
 /** Lo que se escribe o se elige, según lo que se cambia. */
 function msEntradaHtml(md){
-  const ph = md.ph === "objetivo" ? "objetivo: " + (S.objetivo || 35) : (md.ph || "");
+  const ph = md.ph === "objetivo" ? "objetivo: " + S.objetivo : (md.ph || "");
   const caja = (id, val, p) => '<input id="' + id + '" type="text" inputmode="decimal" autocomplete="off" placeholder="' + atrib(p) + '" value="' + atrib(val) + '">';
   const opc = (v, t) => '<option value="' + atrib(v) + '"' + (MS.sel === v ? ' selected' : '') + '>' + txt(t) + '</option>';
   if(md.en === "markups"){
@@ -28435,11 +28609,11 @@ function ponerCabCp(ac){
   if(tr.dataset.modo === modo) return;
   tr.dataset.modo = modo;
   tr.innerHTML = modo === "envios"
-    ? '<th>Salió</th><th>Envío</th><th>Lo lleva</th><th>Artículos</th><th class="r">Al costo</th><th></th>'
+    ? '<th>Salió</th><th>Retiro</th><th>De dónde y quién</th><th>Artículos</th><th class="r">Al costo</th><th></th>'
     : ac
     ? '<th>Desde</th><th>Acopio</th><th>Cliente</th><th>Falta retirar</th><th class="r">Unid.</th><th></th>'
     : '<th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th></th>';
-  if(h) h.textContent = modo === "envios" ? "Envíos a Córdoba" : ac ? "En acopio" : "Comprobantes";
+  if(h) h.textContent = modo === "envios" ? "Retiros de mercadería" : ac ? "En acopio" : "Comprobantes";
 }
 async function cargarAcopiosCp(silencioso){
   const este = ++CP.pedido;
@@ -28927,17 +29101,17 @@ function tfLlegada(ren, valores){
   }
   return { llego };
 }
-/** El envío a medio armar que quedó en esta compu, o null. */
+/** El retiro a medio armar que quedó en esta compu, o null. */
 function tfBorradorLeido(t){
   let b = null; try{ b = JSON.parse(t); }catch(e){ return null; }
   if(!b || typeof b !== "object" || typeof b.idLocal !== "string" || !Array.isArray(b.ren)) return null;
   const s = x => typeof x === "string" ? x : "";
   return { idLocal: b.idLocal, ren: b.ren.filter(r => r && typeof r.cod === "string" && r.cod).map(r => ({ cod: r.cod, cant: typeof r.cant === "number" && r.cant > 0 ? r.cant : 0 })),
-    lleva: s(b.lleva), patente: s(b.patente), nota: s(b.nota) };
+    de: b.de === "srl" || b.de === "cnc" ? b.de : "", lleva: s(b.lleva), patente: s(b.patente), nota: s(b.nota) };
 }
 function tfNro(n){ return "TR-" + String(+n || 0).padStart(8, "0"); }
 const TF_QUE = { llego:"llegó después", vuelve:"volvió a Buenos Aires", perdido:"se perdió o se rompió" };
-/** Lo que se dice después de confirmar. salio: lo cargado es ese envío y está
+/** Lo que se dice después de confirmar. salio: lo cargado es ese retiro y está
     en camino. Si no (la marca ya estaba usada: se había cortado la respuesta y
     cerraron la ventana), no se movió nada: lo cargado sigue en el borrador. */
 function tfTrasEnviar(d){
@@ -28947,7 +29121,7 @@ function tfTrasEnviar(d){
   const hoy = { recibido:"recibido", faltante:"recibido con faltante", anulado:"anulado" }[e.estado];
   return { salio:false, toast:"Ahora no se envió nada: " + n + " ya estaba guardado de antes.",
     aviso: n + " ya se había guardado antes, cuando se cortó la respuesta" + (hoy ? ", y hoy está " + hoy : "") + (d.distinto ? ", y no es igual a lo último que cargaste" : "") +
-      ". Abajo ves lo que salió esa vez; ahora no se movió nada. Lo que cargaste sigue en «Armar envío»: " + (hoy ? "si hay que mandarlo, confirmalo desde ahí; si no, vacialo." : "si es otro viaje, confirmalo desde ahí; si era una corrección de este, primero anulá este.") };
+      ". Abajo ves lo que salió esa vez; ahora no se movió nada. Lo que cargaste sigue en «Anotar retiro»: " + (hoy ? "si hay que mandarlo, confirmalo desde ahí; si no, vacialo." : "si es otro viaje, confirmalo desde ahí; si era una corrección de este, primero anulá este.") };
 }
 /** Lo que quedó guardado de un faltante, dicho desde lo guardado: si era un
     reintento, puede no ser lo que se eligió ahora. */
@@ -28994,7 +29168,7 @@ async function traerEnvios(forzar){
   return true;
 }
 setInterval(() => { traerEnvios().catch(() => {}); }, 10 * 60e3);
-/** Después de algo que hizo este usuario: todo lo que muestra los envíos. */
+/** Después de algo que hizo este usuario: todo lo que muestra los retiros. */
 function tfTrasCambio(){
   traerEnvios(true).catch(() => {});
   try{ if(vistaActual() === "comprobantes" && document.getElementById("cpTipo").value === "envios") cargarEnviosCp("ya"); }catch(e){}
@@ -29018,10 +29192,10 @@ function pintarAvisoEnvios(){
   const bt = (x, t) => ' <button class="b2" type="button" data-tf-abrir="' + atrib(x.id) + '" style="padding:4px 12px">' + txt(tfNro(x.numero) + " · " + t) + '</button>';
   const sumaF = tfR3(fal.reduce((s, x) => s + (+x.falta || 0), 0));
   b.innerHTML = '<span>' +
-    (cam.length ? '<b>' + (cam.length === 1 ? 'Hay 1 envío en camino' : 'Hay ' + cam.length + ' envíos en camino') + ' desde Buenos Aires.</b> Cuando ' +
+    (cam.length ? '<b>' + (cam.length === 1 ? 'Hay 1 retiro en camino' : 'Hay ' + cam.length + ' retiros en camino') + ' desde Buenos Aires.</b> Cuando ' +
       (cam.length === 1 ? 'llegue, abrilo' : 'lleguen, abrilos') + ' y tocá «Llegó todo».' + cam.slice(0, 4).map(x => bt(x, tfUn(x.unidades))).join("") : '') +
     (cam.length && fal.length ? '<br>' : '') +
-    (fal.length ? '<b>' + (sumaF === 1 ? 'Falta 1 unidad' : 'Faltan ' + cantTxt(sumaF) + ' unidades') + '</b> de lo que se mandó a Córdoba.' +
+    (fal.length ? '<b>' + (sumaF === 1 ? 'Falta 1 unidad' : 'Faltan ' + cantTxt(sumaF) + ' unidades') + '</b> de lo que se retiró de Buenos Aires.' +
       fal.slice(0, 4).map(x => bt(x, x.falta === 1 ? "falta 1" : "faltan " + cantTxt(x.falta))).join("") : '') + '</span>' +
     (puede("comprobantes") ? '<button class="b1 pg-ir" type="button" data-tf-ir>Ver todos</button>' : '') +
     '<button class="pg-x" type="button" data-tf-cerrar aria-label="Ocultar el aviso" title="Ocultar por hoy">×</button>';
@@ -29041,7 +29215,7 @@ document.addEventListener("click", e => {
   if(b){ e.preventDefault(); tfAbrir(b.dataset.tfAbrir); }
 });
 
-/** En la ficha del artículo: en qué envío está lo que salió y no llegó. */
+/** En la ficha del artículo: en qué retiro está lo que salió y no llegó. */
 function pintarEnvioFicha(p){
   const caja = document.getElementById("aEnvioCaja"); if(!caja) return;
   const x = p && TF.por[p.cod], de = (x && x.de) || [];
@@ -29055,7 +29229,7 @@ function pintarEnvioFicha(p){
   }).join("");
 }
 
-/* ---- Comprobantes → Envíos a Córdoba */
+/* ---- Comprobantes → Retiros a Córdoba */
 async function cargarEnviosCp(silencioso){
   // El refresco es cada 15 segundos: acá alcanza con uno por minuto.
   if(silencioso === true && Date.now() - (CP.enviosEn || 0) < 60e3) return;
@@ -29066,7 +29240,7 @@ async function cargarEnviosCp(silencioso){
   CP.cargando = false;
   if(!d || d.error){
     if(silencioso) return;
-    CP.envios = []; CP.error = (d && d.error) || "No pude leer los envíos."; pintarListaCp(); return;
+    CP.envios = []; CP.error = (d && d.error) || "No pude leer los retiros."; pintarListaCp(); return;
   }
   CP.error = ""; CP.envios = Array.isArray(d.envios) ? d.envios : []; CP.enviosEn = Date.now();
   TF.puede = d.puede || {};
@@ -29084,24 +29258,24 @@ function pintarListaEnviosCp(){
   const barra = '<tr class="ac-barra"><td colspan="6"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
     chip("todos", "Todos") + chip("camino", "En camino" + (cuantos("camino") ? " (" + cuantos("camino") + ")" : "")) +
     chip("faltante", "Con faltante" + (cuantos("faltante") ? " (" + cuantos("faltante") + ")" : "")) +
-    (tfVe() ? '<button class="b1" type="button" data-tf-armar style="padding:7px 16px;margin-left:auto">Armar envío</button>' : '') + '</div></td></tr>';
+    (tfVe() ? '<button class="b1" type="button" data-tf-armar style="padding:7px 16px;margin-left:auto">Anotar retiro</button>' : '') + '</div></td></tr>';
   const vacio = t => '<tr><td colspan="6" class="vacio">' + t + '</td></tr>';
   if(CP.cargando && !todos.length){ tb.innerHTML = barra + vacio("Buscando…"); cuenta.textContent = ""; return; }
   if(CP.error){ tb.innerHTML = barra + vacio(txt(CP.error)); cuenta.textContent = ""; return; }
   const toks = plano(document.getElementById("cpBusca").value).split(/\\s+/).filter(Boolean);
   const lista = todos.filter(x => ver === "todos" || x.estado === ver).filter(x => {
     if(!toks.length) return true;
-    const t = plano(tfNro(x.numero) + " " + x.lleva + " " + x.patente + " " + x.nombre + " " + x.usuario + " " + x.nota + " " +
+    const t = plano(tfNro(x.numero) + " " + sucDe(x.sucursal).n + " " + x.lleva + " " + x.patente + " " + x.nombre + " " + x.usuario + " " + x.nota + " " +
       (x.renglones || []).map(r => r.cod + " " + r.fab + " " + r.tit).join(" "));
     return toks.every(k => t.indexOf(k) >= 0);
   });
-  cuenta.textContent = "De Buenos Aires a Córdoba · " + lista.length + (lista.length === 1 ? " envío" : " envíos") + " · los últimos 6 meses y lo que sigue abierto";
+  cuenta.textContent = "De Buenos Aires a Traslasierra · " + lista.length + (lista.length === 1 ? " retiro" : " retiros") + " · los últimos 6 meses y lo que sigue abierto";
   const fila = x => {
     const bt = (acc, t, cl, ti) => '<button class="' + cl + '" type="button" data-tf-acc="' + acc + '" data-id="' + atrib(x.id) + '"' + (ti ? ' title="' + atrib(ti) + '"' : '') + '>' + t + '</button>';
     return '<tr class="cp-fila" data-tf-fila="' + atrib(x.id) + '">' +
       '<td class="num" style="font-size:12.5px">' + fechaAR(x.creadoEn) + '<small>' + horaAR(x.creadoEn) + '</small></td>' +
       '<td><b>' + tfNro(x.numero) + '</b> ' + tfPill(x) + '<small>' + (x.estado === "camino" ? 'salió ' + acHace(x.creadoEn) : x.estado === "anulado" ? txt(x.motivoAnula || "") : 'recibido el ' + fechaAR(x.recibidoEn)) + '</small></td>' +
-      '<td>' + txt(x.lleva) + (x.patente ? '<small>' + txt(x.patente) + '</small>' : '') + '</td>' +
+      '<td><b>' + txt(sucDe(x.sucursal).n) + '</b><small>lo retiró ' + txt(x.lleva) + (x.patente ? ' · ' + txt(x.patente) : '') + '</small></td>' +
       '<td>' + txt(tfQueLleva(x, 2)) + '<small>armó ' + txt(x.nombre || x.usuario) + '</small></td>' +
       '<td class="r" style="font-weight:600">' + fmt2(x.total) + '<small>' + tfUn(x.unidades) + '</small></td>' +
       '<td class="r cp-acc">' +
@@ -29110,7 +29284,7 @@ function pintarListaEnviosCp(){
       '</td></tr>';
   };
   tb.innerHTML = barra + (lista.length ? lista.map(fila).join("") : vacio(toks.length ? "Nada coincide con lo que buscás."
-    : ver === "camino" ? "No hay nada en camino." : ver === "faltante" ? "No hay faltantes." : "Todavía no hay envíos. Con «Armar envío» se carga el primero."));
+    : ver === "camino" ? "No hay nada en camino." : ver === "faltante" ? "No hay faltantes." : "Todavía no hay retiros. Con «Anotar retiro» se carga el primero."));
 }
 function clicEnviosCp(e){
   if(e.target.closest("[data-tf-armar]")){ tfArmar(); return; }
@@ -29159,7 +29333,7 @@ function tfVentana(id, titulo, cuerpo, cuidar){
   f.addEventListener("click", e => { if(e.target === f || e.target.closest("[data-tf-no]")) v.fin(); });
   return v;
 }
-/** Guarda algo del envío; null si no se pudo (ya avisó). */
+/** Guarda algo del retiro; null si no se pudo (ya avisó). */
 async function tfGuardar(v, boton, cuerpo){
   if(v.guardando) return null;
   v.guardando = true; boton.disabled = true;
@@ -29175,23 +29349,29 @@ async function tfGuardar(v, boton, cuerpo){
 /* ---- armar: sale de Buenos Aires */
 const tfClaveBorrador = () => "punto.envio.borrador." + soyYo();
 function tfArmar(){
-  if(!tfVe()){ toast("Tu usuario no tiene «Envíos entre depósitos» (se tilda en Usuarios)."); return; }
-  const nuevo = () => ({ idLocal: acIdLocal(), ren:[], lleva:"", patente:"", nota:"" });
+  if(!tfVe()){ toast("Tu usuario no tiene «Retiros de mercadería» (se tilda en Usuarios)."); return; }
+  // V.0.12.187: de quién se retira. Si estás parado en una de las dos, esa.
+  const deHay = ((TF.puede && TF.puede.de) || ["srl", "cnc"]).filter(x => x === "srl" || x === "cnc");
+  const deAca = deHay.length === 1 ? deHay[0] : deHay.find(x => x === sucDeTrabajo()) || "";
+  const nuevo = () => ({ idLocal: acIdLocal(), ren:[], de: deAca, lleva:"", patente:"", nota:"" });
   let guardado = null; try{ guardado = tfBorradorLeido(localStorage.getItem(tfClaveBorrador())); }catch(e){}
   let ed = guardado || nuevo();
-  const v = tfVentana("tfArma", "Enviar a Córdoba",
-    '<p class="envio-n">Sale del stock de Buenos Aires y queda <b>en camino</b> hasta que Córdoba lo reciba. Va al costo con IVA. Es un movimiento interno: no pasa por ARCA.</p>' +
+  if(deHay.indexOf(ed.de) < 0) ed.de = deAca;
+  const v = tfVentana("tfArma", "Retiro de mercadería",
+    '<p class="envio-n">Lo que te llevás de Buenos Aires para Traslasierra. Va al <b>costo con IVA</b> y queda anotado para pagarlo después. Es un movimiento interno: no pasa por ARCA.</p>' +
+    '<div class="envio-link"><label>De dónde la retirás *</label><div class="solapas" id="tfDe" role="group" aria-label="De dónde la retirás" style="margin:0"></div></div>' +
     '<div class="envio-link tf-busca"><label for="tfArt">Artículos *</label><div style="position:relative">' +
       '<input id="tfArt" type="text" placeholder="Nombre, código o código de barras" autocomplete="off" spellcheck="false">' +
       '<div class="combo-res" id="tfRes" hidden></div></div></div>' +
     '<div id="tfRen"></div><div class="tf-total" id="tfTot"></div>' +
     '<div class="campos">' +
-      '<div class="campo"><label for="tfLleva">Quién lo lleva *</label><input id="tfLleva" type="text" maxlength="80" autocomplete="off"></div>' +
+      '<div class="campo"><label for="tfLleva">Quién la retira *</label><input id="tfLleva" type="text" maxlength="80" autocomplete="off"></div>' +
       '<div class="campo"><label for="tfPat">Patente</label><input id="tfPat" type="text" maxlength="12" autocomplete="off" style="text-transform:uppercase"></div>' +
       '<div class="campo" style="grid-column:1 / -1"><label for="tfNota">Nota</label><input id="tfNota" type="text" maxlength="300" autocomplete="off"></div>' +
     '</div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-tf-no>Seguir después</button><button class="b3" type="button" id="tfVaciar">Vaciar</button>' +
-      '<button class="b1" type="button" id="tfOk">Confirmar el envío</button></div>');
+      '<button class="b1" type="button" id="tfOk">Confirmar el retiro</button></div>');
+  const pintarDe = () => { $("#tfDe").innerHTML = deHay.map(x => '<button type="button" data-tf-de="' + x + '" aria-pressed="' + (ed.de === x) + '">' + txt(sucDe(x).n) + '</button>').join(""); };
   const $ = v.$, q = $("#tfArt"), res = $("#tfRes");
   // Lo cargado queda en esta compu (sin los costos) hasta confirmar: cerrar
   // sin querer, o un corte, no lo pierde. Con su marca: si se había guardado y
@@ -29203,12 +29383,13 @@ function tfArmar(){
     const juntos = tfJuntos(ed.ren, c => tfPiezas(c, x => { const a = prod(x); return a && !a.aMano ? a : null; }), c => paraVenderDe(prod(c), "BA"));
     for(const f of v.f.querySelectorAll("[data-tf-i]")){
       const i = +f.dataset.tfI, r = ed.ren[i], p = r && prod(r.cod); if(!r) continue;
-      const hay = p ? paraVenderDe(p, "BA") : 0, ya = tfEnCamino(p), ojo = p ? tfAvisoStock(hay, r.cant) || juntos[i] : "Ya no está en Artículos: sacalo del envío.";
+      const hay = p ? paraVenderDe(p, "BA") : 0, ya = tfEnCamino(p), ojo = p ? tfAvisoStock(hay, r.cant) || juntos[i] : "Ya no está en Artículos: sacalo del retiro.";
       f.querySelector(".tf-info").innerHTML = (p ? 'Buenos Aires: ' + cantTxt(hay) + (veDep("TS") ? ' · Córdoba: ' + cantTxt(paraVenderDe(p, "TS")) : '') +
         (ya > 0 ? ' · <b>' + cantTxt(ya) + ' ya en camino</b>' : '') + ' · ' + (cc[i].costo > 0 ? fmt2(cc[i].costo) + ' c/u' : 'sin costo') : '') + (ojo ? ' <b class="tf-ojo">' + txt(ojo) + '</b>' : '');
       f.querySelector(".tf-plata").textContent = cc[i].costo > 0 ? fmt2(cent(r.cant * cc[i].costo)) : "—";
     }
-    $("#tfTot").innerHTML = ed.ren.length ? '<span>' + ed.ren.length + (ed.ren.length === 1 ? ' artículo' : ' artículos') + ' · ' + tfUn(tfUnidades(cc)) + '</span><b>Total al costo con IVA ' + fmt2(tfTotal(cc)) + '</b>' : '';
+    $("#tfTot").innerHTML = ed.ren.length ? '<span>' + ed.ren.length + (ed.ren.length === 1 ? ' artículo' : ' artículos') + ' · ' + tfUn(tfUnidades(cc)) + '</span><b>Total al costo con IVA ' + fmt2(tfTotal(cc)) + '</b>' +
+      (ed.de && tfTotal(cc) > 0 ? '<small style="flex-basis:100%;text-align:right;color:var(--ink-2)">Queda anotado para pagarle a ' + txt(sucDe(ed.de).n) + '</small>' : '') : '';
     $("#tfVaciar").hidden = !(ed.ren.length || ed.lleva || ed.patente || ed.nota);
   };
   const pintar = () => {
@@ -29218,7 +29399,7 @@ function tfArmar(){
       '<div class="tf-plata"></div><button class="x" type="button" data-tf-x aria-label="Sacar ' + atrib(p ? p.tit : r.cod) + '">×</button></div>'; }).join("");
     cuentas();
   };
-  const poner = () => { $("#tfLleva").value = ed.lleva; $("#tfPat").value = ed.patente; $("#tfNota").value = ed.nota; pintar(); };
+  const poner = () => { $("#tfLleva").value = ed.lleva; $("#tfPat").value = ed.patente; $("#tfNota").value = ed.nota; pintarDe(); pintar(); };
   poner();
   let hits = [];
   const cerrarRes = () => { res.hidden = true; hits = []; };
@@ -29226,7 +29407,7 @@ function tfArmar(){
   const sumar = (p, escaneado) => {
     if(!p || p.aMano) return;
     let i = ed.ren.findIndex(r => r.cod === p.cod);
-    if(i < 0 && ed.ren.length >= 200){ toast("Son más de 200 artículos: hacelo en dos envíos."); return; }
+    if(i < 0 && ed.ren.length >= 200){ toast("Son más de 200 artículos: hacelo en dos retiros."); return; }
     if(i < 0){ ed.ren.push({ cod:p.cod, cant:1 }); i = ed.ren.length - 1; } else ed.ren[i].cant = tfR3(ed.ren[i].cant + 1);
     q.value = ""; cerrarRes(); guardar(); pintar();
     if(escaneado){ q.focus(); return; }
@@ -29264,18 +29445,20 @@ function tfArmar(){
   v.f.addEventListener("keydown", e => { if(e.key === "Enter" && e.target.matches("[data-tf-c]")){ e.preventDefault(); e.stopPropagation(); q.focus(); } });
   v.f.addEventListener("click", async e => {
     if(v.guardando) return;
+    const de = e.target.closest("[data-tf-de]"); if(de){ ed.de = de.dataset.tfDe; guardar(); pintarDe(); cuentas(); return; }
     const h = e.target.closest("[data-tf-hit]"); if(h){ sumar(hits[+h.dataset.tfHit]); return; }
     const x = e.target.closest("[data-tf-x]"); if(x){ ed.ren.splice(+x.closest("[data-tf-i]").dataset.tfI, 1); guardar(); pintar(); return; }
-    if(e.target.closest("#tfVaciar")){ if((await preguntar("Vaciar el envío", "¿Saco todo lo cargado en este envío?", "Vaciar"))){ ed = nuevo(); guardar(); poner(); q.focus(); } return; }
+    if(e.target.closest("#tfVaciar")){ if((await preguntar("Vaciar el retiro", "¿Saco todo lo cargado en este retiro?", "Vaciar"))){ ed = nuevo(); guardar(); poner(); q.focus(); } return; }
     const ok = e.target.closest("#tfOk"); if(!ok) return;
+    if(!ed.de){ toast("Elegí de dónde la retirás: CONESA SRL o SANITARIOS CNC."); $("#tfDe button").focus(); return; }
     if(!ed.ren.length){ toast("Cargá al menos un artículo."); q.focus(); return; }
     for(let i = 0; i < ed.ren.length; i++){
       const r = ed.ren[i], p = prod(r.cod);
-      const mal = !p ? r.cod + " ya no está en Artículos: sacalo del envío." : !(r.cant > 0) ? "Revisá la cantidad de " + String(p.tit).slice(0, 40) + "." : !esEntera(r.cant) && !fraccionable(p) ? avisoNoFracc(p) : "";
+      const mal = !p ? r.cod + " ya no está en Artículos: sacalo del retiro." : !(r.cant > 0) ? "Revisá la cantidad de " + String(p.tit).slice(0, 40) + "." : !esEntera(r.cant) && !fraccionable(p) ? avisoNoFracc(p) : "";
       if(mal){ toast(mal); const c = v.f.querySelector('[data-tf-i="' + i + '"] [data-tf-c]'); if(c) c.focus(); return; }
     }
-    if(!ed.lleva.trim()){ toast("Escribí quién lo lleva."); $("#tfLleva").focus(); return; }
-    const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, lleva: ed.lleva, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
+    if(!ed.lleva.trim()){ toast("Escribí quién la retira."); $("#tfLleva").focus(); return; }
+    const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, de: ed.de, lleva: ed.lleva, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
     if(!d) return;
     const q2 = tfTrasEnviar(d);
     v.fin();
@@ -29292,7 +29475,7 @@ function tfArmar(){
 /** Siempre fresco del servidor: se recibe sobre lo de ahora. */
 async function tfAbrir(id){
   const d = await pedirJson("GET", TF_URL + "?id=" + encodeURIComponent(id));
-  if(!d || d.error || !d.envio){ toast((d && d.error) || "No pude traer el envío."); return; }
+  if(!d || d.error || !d.envio){ toast((d && d.error) || "No pude traer el retiro."); return; }
   TF.puede = d.puede || {};
   tfVer(d.envio);
 }
@@ -29316,10 +29499,10 @@ function tfVer(x, modo, aviso){
         '<label class="tf-ancho">Motivo<input id="tfRM" type="text" maxlength="200" autocomplete="off"></label>' +
         '<div class="tf-ancho tf-der"><button class="b3" type="button" data-tf-volver>Cancelar</button> <button class="b1" type="button" id="tfROk">Guardar</button></div></div></td></tr>' : '');
   };
-  const v = tfVentana("tfVer", "Envío " + tfNro(x.numero),
+  const v = tfVentana("tfVer", "Retiro " + tfNro(x.numero),
     (aviso ? '<p class="envio-n"><b class="tf-ojo">' + txt(aviso) + '</b></p>' : '') +
-    '<p class="envio-n">' + tfPill(x) + ' De Buenos Aires a Córdoba · salió el ' + fechaHoraAR(x.creadoEn) + ' (' + acHace(x.creadoEn) + ')<br>' +
-      'Lo lleva <b>' + txt(x.lleva) + '</b>' + (x.patente ? ' · ' + txt(x.patente) : '') + ' · lo armó ' + txt(x.nombre || x.usuario) +
+    '<p class="envio-n">' + tfPill(x) + ' Retirado de <b>' + txt(sucDe(x.sucursal).n) + '</b> para Traslasierra · salió el ' + fechaHoraAR(x.creadoEn) + ' (' + acHace(x.creadoEn) + ')<br>' +
+      'Lo retira <b>' + txt(x.lleva) + '</b>' + (x.patente ? ' · ' + txt(x.patente) : '') + ' · lo armó ' + txt(x.nombre || x.usuario) +
       (recibido ? '<br>Lo recibió ' + txt(x.recibidoNombre || x.recibidoPor) + ' el ' + fechaHoraAR(x.recibidoEn) : '') +
       (x.estado === "anulado" ? '<br>Lo anuló ' + txt(x.anuladoPor) + ' el ' + fechaHoraAR(x.anuladoEn) + ': ' + txt(x.motivoAnula || "") : '') +
       (x.nota ? '<br>Nota: ' + txt(x.nota) : '') + '</p>' +
@@ -29335,7 +29518,7 @@ function tfVer(x, modo, aviso){
   const idLocal = acIdLocal();
   const llego = async (boton, cuerpo) => {
     const d = await tfGuardar(v, boton, Object.assign({ accion:"recibir", id: x.id }, cuerpo)); if(!d) return;
-    toast(d.yaEstaba ? "Ese envío ya lo había recibido " + (d.envio.recibidoNombre || d.envio.recibidoPor) + ": queda como se cargó esa vez."
+    toast(d.yaEstaba ? "Ese retiro ya lo había recibido " + (d.envio.recibidoNombre || d.envio.recibidoPor) + ": queda como se cargó esa vez."
       : d.envio.estado === "faltante" ? "Guardado: lo que llegó ya está en el stock de Córdoba. Lo que faltó queda a la vista." : "Listo: llegó todo y ya está en el stock de Córdoba.");
     tfVer(d.envio);
   };
@@ -29371,12 +29554,12 @@ function tfVer(x, modo, aviso){
 }
 function tfAnular(x){
   const llego = Array.isArray(x.recibido);
-  const v = tfVentana("tfVer", "Anular el envío " + tfNro(x.numero),
+  const v = tfVentana("tfVer", "Anular el retiro " + tfNro(x.numero),
     '<p class="envio-n">' + (llego
       ? '<b>Córdoba ya lo recibió.</b> Al anularlo, lo que entró sale del stock de Córdoba y vuelve al de Buenos Aires. Si allá ya se vendió algo, revisá ese stock después.'
-      : 'Todavía está en camino: la mercadería vuelve al stock de Buenos Aires.') + ' El envío no se borra: queda como anulado.</p>' +
+      : 'Todavía está en camino: la mercadería vuelve al stock de Buenos Aires.') + ' El retiro no se borra: queda como anulado.</p>' +
     '<div class="campos"><div class="campo" style="grid-column:1 / -1"><label for="tfMot">Por qué se anula *</label><input id="tfMot" type="text" maxlength="200" autocomplete="off"></div></div>' +
-    '<div class="envio-acc"><button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfAOk">Anular el envío</button></div>');
+    '<div class="envio-acc"><button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfAOk">Anular el retiro</button></div>');
   v.f.addEventListener("click", async e => {
     if(v.guardando) return;
     if(e.target.closest("[data-tf-volver]")){ tfVer(x); return; }
@@ -29385,7 +29568,7 @@ function tfAnular(x){
     if(!motivo){ toast("Escribí por qué se anula."); v.$("#tfMot").focus(); return; }
     const d = await tfGuardar(v, ok, { accion:"anular", id: x.id, motivo, estaba: x.estado }); if(!d) return;
     v.fin();
-    toast(d.yaEstaba ? "Ese envío ya estaba anulado." : "Anulado " + tfNro(x.numero) + ": la mercadería volvió al stock de Buenos Aires.");
+    toast(d.yaEstaba ? "Ese retiro ya estaba anulado." : "Anulado " + tfNro(x.numero) + ": la mercadería volvió al stock de Buenos Aires.");
   });
   v.$("#tfMot").focus();
 }
@@ -29399,6 +29582,7 @@ async function arrancar(){
   traerScrap().catch(() => {});
   traerAcopio().catch(() => {});
   traerEnvios().catch(() => {});
+  traerObjetivo().catch(() => {});
   await verificarPendiente();
   await traerDocumentosDeHoy();
   await sincronizarServidor();

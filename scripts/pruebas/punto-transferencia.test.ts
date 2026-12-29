@@ -13,6 +13,8 @@ import {
   type Resolucion,
   alAnular,
   armarRenglones,
+  elegirEmisora,
+  emisorasDe,
   enCaminoPorArticulo,
   estadoDe,
   faltaDe,
@@ -26,7 +28,6 @@ import {
   permisosEnvio,
   recibir,
   resolver,
-  sucursalEmisora,
   totalDe,
   unidadesDe,
 } from "../../src/lib/punto-transferencia-reglas.ts";
@@ -50,7 +51,7 @@ const armar = (renglones: unknown[]) => ok(armarRenglones(ok(limpiarEnvio(pedido
 const envio = (renglones: unknown[]): Movido => ({ renglones: armar(renglones), recibido: null, resoluciones: [], anulado: false });
 
 test("el pedido: quién lo lleva es obligatorio y los datos quedan prolijos", () => {
-  assert.match(String(limpiarEnvio(pedido([{ cod: "A", cant: 1, costo: 10 }], { lleva: "  " }))), /quién lo lleva/i);
+  assert.match(String(limpiarEnvio(pedido([{ cod: "A", cant: 1, costo: 10 }], { lleva: "  " }))), /quién lo retira/i);
   assert.match(String(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { idLocal: "x" }))), /recargá/i);
   assert.match(String(limpiarEnvio(pedido([]))), /al menos un artículo/i);
   const p = ok(limpiarEnvio(pedido([{ cod: " A ", cant: "2", costo: 100.456 }, { cod: "A", cant: 1, costo: 100.456 }, { cod: "B", cant: "0,5", costo: -3 }],
@@ -200,18 +201,29 @@ test("si se reenvía con otra cosa, se nota", () => {
 });
 
 test("el permiso: lo tiene el que tiene todo; al resto hay que tildárselo", () => {
-  assert.ok(ACCIONES_PUNTO.some((a) => a.id === "envios" && a.nombre === "Envíos entre depósitos"));
+  assert.ok(ACCIONES_PUNTO.some((a) => a.id === "envios" && a.nombre === "Retiros de mercadería"));
   assert.ok(permisosEfectivos(null).includes("envios"));
   assert.equal(puedePunto(["comprobantes", "despachar"], "envios"), false);
   assert.ok(puedePunto(["comprobantes", "envios"], "envios"));
 });
 
-test("a nombre de quién sale, el número y los permisos", () => {
-  assert.equal(sucursalEmisora(["cnc"]), "cnc");
-  for (const s of [null, ["srl", "cnc"], ["tsl"], ["srl"], []]) assert.equal(sucursalEmisora(s), "srl");
-  assert.equal(sucursalEmisora(["cnc", "tsl"]), "cnc");
+test("el número y los permisos", () => {
   assert.equal(numeroTR(7), "TR-00000007");
   assert.deepEqual(permisosEnvio((x) => x === "envios", false), { envia: true, anulaRecibido: false });
   assert.deepEqual(permisosEnvio(() => true, true), { envia: true, anulaRecibido: true });
   assert.deepEqual(permisosEnvio(() => false, true), { envia: false, anulaRecibido: false });
+});
+
+test("de quién sale: se elige entre CONESA SRL y SANITARIOS CNC; el que tiene una sola, esa", () => {
+  for (const s of [null, ["srl", "cnc"], ["srl", "cnc", "tsl"], ["tsl"], []]) {
+    assert.deepEqual(emisorasDe(s), ["srl", "cnc"]);
+    assert.deepEqual(elegirEmisora("cnc", s), { de: "cnc" });
+    assert.match((elegirEmisora("", s) as { error: string }).error, /Elegí.*CONESA SRL o SANITARIOS CNC/);
+    assert.match((elegirEmisora("tsl", s) as { error: string }).error, /Elegí/);
+  }
+  assert.deepEqual(emisorasDe(["cnc", "tsl"]), ["cnc"]);
+  assert.deepEqual(elegirEmisora("", ["cnc"]), { de: "cnc" }, "con una sola no hace falta decirlo");
+  assert.match((elegirEmisora("srl", ["cnc"]) as { error: string }).error, /tu usuario/i);
+  assert.equal(ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { de: "cnc" }))).de, "cnc");
+  assert.equal(ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }]))).de, "");
 });

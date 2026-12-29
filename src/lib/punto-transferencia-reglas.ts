@@ -1,16 +1,18 @@
-// Envíos de mercadería del depósito de Buenos Aires al de Córdoba
+// Retiros de mercadería del depósito de Buenos Aires al de Córdoba
 // (docs/superpowers/specs/2026-12-12-transferencia-design.md). Damián,
 // 12/12/2026: "es cuando se pasa mercaderia de buenos aires a cordoba",
 // "internamente al valor de costo mas iva", "movimiento interno".
 //
-// Las reglas, sin base: armar el envío, recibirlo, lo que falta y anularlo.
+// Las reglas, sin base: armar el retiro, recibirlo, lo que falta y anularlo.
 // La base está en src/lib/punto-transferencia.ts.
 // - Buenos Aires baja al enviar; Córdoba sube recién al recibir. En el medio
 //   la mercadería está "en camino" y no cuenta en ningún depósito.
 // - Un combo se manda entero, pero mueve las piezas que tenía al salir
 //   (quedan guardadas): si después cambia, en Córdoba entra lo que salió.
-// - El costo es informativo: figura en el remito y en la lista, no mueve
-//   plata ni deja deuda entre las razones sociales.
+// - V.0.12.187. Damián, 29/12/2026: "no son envíos, son retiros de mercadería
+//   que se lleva con transporte propio". Se elige de quién sale (CONESA SRL o
+//   SANITARIOS CNC) y al costo de ese día queda debiéndose
+//   (src/lib/punto-deuda-envios-reglas.ts).
 //
 // Sin imports de valores a propósito: lo cargan las pruebas con node solo.
 
@@ -69,17 +71,17 @@ export const numeroTR = (n: number): string => "TR-" + String(Math.max(0, Math.r
 /* ------------------------------------------------------------- armar */
 
 export type RenglonPedido = { cod: string; cant: number; costo: number };
-export type PedidoEnvio = { idLocal: string; lleva: string; patente: string; nota: string; renglones: RenglonPedido[] };
+export type PedidoEnvio = { idLocal: string; de: string; lleva: string; patente: string; nota: string; renglones: RenglonPedido[] };
 
 export function limpiarEnvio(x: unknown): PedidoEnvio | string {
   if (!x || typeof x !== "object") return "No entendí lo que me mandaste.";
   const o = x as Record<string, unknown>;
   const idLocal = typeof o.idLocal === "string" ? o.idLocal.trim() : "";
-  if (!ID_LOCAL.test(idLocal)) return "Falta la marca del envío: recargá la página.";
+  if (!ID_LOCAL.test(idLocal)) return "Falta la marca del retiro: recargá la página.";
   const lleva = linea(o.lleva, 80);
-  if (!lleva) return "Escribí quién lo lleva.";
+  if (!lleva) return "Escribí quién lo retira.";
   const filas = objetos(o.renglones);
-  if (filas.length > MAX_RENGLONES_ENVIO) return `Son más de ${MAX_RENGLONES_ENVIO} artículos: hacelo en dos envíos.`;
+  if (filas.length > MAX_RENGLONES_ENVIO) return `Son más de ${MAX_RENGLONES_ENVIO} artículos: hacelo en dos retiros.`;
   const por = new Map<string, RenglonPedido>();
   for (const f of filas) {
     const cod = linea(f.cod, 60);
@@ -93,7 +95,7 @@ export function limpiarEnvio(x: unknown): PedidoEnvio | string {
     else por.set(cod, { cod, cant, costo });
   }
   if (!por.size) return "Cargá al menos un artículo.";
-  return { idLocal, lleva, patente: linea(o.patente, 12).toUpperCase(), nota: linea(o.nota, 300), renglones: [...por.values()] };
+  return { idLocal, de: linea(o.de, 10), lleva, patente: linea(o.patente, 12).toUpperCase(), nota: linea(o.nota, 300), renglones: [...por.values()] };
 }
 
 /** Los renglones como quedan guardados: con la descripción, el código de
@@ -106,7 +108,7 @@ export function armarRenglones(
   const out: RenglonEnvio[] = [];
   for (const p of pedido) {
     const a = art(p.cod);
-    if (!a) return `${p.cod} no está en Artículos: sacalo del envío.`;
+    if (!a) return `${p.cod} no está en Artículos: sacalo del retiro.`;
     const pz = piezas(p.cod);
     const fr = a.fracciona && !pz;
     if (!fr && !entera(p.cant)) return `${corto(a.tit || p.cod)} va en unidades enteras.`;
@@ -148,7 +150,7 @@ export function limpiarLlegada(x: unknown): PedidoLlegada | string {
   if (!x || typeof x !== "object") return "No entendí lo que me mandaste.";
   const o = x as Record<string, unknown>;
   const id = typeof o.id === "string" ? o.id.trim() : "";
-  if (!ID.test(id)) return "No sé qué envío es: recargá la página.";
+  if (!ID.test(id)) return "No sé qué retiro es: recargá la página.";
   if (o.todo === true) return { id, todo: true, llego: [] };
   const llego = objetos(o.llego).map((r) => ({ i: Number(r.i), cant: r3(numeroAR(r.cant)) }));
   if (!llego.length || llego.some((r) => !Number.isInteger(r.i) || r.i < 0)) return "No entendí qué llegó: recargá la página.";
@@ -168,7 +170,7 @@ export function recibir(rs: readonly RenglonEnvio[], p: { todo: boolean; llego: 
     const c = por.get(i);
     const que = corto(r.tit || r.cod);
     if (c === undefined) return `Falta decir cuánto llegó de ${que}.`;
-    if (c > r.cant + 1e-9) return `De ${que} salieron ${cantTxt(r.cant)}: no pueden llegar ${cantTxt(c)}. Lo que sobra va en otro envío.`;
+    if (c > r.cant + 1e-9) return `De ${que} salieron ${cantTxt(r.cant)}: no pueden llegar ${cantTxt(c)}. Lo que sobra va en otro retiro.`;
     if (c < 0) return `Revisá cuánto llegó de ${que}.`;
     if (!r.fr && !entera(c)) return `${que} va en unidades enteras.`;
     out.push(c);
@@ -199,7 +201,7 @@ export function limpiarResolucion(x: unknown): PedidoResolucion | string {
   if (!x || typeof x !== "object") return "No entendí lo que me mandaste.";
   const o = x as Record<string, unknown>;
   const id = typeof o.id === "string" ? o.id.trim() : "";
-  if (!ID.test(id)) return "No sé qué envío es: recargá la página.";
+  if (!ID.test(id)) return "No sé qué retiro es: recargá la página.";
   const idLocal = typeof o.idLocal === "string" ? o.idLocal.trim() : "";
   if (!ID_LOCAL.test(idLocal)) return "Falta la marca del cambio: recargá la página.";
   const i = Number(o.i);
@@ -222,10 +224,10 @@ export function resolver(
 ): { resolucion: Resolucion; dep: "BA" | "TS" | null; movs: Mov[]; repetido: boolean } | string {
   const ya = e.resoluciones.find((r) => r.idLocal === p.idLocal);
   if (ya) return { resolucion: ya, dep: null, movs: [], repetido: true };
-  if (e.anulado) return "Ese envío está anulado.";
-  if (!e.recibido) return "Ese envío todavía no se recibió.";
+  if (e.anulado) return "Ese retiro está anulado.";
+  if (!e.recibido) return "Ese retiro todavía no se recibió.";
   const r = e.renglones[p.i];
-  if (!r) return "Ese artículo no está en el envío: recargá la página.";
+  if (!r) return "Ese artículo no está en el retiro: recargá la página.";
   const que = corto(r.tit || r.cod);
   const falta = faltaDe(e, p.i);
   if (!(falta > 0)) return `De ${que} ya no falta nada: recargá la página.`;
@@ -237,7 +239,7 @@ export function resolver(
   return { resolucion, dep, movs, repetido: false };
 }
 
-/** Lo que hay que mover para dejar los dos depósitos como antes del envío:
+/** Lo que hay que mover para dejar los dos depósitos como antes del retiro:
  *  a Buenos Aires vuelve lo enviado (menos lo que ya volvió) y de Córdoba
  *  sale lo que entró. */
 export function alAnular(e: Movido): { BA: Mov[]; TS: Mov[] } {
@@ -267,14 +269,30 @@ export function enCaminoPorArticulo(envios: readonly (Movido & { numero: number;
   return por;
 }
 
-/** A nombre de quién sale el remito: la razón social de Buenos Aires del que
- *  lo arma; si tiene las dos, ninguna o es de Traslasierra, CONESA SRL. */
-export function sucursalEmisora(sucursales: readonly string[] | null): "srl" | "cnc" {
-  return sucursales && sucursales.includes("cnc") && !sucursales.includes("srl") ? "cnc" : "srl";
+/** De quién puede salir la mercadería. */
+export const EMISORAS = ["srl", "cnc"] as const;
+export type Emisora = (typeof EMISORAS)[number];
+export const NOMBRE_EMISORA: Record<Emisora, string> = { srl: "CONESA SRL", cnc: "SANITARIOS CNC" };
+
+/** Las que puede elegir ese usuario: la suya, si tiene una sola de las dos;
+ *  si no (tiene las dos, ninguna o es de Traslasierra), cualquiera. */
+export function emisorasDe(sucursales: readonly string[] | null): Emisora[] {
+  const suyas = EMISORAS.filter((s) => !!sucursales && sucursales.includes(s));
+  return suyas.length ? suyas : [...EMISORAS];
 }
 
-/** Armar, recibir, resolver y anular en camino: el permiso «Envíos entre
- *  depósitos». Anular uno ya recibido, además, quien administra los usuarios. */
+/** A nombre de quién sale el remito y a quién se le debe. */
+export function elegirEmisora(pedida: string, sucursales: readonly string[] | null): { de: Emisora } | { error: string } {
+  const hay = emisorasDe(sucursales);
+  const de = hay.find((x) => x === pedida) ?? (!pedida && hay.length === 1 ? hay[0] : null);
+  if (de) return { de };
+  return hay.length === 1
+    ? { error: `Tu usuario solo retira mercadería de ${NOMBRE_EMISORA[hay[0]]}.` }
+    : { error: "Elegí de dónde se retira: CONESA SRL o SANITARIOS CNC. Si no ves la opción, recargá la página." };
+}
+
+/** Armar, recibir, resolver y anular en camino: el permiso «Retiros de
+ *  mercadería». Anular uno ya recibido, además, quien administra los usuarios. */
 export function permisosEnvio(puede: (id: string) => boolean, admin: boolean): { envia: boolean; anulaRecibido: boolean } {
   const envia = puede("envios");
   return { envia, anulaRecibido: envia && admin };

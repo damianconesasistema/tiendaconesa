@@ -108,9 +108,9 @@ export const ACCIONES_PUNTO: readonly DatosPermisoPunto[] = [
   // (null) lo tiene; al que tiene una lista hay que tildarselo.
   {
     id: "envios",
-    nombre: "Envíos entre depósitos",
+    nombre: "Retiros de mercadería",
     ayuda:
-      "Arma el envío de mercadería de Buenos Aires a Córdoba, lo recibe y resuelve lo que faltó. Ve el costo de lo que se envía. Está en Comprobantes (hace falta también esa solapa).",
+      "Anota la mercadería que se retira de Buenos Aires para Traslasierra, la recibe allá y resuelve lo que faltó. Ve el costo de lo que se retira. Está en Comprobantes (hace falta también esa solapa).",
   },
   // V.0.12.10. Damian, 2/12/2026: "lo que necesito que [el encargado] en su
   // usuario tenga esa opcion de habilitar la cuenta corriente" / "es una
