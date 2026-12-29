@@ -25,6 +25,9 @@ export type Asociaciones = {
   porMarca: Record<string, string>;
   /** Sin marcas = no vinieron (la ventana de Asociar no las manda). */
   marcas?: Record<string, string>;
+  /** V.0.12.164: las razones sociales de la lista de proveedores. No se
+   *  guarda: la pone paraLosArticulos() al leer. */
+  lista?: readonly string[];
 };
 export const MAX_ASOCIACIONES = 3000;
 
@@ -53,13 +56,27 @@ export function proveedorAsociado(a: { cat?: unknown; prov?: unknown; proveedor?
   return asoc.porMarca[claveAsoc(a.prov)] || c;
 }
 
+/** V.0.12.164: cómo se escribe cada proveedor. Damián, con "ACME SA" y "ACME
+ *  S.A." por separado en Artículos: "debería ser uno solo, unificalo". GBP lo
+ *  manda con otros puntos o espacios: manda el nombre de la lista y, si no
+ *  está, el que ya se eligió al asociar. */
+function nombresDeLaLista(asoc: Asociaciones): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const n of [...(asoc.lista || []), ...Object.values(asoc.porNombre), ...Object.values(asoc.porMarca)]) {
+    const k = claveAsoc(n);
+    if (k && !m.has(k)) m.set(k, n.trim());
+  }
+  return m;
+}
+
 /** Los artículos con su proveedor de la lista y su marca corregida. Lo de
  *  GBP queda en catGbp y provGbp (para la ventana de asociar y para volver
  *  atrás). El proveedor por marca se busca con la marca de GBP. */
 export function aplicarAsociaciones<T extends { cat?: unknown; prov?: unknown; proveedor?: unknown }>(articulos: readonly T[], asoc: Asociaciones): T[] {
-  const marcas = asoc.marcas || {};
+  const marcas = asoc.marcas || {}, deLista = nombresDeLaLista(asoc);
   return articulos.map((a) => {
-    const nuevo = proveedorAsociado(a, asoc);
+    const suyo = proveedorAsociado(a, asoc);
+    const nuevo = (!esRubroGbp(suyo) && deLista.get(claveAsoc(suyo))) || suyo;
     const marca = marcas[claveAsoc(a.prov)] || "";
     const cambiaCat = nuevo !== String(a.cat ?? "").trim();
     const cambiaMarca = !!marca && marca !== String(a.prov ?? "").trim();

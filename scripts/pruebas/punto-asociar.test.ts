@@ -73,3 +73,31 @@ test("limpiar: claves normalizadas, lo vacío se saca", () => {
   assert.equal(typeof limpiarAsociaciones(null), "string");
   assert.equal(typeof limpiarAsociaciones({ porNombre: [] }), "string");
 });
+
+// V.0.12.164. Damián, con el mismo proveedor dos veces en el filtro de
+// Artículos: "debería ser uno solo, unificalo". Datos inventados.
+test("el mismo proveedor escrito con otros puntos o espacios va con el nombre de la lista", () => {
+  const con = { porNombre: {}, porMarca: { [claveAsoc("PLASTI")]: "PLASTICOS INVENTADOS SA" }, lista: ["PLASTICOS INVENTADOS SA", "GRIFOS 22 S.R.L."] };
+  const arts = [
+    { cod: "1", cat: "PLASTICOS INVENTADOS S.A.", prov: "PLASTI" },
+    { cod: "2", cat: "09.SANITARIOS", prov: "PLASTI" },
+    { cod: "3", cat: "Grifos22 SRL", prov: "G22" },
+    { cod: "4", cat: "OTRO QUE NO ESTA S.A.", prov: "OTRO" },
+    { cod: "5", cat: "FV S.A.", prov: "FV", proveedor: "GRIFOS 22 SRL" },
+    { cod: "6", cat: "PLASTICOS INVENTADOS SA", prov: "PLASTI" },
+  ];
+  const r = aplicarAsociaciones(arts, con);
+  assert.deepEqual(r.map((a) => a.cat), [
+    "PLASTICOS INVENTADOS SA", "PLASTICOS INVENTADOS SA", "GRIFOS 22 S.R.L.", "OTRO QUE NO ESTA S.A.", "GRIFOS 22 S.R.L.", "PLASTICOS INVENTADOS SA",
+  ]);
+  // Lo de GBP queda, para la ventana de asociar y para volver atrás.
+  assert.equal((r[0] as { catGbp?: string }).catGbp, "PLASTICOS INVENTADOS S.A.");
+  assert.equal(r[3], arts[3]);
+  assert.equal(r[5], arts[5]);
+  // Si la lista tiene dos que se escriben casi igual, manda la primera.
+  assert.equal(aplicarAsociaciones([arts[0]], { ...con, porMarca: {}, lista: ["PLASTICOS INVENTADOS SA", "PLASTICOS INVENTADOS S.A."] })[0].cat, "PLASTICOS INVENTADOS SA");
+  // Sin la lista (no se pudo leer), con lo ya asociado alcanza.
+  assert.equal(aplicarAsociaciones([arts[0]], { ...con, lista: undefined })[0].cat, "PLASTICOS INVENTADOS SA");
+  // Un rubro de GBP nunca se toma por proveedor.
+  assert.equal(aplicarAsociaciones([{ cat: "09.SANITARIOS", prov: "X" }], { porNombre: {}, porMarca: {}, lista: ["09 SANITARIOS"] })[0].cat, "09.SANITARIOS");
+});

@@ -1,6 +1,6 @@
 import { leerArticulos } from "@/lib/punto-articulos";
-import { leerAsociaciones } from "@/lib/punto-asociar";
-import { VACIAS, aplicarAsociaciones } from "@/lib/punto-asociar-reglas";
+import { paraLosArticulos } from "@/lib/punto-asociar";
+import { aplicarAsociaciones } from "@/lib/punto-asociar-reglas";
 import { listaDosDePunto } from "@/lib/punto-precio-reglas";
 import { firmaValida, leerRutaQr, preciosParaElCliente } from "@/lib/punto-qr";
 import { claveQr } from "@/lib/punto-qr-clave";
@@ -78,7 +78,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ clave: string 
   try {
     const [g, asoc, { ctx: cp }] = await Promise.all([
       leerArticulos(),
-      leerAsociaciones().catch(() => VACIAS),
+      paraLosArticulos(),
       contextoPrecioPunto(),
     ]);
     const crudo = g.articulos.find((a) => a && a.cod === l.cod && !a.eliminado);

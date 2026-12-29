@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { leerArticulos } from "@/lib/punto-articulos";
-import { leerAsociaciones } from "@/lib/punto-asociar";
-import { VACIAS, aplicarAsociaciones } from "@/lib/punto-asociar-reglas";
+import { paraLosArticulos } from "@/lib/punto-asociar";
+import { aplicarAsociaciones } from "@/lib/punto-asociar-reglas";
 import { listarProveedores } from "@/lib/punto-proveedores";
 import { type ArticuloPrecio, type ContextoPrecio, claveProv, cruzarWebConPunto } from "@/lib/punto-precio-reglas";
 
@@ -77,7 +77,7 @@ export type FilasDePunto = {
 export async function filasDesdePunto(): Promise<FilasDePunto> {
   const [g, asoc, { ctx, dolarTxt }, productos] = await Promise.all([
     leerArticulos(),
-    leerAsociaciones().catch(() => VACIAS),
+    paraLosArticulos(),
     contextoPrecioPunto(),
     prisma.product.findMany({
       select: { itemId: true, sku: true, title: true, category: true, brand: true, codigoSistema: true, locked: true, salePrice: true },

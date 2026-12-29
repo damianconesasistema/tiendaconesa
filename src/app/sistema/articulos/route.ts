@@ -1,6 +1,6 @@
 import { registrar } from "@/lib/actividad";
-import { leerAsociaciones } from "@/lib/punto-asociar";
-import { VACIAS, aplicarAsociaciones } from "@/lib/punto-asociar-reglas";
+import { paraLosArticulos } from "@/lib/punto-asociar";
+import { aplicarAsociaciones } from "@/lib/punto-asociar-reglas";
 import {
   cambiarCostosArticulo,
   cambiarDolarTipo,
@@ -71,7 +71,7 @@ export async function GET(req: Request): Promise<Response> {
     // V.0.11.288: cada artículo con su proveedor de la lista (las
     // asociaciones de Proveedores -> Asociar artículos). Si no se pueden
     // leer, van como vienen de GBP: nunca dejan sin artículos.
-    const [g, asoc] = await Promise.all([leerArticulos(), leerAsociaciones().catch(() => VACIAS)]);
+    const [g, asoc] = await Promise.all([leerArticulos(), paraLosArticulos()]);
     const lista = g.articulos.filter((a) => !!(a && a.eliminado) === soloEliminados);
     return json({ ...g, articulos: aplicarAsociaciones(lista, asoc) });
   } catch {

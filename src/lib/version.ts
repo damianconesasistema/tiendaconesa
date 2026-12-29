@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.163";
+export const APP_VERSION = "V.0.12.164";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.164",
+    date: "2026-12-28",
+    changes: [
+      "Artículos: un proveedor escrito de dos formas (con y sin puntos, como SA y S.A.) ahora es uno solo, con el nombre de la lista de Proveedores. Se juntan solos, también los que lleguen nuevos de GBP.",
+      "Así cada proveedor ve todos sus artículos. Los precios no cambian y en GBP no se toca nada.",
+    ],
+  },
   {
     version: "V.0.12.163",
     date: "2026-12-28",

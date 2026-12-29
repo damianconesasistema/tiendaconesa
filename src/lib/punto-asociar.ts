@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import type { Asociaciones } from "@/lib/punto-asociar-reglas";
+import { type Asociaciones, VACIAS } from "@/lib/punto-asociar-reglas";
 
 // Las asociaciones de los artículos con los proveedores de la lista
 // (V.0.11.288; reglas en src/lib/punto-asociar-reglas.ts). Un renglón de
@@ -19,6 +19,19 @@ export async function leerAsociaciones(): Promise<Asociaciones> {
   } catch {
     return { porNombre: {}, porMarca: {}, marcas: {} };
   }
+}
+
+/** Las que se aplican al leer los artículos: con los nombres de la lista de
+ *  proveedores (V.0.12.164), los activos primero. Si algo no se puede leer,
+ *  va sin eso: nunca dejan sin artículos. */
+export async function paraLosArticulos(): Promise<Asociaciones> {
+  const [asoc, lista] = await Promise.all([
+    leerAsociaciones().catch(() => VACIAS),
+    prisma.puntoProveedor
+      .findMany({ where: { eliminadoEn: null }, select: { razonSocial: true }, orderBy: [{ inactivo: "asc" }, { razonSocial: "asc" }] })
+      .catch(() => []),
+  ]);
+  return { ...asoc, lista: lista.map((p) => p.razonSocial) };
 }
 
 /** Reemplaza todas (la ventana manda cómo quedan). */
