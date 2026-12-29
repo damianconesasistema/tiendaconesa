@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  limpiarCambioPago, limpiarPedidoPago, queCambia, quienesAviso, resumenAgenda, revisarExcelPagos, segundoDelMesQueViene, situacion, venceAhora,
+  esServicio, limpiarCambioPago, limpiarPedidoPago, queCambia, quienesAviso, resumenAgenda, revisarExcelPagos, segundoDelMesQueViene, situacion, venceAhora,
 } from "../../src/lib/punto-pagos-reglas.ts";
 
 // V.0.12.170. Damián: "cuando un servicio tiene 1 o 2 vencimientos, ¿podés
@@ -36,11 +36,25 @@ test("se carga en un gasto, y tiene que ser después del primero", () => {
   assert.match(String(con({ vence2: "2027-01-05" })), /después del primero/);
   assert.match(String(con({ vence2: "20/01" })), /2º vencimiento/);
   assert.match(String(con({ vence2: "2028-01-20" })), /fijate la fecha/);
-  assert.match(String(con({ vence2: "2027-01-20", tipo: "pago-proveedor", rubro: "" })), /pago a proveedor/);
+  assert.match(String(con({ vence2: "2027-01-20", tipo: "pago-proveedor", rubro: "" })), /boletas de servicios/);
   assert.match(String(con({ vence2: "2027-01-20", cuotas: 3 })), /cuotas/);
   assert.match(String(con({ vence2: "2027-01-20", repetir: true, porSemana: true })), /semana/);
   const c = limpiarCambioPago({ ...CARGA, id: "abc", version: 1, vence2: "2027-01-25" });
   assert.ok(typeof c !== "string"); assert.equal(c.vence2, "2027-01-25");
+});
+
+// V.0.12.171. Damián: "eso sería en lo que es servicios de factura, así que no
+// aplicaría a todos".
+const SERVICIOS = ["Luz", "Gas", "Agua", "Internet y teléfono", "Celular", "Electricidad", "Cable", "Servicios", "GAS envasado"];
+const OTROS = ["Alquiler", "Gastos bancarios", "Impuestos", "Sueldos", "Publicidad", "Matafuego", "Crédito financiero", "Obra social", "Tarjeta", "Varios", ""];
+test("va solo en las boletas de servicios, del negocio o personales", () => {
+  assert.deepEqual(SERVICIOS.filter((r) => !esServicio(r)), []);
+  assert.deepEqual(OTROS.filter((r) => esServicio(r)), []);
+  const con = (x: object) => limpiarPedidoPago({ ...CARGA, vence2: "2027-01-20", ...x });
+  for (const rubro of ["Alquiler", "Impuestos"]) assert.match(String(con({ rubro })), /boletas de servicios/);
+  assert.match(String(con({ tipo: "personal", rubro: "" })), /boletas de servicios/);
+  assert.ok(typeof con({ tipo: "personal", rubro: "Gas" }) !== "string");
+  assert.ok(typeof con({ rubro: "Alquiler", vence2: "" }) !== "string");
 });
 
 test("si se repite todos los meses, el del mes que viene lleva los dos", () => {
@@ -75,14 +89,15 @@ test("la pantalla dice lo mismo que el servidor, y en palabras", () => {
   const m = /\/\* \[sitpg:ini\] \*\/([\s\S]*?)\/\* \[sitpg:fin\] \*\//.exec(fuente);
   assert.ok(m, "falta el bloque [sitpg]");
   const dias = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-  const p = new Function("pgDiasEntre", "pgDia", `${m[1]}; return { pgSituacion, pgSitPlano, pgVence };`)(dias, (d: string) => d) as {
-    pgSituacion: (p: object, h: string) => string; pgSitPlano: (p: object, h: string) => string; pgVence: (p: object, h: string) => string;
+  const p = new Function("pgDiasEntre", "pgDia", `${m[1]}; return { pgSituacion, pgSitPlano, pgVence, pgEsServicio };`)(dias, (d: string) => d) as {
+    pgEsServicio: (r: string) => boolean; pgSituacion: (p: object, h: string) => string; pgSitPlano: (p: object, h: string) => string; pgVence: (p: object, h: string) => string;
   };
   for (let d = 1; d <= 28; d++) {
     const hoy = `2027-01-${String(d).padStart(2, "0")}`;
     assert.equal(p.pgSituacion(LUZ, hoy), situacion(LUZ, hoy), hoy);
     assert.equal(p.pgVence(LUZ, hoy), venceAhora(LUZ, hoy), hoy);
   }
+  for (const r of [...SERVICIOS, ...OTROS]) assert.equal(p.pgEsServicio(r), esServicio(r), r);
   assert.deepEqual(["2027-01-09", "2027-01-10", "2027-01-15", "2027-01-19", "2027-01-20", "2027-01-22"].map((h) => p.pgSitPlano(LUZ, h)),
     ["En 1 día", "Vence hoy", "2º vencimiento en 5 días", "2º vencimiento en 1 día", "2º vencimiento hoy", "Vencido hace 2 días"]);
   assert.equal(p.pgSitPlano({ ...LUZ, vence2: "" }, "2027-01-11"), "Vencido hace 1 día");

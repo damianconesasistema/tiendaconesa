@@ -25393,6 +25393,9 @@ const pgTot = (pesos, usd) => [pesos || !usd ? fmt2(pesos) : "", usd ? pgMon(usd
 /* [monpg:fin] */
 const pgQue = p => txt(p.proveedor) + (p.concepto ? " · " + txt(p.concepto) : "") + (p.semana || p.cuotas > 1 ? " · " + (p.semana ? "semana " : "cuota ") + p.cuota + "/" + p.cuotas : "");
 /* [sitpg:ini] */
+/** V.0.12.171: solo en las boletas de servicios (lo mismo que esServicio en punto-pagos-reglas). */
+const PG_SERVICIO = new Set("luz gas agua internet telefono telefonos telefonia celular celulares cable electricidad cloaca cloacas servicio servicios".split(" "));
+const pgEsServicio = r => String(r || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().split(/[^a-z]+/).some(x => PG_SERVICIO.has(x));
 /** V.0.12.170 (Damián: "cuando un servicio tiene 1 o 2 vencimientos… para que
     sepas hasta cuándo podés pagar"): pasado el primero, manda el segundo. */
 const pgVence = (p, hoy) => p.vence2 && p.vence < hoy ? p.vence2 : p.vence;
@@ -26273,6 +26276,7 @@ async function abrirFormPg(p, tipo){
       const d = x.dest; if(!d) return;
       if(d.rubro && !$("pgfRubro").value && [...$("pgfRubro").options].some(o => o.value === d.rubro)) $("pgfRubro").value = d.rubro;
       if(d.sucursal && !sucTocada && [...$("pgfSuc").options].some(o => o.value === d.sucursal)){ $("pgfSuc").value = d.sucursal; ponerForma(); }
+      ver();
     }
   });
   if($("pgfDestBt")) $("pgfDestBt").addEventListener("click", () => {
@@ -26287,12 +26291,21 @@ async function abrirFormPg(p, tipo){
   const alcSiguen = () => !!$("pgfAlc") && $("pgfAlc").value === "s";
   const porSem = () => $("pgfRep").value === "s" && (nuevo || !p.semana || alcSiguen());
   // El 2º vencimiento, solo en lo que va en un pago (cada cuota y cada semana ya tienen su fecha).
-  const lleva2 = () => $("pgfTipo").value !== "pago-proveedor" && $("pgfRep").value !== "s" && cuotasDe() === 1;
+  const deServicio = () => $("pgfTipo").value !== "pago-proveedor" && pgEsServicio($("pgfRubro").value === "__nuevo" ? $("pgfRubNuevo").value : $("pgfRubro").value);
+  // V.0.12.171: el campo aparece al elegir un servicio, sin dejar huecos en la fila.
+  const verDos = () => {
+    const s = deServicio(), nota = $("pgfNota").closest(".campo");
+    $("pgfVence2C").style.display = s ? "" : "none";
+    nota.classList.toggle("dos", nuevo && !s && $("pgfTipo").value !== "pago-proveedor");
+    nota.classList.toggle("ancho", !nuevo && s);
+  };
+  const lleva2 = () => deServicio() && $("pgfRep").value !== "s" && cuotasDe() === 1;
   const dosTxt = () => {
     const a = $("pgfVence").value, b = lleva2() ? $("pgfVence2").value : "";
     return !b ? "" : a && b <= a ? "El 2º vencimiento tiene que ser después del primero." : "Se puede pagar hasta el " + pgDia(b) + ": recién después de esa fecha figura vencido.";
   };
   const verMoneda = () => {
+    verDos();
     $("pgfVence2").disabled = !lleva2(); $("pgfVence2C").style.opacity = lleva2() ? "" : ".45";
     $("pgfMontoEt").textContent = (porSem() ? "Total del mes" : nuevo ? "Monto total" : "Monto") + (enUsd() ? " en dólares *" : " *");
     $("pgfVenceEt").textContent = porSem() ? (p && p.semana ? "Fecha de este pago *" : "Primer pago *") : cuotasDe() > 1 ? "Vence (la primera) *" : "Vence *";
@@ -26359,8 +26372,7 @@ async function abrirFormPg(p, tipo){
     // V.0.12.156: que no quede ningún hueco en la fila.
     const cp = $("pgfPrv").closest(".campo");
     cp.classList.toggle("dos", prv); cp.classList.toggle("ancho", !prv);
-    $("pgfVence2C").style.display = prv ? "none" : "";
-    $("pgfNota").closest(".campo").classList.toggle("ancho", !nuevo && !prv);
+    verDos();
     $("pgfDestAy").hidden = prv;
     $("pgfConc").placeholder = prv ? "Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo…" : "Alquiler de enero, factura de luz, cuota 3…";
     cargarFacts();

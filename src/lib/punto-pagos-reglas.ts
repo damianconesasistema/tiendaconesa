@@ -36,6 +36,12 @@ export function mesSiguiente(dia: string): string {
   const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
   return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
 }
+/** V.0.12.171 (Damián: "eso sería en lo que es servicios de factura, así que no
+ *  aplicaría a todos"): los rubros que llegan con boleta y pueden traer dos
+ *  vencimientos. Por palabra entera: "Gastos bancarios" no es "Gas". */
+const DE_SERVICIO = new Set("luz gas agua internet telefono telefonos telefonia celular celulares cable electricidad cloaca cloacas servicio servicios".split(" "));
+export const esServicio = (rubro: string): boolean =>
+  String(rubro ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z]+/).some((x) => DE_SERVICIO.has(x));
 /** V.0.12.170: el 2º vencimiento del mes que viene. "" si no tiene, o si por
  *  ser un mes corto cae el mismo día que el primero. */
 export function segundoDelMesQueViene(vence: string, vence2: string): string {
@@ -368,7 +374,7 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
   const vence2 = o.vence2 == null ? "" : String(o.vence2);
   if (vence2) {
     if (!esDia(vence2)) return "La fecha del 2º vencimiento no se entiende.";
-    if (tipo === "pago-proveedor") return "El 2º vencimiento es para los servicios y gastos: en un pago a proveedor va una sola fecha.";
+    if (!esServicio(rubro)) return "El 2º vencimiento es para las boletas de servicios: luz, gas, agua, internet y teléfono.";
     if (esSi(o.repetir) && esSi(o.porSemana)) return "Un gasto que se paga por semana no lleva 2º vencimiento.";
     if (vence2 <= vence) return "El 2º vencimiento tiene que ser después del primero.";
     if (diasEntre(vence, vence2) > 90) return "El 2º vencimiento queda a más de 90 días del primero: fijate la fecha.";
