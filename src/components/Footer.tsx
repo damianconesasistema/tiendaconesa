@@ -138,23 +138,10 @@ export async function Footer() {
           <DataFiscal className="shrink-0" />
         </div>
 
-        {/* sm:pr-20: en la compu los botones flotantes (WhatsApp y volver
-            arriba) van en columna sobre el borde derecho y tapaban "Admin".
-            En el celular el renglon va centrado y lo resuelve el pb-32. */}
-        <div className="mt-12 flex flex-col gap-3 border-t border-[var(--border)] pt-6 text-center text-xs text-[var(--muted)] sm:flex-row sm:justify-between sm:pr-20 sm:text-left">
+        <div className="mt-12 border-t border-[var(--border)] pt-6 text-center text-xs text-[var(--muted)] sm:text-left">
           <p>
             © {new Date().getFullYear()} {business.name}. Todos los derechos reservados.
           </p>
-          <div className="flex items-center justify-center gap-4 sm:justify-end">
-            <span>Hecho con ❤ en Traslasierra</span>
-            <Link
-              href="/admin/login"
-              className="inline-flex items-center gap-1 text-[var(--muted)]/60 hover:text-[var(--brand-red)]"
-              aria-label="Panel de administración"
-            >
-              🔒 Admin
-            </Link>
-          </div>
         </div>
       </div>
     </footer>
