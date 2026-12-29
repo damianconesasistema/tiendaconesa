@@ -14,6 +14,7 @@ import {
 } from "@/app/admin/usuarios/actions";
 import { SECCIONES } from "@/lib/permisos";
 import { CampoClave } from "@/components/admin/CampoClave";
+import { preguntar } from "@/components/admin/ventana";
 
 // La pantalla de usuarios del panel. Ver src/lib/usuarios.ts.
 
@@ -255,8 +256,8 @@ export function UsuariosAdmin({ usuarios }: { usuarios: FilaUsuario[] }) {
                   type="button"
                   disabled={pendiente}
                   title="Se olvidó la contraseña: generar una provisoria"
-                  onClick={() => {
-                    if (!window.confirm(`¿Resetear la contraseña de ${u.nombre}? La de ahora deja de andar.`)) return;
+                  onClick={async () => {
+                    if (!(await preguntar("Resetear la contraseña", `¿Resetear la contraseña de ${u.nombre}? La de ahora deja de andar.`, "Resetear"))) return;
                     setMsg(null);
                     setCopiada(false);
                     iniciar(async () => {
@@ -303,8 +304,8 @@ export function UsuariosAdmin({ usuarios }: { usuarios: FilaUsuario[] }) {
                   type="button"
                   disabled={pendiente}
                   title="Borrar este usuario"
-                  onClick={() => {
-                    if (window.confirm(`¿Borrar el usuario de ${u.nombre}? No va a poder entrar más.`))
+                  onClick={async () => {
+                    if (await preguntar("Borrar el usuario", `¿Borrar el usuario de ${u.nombre}? No va a poder entrar más.`, "Borrar"))
                       hacer(() => borrarUsuario(u.id), `Se borró el usuario de ${u.nombre}.`);
                   }}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border)] text-red-600 hover:border-red-400"

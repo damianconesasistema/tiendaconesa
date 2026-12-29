@@ -7,6 +7,7 @@ import {
   anularFactura,
   linkDelComprobante,
 } from "@/app/admin/pedidos/actions";
+import { pedirTexto, preguntar } from "@/components/admin/ventana";
 
 // Boton de facturar del detalle del pedido.
 //
@@ -86,17 +87,20 @@ export function FacturarButton({ orderId, cae, numero, ncCae, ncNumero, telefono
             <button
               type="button"
               disabled={pendiente}
-              onClick={() => {
+              onClick={async () => {
                 setError(null);
-                const motivo = prompt(
-                  "Se va a emitir una NOTA DE CRÉDITO que anula esta factura en ARCA.\n\n¿Por qué se anula? (queda registrado)",
-                  "Anulación por error de carga",
+                const motivo = await pedirTexto(
+                  "Anular la factura",
+                  "Se va a emitir una NOTA DE CRÉDITO que anula esta factura en ARCA.",
+                  { etiqueta: "Por qué se anula (queda registrado)", valor: "Anulación por error de carga", ok: "Seguir" },
                 );
                 if (motivo === null) return;
                 if (
-                  !confirm(
-                    "Última confirmación: se emite la nota de crédito por el total de la factura. Esto tampoco se puede deshacer.\n\n¿Emitir?",
-                  )
+                  !(await preguntar(
+                    "Última confirmación",
+                    "Se emite la nota de crédito por el total de la factura. Esto tampoco se puede deshacer.",
+                    "Emitir la nota de crédito",
+                  ))
                 )
                   return;
                 startTransition(async () => {
@@ -139,12 +143,14 @@ export function FacturarButton({ orderId, cae, numero, ncCae, ncNumero, telefono
       <button
         type="button"
         disabled={pendiente}
-        onClick={() => {
+        onClick={async () => {
           setError(null);
           if (
-            !confirm(
-              "Se va a emitir la factura en ARCA. Una vez emitida no se puede borrar: para anularla hay que hacer una nota de crédito.\n\n¿Confirmás?",
-            )
+            !(await preguntar(
+              "Emitir la factura",
+              "Se va a emitir la factura en ARCA. Una vez emitida no se puede borrar: para anularla hay que hacer una nota de crédito.",
+              "Emitir la factura",
+            ))
           )
             return;
           startTransition(async () => {

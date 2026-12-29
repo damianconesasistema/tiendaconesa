@@ -736,9 +736,7 @@ tr.mov-eliminado td:last-child{opacity:1}
 #tbPg tr.pg-sep td{height:22px; padding:0; border:0; background:transparent}
 /* En el celular la tabla se corre de costado: el título y su total quedan a la vista. */
 @media (max-width:700px){ #tbPg .pg-sec-h{position:sticky; left:12px; width:calc(100vw - 64px)} #tbPg tr.pg-sec .pg-sec-t{margin-left:0} }
-/* V.0.12.153: los sueldos (Gerencia → Cuentas y gastos). */
-#suCard .card-h{flex-wrap:wrap; row-gap:8px}
-#suCard .card-h .sub{margin-left:0}
+/* V.0.12.153: los sueldos (desde la V.0.12.173, una parte de la agenda). */
 .su-nav{display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; padding:12px 14px}
 .su-nav b{font-size:16px; min-width:150px; text-align:center}
 .su-nav .b3{padding:6px 14px}
@@ -768,6 +766,7 @@ tr.mov-eliminado td:last-child{opacity:1}
 .su-l .mal{color:var(--bad); font-weight:600} .su-l .bien{color:var(--ok); font-weight:600}
 @media (max-width:700px){ .su-tot{margin-left:0; width:100%} #suTabla td.nom, #suTabla thead th:first-child, #suTabla tfoot td:first-child{position:sticky; left:0; background:var(--surface); z-index:1; min-width:112px; max-width:130px; overflow-wrap:anywhere} .su-l{grid-template-columns:auto minmax(0,1fr) 120px} }
 #tbPg tr[data-sec="pago-proveedor"]{--sec-c:#3d7fc1; --sec-f:#dce9f7}
+#tbPg tr[data-sec="sueldos"]{--sec-c:#17967a; --sec-f:#d2efe7}
 #tbPg tr[data-sec="gasto"]{--sec-c:#dd8a00; --sec-f:#ffe8c2}
 #tbPg tr[data-sec="personal"]{--sec-c:#8653b5; --sec-f:#e8dcf4}
 /* V.0.12.86: la ventana Lista de precios. */
@@ -1451,6 +1450,16 @@ table.densa th{padding:8px 10px; font-size:11.5px}
 .envio-h .x{margin-left:auto; border:0; background:none; font-size:24px; line-height:1; color:var(--ink-2)}
 .envio-h .x:hover{color:var(--accent)}
 .envio-n{margin:0; padding:12px 16px 0; font-size:13px; color:var(--ink-2)}
+/* V.0.12.173: las preguntas, los motivos y los avisos (antes, cuadros del navegador). */
+.ventana{z-index:2600}
+.ventana .envio-caja{width:min(480px,100%)}
+.ventana-t{margin:0; padding:14px 16px 0; font-size:14px; line-height:1.5; color:var(--ink); white-space:pre-line; overflow-wrap:anywhere}
+.ventana-t:empty{display:none}
+.ventana-c{padding:14px 16px 0}
+.ventana-c input{text-align:left; padding:10px 12px; font-size:14px}
+.ventana-c textarea{margin:0; width:100%; min-height:120px; background:var(--surface); font-size:14px}
+.ventana-c .ms-chips{margin-top:4px}
+.ventana-err{margin:2px 0 0; font-size:13px; font-weight:600; color:var(--bad)}
 .envio textarea{display:block; width:calc(100% - 32px); margin:10px 16px 0;
   border:1px solid var(--line-2); border-radius:10px; padding:11px 12px;
   font-family:var(--font-b); font-size:13px; line-height:1.55; color:var(--ink);
@@ -3504,6 +3513,7 @@ footer{
       <select id="pgTipo" aria-label="qué pagos" style="margin-left:auto">
         <option value="">Proveedores y gastos</option>
         <option value="pago-proveedor">Solo proveedores</option>
+        <option value="sueldos" id="pgTipoSue" hidden>Solo sueldos</option>
         <option value="gasto">Solo gastos del negocio</option>
         <option value="personal" id="pgTipoPers" hidden>Solo gastos personales</option>
       </select>
@@ -3969,14 +3979,6 @@ footer{
        deberían estar ahí donde están los gastos"): la misma agenda que en
        Proveedores; se muda acá al abrir esta pantalla. -->
   <div id="pgSlotCta"></div>
-  <!-- V.0.12.153 (Damián: "un módulo aparte en ese mismo lugar, que sea
-       solamente la parte de sueldo"): por semana en Traslasierra, por mes en
-       Buenos Aires. Sigue la sucursal de arriba. -->
-  <div class="card" id="suCard" style="margin-bottom:16px" hidden>
-    <div class="card-h"><h3>Sueldos</h3><span class="sub" id="suSub"></span>
-      <button class="b2" type="button" id="suPers" style="margin-left:auto;padding:6px 14px">Personas y montos</button></div>
-    <div id="suCuerpo"></div>
-  </div>
   <div class="dos">
     <div>
       <div class="card" style="margin-bottom:16px">
@@ -4250,8 +4252,14 @@ footer{
       '<button type="button" style="margin-top:8px;border:1px solid #fff;background:none;color:#fff;border-radius:999px;padding:5px 12px;font:600 12px system-ui;cursor:pointer">Cerrar</button>';
     c.querySelector("span").textContent = msg;
     const [rep, cer] = c.querySelectorAll("button");
+    let seguro = false;
     rep.onclick = () => {
-      if(!confirm("¿Borro lo guardado en este navegador y recargo?\\n\\nLas ventas, los borradores, los pedidos y los artículos están en el servidor: no se pierde nada.")) return;
+      // Acá no anda la ventana de Punto (la página falló): pregunta en el mismo cartel.
+      if(!seguro){
+        seguro = true; rep.textContent = "Sí, borrar y recargar"; cer.textContent = "Cancelar";
+        c.querySelector("span").textContent = "¿Borro lo guardado en este navegador y recargo? Las ventas, los borradores, los pedidos y los artículos están en el servidor: no se pierde nada.";
+        return;
+      }
       try{ for(const k of Object.keys(localStorage)) if(/^punto\\./.test(k)) localStorage.removeItem(k); }catch(e){}
       try{ sessionStorage.clear(); }catch(e){}
       location.reload();
@@ -5313,7 +5321,7 @@ function avisarVista(v){
   if(v==="renta") pintarRenta();
   if(v==="contable"){ pintarContable(); cargarIibb(); }
   if(v==="empleados") pintarEmpleados();
-  if(v==="cuentas"){ pintarCuentas(); pgPonerEn("pgSlotCta"); pintarPagos(); pintarSueldos(); }
+  if(v==="cuentas"){ pintarCuentas(); pgPonerEn("pgSlotCta"); pintarPagos(); }
   if(v==="web"){
     pintarWeb();
     const f = document.getElementById("webFrame");
@@ -5663,6 +5671,102 @@ function toast(msg){
   clearTimeout(tt); tt = setTimeout(()=>t.classList.remove("on"), 3400);
 }
 
+/* [ventana:ini] */
+/* V.0.12.173 (Damián: "podemos cambiar esa alerta y todas las que tengas así
+   con cuadro de windows, que sea una ventana del sistema, con el diseño"):
+   las preguntas, los motivos y los avisos. Se esperan siempre con await:
+     if(!(await preguntar("Eliminar", "¿Lo elimino?", "Eliminar"))) return;
+     const v = await pedirTexto("Cantidad", "…", { etiqueta:"Cantidad" });   // null = se arrepintió
+     const m = await pedirMotivo("Anular", "…", "Anular", ["Está repetido"]); // "" = se arrepintió
+     avisar("No se puede", "…");
+   Mientras hay una abierta, lo de atrás no anda (tampoco los atajos). */
+const VENTANAS = [];
+let VENTANA_ENTER = false;
+function abrirVentana(o){
+  return new Promise(responder => {
+    const fondo = document.createElement("div"), desde = Date.now(), id = "vt" + desde.toString(36) + VENTANAS.length, c = o.campo;
+    fondo.className = "envio ventana";
+    fondo.innerHTML = '<div class="envio-caja" role="alertdialog" aria-modal="true" aria-labelledby="' + id + 't" aria-describedby="' + id + 'd">' +
+      '<div class="envio-h"><h3 id="' + id + 't"></h3><button class="x" type="button" data-vt-no aria-label="cerrar">×</button></div>' +
+      '<p class="ventana-t" id="' + id + 'd"></p>' +
+      (c ? '<div class="campo ventana-c"><label for="' + id + 'c"></label>' + (c.varias ? '<textarea id="' + id + 'c"></textarea>' : '<input id="' + id + 'c" type="text" autocomplete="off">') +
+        '<p class="ventana-err" role="alert" hidden></p>' + (c.opciones ? '<div class="ms-chips"></div>' : '') + '</div>' : '') +
+      '<div class="envio-acc">' + (o.no ? '<button class="b3" type="button" data-vt-no data-vt-can></button>' : '') + '<button class="b1" type="button" data-vt-si></button></div></div>';
+    const $ = q => fondo.querySelector(q), campo = c ? $("#" + id + "c") : null, si = $("[data-vt-si]");
+    $("h3").textContent = o.titulo; $(".ventana-t").textContent = o.texto || ""; si.textContent = o.si;
+    if(o.no) $("[data-vt-can]").textContent = o.no;
+    if(c){
+      $("label").textContent = c.etiqueta || "";
+      campo.value = c.valor || ""; campo.maxLength = c.max || 2000; if(c.ejemplo) campo.placeholder = c.ejemplo;
+      for(const t of c.opciones || []){ const b = document.createElement("button"); b.type = "button"; b.className = "ms-chip"; b.textContent = t; $(".ms-chips").appendChild(b); }
+    }
+    const fin = r => {
+      const i = VENTANAS.indexOf(v); if(i < 0) return;
+      VENTANAS.splice(i, 1); fondo.remove();
+      try{ if(v.vuelve && v.vuelve.isConnected) v.vuelve.focus({ preventScroll:true }); }catch(e){}
+      responder(r);
+    };
+    const v = { fondo, vuelve: document.activeElement,
+      foco(){ (campo || si).focus(); },
+      no(){ fin(c ? null : false); },
+      si(){
+        if(!c){ fin(true); return; }
+        const t = campo.value.trim(), err = $(".ventana-err");
+        if(!t && c.falta){ err.textContent = c.falta; err.hidden = false; campo.focus(); return; }
+        fin(t);
+      } };
+    fondo.addEventListener("click", e => {
+      const chip = e.target.closest(".ms-chip");
+      if(chip){ campo.value = chip.textContent; $(".ventana-err").hidden = true; campo.focus(); }
+      // El segundo clic de un doble clic en el botón que la abrió no la contesta.
+      else if(Date.now() - desde < 350) return;
+      else if(e.target.closest("[data-vt-no]")) v.no();
+      else if(e.target.closest("[data-vt-si]")) v.si();
+      else if(!fondo.contains(document.activeElement)) v.foco();
+    });
+    for(const t of ["click", "mousedown", "input", "change"]) fondo.addEventListener(t, e => e.stopPropagation());
+    document.body.appendChild(fondo);
+    VENTANAS.push(v);
+    v.foco(); if(campo && c.valor) campo.select();
+  });
+}
+window.addEventListener("keydown", e => {
+  const v = VENTANAS[VENTANAS.length - 1];
+  // Dejar apretado el Enter que la contestó no vuelve a tocar el botón de atrás.
+  if(!v){ if(VENTANA_ENTER && e.repeat && e.key === "Enter"){ e.preventDefault(); e.stopImmediatePropagation(); } return; }
+  e.stopImmediatePropagation();
+  const dentro = v.fondo.contains(e.target), en = dentro ? e.target.tagName : "";
+  if(e.key === "Escape"){ e.preventDefault(); v.no(); }
+  else if(e.key === "Enter"){
+    VENTANA_ENTER = true;
+    if(en === "TEXTAREA") return;
+    if(e.repeat || en !== "BUTTON") e.preventDefault();
+    if(!e.repeat && en !== "BUTTON") v.si();
+  } else if(e.key === "Tab"){
+    e.preventDefault();
+    const l = [...v.fondo.querySelectorAll("button, input, textarea")], i = l.indexOf(document.activeElement);
+    l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length].focus();
+  } else if(!dentro && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); v.foco(); }
+}, true);
+window.addEventListener("keyup", e => { if(e.key === "Enter") VENTANA_ENTER = false; }, true);
+// Lo de atrás se puede repintar mientras tanto, pero no le saca el cursor.
+window.addEventListener("focusin", e => {
+  const v = VENTANAS[VENTANAS.length - 1]; if(!v || v.fondo.contains(e.target)) return;
+  e.stopImmediatePropagation(); v.vuelve = e.target; v.foco();
+}, true);
+/** Sí o no. */
+function preguntar(titulo, texto, si, no){ return abrirVentana({ titulo, texto, si: si || "Aceptar", no: no || "Cancelar" }); }
+/** Un dato: lo escrito, o null si se arrepintió. campo: etiqueta, valor,
+    ejemplo, opciones, falta (el error si queda vacío), varias, max, ok. */
+function pedirTexto(titulo, texto, campo){ return abrirVentana({ titulo, texto, campo, si: campo.ok || "Aceptar", no:"Cancelar" }); }
+/** Por qué se hace algo, con los motivos de siempre a mano. "" = se arrepintió. */
+async function pedirMotivo(titulo, texto, ok, opciones){
+  return (await pedirTexto(titulo, texto, { etiqueta:"Por qué *", ok, opciones, max:200, falta:"Escribí el motivo, o tocá uno de abajo.", ejemplo:"Escribilo o elegí uno de abajo" })) || "";
+}
+/** Algo que hay que leer sí o sí (lo demás va con toast). */
+function avisar(titulo, texto){ return abrirVentana({ titulo, texto, si:"Entendido" }); }
+/* [ventana:fin] */
+
 function ponerPuesto(){
   // Ya no se muestra (lo importante es quién vende), pero va con la venta.
   S.puesto = puestoDe(S.usuario);
@@ -5880,7 +5984,7 @@ function nroPedido(){ return "P-" + S.nroPed; }
     Es el campo mas peligroso de la pantalla: un numero que retrocede son
     comprobantes repetidos en ARCA. Por eso no se traga cualquier cosa y
     por eso avisa siempre a que numeracion le pego. */
-function corregirNumero(texto){
+async function corregirNumero(texto){
   const su = sucAct(), comp = compAct(), letra = letraDe(comp);
   // Si viene con guion, el numero es lo de atras del ultimo guion: adelante
   // esta el punto de venta. Si no, es todo. Los puntos y las comas son
@@ -5908,10 +6012,12 @@ function corregirNumero(texto){
     toast("No se puede saltar más de 1000 números de una vez. Fijate si está bien escrito.");
     return;
   }
-  if(pedido - antes > 20 && !confirm("Vas a saltar " + (pedido - antes) + " números (del " +
+  if(pedido - antes > 20 && !(await preguntar("Saltar números", "Vas a saltar " + (pedido - antes) + " números (del " +
       String(antes).padStart(8, "0") + " al " + String(pedido).padStart(8, "0") +
-      "). Los del medio no se usan nunca. ¿Seguro?")) return;
+      "). Los del medio no se usan nunca. ¿Seguro?", "Saltar"))) return;
   S.nro[su.id][letra] = pedido;
+  // Si preguntó, el número de la pantalla se había repintado con el de antes.
+  if(pedido - antes > 20){ pintarCamposVenta(); pintarTicket(); const c = document.getElementById("vtaNro"); if(c) c.focus(); }
   const nombre = comp.replace(/^\\d+\\./, "");
   const dicho = su.pv + "-" + String(pedido).padStart(8, "0");
   toast(pedido < antes
@@ -6152,13 +6258,8 @@ document.getElementById("camposVta").closest(".card").addEventListener("change",
   // habia destrabado ya no es el mismo numero.
   if(id==="vtaComp") S.nroLibre = false;
   if(id==="selDto"){
-    if(e.target.value==="otro"){
-      const v = prompt("¿Qué descuento le hacés? (en por ciento)", String(S.desc));
-      S.desc = v===null ? S.desc : Math.max(0, Math.min(60, Math.round(+v||0)));
-      guardarDto(S.desc);
-    } else {
-      S.desc = +e.target.value;
-    }
+    if(e.target.value==="otro") otroDescuento();   // mientras tanto queda el que estaba
+    else S.desc = +e.target.value;
   }
   pintarCamposVenta(); pintarTicket();
   // Y ahora lo mas importante de todo este bloque: devolverle el foco al
@@ -6175,6 +6276,15 @@ document.getElementById("camposVta").closest(".card").addEventListener("change",
   const vuelve = id && document.getElementById(id);
   if(vuelve) vuelve.focus();
 });
+
+async function otroDescuento(){
+  const v = await pedirTexto("Otro descuento", "¿Qué descuento le hacés?", { etiqueta:"Por ciento (hasta 60)", valor: String(S.desc), ok:"Poner el descuento", max:6 });
+  if(v === null) return;
+  S.desc = Math.max(0, Math.min(60, Math.round(+v.replace(",", ".") || 0)));
+  guardarDto(S.desc);
+  pintarCamposVenta(); pintarTicket();
+  const s = document.getElementById("selDto"); if(s) s.focus();
+}
 
 // V.0.12.108: el resumen de las dos partes sigue al monto mientras se
 // escribe, sin repintar nada (el foco se queda en el campo).
@@ -7591,7 +7701,7 @@ function pintarBorradores(){
       '<button data-bx="'+b.id+'" aria-label="borrar" title="borrar">×</button></span>';
   }).join("");
 }
-document.getElementById("borradores").addEventListener("click",e=>{
+document.getElementById("borradores").addEventListener("click",async e=>{
   const r = e.target.closest("[data-ret]"), x = e.target.closest("[data-bx]");
   if(EMITIENDO && (r || x)){ toast("Esperá un segundo: se está guardando el comprobante."); return; }
   if(r && trabadaPorDuda()) return;
@@ -7608,7 +7718,7 @@ document.getElementById("borradores").addEventListener("click",e=>{
   const b = S.borradores.find(y=>y.id === r.dataset.ret); if(!b) return;
   if(b.srvId){ retomarDelServidor(b); return; }
   if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o tocá «Dejar para que lo cobre otro» primero."); return; }
-  if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el borrador?")) return;
+  if(S.linea.length && !(await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La reemplazo por el borrador?", "Reemplazar"))) return;
   S.linea = b.linea.map(l=>({...l}));
   S.otra = null;   // la otra forma de pago (V.0.12.108) no pasa a otra venta
   S.cliente = b.cliente; S.desc = b.desc; S.forma = b.forma; S.cond = b.forma; S.comp = null; S.suc = b.suc;
@@ -7765,20 +7875,9 @@ document.getElementById("tkLineas").addEventListener("click",e=>{
     if(paso < 1) l.cant = Math.max(paso, r3((Math.ceil(l.cant / paso - 0.0001) - 1) * paso));
     else if(l.cant > 1) l.cant = Math.round(l.cant) - 1;
   }
-  if(b.dataset.m==="e"){
-    const pe = prod(l.cod);
-    const v = prompt("Cantidad de " + (pe ? pe.tit.slice(0, 50) : l.cod) + (fraccionable(pe) ? " (podés poner fracciones: 0,5):" : ":"), cantTxt(l.cant));
-    if(v === null) return;
-    let n = cantDe(v);
-    if(!n){ toast("Esa cantidad no sirve: poné un número mayor que cero (0,5 o 2, por ejemplo)."); return; }
-    if(pe && pe.combo) n = Math.max(1, Math.round(n));
-    if(!esEntera(n) && !fraccionable(pe)){ toast(avisoNoFracc(pe || { tit: l.cod })); return; }
-    l.cant = n;
-    if(!esEntera(n)) l.paso = pasoDe(n); else delete l.paso;
-  }
   if(b.dataset.m==="x") S.linea = S.linea.filter(x=>x.cod!==b.dataset.cod);
   pintarTicket();
-  if(b.dataset.m==="+" || b.dataset.m==="e"){ const av = avisoScrapVta(pcm, l.cant); if(av) toast(av); }
+  if(b.dataset.m==="+"){ const av = avisoScrapVta(pcm, l.cant); if(av) toast(av); }
 });
 
 /* Emitir: factura, remito, pedido interno o venta sin comprobante.
@@ -7797,7 +7896,8 @@ async function cerrar(conComp){
     toast("Para Factura A hace falta el CUIT del cliente: cargáselo, o emití Factura B.");
     return;
   }
-  if(GBP.fleteFalta && !confirm("No pude leer el flete % de los proveedores: los precios de sus artículos pueden estar sin flete. ¿Emitís igual?")) return;
+  if(GBP.fleteFalta && !(await preguntar("Falta el flete", "No pude leer el flete % de los proveedores: los precios de sus artículos pueden estar sin flete. ¿Emitís igual?", "Emitir igual"))) return;
+  if(EMITIENDO || !S.linea.length) return;   // mientras preguntaba, lo de atrás siguió andando
   // V.0.11.220: vender, solo con stock para los combos (el presupuesto sí sale).
   if(!(conComp && esPresu(comp))){
     const nv = faltaParaVender();
@@ -8204,7 +8304,7 @@ document.getElementById("btnPedInt").addEventListener("click", () => {
   S.comp = "05.Pedido interno";
   cerrar(true);
 });
-document.getElementById("btnPresu").addEventListener("click",()=>{
+document.getElementById("btnPresu").addEventListener("click",async ()=>{
   // V.0.11.228: el presupuesto del que salió, sin cambios, no se emite de
   // nuevo ("no debería dejarme volver a emitirlo si ya lo hice, solo
   // imprimirlo"): se imprime ese mismo.
@@ -8216,8 +8316,8 @@ document.getElementById("btnPresu").addEventListener("click",()=>{
   // V.0.12.50: cambiado, se puede guardar en el mismo (o sacar uno nuevo).
   if(!EMITIENDO && presuParaGuardar()){ elegirGuardarPresu(); return; }
   if(S.origenPresu && S.origen === S.origenPresu.id && !S.editando && S.linea.length &&
-     !confirm("Cambiaste el presupuesto " + S.origenPresu.nro + ". ¿Emitís uno nuevo con los cambios? Sale con otro número; el " +
-              S.origenPresu.nro + " queda como estaba.")) return;
+     !(await preguntar("Presupuesto con cambios", "Cambiaste el presupuesto " + S.origenPresu.nro + ". ¿Emitís uno nuevo con los cambios? Sale con otro número; el " +
+              S.origenPresu.nro + " queda como estaba.", "Emitir uno nuevo"))) return;
   S.comp = "03.Presupuesto";
   guardarPresu();
 });
@@ -8302,12 +8402,12 @@ document.getElementById("notaPie").addEventListener("input", e => {
    comprobante por si quiero cambiarlo"): el comprobante vuelve a lo de
    siempre (consumidor final, el documento que corresponde, sin descuento);
    los artículos cargados quedan. */
-document.getElementById("btnBorrarDatosVta").addEventListener("click", () => {
+document.getElementById("btnBorrarDatosVta").addEventListener("click", async () => {
   if(EMITIENDO || trabadaPorDuda()) return;
   // V.0.100.1 (Damián: "ahí debería borrar todo si pongo borrar datos"):
   // también los artículos. Si había, se pregunta antes.
-  if(S.linea.length && !confirm("¿Borrar todo? Se van los datos del comprobante y los " + S.linea.length +
-    (S.linea.length === 1 ? " artículo cargado." : " artículos cargados."))) return;
+  if(S.linea.length && !(await preguntar("Borrar todo", "¿Borrar todo? Se van los datos del comprobante y los " + S.linea.length +
+    (S.linea.length === 1 ? " artículo cargado." : " artículos cargados."), "Borrar todo"))) return;
   S.cliente = ""; S.comp = null; S.cond = null; S.desc = 0; S.lista = 2; S.dep = null; S.nroLibre = false;
   S.linea = []; S.notaPie = "";
   S.otra = null;   // la otra forma de pago (V.0.12.108) no pasa a otra venta
@@ -8317,11 +8417,11 @@ document.getElementById("btnBorrarDatosVta").addEventListener("click", () => {
 /* "+ Crear" (antes "Vaciar", abajo en Otras opciones): un comprobante nuevo,
    en blanco: sin artículos, consumidor final, sin descuento y el documento de
    siempre. Como está a mano arriba, si había algo cargado pregunta antes. */
-document.getElementById("btnCerrarSG").addEventListener("click", () => {
+document.getElementById("btnCerrarSG").addEventListener("click", async () => {
   if(EMITIENDO || trabadaPorDuda()) return;
   if(VSRV.caja){ toast("Es un pedido de la caja: si no lo cobrás vos, tocá «Dejar para que lo cobre otro»."); return; }
   const ed = S.editando ? " El " + S.editando.nro + " queda como estaba." : "";
-  if((S.linea.length || S.editando) && !confirm("¿Cerrás sin guardar? Lo cargado se pierde." + ed)) return;
+  if((S.linea.length || S.editando) && !(await preguntar("Cerrar sin guardar", "¿Cerrás sin guardar? Lo cargado se pierde." + ed, "Cerrar sin guardar"))) return;
   // V.0.12.111 (Damián: "cuando pongo cerrar en un presupuesto ... no me
   // deja cambiar el cliente"): la venta en blanco arranca con los datos
   // abiertos, como al entrar y como Crear. Antes (V.0.12.35) Cerrar los
@@ -8330,12 +8430,12 @@ document.getElementById("btnCerrarSG").addEventListener("click", () => {
   limpiarVentaEmitida();
   toast("Cerrado sin guardar: la venta quedó en blanco." + ed);
 });
-document.getElementById("btnCrearVta").addEventListener("click",()=>{
+document.getElementById("btnCrearVta").addEventListener("click",async ()=>{
   if(EMITIENDO || trabadaPorDuda()) return;
   if(VSRV.caja){ toast("Es un pedido de la caja: si no lo cobrás vos, tocá «Dejar para que lo cobre otro»."); return; }
   const n = S.linea.length;
-  if(n && !confirm("¿Crear un comprobante nuevo?\\n\\nSe sacan " + (n === 1 ? "el artículo" : "los " + n + " artículos") +
-      " que cargaste. Si lo querés guardar, tocá Cancelar y después Guardar como borrador.")) return;
+  if(n && !(await preguntar("Comprobante nuevo", "¿Crear un comprobante nuevo?\\n\\nSe sacan " + (n === 1 ? "el artículo" : "los " + n + " artículos") +
+      " que cargaste. Si lo querés guardar, tocá Cancelar y después Guardar como borrador.", "Crear uno nuevo"))) return;
   S.cliente = ""; S.cond = null; S.verComp = true;   // V.0.12.111: con los datos abiertos, como Cerrar
   limpiarVentaEmitida();
 });
@@ -9580,10 +9680,10 @@ function aplicarBorradorAlta(f){
   pintarCombo(); pintarMoneda(); pintarMay(); pintarAltaSeis(); revisarSku(); altaCuenta();
   document.getElementById("aTit").dispatchEvent(new Event("input"));
 }
-document.getElementById("avisoBorrador").addEventListener("click", e => {
+document.getElementById("avisoBorrador").addEventListener("click", async e => {
   const b = e.target.closest("[data-borr]"); if(!b) return;
   if(b.dataset.borr === "descartar"){
-    if(confirm("¿Descarto el artículo que estabas cargando? No se puede recuperar.")) borrarBorradorAlta();
+    if((await preguntar("Descartar el artículo", "¿Descarto el artículo que estabas cargando? No se puede recuperar.", "Descartar"))) borrarBorradorAlta();
     return;
   }
   const d = BORR.actual && BORR.actual.datos; if(!d) return;
@@ -11923,13 +12023,13 @@ async function cargarAdjuntos(){
   const numero = fac ? numeroDeFactura() : "";
   const prov = ADJ.provFactura && ADJ.provFactura.pv ? ADJ.provFactura.pv.razonSocial : catBase;
   const conStock = rs.filter(r => r.stock > 0).length + sumar.length;
-  if(!confirm([
+  if(!(await preguntar("Cargar en Punto", [
       rs.length ? "• Cargar " + rs.length + (rs.length === 1 ? " artículo nuevo" : " artículos nuevos") + (fac && rs.some(r => r.stock > 0) ? " con su cantidad de stock" : "") : "",
       sumar.length ? "• Sumar stock a " + sumar.length + (sumar.length === 1 ? " artículo que ya está" : " artículos que ya están") : "",
       conStock ? "  (depósito de " + nombreDep(dep.dep) + ")" : "",
       precios.length ? "• Actualizar precio o descuento de " + precios.length + " (Lista 1 y 2 acompañan al costo; se puede deshacer en Últimas subidas)" : "",
       fletes.length ? "• Poner el flete por unidad a " + fletes.length + (fletes.length === 1 ? " que ya está" : " que ya están") + " (se suma al costo y las listas suben en la misma proporción)" : "",
-      "", "¿Sigo?"].filter((x, i, a) => x || i >= a.length - 2).join("\\n"))) return;
+      "", "¿Sigo?"].filter((x, i, a) => x || i >= a.length - 2).join("\\n"), "Cargar"))) return;
   ADJ.cargando = true; adjG("adjCargar").disabled = true;
   try{
     if(fac && conStock){
@@ -12043,7 +12143,7 @@ async function ingresarMercaderia(f){
   if(ADJ.cargando){ toast("Adjuntar está cargando otra factura: esperá que termine y tocá de nuevo."); return; }
   const c = adjG("adjCuerpo");
   if(!c.hidden && ADJ.filas.length &&
-     !confirm("Adjuntar tiene otro archivo a medio cargar (" + (ADJ.nombre || "sin nombre") + "): ¿lo reemplazo por esta factura?")) return;
+     !(await preguntar("Adjuntar", "Adjuntar tiene otro archivo a medio cargar (" + (ADJ.nombre || "sin nombre") + "): ¿lo reemplazo por esta factura?", "Reemplazar"))) return;
   const file = new File([blob], f.archivo, { type: blob.type || "application/octet-stream" });
   irA("productos");
   if(!c.hidden) cerrarAdj();
@@ -12616,9 +12716,9 @@ document.getElementById("prodPie").addEventListener("click",e=>{
   PROD_VER.max += PROD_DE_A;
   pintarProd();
 });
-document.getElementById("prodPie").addEventListener("click",e=>{
+document.getElementById("prodPie").addEventListener("click",async e=>{
   if(!e.target.closest("#btnOlvidar")) return;
-  if(!confirm("¿Borro los artículos que cargaste y los cambios que hiciste, y vuelvo al catálogo original?")) return;
+  if(!(await preguntar("Volver al catálogo original", "¿Borro los artículos que cargaste y los cambios que hiciste, y vuelvo al catálogo original?", "Borrar y volver"))) return;
   try{ localStorage.removeItem(GUARDA); }catch(e2){}
   location.reload();
 });
@@ -13019,7 +13119,7 @@ async function eliminarCierreCaja(id){
   const todos = [].concat((EFE.d && EFE.d.cierres) || [], CIE_GER || []);
   const c = todos.find(x => x.id === id); if(!c) return;
   const que = (c.tipo === "apertura" ? "la apertura" : "el cierre") + " de " + sucDe(c.sucursal).n + " del " + fechaAR(c.hasta) + " " + horaAR(c.hasta) + " (" + fmt2(c.contado) + ", " + c.usuario + ")";
-  if(!confirm("¿Elimino " + que + "?\\n\\nDeja de contar: la caja vuelve a como estaba antes" + (c.tipo === "apertura" ? " (si era la única, queda sin abrir y hay que abrirla contando los billetes)." : ".") + " Queda anotado en Actividad.")) return;
+  if(!(await preguntar(c.tipo === "apertura" ? "Eliminar la apertura" : "Eliminar el cierre", "¿Elimino " + que + "?\\n\\nDeja de contar: la caja vuelve a como estaba antes" + (c.tipo === "apertura" ? " (si era la única, queda sin abrir y hay que abrirla contando los billetes)." : ".") + " Queda anotado en Actividad.", "Eliminar"))) return;
   const r = await pedirJson("POST", CIE_URL, { accion:"eliminar", id, yo: soyYo() });
   if(r.error){ toast("No se eliminó: " + r.error); return; }
   toast("Eliminado. " + (c.tipo === "apertura" ? "Abrí la caja de nuevo con el conteo real." : "La caja vuelve a como estaba antes de ese cierre."));
@@ -13256,7 +13356,7 @@ function abrirConteo(acc){
     const { b, total, ret, usd, usdRet } = cuenta();
     if(ret > total){ toast("No se puede retirar más de lo que se contó."); return; }
     if(usdRet > usd){ toast("No se pueden retirar más dólares de los que se contaron."); return; }
-    if(!(total > 0) && !confirm(cerrar ? "Contaste $0: ¿la caja queda vacía?" : "¿La caja arranca en $0?")) return;
+    if(!(total > 0) && !(await preguntar(cerrar ? "Cerrar la caja" : "Abrir la caja", cerrar ? "Contaste $0: ¿la caja queda vacía?" : "¿La caja arranca en $0?", "Sí, en $0"))) return;
     const ok = fondo.querySelector("#cntOk"); ok.disabled = true; ok.textContent = "Guardando…";
     const r = await pedirJson("POST", CIE_URL, { accion: acc, sucursal: suc, caja: (e && e.caja && e.caja.cuentaId) || "", idLocal, billetes: b, retiro: ret, usdContado: usd, usdRetiro: usdRet,
       destino: cerrar ? fondo.querySelector("#cntDestino").value : "", nota: fondo.querySelector("#cntNota").value, yo: soyYo() });
@@ -13267,7 +13367,7 @@ function abrirConteo(acc){
       "Caja abierta con " + fmt2(c.contado) + (compara ? " (" + difTxt(c.diferencia) + ")" : "") + ". Ya se puede cobrar.");
     pintarEfectivo(true);
     // V.0.12.15: el detalle para Gerencia (también queda el botón Imprimir en la lista de cierres).
-    if(cerrar && c && c.id && confirm("Caja cerrada: " + difTxt(c.diferencia) + ".\\n\\n¿Imprimís el detalle del cierre para entregar a Gerencia?")) imprimirCierre(c.id);
+    if(cerrar && c && c.id && (await preguntar("Caja cerrada", "Caja cerrada: " + difTxt(c.diferencia) + ".\\n\\n¿Imprimís el detalle del cierre para entregar a Gerencia?", "Imprimir el detalle", "Ahora no"))) imprimirCierre(c.id);
   });
   cuenta();
   setTimeout(() => { const p = fondo.querySelector("input[data-den]"); if(p) p.focus(); }, 0);
@@ -13292,7 +13392,7 @@ document.getElementById("efeAccion").addEventListener("click", async e => {
   }
   // Cerrar una caja que otro abrió hace un rato: puede ser que se quisiera abrir.
   if(acc === "cerrar" && u && u.tipo === "apertura" && u.usuario !== soyYo() && Date.now() - Date.parse(u.hasta) < 60 * 60e3 &&
-     !confirm("La caja la abrió " + quienCuando + ". ¿Seguro que la querés CERRAR?\\n\\nSi lo que querías era abrirla, ya está abierta: no hace falta.")) return;
+     !(await preguntar("Cerrar la caja", "La caja la abrió " + quienCuando + ". ¿Seguro que la querés CERRAR?\\n\\nSi lo que querías era abrirla, ya está abierta: no hace falta.", "Cerrar la caja"))) return;
   abrirConteo(acc);
 });
 
@@ -13300,11 +13400,11 @@ document.getElementById("efeAccion").addEventListener("click", async e => {
    solo en gerencia se pueda hacer porque ahora vamos a completar a modo de
    ejemplo"). Los cierres no se borran: dejan de contar. */
 document.getElementById("gerResetCaja").addEventListener("click", async e => {
-  const suc = S_FIL.ger || "";
+  const b = e.currentTarget, suc = S_FIL.ger || "";
   if(!suc){ toast("Elegí arriba de qué sucursal es la caja que querés resetear."); return; }
   const n = sucDe(suc).n;
-  if(!confirm("¿Resetear la caja de efectivo de " + n + " (si tiene dos cajas, las dos)? Los cierres que tiene dejan de contar (no se borran: quedan anotados en Actividad) y la caja vuelve a «todavía no se abrió»: se abre de nuevo contando los billetes.")) return;
-  const b = e.currentTarget; b.disabled = true;
+  if(!(await preguntar("Resetear la caja", "¿Resetear la caja de efectivo de " + n + " (si tiene dos cajas, las dos)? Los cierres que tiene dejan de contar (no se borran: quedan anotados en Actividad) y la caja vuelve a «todavía no se abrió»: se abre de nuevo contando los billetes.", "Resetear"))) return;
+  b.disabled = true;
   const r = await pedirJson("POST", CIE_URL, { accion:"resetear", sucursal: suc, yo: soyYo() });
   b.disabled = false;
   if(r.error){ toast("No se reseteó: " + r.error); return; }
@@ -13458,9 +13558,9 @@ async function eliminarMov(id, luego){
   const m = PLATA.d && PLATA.d.movimientos.find(x => x.id === id); if(!m) return;
   let motivo = "";
   if(!m.anulado){
-    motivo = (prompt("¿Por qué se elimina? Además de sacarlo de la lista se anula: deja de contar en los saldos.") || "").trim();
+    motivo = await pedirMotivo("Eliminar el movimiento", "Además de sacarlo de la lista se anula: deja de contar en los saldos.", "Eliminar", ["Cargado por error", "Está repetido", "El monto está mal"]);
     if(!motivo) return;
-  } else if(!confirm("Se saca de la lista. Lo ves tildando «ver los eliminados». ¿Lo elimino?")) return;
+  } else if(!(await preguntar("Eliminar el movimiento", "Se saca de la lista. Lo ves tildando «ver los eliminados». ¿Lo elimino?", "Eliminar"))) return;
   const { d } = await pedirSrv(CTA_URL, { accion:"eliminar", id, motivo });
   if(!d || d.error){ toast("No se eliminó: " + ((d && d.error) || "probá de nuevo.")); return; }
   if(d.nota){ try{ SALDOS_CC.en = 0; }catch(e){} }
@@ -13557,7 +13657,7 @@ document.addEventListener("change", e => {
 });
 /** Anula (con el motivo) y vuelve a pintar. */
 async function anularMov(id, luego){
-  const motivo = (prompt("¿Por qué se anula este movimiento?") || "").trim();
+  const motivo = await pedirMotivo("Anular el movimiento", "Deja de contar en los saldos. Queda a la vista, tachado.", "Anular", ["Cargado por error", "Está repetido", "El monto está mal"]);
   if(!motivo) return;
   const { d } = await pedirSrv(CTA_URL, { accion:"anular", id, motivo });
   if(!d || d.error){ toast("No se anuló: " + ((d && d.error) || "probá de nuevo.")); return; }
@@ -14122,8 +14222,8 @@ function abrirCuenta(c){
 }
 async function cambiarRubros(personal){
   if(!PLATA.d) return;
-  const t = prompt("Los rubros de " + (personal ? "gastos personales" : "gasto") + ", separados por coma (los que se saquen siguen leyéndose en los gastos viejos):",
-    ((personal ? PLATA.d.rubrosPersonales : PLATA.d.rubros) || []).join(", "));
+  const t = await pedirTexto(personal ? "Rubros de gastos personales" : "Rubros de gasto", "Los que se saquen siguen leyéndose en los gastos viejos.",
+    { etiqueta:"Separados por coma", valor: ((personal ? PLATA.d.rubrosPersonales : PLATA.d.rubros) || []).join(", "), varias:true, ok:"Guardar" });
   if(t == null) return;
   const { d } = await pedirSrv(CTA_URL, { accion:"rubros", personal, rubros: t.split(",").map(x => x.trim()).filter(Boolean) });
   if(!d || d.error){ toast("No se guardó: " + ((d && d.error) || "probá de nuevo.")); return; }
@@ -14924,7 +15024,7 @@ document.getElementById("cardIibb").addEventListener("click", async e => {
     cuerpo = { sucursal:$("ibSuc").value, pct:$("ibPct").value, desde:$("ibDesde").value, convenio:$("ibConv").value === "si" };
   } else {
     const [s, d] = qui.dataset.ibQui.split("|");
-    if(!confirm("¿Quitar la alícuota de " + sucDe(s).n + " desde el " + d.split("-").reverse().join("/") + "?\\n\\nLas facturas de esas fechas que se vuelvan a bajar ya no la van a mostrar.")) return;
+    if(!(await preguntar("Quitar la alícuota", "¿Quitar la alícuota de " + sucDe(s).n + " desde el " + d.split("-").reverse().join("/") + "?\\n\\nLas facturas de esas fechas que se vuelvan a bajar ya no la van a mostrar.", "Quitar"))) return;
     cuerpo = { sucursal:s, quitar:d };
   }
   const b = ok || qui;
@@ -15542,10 +15642,10 @@ document.getElementById("fXlsx").addEventListener("click", () => {
   const x = xlsxArtSeparado(); if(!x.filas.length){ toast("No hay artículos con esos filtros."); return; }
   bajarXlsx(nombreArt("xlsx"), "Artículos", x.cols, x.filas, 3, true);
 });
-document.getElementById("fPdf").addEventListener("click", () => {
+document.getElementById("fPdf").addEventListener("click", async () => {
   const f = filasArtExport(); if(!f.length){ toast("No hay artículos con esos filtros."); return; }
-  if(f.length > 1500 && !confirm("Son " + f.length.toLocaleString("es-AR") + " artículos: el PDF va a tener unas " +
-      Math.ceil(f.length / 38) + " hojas. ¿Lo armo igual?\\n\\nPara achicarlo, elegí una marca o un proveedor antes.")) return;
+  if(f.length > 1500 && !(await preguntar("Es un PDF largo", "Son " + f.length.toLocaleString("es-AR") + " artículos: el PDF va a tener unas " +
+      Math.ceil(f.length / 38) + " hojas. ¿Lo armo igual?\\n\\nPara achicarlo, elegí una marca o un proveedor antes.", "Armarlo igual"))) return;
   const cols = ["cod", "tit", "marca", "desc", "ccon", "l1", "l2", "cont", "marg", "sba", "sts"].filter(k => k !== "sts" || veDep("TS")).map(ixArt);
   const fp = document.getElementById("fProv").value, fc = document.getElementById("fCat").value;
   imprimirLista("Artículos" + (fp ? " · " + fp : "") + (fc ? " · " + fc : ""),
@@ -15672,7 +15772,7 @@ function abrirListaPrecios(){
     return { cols, st, cli, arts, nota, titulo: (cli ? "Lista de precios" : "Lista de precios interna") + (de.length ? " · " + de.join(" · ") : ""),
       archivo: (cli ? "Lista-de-precios-Conesa-" : "Lista-interna-Conesa-") + (de.length ? nombreArchivo(de.join(" ")) + "-" : "") + hoyArchivo() };
   };
-  fondo.addEventListener("click", e => {
+  fondo.addEventListener("click", async e => {
     if(e.target.closest("[data-lp-no]")){ fin(); return; }
     const m = e.target.closest("[data-lp-modo]"); if(m){ LP.modo = m.dataset.lpModo; pintar(); return; }
     const d = e.target.closest("[data-lp-de]"); if(d){ tildados = d.dataset.lpDe === "tild"; pintar(); return; }
@@ -15683,7 +15783,7 @@ function abrirListaPrecios(){
       toast("Bajó la lista con " + x.arts.length.toLocaleString("es-AR") + (x.arts.length === 1 ? " artículo." : " artículos."));
     } else if(e.target.closest("#lpPdf")){
       const x = armar(), n = x.arts.length;
-      if(n > 1500 && !confirm("Son " + n.toLocaleString("es-AR") + " artículos: el PDF va a tener unas " + Math.ceil(n / 45) + " hojas. ¿Lo armo igual?")) return;
+      if(n > 1500 && !(await preguntar("Es un PDF largo", "Son " + n.toLocaleString("es-AR") + " artículos: el PDF va a tener unas " + Math.ceil(n / 45) + " hojas. ¿Lo armo igual?", "Armarlo igual"))) return;
       // Lo que ya dice el título de cada grupo no va también en una columna.
       // Tampoco una columna que queda toda vacía (el código de fabricante).
       const cols = x.cols.filter(k => (!k.de || k.de !== x.st.grupo) && x.arts.some(q => k.v(q.p) !== "")), filas = []; let g = null;
@@ -15981,7 +16081,7 @@ async function emitirEnServidor(doc){
       toast("No se guardó: " + d.error + " La venta sigue acá: probá de nuevo.");
       // V.0.12.10: no le alcanza la cuenta corriente: el pago a cuenta que falta.
       const mAC = /pago a cuenta por \\$ ([0-9.]+,[0-9]{2})/.exec(d.error), cAC = clienteVta();
-      if(mAC && cAC && cAC.id && cAC.srv && (puede("caja") || puede("cuentas")) && confirm(d.error + "\\n\\n¿Anotás ahora el pago a cuenta?"))
+      if(mAC && cAC && cAC.id && cAC.srv && (puede("caja") || puede("cuentas")) && (await preguntar("No le alcanza la cuenta corriente", d.error + "\\n\\n¿Anotás ahora el pago a cuenta?", "Anotar el pago", "Ahora no")))
         abrirPagoACuenta(cAC, aNum(mAC[1]));
       return null;
     }
@@ -16519,11 +16619,11 @@ document.getElementById("cpTipo").addEventListener("change", pintarAccCp);
 document.getElementById("cpBusca").addEventListener("input", pintarListaCp);
 // Nuevo comprobante: la venta en blanco. Si había una empezada, se ofrece
 // guardarla como borrador (no se pierde).
-document.getElementById("cpNuevo").addEventListener("click", () => {
+document.getElementById("cpNuevo").addEventListener("click", async () => {
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando un comprobante."); return; }
   if(S.linea.length){
     if(trabadaPorDuda()) return;
-    if(confirm("Hay una venta empezada. ¿La guardo como borrador y arranco una nueva?"))
+    if((await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La guardo como borrador y arranco una nueva?", "Guardarla y empezar otra", "Seguir con esa")))
       document.getElementById("btnBorrador").click();
   }
   abrirVista("mostrador");
@@ -16696,7 +16796,7 @@ function quienesCp(d){
 }
 /** "Despachado": la mercadería salió del depósito, y queda quién la entregó. */
 async function despacharDoc(d, boton, deshacer){
-  if(deshacer && !confirm("¿Deshago el despacho de " + nombreDoc(d) + " " + numeroCorto(d) + "?")) return;
+  if(deshacer && !(await preguntar("Deshacer el despacho", "¿Deshago el despacho de " + nombreDoc(d) + " " + numeroCorto(d) + "?", "Deshacer"))) return;
   boton.disabled = true;
   try{
     const r = await fetch(DOCS_URL + "/despachar", { method:"POST", credentials:"same-origin", cache:"no-store",
@@ -16793,9 +16893,9 @@ async function eliminarDoc(d, boton, recuperar){
   const nombre = nombreDoc(d) + " " + numeroCorto(d);
   if(!recuperar){
     const fiscal = d.tipo !== "presupuesto";
-    if(!confirm(avisoAcopioElim(d) + "¿Eliminar " + nombre + " de " + d.cliente + " por " + fmt(d.total) + "?\\n\\n" +
+    if(!(await preguntar("Eliminar el comprobante", avisoAcopioElim(d) + "¿Eliminar " + nombre + " de " + d.cliente + " por " + fmt(d.total) + "?\\n\\n" +
       "Sale de la lista" + (fiscal ? " y de la Caja" : "") + ". No se borra del todo: queda en “Eliminados”, con tu usuario y la hora, y de ahí se recupera." +
-      (fiscal ? " El número no se vuelve a usar." : ""))) return;
+      (fiscal ? " El número no se vuelve a usar." : ""), "Eliminar"))) return;
   }
   if(boton) boton.disabled = true;
   try{
@@ -16889,10 +16989,10 @@ function pintarEdicion(){
     (esVtaEd ? '' : 'Si en cambio lo facturás, la venta queda unida a él. ') +
     '<button class="b3" type="button" id="btnNoEditar" style="padding:2px 9px;margin-left:4px">Dejar de editar</button></div>';
 }
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
   if(!e.target.closest || !e.target.closest("#btnNoEditar")) return;
   if(EMITIENDO || trabadaPorDuda()) return;
-  if(!confirm("¿Lo dejás? La venta de la pantalla se vacía y " + (S.editando && S.editando.tipo && S.editando.tipo !== "presupuesto" ? "el comprobante" : "el presupuesto") + " queda como estaba.")) return;
+  if(!(await preguntar("Dejar de editar", "¿Lo dejás? La venta de la pantalla se vacía y " + (S.editando && S.editando.tipo && S.editando.tipo !== "presupuesto" ? "el comprobante" : "el presupuesto") + " queda como estaba.", "Dejar de editar", "Seguir editando"))) return;
   S.linea = []; S.desc = 0; S.lista = 2; S.ajuste = null; S.notaPie = ""; S.comp = null; S.dep = null; S.nroLibre = false;
   S.otra = null;   // la otra forma de pago (V.0.12.108) no pasa a otra venta
   S.origen = null; S.emision = null; terminarEdicion();
@@ -16901,7 +17001,7 @@ document.addEventListener("click", e => {
 
 /** Cambiar un presupuesto ya emitido: vuelve a la venta (a precio de hoy) y
     al guardarlo queda con el mismo número. */
-function editarPresu(d){
+async function editarPresu(d){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando un comprobante."); return; }
   if(trabadaPorDuda()) return;
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
@@ -16911,7 +17011,7 @@ function editarPresu(d){
   recuperarManuales(ren);
   const hay = ren.filter(r => prod(r.cod)), faltan = ren.length - hay.length;
   if(!hay.length){ toast("Ninguno de esos artículos está hoy en el catálogo."); return; }
-  if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + " para cambiarlo?")) return;
+  if(S.linea.length && !(await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + " para cambiarlo?", "Reemplazar"))) return;
   S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = d.datos && d.datos.cliente && d.datos.cliente.id;
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
@@ -16950,7 +17050,7 @@ const esVentaEditable = d => ["pedido-interno","sin-comprobante","remito","factu
   !d.eliminado && !((d.datos || {}).arca || {}).cae &&
   // V.0.11.302: el pedido ya facturado y la factura de un pedido no se cambian.
   !(d.tipo === "pedido-interno" && d.vendidoEn) && !(d.datos || {}).dePedido;
-function editarVenta(d){
+async function editarVenta(d){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando un comprobante."); return; }
   if(trabadaPorDuda()) return;
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
@@ -16961,7 +17061,7 @@ function editarVenta(d){
   recuperarManuales(ren);
   const hay = ren.filter(r => prod(r.cod)), faltan = ren.length - hay.length;
   if(!hay.length){ toast("Ninguno de esos artículos está hoy en el catálogo."); return; }
-  if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por " + nombreDoc(d) + " " + (d.letra ? numeroCorto(d) : "P-" + d.pedido) + " para cambiarlo?")) return;
+  if(S.linea.length && !(await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La reemplazo por " + nombreDoc(d) + " " + (d.letra ? numeroCorto(d) : "P-" + d.pedido) + " para cambiarlo?", "Reemplazar"))) return;
   const precios = {};
   for(const r of hay){ if(precios[r.cod] == null) precios[r.cod] = +r.contado || 0; }
   S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
@@ -17059,8 +17159,8 @@ function preguntarPreciosCC(d, seguir){
   const pri = fondo.querySelector('[data-pp="hoy"]'); if(pri) pri.focus();
 }
 /** Editar con los precios de hoy (en vez de los del retiro). */
-function editarVentaHoy(d){
-  editarVenta(d);
+async function editarVentaHoy(d){
+  await editarVenta(d);
   if(!S.editando || S.editando.id !== d.id) return;
   S.editando.precios = {};
   pintarDtos(); pintarTicket(); guardarLocal();
@@ -17069,7 +17169,7 @@ function editarVentaHoy(d){
 /** Facturar un pedido interno: va a la venta con lo mismo y con los precios
     del pedido, como Factura A o B. El stock no se mueve (salió con el
     pedido) y no suma deuda: se debe el pedido. */
-function facturarPedido(d){
+async function facturarPedido(d){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando un comprobante."); return; }
   if(trabadaPorDuda()) return;
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
@@ -17082,7 +17182,7 @@ function facturarPedido(d){
   const faltan = ren.filter(r => !prod(r.cod));
   if(faltan.length){ toast("No se puede facturar: " + (faltan.length === 1 ? "un artículo del pedido ya no está" : faltan.length + " artículos del pedido ya no están") + " en el catálogo (" + faltan.slice(0, 3).map(r => r.cod).join(", ") + ")."); return; }
   const nroP = d.letra ? numeroCorto(d) : "P-" + d.pedido;
-  if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por la factura del pedido interno " + nroP + "?")) return;
+  if(S.linea.length && !(await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La reemplazo por la factura del pedido interno " + nroP + "?", "Reemplazar"))) return;
   const precios = {};
   for(const r of ren){ if(precios[r.cod] == null) precios[r.cod] = +r.contado || 0; }
   terminarEdicion();
@@ -17118,7 +17218,7 @@ function actualizaDe(x){
 /** Rehacer un presupuesto a precios de hoy: vuelve a la venta con los
     precios de ahora y, al guardarlo, sale uno nuevo unido al viejo. Si en
     cambio se factura, la venta queda unida al viejo (como Pasar a venta). */
-function actualizarPresu(d){
+async function actualizarPresu(d){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando un comprobante."); return; }
   if(trabadaPorDuda()) return;
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
@@ -17126,7 +17226,7 @@ function actualizarPresu(d){
   recuperarManuales(ren);
   const hay = ren.filter(r => prod(r.cod)), faltan = ren.length - hay.length;
   if(!hay.length){ toast("Ninguno de esos artículos está hoy en el catálogo."); return; }
-  if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + " a precios de hoy?")) return;
+  if(S.linea.length && !(await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + " a precios de hoy?", "Reemplazar"))) return;
   terminarEdicion();
   S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = d.datos && d.datos.cliente && d.datos.cliente.id;
@@ -17152,16 +17252,16 @@ function actualizarPresu(d){
 
 /** Un presupuesto vuelve a la venta, a precio de hoy. Al emitirla queda
     unida al presupuesto (origenId) y en la lista se ve "vendido". */
-function pasarAVenta(d){
+async function pasarAVenta(d){
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando un comprobante."); return; }
   if(trabadaPorDuda()) return;
-  if(d.vendidoEn && !confirm("Ese presupuesto ya se vendió (" + d.vendidoEn.comp.replace(/^\\d+\\./, "") + " " +
-      numeroCorto(d.vendidoEn) + "). ¿Lo pasás a venta igual?")) return;
+  if(d.vendidoEn && !(await preguntar("Presupuesto vendido", "Ese presupuesto ya se vendió (" + d.vendidoEn.comp.replace(/^\\d+\\./, "") + " " +
+      numeroCorto(d.vendidoEn) + "). ¿Lo pasás a venta igual?", "Pasar a venta igual"))) return;
   const ren = (d.datos && d.datos.renglones) || [];
   recuperarManuales(ren);
   const hay = ren.filter(r => prod(r.cod)), faltan = ren.length - hay.length;
   if(!hay.length){ toast("Ninguno de esos artículos está hoy en el catálogo."); return; }
-  if(S.linea.length && !confirm("Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + "?")) return;
+  if(S.linea.length && !(await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La reemplazo por el presupuesto " + numeroCorto(d) + "?", "Reemplazar"))) return;
   S.linea = hay.map(r => ({ cod:r.cod, cant: cantDe(r.cant) || 1 }));
   const cid = d.datos && d.datos.cliente && d.datos.cliente.id;
   const hayCliente = !!cid && CLIENTES.some(c => c.id === cid);
@@ -17442,7 +17542,7 @@ document.getElementById("usLista").addEventListener("click", async e => {
   const ca = e.target.closest("[data-clave-admin]");
   if(ca){
     const u = US.lista.find(x => x.id === ca.dataset.claveAdmin);
-    alert((u ? u.nombre : "Ese usuario") + " también entra al panel (la tienda, Mercado Pago y la facturación) o administra los usuarios de Punto.\\n\\n" +
+    avisar("Su contraseña", (u ? u.nombre : "Ese usuario") + " también entra al panel (la tienda, Mercado Pago y la facturación) o administra los usuarios de Punto.\\n\\n" +
       "Por seguridad, su contraseña la resetean solo admin, Carlos, Daniel o Damián. " +
       "Si no, quien tenga su contraseña podría entrar a su panel.");
     return;
@@ -17467,7 +17567,7 @@ document.getElementById("usLista").addEventListener("click", async e => {
   if(ac){
     const u = US.lista.find(x => x.id === ac.dataset.act); if(!u) return;
     const activo = ac.dataset.v === "1";
-    if(!activo && !confirm("¿Desactivar a " + u.nombre + "? No puede entrar más hasta que lo actives.")) return;
+    if(!activo && !(await preguntar("Desactivar el usuario", "¿Desactivar a " + u.nombre + "? No puede entrar más hasta que lo actives.", "Desactivar"))) return;
     const d = await usPedir({ accion:"activo", id:u.id, activo });
     if(d.error) toast("No se pudo: " + d.error);
     await pintarUsuariosPunto();
@@ -17497,7 +17597,7 @@ function abrirPinDe(u){
   v.fondo.addEventListener("input", e => { if(e.target.classList.contains("pin-num")) e.target.value = e.target.value.replace(/[^0-9]/g, ""); });
   v.fondo.addEventListener("click", async e => {
     if(!e.target.closest("[data-pin-sacar]")) return;
-    if(!confirm("¿Sacarle el PIN a " + u.nombre + "? Va a entrar a Gerencia sin que se lo pida.")) return;
+    if(!(await preguntar("Sacar el PIN", "¿Sacarle el PIN a " + u.nombre + "? Va a entrar a Gerencia sin que se lo pida.", "Sacarle el PIN"))) return;
     const mal = await guardar(v, null); if(mal) v.error(mal);
   });
   v.$('[data-n="pin"]').focus();
@@ -18001,7 +18101,7 @@ async function restaurarPrv(id, btn){
 async function eliminarPrv(id){
   const p = PRV.lista.find(x => x.id === id);
   if(!p || !puede("eliminar")) return;
-  if(!confirm("¿Eliminás a " + p.razonSocial + "? Sale de la lista de proveedores. Si te equivocás, lo recuperás con «ver los eliminados».")) return;
+  if(!(await preguntar("Eliminar el proveedor", "¿Eliminás a " + p.razonSocial + "? Sale de la lista de proveedores. Si te equivocás, lo recuperás con «ver los eliminados».", "Eliminar"))) return;
   // Con "yo": si en esta compu entró otro usuario, el servidor no lo hace a su nombre.
   const d = await pedirJson("DELETE", PRV_URL + "?id=" + encodeURIComponent(id) + "&yo=" + encodeURIComponent(soyYo()));
   // Lo que diga el servidor, tal cual (por ejemplo, que tiene un pedido abierto).
@@ -18134,9 +18234,9 @@ async function guardarFormPrv(){
     // GBP. Si se cambia acá, dejan de encontrarlo (el pedido al proveedor
     // sale aparte, sin su contacto, y su flete % deja de sumarse).
     if(PFORM.gbp && cambios.razonSocial !== undefined &&
-       !confirm("Ojo: sus artículos de GBP lo encuentran por la razón social con la que vienen de GBP (" + PFORM.orig.razonSocial +
+       !(await preguntar("Cambiar la razón social", "Ojo: sus artículos de GBP lo encuentran por la razón social con la que vienen de GBP (" + PFORM.orig.razonSocial +
          "). Si la cambiás acá, dejan de encontrarlo: el pedido al proveedor sale aparte, sin su contacto, y su flete % deja de sumarse a esos artículos " +
-         "hasta que GBP traiga el nombre nuevo. ¿La cambiás igual?")){ prvG("pfRs").focus(); return; }
+         "hasta que GBP traiga el nombre nuevo. ¿La cambiás igual?", "Cambiarla igual"))){ prvG("pfRs").focus(); return; }
     metodo = "PUT"; cuerpo = { id:editando, cambios, yo:soyYo() };
   } else {
     metodo = "POST"; cuerpo = { proveedor: Object.assign({ pais:"Argentina" }, o), yo:soyYo() };
@@ -18439,7 +18539,7 @@ async function leerFactPrv(p, file, idBoton, sigue, dePago){
   listo();
   if(!sigue()) return;
   if(d.error){
-    if(!confirm("No pude leer la factura: " + d.error + " ¿La cargás a mano, con el archivo?")) return;
+    if(!(await preguntar("No se pudo leer", "No pude leer la factura: " + d.error + " ¿La cargás a mano, con el archivo?", "Cargarla a mano"))) return;
     abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, {}, [], dePago);
     return;
   }
@@ -18553,7 +18653,7 @@ prvG("pfFacturas").addEventListener("click", async e => {
   if(bi){ const f = FP.lista.find(x => x.id === bi.dataset.fpIngresar); if(f) ingresarMercaderia(f); return; }
   const b = e.target.closest("[data-fp-borrar]"); if(!b) return;
   const f = FP.lista.find(x => x.id === b.dataset.fpBorrar); if(!f) return;
-  if(!confirm("¿Saco la " + conceptoFact(f) + " de " + (FP.prv ? FP.prv.razonSocial : "este proveedor") + "?\\n\\nLos pagos que ya agendaste con ella quedan como están." + (f.archivo ? " El archivo de la factura también se borra." : ""))) return;
+  if(!(await preguntar("Sacar la factura", "¿Saco la " + conceptoFact(f) + " de " + (FP.prv ? FP.prv.razonSocial : "este proveedor") + "?\\n\\nLos pagos que ya agendaste con ella quedan como están." + (f.archivo ? " El archivo de la factura también se borra." : ""), "Sacarla"))) return;
   const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"borrar", id: f.id });
   if(r.error){ toast("No se sacó: " + r.error); return; }
   toast("Factura sacada.");
@@ -19136,11 +19236,12 @@ function ponerCompraEnLista(c){
   else OC.lista.unshift(c);
   pintarListaOC();
 }
-const dejarCambiosOC = () => !(OC.ed && OC.ed.sucio) || confirm("Tenés cambios sin guardar en el pedido que está abierto. ¿Los dejás?");
+const sucioOC = () => !!(OC.ed && OC.ed.sucio);
+const dejarCambiosOC = async () => !sucioOC() || await preguntar("Cambios sin guardar", "Tenés cambios sin guardar en el pedido que está abierto. ¿Los dejás?", "Dejarlos sin guardar", "Seguir con el pedido");
 /** + Nuevo pedido: si ya hay uno abierto a ese proveedor en esta sucursal,
     se abre ese (el servidor junta igual lo del mismo proveedor). */
-function nuevoOC(p){
-  if(!dejarCambiosOC()) return;
+async function nuevoOC(p){
+  if(sucioOC() && !(await dejarCambiosOC())) return;
   const ya = OC.lista.find(c => c.estado === "abierto" && c.sucursal === S.suc &&
     (c.proveedorId ? c.proveedorId === p.id : clavePrv(c.proveedor) === clavePrv(p.razonSocial)));
   if(ya){
@@ -19397,9 +19498,9 @@ function recibirOC(){
   return accionOC("recibir", { recibidos, sinStock },
     todo ? "Llegó todo: el pedido queda cerrado." : "Anotado lo que llegó. Lo que falta queda pendiente y se ve cuando saques faltantes.");
 }
-function accionBotonOC(a){
+async function accionBotonOC(a){
   const e = OC.ed; if(!e) return;
-  if(a === "salir"){ if(!dejarCambiosOC()) return; OC.ed = null; pintarEdOC(); return; }
+  if(a === "salir"){ if(sucioOC() && !(await dejarCambiosOC())) return; OC.ed = null; pintarEdOC(); return; }
   if(a === "guardar") return guardarOC();
   if(a === "enviar") return enviarOC();
   if(a === "recibir") return recibirOC();
@@ -19410,25 +19511,25 @@ function accionBotonOC(a){
   }
   if(a === "reabrir") return accionOC("reabrir", {}, "Volvió a abierto: ya lo podés cambiar.");
   if(a === "cerrar"){
-    if(!confirm("¿Cerrás el pedido " + e.nroTexto + "? Lo que falta llegar queda como que no viene.")) return;
+    if(!(await preguntar("Cerrar el pedido", "¿Cerrás el pedido " + e.nroTexto + "? Lo que falta llegar queda como que no viene.", "Cerrar el pedido", "Volver"))) return;
     return accionOC("cerrar", {}, "Pedido cerrado.");
   }
   if(a === "anular"){
-    if(!confirm("¿Anulás el pedido " + e.nroTexto + " a " + e.proveedor + "? No se puede deshacer.")) return;
+    if(!(await preguntar("Anular el pedido", "¿Anulás el pedido " + e.nroTexto + " a " + e.proveedor + "? No se puede deshacer.", "Anular el pedido", "Volver"))) return;
     return accionOC("anular", {}, "Pedido anulado.");
   }
   if(a === "eliminar"){
     // Todavía sin guardar: no está en ningún lado, se descarta.
     if(!e.id){
-      if(e.renglones.length && !confirm("¿Eliminás este pedido a " + e.proveedor + "? Todavía no está guardado: se descarta."))
+      if(e.renglones.length && !(await preguntar("Descartar el pedido", "¿Eliminás este pedido a " + e.proveedor + "? Todavía no está guardado: se descarta.", "Descartar")))
         return;
       OC.ed = null; pintarEdOC();
       toast("Pedido descartado.");
       return;
     }
-    if(!confirm("¿Eliminás el pedido " + e.nroTexto + " a " + e.proveedor + "?\\n\\n" +
+    if(!(await preguntar("Eliminar el pedido", "¿Eliminás el pedido " + e.nroTexto + " a " + e.proveedor + "?\\n\\n" +
         "Queda anulado: deja de verse en la lista y lo que tenía ya no cuenta como pedido. " +
-        "Si lo necesitás, se ve tildando «ver también los cerrados». No se puede deshacer.")) return;
+        "Si lo necesitás, se ve tildando «ver también los cerrados». No se puede deshacer.", "Eliminar"))) return;
     // Eliminado, no queda abierto en pantalla.
     return Promise.resolve(accionOC("anular", {}, "Pedido " + e.nroTexto + " eliminado: quedó anulado.")).then(() => {
       if(OC.ed && OC.ed.id === e.id && OC.ed.estado === "anulado"){ OC.ed = null; pintarEdOC(); }
@@ -19830,11 +19931,11 @@ ocG("ocPrvBusca").addEventListener("input", llenarElegirOC);
 ocG("ocPrvBusca").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); elegirPrvOC(); } });
 ocG("ocPrvOk").addEventListener("click", elegirPrvOC);
 ocG("ocPrvNo").addEventListener("click", () => { ocG("ocElegir").hidden = true; });
-ocG("tbOc").addEventListener("click", e => {
+ocG("tbOc").addEventListener("click", async e => {
   const t = e.target.closest("tr[data-oc]"); if(!t) return;
   const c = OC.lista.find(x => x.id === t.dataset.oc); if(!c) return;
   if(OC.ed && OC.ed.id === c.id) return;
-  if(!dejarCambiosOC()) return;
+  if(sucioOC() && !(await dejarCambiosOC())) return;
   OC.ed = edDe(c); pintarEdOC();
   ocG("ocEd").scrollIntoView({ block:"nearest", behavior:"smooth" });
 });
@@ -19916,7 +20017,7 @@ ocG("ocFalt").addEventListener("click", e => {
   if(yo && yo.usuario) b.title = "Cerrar la sesión de " + String(yo.usuario).replace(/[<>&"']/g, "");
   b.addEventListener("click", async () => {
     if(EMITIENDO){ toast("Esperá un segundo: se está guardando un comprobante."); return; }
-    if(pendiente() && !confirm("Hay un comprobante que no se sabe si quedó guardado. Queda anotado: cuando vuelvas a entrar, tocá Emitir para confirmarlo. ¿Salís igual?")) return;
+    if(pendiente() && !(await preguntar("Salir", "Hay un comprobante que no se sabe si quedó guardado. Queda anotado: cuando vuelvas a entrar, tocá Emitir para confirmarlo. ¿Salís igual?", "Salir igual"))) return;
     b.disabled = true;
     guardarLocal();
     let ok = false;
@@ -20819,7 +20920,8 @@ async function retomarDelServidor(b){
   if(VSRV.caja){ toast("Estás cobrando un pedido: terminalo o tocá «Dejar para que lo cobre otro» primero."); return; }
   if(!GBP.ok){ toast("Esperá: todavía no cargaron los artículos de GBP. Si no cargan, recargá la página."); return; }
   if(PANTALLA_SRV && !VSRV.id){ toast("Esperá un segundo: estoy buscando en el servidor la venta de la pantalla."); return; }
-  if(S.linea.length && !confirm("Hay una venta empezada. La dejo como borrador y retomo esta?")) return;
+  if(S.linea.length && !(await preguntar("Venta sin terminar", "Hay una venta empezada. ¿La dejo como borrador y retomo esta?", "Retomar"))) return;
+  if(EMITIENDO || VSRV.cambiando) return;
   const teniaAlgo = S.linea.length > 0;
   EMITIENDO = true; botonesEmitir(true);
   try{
@@ -21088,7 +21190,8 @@ async function anularTicket(id){
   const v = COBRAR.lista.find(x => x.id === id);
   const de = VSRV.id === id && VSRV.caja ? VSRV.caja.vendedor + ", " + (VSRV.caja.cliente || "Consumidor final")
     : v ? (v.vendedor || "un vendedor") + ", " + (v.cliente || "Consumidor final") + " por " + fmt(v.total) : "";
-  if(!confirm("¿Eliminás el pedido" + (de ? " de " + de : "") + "? No se cobra y sale de la caja. No se puede deshacer.")) return;
+  if(!(await preguntar("Eliminar el pedido", "¿Eliminás el pedido" + (de ? " de " + de : "") + "? No se cobra y sale de la caja. No se puede deshacer.", "Eliminar"))) return;
+  if(EMITIENDO) return;
   EMITIENDO = true; botonesEmitir(true);
   try{
     const { d } = await pedirSrv(VTA_URL, { accion:"anular", id });
@@ -21247,8 +21350,9 @@ async function cobrarTicket(id){
   // cobraría de menos y, al guardar, el ticket quedaba recortado.
   if(!GBP.ok){ toast("Esperá: todavía no cargaron los artículos de GBP. Sin ellos el ticket se vería sin sus renglones. Si no cargan, recargá la página."); return; }
   if(PANTALLA_SRV && !VSRV.id){ toast("Esperá un segundo: estoy buscando en el servidor la venta de la pantalla."); return; }
-  if(S.linea.length && !VSRV.caja && !confirm("Tenés una venta empezada en esta pantalla. La dejo como borrador y abro este ticket?")) return;
-  if(S.linea.length && VSRV.caja && !confirm("Ya estás cobrando otro ticket. Lo devuelvo a la caja y abro este?")) return;
+  if(S.linea.length && !VSRV.caja && !(await preguntar("Venta sin terminar", "Tenés una venta empezada en esta pantalla. ¿La dejo como borrador y abro este ticket?", "Abrir este"))) return;
+  if(S.linea.length && VSRV.caja && !(await preguntar("Cobrar otro ticket", "Ya estás cobrando otro ticket. ¿Lo devuelvo a la caja y abro este?", "Abrir este"))) return;
+  if(EMITIENDO || VSRV.cambiando) return;
   // Lo de la pantalla queda guardado primero: al tomar el nuevo, el servidor
   // lo pasa a borrador (o devuelve a la caja el ticket que tenías).
   const teniaAlgo = S.linea.length > 0;
@@ -22937,7 +23041,7 @@ async function pintarCxCard(){
 async function cxDeshacer(id){
   const h = (CX.hist || []).find(x => x.id === id); if(!h) return;
   if(apliYaHay()) return;
-  if(!confirm("¿Deshago esta subida? Los " + h.n + " artículos vuelven al costo, descuentos y listas que tenían antes.\\n\\nLos que se cambiaron después (a mano o con otra subida) quedan como están.")) return;
+  if(!(await preguntar("Deshacer la subida", "¿Deshago esta subida? Los " + h.n + " artículos vuelven al costo, descuentos y listas que tenían antes.\\n\\nLos que se cambiaron después (a mano o con otra subida) quedan como están.", "Deshacer"))) return;
   const r = await pedirJson("POST", CX_URL, { accion:"deshacer", id, yo: soyYo() });
   if(r.error){ toast("No se deshizo: " + r.error); return; }
   toast("Listo: " + r.deshechos + " artículos volvieron a como estaban" + (r.tocadosDespues.length ? " (" + r.tocadosDespues.length + " quedaron: se cambiaron después)." : "."));
@@ -23627,7 +23731,7 @@ function apliFallo(ap, error){
 /** La ficha abierta es de uno que se va a cambiar: guardarla después pisaría lo nuevo. */
 function apliFichaAbierta(van){
   if(document.getElementById("altaCuerpo").hidden || !ALTA.editando || !van.some(r => r.a.cod === ALTA.editando)) return false;
-  alert("Tenés abierta la ficha de " + ALTA.editando + ", que es uno de los que se van a cambiar. Guardala o cerrala, y después aplicá.");
+  avisar("Hay una ficha abierta", "Tenés abierta la ficha de " + ALTA.editando + ", que es uno de los que se van a cambiar. Guardala o cerrala, y después aplicá.");
   return true;
 }
 /** Cómo terminó: cuánto tardó y dónde se ven. */
@@ -23652,8 +23756,8 @@ async function cxAplicarYa(){
   m.aplicando = true; cxPintarPie();
   const freno = await ecFreno();
   m.aplicando = false; cxPintarPie();
-  if(freno){ alert(freno); return; }
-  if(!confirm("Se van a cambiar " + van.length + " artículos" + (m.modo === "proveedor" ? " de " + m.marca : "") + "." +
+  if(freno){ avisar("Todavía no se puede aplicar", freno); return; }
+  if(!(await preguntar("Aplicar los cambios", "Se van a cambiar " + van.length + " artículos" + (m.modo === "proveedor" ? " de " + m.marca : "") + "." +
       (saltos ? "\\n\\nOJO: " + saltos + " tienen un salto de costo de más del " + CX_SALTO + " %." : "") +
       (bolsas ? "\\n" + bolsas + " son bolsas: el precio de la lista se multiplica por la cantidad de la bolsa." : "") +
       (cajas ? "\\n" + cajas + " vienen por caja en la lista: el precio se divide por la cantidad de la caja." : "") +
@@ -23661,7 +23765,7 @@ async function cxAplicarYa(){
       (van.some(r => r.choque || r.viejo) ? "\\n\\nOJO: " + van.filter(r => r.choque || r.viejo).length + " ya habían cambiado en Punto después de que bajaste el Excel: se pisa lo de hoy con lo tuyo." : "") +
       (m.acompanar ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo markup)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el markup).") +
       ecOjo() +
-      "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
+      "\\n\\nSe puede deshacer después. ¿Aplico?", "Aplicar"))) return;
   m.aplicando = true; cxPintarPie();
   const ap = apliEmpezar("cxModal", van, { que:"excel", detalle: cxDetalle(m), n: van.length }); ecYa();
   const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
@@ -23819,7 +23923,7 @@ async function resolverNc(ids, estado, motivo){
   toast(estado === "pedida" ? "Anotado como pedido." : estado === "descartada" ? "Descartado." : "Volvió a pendiente.");
   pintarNotasCli();
 }
-document.getElementById("ncLista").addEventListener("click", e => {
+document.getElementById("ncLista").addEventListener("click", async e => {
   const v = e.target.closest("[data-nc-volver]");
   if(v){ resolverNc([v.dataset.ncVolver], "nueva", ""); return; }
   const b = e.target.closest("[data-nc-g]"); if(!b || !NC.d) return;
@@ -23828,11 +23932,11 @@ document.getElementById("ncLista").addEventListener("click", e => {
   if(acc === "ver"){ NC.abiertos[g.clave] = !NC.abiertos[g.clave]; pintarListaNc(); return; }
   const ids = g.notas.map(n => n.id);
   if(acc === "pedida"){
-    const m = prompt("¿A quién se lo pediste o en qué pedido? (opcional)\\n\\n" + g.texto);
+    const m = await pedirTexto("Ya se pidió", g.texto, { etiqueta:"A quién se lo pediste o en qué pedido (opcional)", ok:"Marcar como pedido", max:200 });
     if(m === null) return;
     resolverNc(ids, "pedida", m.trim());
   } else {
-    const m = prompt("¿Por qué se descarta? (por ejemplo: lo tenemos, no se consigue, no lo vamos a trabajar)\\n\\n" + g.texto);
+    const m = await pedirTexto("Descartar", g.texto, { etiqueta:"Por qué se descarta (opcional)", ok:"Descartar", max:200, opciones:["Lo tenemos", "No se consigue", "No lo vamos a trabajar"] });
     if(m === null) return;
     resolverNc(ids, "descartada", m.trim());
   }
@@ -24192,8 +24296,8 @@ async function abrirPaseScrap(p, ren){
   setTimeout(() => { const f = $("scArt") || $("scCant") || $("scMot"); if(f){ f.focus(); try{ f.select(); }catch(e){} } }, 30);
 }
 async function sacarSc(r, b){
-  if(!confirm("¿Sacar de scrap " + cantTxt(r.cant) + " × " + String(r.tit || r.cod).slice(0, 50) + "? Vuelve a estar para vender en " +
-    DEPOSITOS[r.dep] + ". Es para cuando se pasó por error.")) return;
+  if(!(await preguntar("Sacar de scrap", "¿Sacar de scrap " + cantTxt(r.cant) + " × " + String(r.tit || r.cod).slice(0, 50) + "? Vuelve a estar para vender en " +
+    DEPOSITOS[r.dep] + ". Es para cuando se pasó por error.", "Sacar"))) return;
   b.disabled = true;
   const x = await pedirJson("POST", SCRAP_URL, { accion:"sacar", yo: soyYo(), id: r.id });
   b.disabled = false;
@@ -24300,8 +24404,8 @@ function abrirNcSc(d){
   setTimeout(() => { const f = modo() === "nc" ? $("scNcNum") : $("scNcNota"); if(f) f.focus(); }, 30);
 }
 async function anularSc(d, b){
-  const motivo = (prompt("¿Por qué se anula el remito " + scNroRD(d.numero) + "? Las " + cantTxt(d.unidades) +
-    " unidades vuelven a scrap y al stock del depósito de " + DEPOSITOS[d.dep] + ".") || "").trim();
+  const motivo = await pedirMotivo("Anular el remito " + scNroRD(d.numero), "Las " + cantTxt(d.unidades) +
+    " unidades vuelven a scrap y al stock del depósito de " + DEPOSITOS[d.dep] + ".", "Anular el remito", ["Hecho por error", "El proveedor no lo retiró"]);
   if(!motivo) return;
   b.disabled = true;
   const r = await pedirJson("POST", SCRAP_URL, { accion:"anular", yo: soyYo(), id: d.id, motivo });
@@ -25033,10 +25137,10 @@ async function msAplicar(){
   MS.aplicando = true; msPintarTabla();
   const freno = await ecFreno();
   MS.aplicando = false; msPintarTabla();
-  if(freno){ alert(freno); return; }
-  if(!confirm(que + ": se cambian " + van.length + (van.length === 1 ? " artículo" : " artículos") + " (" + MS.filtros + ")." +
+  if(freno){ avisar("Todavía no se puede aplicar", freno); return; }
+  if(!(await preguntar("Aplicar los cambios", que + ": se cambian " + van.length + (van.length === 1 ? " artículo" : " artículos") + " (" + MS.filtros + ")." +
       (md.acomp ? (MS.acomp ? "\\n\\nLa Lista 1 y la 2 acompañan al costo (mismo margen)." : "\\n\\nLa Lista 1 y la 2 quedan como están (cambia el margen).") : "") +
-      (pierden ? "\\n\\nOJO: " + pierden + " quedan perdiendo plata." : "") + ecOjo() + "\\n\\nSe puede deshacer después. ¿Aplico?")) return;
+      (pierden ? "\\n\\nOJO: " + pierden + " quedan perdiendo plata." : "") + ecOjo() + "\\n\\nSe puede deshacer después. ¿Aplico?", "Aplicar"))) return;
   MS.aplicando = true; msPintarTabla();
   const ap = apliEmpezar("msModal", van, { que:"masivo", detalle: MS.filtros, n: van.length }); ecYa();
   const cambios = van.map(r => ({ cod: r.a.cod, antes: cxAntesDe(r.a, r.d), despues: r.d }));
@@ -25177,10 +25281,10 @@ async function eliminarArts(cods, tildados){
   const lista = ps.slice(0, 6).map(p => "· " + p.cod + " " + String(p.tit || "").slice(0, 50)).join("\\n") + (ps.length > 6 ? "\\n· y " + (ps.length - 6) + " más" : "");
   // V.0.12.79 (Damián: "que sea ¿estás seguro? sí, y ya está"): una sola
   // pregunta. Antes eran tres (V.0.12.75). Se puede deshacer igual.
-  if(!confirm("¿Estás seguro de eliminar " + (ps.length === 1 ? "este artículo" : "estos " + ps.length.toLocaleString("es-AR") + " artículos") + "?\\n\\n" + lista +
+  if(!(await preguntar("Eliminar artículos", "¿Estás seguro de eliminar " + (ps.length === 1 ? "este artículo" : "estos " + ps.length.toLocaleString("es-AR") + " artículos") + "?\\n\\n" + lista +
     (conStock.length ? "\\n\\nOJO: " + conStock.length + (conStock.length === 1 ? " tiene" : " tienen") + " stock." : "") +
     (combos.length ? "\\n\\nOJO: " + (combos.length === 1 ? "es pieza del combo " : "son piezas de " + combos.length + " combos: ") + combos.slice(0, 3).map(c => c.cod).join(", ") + "." : "") +
-    "\\n\\nNo se borran: dejan de aparecer en Artículos y en la venta, y los recuperás desde «Ver los eliminados».")) return false;
+    "\\n\\nNo se borran: dejan de aparecer en Artículos y en la venta, y los recuperás desde «Ver los eliminados».", "Eliminar"))) return false;
   const r = await pedirJson("PATCH", GBP_URL, { cods: ps.map(p => p.cod), eliminar: true, yo: soyYo() });
   if(r.error){ toast("No se eliminó: " + r.error); return false; }
   sacarArtsDePantalla(ps.map(p => p.cod));
@@ -25553,11 +25657,15 @@ function pgSegunSucursal(){
 /** V.0.12.152: la agenda en sus tres partes, los gastos por rubro (Internet del
     negocio y el de la casa son dos: "va a estar duplicado, quiero que me lo
     diferencies").
-    Una parte sin nada va igual; la personal, solo para el que la ve. */
-function pgSecciones(lista, montoDe, conPersonal, tipo){
+    Una parte sin nada va igual; la personal, solo para el que la ve.
+    V.0.12.173 (Damián: "esto entra en la agenda de pagos, porque debería estar
+    unificado"): los sueldos, una parte más. */
+const pgSecDe = p => p.tipo === "gasto" && (p.sueldos || /^sueldos?$/i.test(String(p.rubro || "").trim())) ? "sueldos" : p.tipo || "pago-proveedor";
+function pgSecciones(lista, montoDe, conPersonal, tipo, conSueldos){
   const suma = (l, usd) => l.reduce((x, p) => x + ((p.moneda === "USD") === usd ? Math.round(montoDe(p) * 100) : 0), 0) / 100;
-  return ["pago-proveedor", "gasto", "personal"].filter(k => (!tipo || k === tipo) && (k !== "personal" || conPersonal)).map(k => {
-    const l = lista.filter(p => (p.tipo || "pago-proveedor") === k), de = new Map();
+  return ["pago-proveedor", "sueldos", "gasto", "personal"].filter(k => (!tipo || k === tipo) && (k !== "personal" || conPersonal) &&
+      (k !== "sueldos" || conSueldos || lista.some(p => pgSecDe(p) === k))).map(k => {
+    const l = lista.filter(p => pgSecDe(p) === k), de = new Map();
     for(const p of l){ const g = k === "gasto" ? p.rubro || "Sin rubro" : k === "personal" ? p.rubro || "Otros" : ""; if(!de.has(g)) de.set(g, []); de.get(g).push(p); }
     return { k, n: l.length, tot: suma(l, false), usd: suma(l, true),
       grupos: [...de.keys()].sort((a, b) => COLL_ES.compare(a, b)).map(g => ({ n: g, l: de.get(g), tot: suma(de.get(g), false), usd: suma(de.get(g), true) })) };
@@ -25566,6 +25674,7 @@ function pgSecciones(lista, montoDe, conPersonal, tipo){
 /* [secpg:fin] */
 const PG_SEC = {
   "pago-proveedor": { n:"Proveedores", d:"la mercadería", mas:"Pago a proveedor", nada:"No hay pagos a proveedores agendados." },
+  sueldos: { n:"Sueldos" },
   gasto: { n:"Gastos del negocio", d:"alquiler, servicios, impuestos…", mas:"Gasto del negocio", nada:"No hay gastos del negocio agendados." },
   personal: { n:"Gastos personales", d:"no son del negocio", mas:"Gasto personal", nada:"No hay gastos personales agendados." }
 };
@@ -25624,10 +25733,11 @@ function pintarListaPg(){
   // V.0.12.70: lo de Gerencia (cuándo avisa y los personales) también con la
   // lista vacía (antes cortaba antes y no aparecía).
   const op = document.getElementById("pgTipoPers"); if(op) op.hidden = !PG.d.puedeTodo;
+  const conSueldos = puede("cuentas"), os = document.getElementById("pgTipoSue"); if(os) os.hidden = !conSueldos;
   const ag = document.getElementById("pgAvisarGen");
   if(ag){ ag.hidden = !PG.d.puedeTodo; if(!ag.hidden) ag.innerHTML = pgAvisarOps(pgAvisarGen(), "Avisar "); }
   if(!PG.pushVisto){ PG.pushVisto = true; pgPushPintar(); }
-  const suc = sucDeTrabajo(), todos = pgDeSuc(PG.d.pagos, suc).filter(p => !PG.tipo || (p.tipo || "pago-proveedor") === PG.tipo);
+  const suc = sucDeTrabajo(), todos = pgDeSuc(PG.d.pagos, suc).filter(p => !PG.tipo || pgSecDe(p) === PG.tipo);
   const cero = () => ({ n:0, c:0, usd:0, perN:0, per:0, perUsd:0 }), r = { vencido: cero(), hoy: cero(), pronto: cero(), despues: cero() };
   for(const p of todos) if(p.estado === "pendiente"){
     const x = r[pgSituacion(p, hoy)], c = Math.round(p.monto * 100), k = p.moneda === "USD" ? "usd" : "c";
@@ -25659,21 +25769,22 @@ function pintarListaPg(){
   const suma = usd => lista.reduce((s, p) => s + ((p.moneda === "USD") === usd ? Math.round(montoDe(p) * 100) : 0), 0) / 100;
   cnt.textContent = sucDe(suc).n + " · " + lista.length + (lista.length === 1 ? " pago" : " pagos") + " · " + pgTot(suma(false), suma(true)) +
     (quiere === "pendiente" && PG.sit ? " · " + PG_SIT[PG.sit].toLowerCase() : "") + (PG.d.truncado ? " · hay más, no entran todos" : "");
+  let vacia = "";
   if(!lista.length){
     const hay = todos.some(p => p.estado === "pendiente");
-    const que = PG.tipo === "gasto" ? "gastos" : PG.tipo === "personal" ? "gastos personales" : PG.tipo === "pago-proveedor" ? "pagos a proveedores" : "pagos";
+    const que = PG.tipo === "gasto" ? "gastos" : PG.tipo === "sueldos" ? "sueldos" : PG.tipo === "personal" ? "gastos personales" : PG.tipo === "pago-proveedor" ? "pagos a proveedores" : "pagos";
     const de = " de " + txt(sucDe(suc).n);
-    tb.innerHTML = '<tr><td colspan="8" class="vacio">' + (conCols ? "Ninguno con ese filtro: " + txt(pgColsTxt()) + "." : quiere !== "pendiente" ? "Nada en los últimos 120 días." :
+    vacia = '<tr><td colspan="8" class="vacio">' + (conCols ? "Ninguno con ese filtro: " + txt(pgColsTxt()) + "." : quiere !== "pendiente" ? "Nada en los últimos 120 días." :
       hay ? "Ninguno con ese filtro." : "No hay " + que + " agendados" + de + ". La agenda muestra lo que <b>hay que pagar</b> (con su vencimiento), para que avise." +
         (PG.tipo !== "pago-proveedor" ? " Los gastos ya pagados y anotados están en Gerencia → Cuentas y gastos (Gastos por día y por rubro)." : "") +
         " Tocá <b>Nuevo pago</b> para agendar uno.") + '</td></tr>';
-    return;
   }
   const cuentaN = id => { const c = (PG.d.cuentas || []).find(x => x.id === id); return c ? c.nombre : ""; };
   const fila = p => {
-    const s = pgSituacion(p, hoy), id = atrib(p.id), sec = p.tipo || "pago-proveedor";
-    // V.0.12.153: los sueldos de un mismo día van en un renglón; se pagan en Sueldos.
-    const acc = p.sueldos ? '<button class="' + (p.estado === "pendiente" && s !== "despues" ? "b1" : "b3") + '" type="button" data-pg-sueldos="' + atrib(p.sucursal + "|" + p.vence) + '">' + (p.estado === "pendiente" && s !== "despues" ? "Pagar" : "Ver") + " sueldos" + '</button>'
+    const s = pgSituacion(p, hoy), id = atrib(p.id), sec = pgSecDe(p), ya = p.estado === "pendiente" && s !== "despues";
+    // V.0.12.153: los sueldos de un mismo día van en un renglón.
+    const cual = ' type="button" data-pg-sueldos="' + atrib(p.sucursal + "|" + p.vence) + '"';
+    const acc = p.sueldos ? (ya ? '<button class="b1" data-pg-pagar1' + cual + '>Pagar</button> ' : '') + '<button class="b3"' + cual + '>Ver cada uno</button>'
       : p.estado === "pendiente"
       ? '<button class="b1" type="button" data-pg-pagar="' + id + '">Pagar</button> <button class="b3" type="button" data-pg-ed="' + id + '">Editar</button> ' +
         '<button class="b3" type="button" data-pg-anu="' + id + '" title="Sacarlo de la agenda: no se paga. Queda en Lo eliminado, con quién y por qué">Eliminar</button>'
@@ -25689,7 +25800,7 @@ function pintarListaPg(){
       ? ' <button class="b3" type="button" data-pg-fact="' + id + '" title="Las facturas del proveedor que paga">Facturas</button>' : '';
     const factExtra = (p.facturas || []).filter(n => String(p.concepto || "").indexOf(n) < 0);
     const pagoDistinto = p.estado === "pagado" && p.montoPagado != null && Math.round(p.montoPagado * 100) !== Math.round(p.monto * 100);
-    const det = p.sueldos ? "Cada persona y su monto, en Sueldos" : p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : p.moneda === "USD" && !p.pesos ? " · en dólares" : " · sin anotar en una cuenta")
+    const det = p.sueldos ? "Cada persona y su monto, en «Ver cada uno»" : p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : p.moneda === "USD" && !p.pesos ? " · en dólares" : " · sin anotar en una cuenta")
       : p.estado === "anulado" ? "Eliminó " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
       : p.nota ? txt(p.nota) : "Lo agendó " + txt(p.creadoPor);
     return '<tr data-sec="' + sec + '" class="pg-sec-f' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' pg-' + s : '') + '">' +
@@ -25712,20 +25823,23 @@ function pintarListaPg(){
   // V.0.12.152: en tres partes que no se confundan. Con un filtro puesto, solo
   // las que tienen algo.
   const cuantos = (n, tot, usd) => n + (n === 1 ? " pago" : " pagos") + " · " + pgTot(tot, usd);
-  const secs = pgSecciones(lista, montoDe, !!PG.d.puedeTodo || lista.some(p => p.tipo === "personal"), PG.tipo)
-    .filter(s => s.n || (quiere === "pendiente" && !PG.sit && !toks.length && !conCols));
+  const secs = pgSecciones(lista, montoDe, !!PG.d.puedeTodo || lista.some(p => p.tipo === "personal"), PG.tipo, conSueldos)
+    .filter(s => s.n || (quiere === "pendiente" && !PG.sit && !toks.length && !conCols && (lista.length || s.k === "sueldos")));
   // V.0.12.85: lo que se ve es lo que se baja a Excel o PDF.
   PG.grupos = secs.flatMap(s => s.grupos.map(g => ({ l: g.l, tot: g.tot, usd: g.usd, cuantos: cuantos(g.l.length, g.tot, g.usd),
-    n: s.k === "gasto" ? "Gastos · " + g.n : s.k === "personal" ? "Gastos personales · " + g.n : "Pagos a proveedores" })));
-  tb.innerHTML = secs.map(s => {
-    const q = PG_SEC[s.k], de = ' data-sec="' + s.k + '"';
+    n: s.k === "sueldos" ? "Sueldos" : s.k === "gasto" ? "Gastos · " + g.n : s.k === "personal" ? "Gastos personales · " + g.n : "Pagos a proveedores" })));
+  const sem = suc === "tsl";
+  tb.innerHTML = (vacia ? [vacia] : []).concat(secs.map(s => {
+    const sue = s.k === "sueldos", de = ' data-sec="' + s.k + '"';
+    const q = !sue ? PG_SEC[s.k] : { n: PG_SEC.sueldos.n, d: sem ? "se pagan todos los sábados" : "mensuales, con recibo: se pagan del 1 al 10",
+      nada:"No hay sueldos para pagar. En <b>Personas y montos</b> poné a cada uno con lo que cobra " + (sem ? "por semana: queda agendado y te avisa todos los sábados." : "por mes: queda agendado y te avisa del 1 al 10.") };
     return '<tr class="pg-sec"' + de + '><td colspan="8"><div class="pg-sec-h"><b>' + q.n + '</b><small>' + q.d + '</small>' +
-        '<button class="b3" type="button" data-pg-mas="' + s.k + '">+ ' + q.mas + '</button>' +
-        (s.k === "gasto" && puede("cuentas") ? '<button class="b3" type="button" data-pg-sueldos="|">Sueldos</button>' : '') +
+        (!sue ? '<button class="b3" type="button" data-pg-mas="' + s.k + '">+ ' + q.mas + '</button>'
+          : conSueldos ? '<button class="b3" type="button" data-pg-su="gente">Personas y montos</button><button class="b3" type="button" data-pg-su="mes">Ver el mes</button>' : '') +
         '<span class="pg-sec-t">' + (s.n ? cuantos(s.n, s.tot, s.usd) : "") + '</span></div></td></tr>' +
-      (s.n ? s.grupos.map(g => (s.k !== "pago-proveedor" ? '<tr class="pg-grupo pg-sec-f"' + de + '><td colspan="8"><b>' + txt(g.n) + '</b><span>' + cuantos(g.l.length, g.tot, g.usd) + '</span></td></tr>' : '') +
+      (s.n ? s.grupos.map(g => (s.k !== "pago-proveedor" && !sue ? '<tr class="pg-grupo pg-sec-f"' + de + '><td colspan="8"><b>' + txt(g.n) + '</b><span>' + cuantos(g.l.length, g.tot, g.usd) + '</span></td></tr>' : '') +
         g.l.map(fila).join("")).join("") : '<tr class="pg-sec-v"' + de + '><td colspan="8">' + q.nada + '</td></tr>');
-  }).join('<tr class="pg-sep"><td colspan="8"></td></tr>');
+  })).join('<tr class="pg-sep"><td colspan="8"></td></tr>');
 }
 
 /* V.0.12.85 (Damián: "que la agenda de pago de proveedores y de todo de gastos
@@ -26135,7 +26249,7 @@ function abrirDestinosPg(rubroIni){
     if(ed){ poner(lista()[+ed.dataset.pgdEd]); return; }
     if(qui){
       const d = lista()[+qui.dataset.pgdQui];
-      if(!d || !confirm("¿Quitar a " + d.nombre + " de la lista?\\n\\nLos pagos ya agendados o pagados quedan como están.")) return;
+      if(!d || !(await preguntar("Quitar de la lista", "¿Quitar a " + d.nombre + " de la lista?\\n\\nLos pagos ya agendados o pagados quedan como están.", "Quitar"))) return;
       qui.disabled = true;
       if(await mandar(d, null, d.nombre + " ya no está en la lista.") && edita && pgMismoNom(edita.nombre, d.nombre)) poner(null); else pintar();
       return;
@@ -27086,8 +27200,10 @@ function anularSemanaPg(p){
 }
 async function anularPg(p){
   if(p.semana && p.repetir){ anularSemanaPg(p); return; }
-  if(p.repetir && !confirm("Este pago se repite todos los meses. Si lo eliminás, NO se agenda el del mes que viene (se corta). Para saltear solo este mes, mejor cambiale la fecha. ¿Lo elimino igual?")) return;
-  const motivo = (prompt("¿Por qué se elimina este pago? (sale de la agenda y no se paga; queda anotado en Lo eliminado)\\n\\n" + p.proveedor + " · " + pgPl(p)) || "").trim();
+  const motivo = await pedirMotivo("Eliminar el pago", p.proveedor + (p.concepto ? " · " + p.concepto : "") + (p.cuotas > 1 ? " · cuota " + p.cuota + "/" + p.cuotas : "") +
+    "\\nVence el " + pgDia(p.vence) + " · " + pgPl(p) + "\\n\\nSale de la agenda y no se paga. El motivo queda anotado en Lo eliminado." +
+    (p.repetir ? "\\n\\nOJO: se repite todos los meses. Si lo eliminás, el del mes que viene tampoco se agenda. Para saltear solo este mes, mejor cambiale la fecha." : ""),
+    "Eliminar", ["Cargado por error", "Está repetido", "Ya se pagó", "No se paga más"]);
   if(!motivo) return;
   const r = await pedirJson("POST", PG_URL, { accion:"anular", yo: soyYo(), id: p.id, version: p.version, motivo });
   if(r.error){ toast("No se eliminó: " + r.error); return; }
@@ -27145,8 +27261,8 @@ function abrirCorregirPg(p){
   setTimeout(() => { $("pgkMonto").focus(); $("pgkMonto").select(); }, 30);
 }
 async function deshacerPg(p){
-  const motivo = (prompt("¿Por qué se deshace el pago? Vuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula.\\n\\n" +
-    p.proveedor + " · " + pgPl(p, p.montoPagado)) || "").trim();
+  const motivo = await pedirMotivo("Deshacer el pago", p.proveedor + " · " + pgPl(p, p.montoPagado) +
+    "\\n\\nVuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula.", "Deshacer el pago", ["Se marcó por error", "El monto está mal", "Se pagó de otra cuenta"]);
   if(!motivo) return;
   const r = await pedirJson("POST", PG_URL, { accion:"deshacer", yo: soyYo(), id: p.id, version: p.version, motivo });
   if(r.error){ toast("No se deshizo: " + r.error); return; }
@@ -27322,7 +27438,7 @@ async function pushTocar(e, c){
       return;
     }
     if(q === "apagar"){
-      if(!confirm("¿Apago los avisos en este celular? Deja de recibir " + pushTodos(c) + ". Se puede volver a prender cuando quieras.")) return;
+      if(!(await preguntar("Apagar los avisos", "¿Apago los avisos en este celular? Deja de recibir " + pushTodos(c) + ". Se puede volver a prender cuando quieras.", "Apagar"))) return;
       const r = await pedirJson("POST", c.url, { accion:"push-apagar", yo: soyYo(), endpoint: sub.endpoint });
       if(r.error){ toast("No se apagaron: " + r.error); return; }
       try{ await sub.unsubscribe(); }catch(e2){}
@@ -27362,8 +27478,8 @@ document.getElementById("pgAvisarGen").addEventListener("change", async e => {
   const n = +e.target.value, antes = pgAvisarGen();
   if(n === antes) return;
   const otros = ((PG.d && PG.d.pagos) || []).filter(p => p.estado === "pendiente" && p.avisar !== n).length;
-  const aplicar = otros > 0 && confirm("Desde ahora los pagos nuevos avisan: " + pgAvisarTxt(n).toLowerCase() + "." +
-    " ¿Lo pongo también en los " + otros + " pagos que ya están agendados? (Aceptar = sí, en todos. Cancelar = solo en los nuevos.)");
+  const aplicar = otros > 0 && (await preguntar("Pagos ya agendados", "Desde ahora los pagos nuevos avisan: " + pgAvisarTxt(n).toLowerCase() + "." +
+    " ¿Lo pongo también en los " + otros + " pagos que ya están agendados?", "También en esos", "Solo en los nuevos"));
   e.target.disabled = true;
   const r = await pedirJson("POST", PG_URL, { accion:"avisar-general", yo: soyYo(), dias: n, aplicar });
   e.target.disabled = false;
@@ -27385,7 +27501,8 @@ document.getElementById("pgTiles").addEventListener("keydown", e => {
 });
 document.getElementById("tbPg").addEventListener("click", e => {
   const mas = e.target.closest("[data-pg-mas]"); if(mas){ abrirFormPg(null, mas.dataset.pgMas); return; }
-  const su = e.target.closest("[data-pg-sueldos]"); if(su){ const q = su.dataset.pgSueldos.split("|"); irSueldos(q[0], q[1]); return; }
+  const su = e.target.closest("[data-pg-sueldos]"); if(su){ const q = su.dataset.pgSueldos.split("|"); irSueldos(q[0], q[1], su.dataset.pgPagar1 != null); return; }
+  const sb = e.target.closest("[data-pg-su]"); if(sb){ if(sb.dataset.pgSu === "mes") abrirMesSu(sucDeTrabajo()); else suListo(sucDeTrabajo()).then(ok => { if(ok) abrirPersonasSu(); }); return; }
   const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-corr],[data-pg-fact]"); if(!b || !PG.d) return;
   const id = b.dataset.pgPagar || b.dataset.pgCorr || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
   const p = (PG.d.pagos || []).find(x => x.id === id); if(!p) return;
@@ -27413,10 +27530,9 @@ const suCuentaN = id => { const c = ((SU.d && SU.d.cuentas) || []).find(x => x.i
 /** Vencido, el que toca ahora (el viernes y el sábado, o del 1 al 10), o más adelante. */
 const suSit = v => { const f = pgDiasEntre(SU.d.hoy, v); return f < 0 ? "tarde" : f <= (suSemanal() ? 1 : 9) ? "toca" : "falta"; };
 
+/** Trae los sueldos de ese mes y, si está abierta la ventana del mes, la pinta. */
 async function pintarSueldos(suc, mes){
-  const card = document.getElementById("suCard"); if(!card) return;
-  card.hidden = !puede("cuentas");
-  if(card.hidden) return;
+  if(!puede("cuentas")) return;
   const quiere = suc || sucDeTrabajo() || SUCURSALES[0].id;
   if(quiere !== SU.suc){ SU.suc = quiere; SU.mes = ""; SU.d = null; }
   if(mes) SU.mes = mes;
@@ -27435,7 +27551,7 @@ function suCelda(f, c, i){
   return '<td class="r"><button class="su-c ' + s + '" type="button" data-su-c="' + atrib(c.id) + '" title="Tocá para pagarlo, cambiar el monto o ver el detalle"><span>' + fmt2(c.monto) + '</span><small>' + que + '</small></button></td>';
 }
 function suPintar(){
-  const caja = document.getElementById("suCuerpo"), sem = suSemanal();
+  const caja = document.getElementById("suCuerpo"), sem = suSemanal(); if(!caja) return;
   document.getElementById("suSub").textContent = nomSuc(SU.suc) + (sem ? " · se pagan todos los sábados" : " · mensuales, con recibo: se pagan del 1 al 10");
   document.getElementById("suPers").disabled = !SU.d;
   if(!SU.d){ caja.innerHTML = '<p class="vacio">' + (SU.error ? txt(SU.error) : "Cargando los sueldos…") + '</p>'; return; }
@@ -27524,11 +27640,11 @@ function abrirSueldo(id){
     const es = q => e.target.closest(q);
     if(es("[data-su-ya]")){ const m = monto(); if(m){ fondo.remove(); abrirPagarSueldos(x.vence, c.id, m); } }
     else if(es("[data-su-monto]")){ const m = monto(); if(m && await suGuardar(fondo, Object.assign({ accion:"monto", monto: m }, mid), "Guardado: solo " + una + ".")) fondo.remove(); }
-    else if(es("[data-su-nopaga]")){ if(confirm(x.f.nombre + ": ¿no se le paga " + una + "? No suma en el total ni avisa. Se puede volver atrás.") && await suGuardar(fondo, Object.assign({ accion:"no-paga" }, mid), "Listo: no se paga " + una + ".")) fondo.remove(); }
+    else if(es("[data-su-nopaga]")){ if((await preguntar("No se le paga", x.f.nombre + ": ¿no se le paga " + una + "? No suma en el total ni avisa. Se puede volver atrás.", "No se le paga")) && await suGuardar(fondo, Object.assign({ accion:"no-paga" }, mid), "Listo: no se paga " + una + ".")) fondo.remove(); }
     else if(es("[data-su-si]")){ if(await suGuardar(fondo, Object.assign({ accion:"si-paga" }, mid), "Volvió a pendiente.")) fondo.remove(); }
-    else if(es("[data-su-rec]")){ if(!c.recibo || confirm("Ya tiene un recibo guardado. ¿Lo cambio por el nuevo?")) $("#suUnoR").click(); }
+    else if(es("[data-su-rec]")){ if(!c.recibo || (await preguntar("Cambiar el recibo", "Ya tiene un recibo guardado. ¿Lo cambio por el nuevo?", "Cambiarlo"))) $("#suUnoR").click(); }
     else if(es("[data-su-desh]")){
-      const motivo = (prompt("¿Por qué se deshace el pago? Vuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula.") || "").trim();
+      const motivo = await pedirMotivo("Deshacer el pago", "Vuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula.", "Deshacer el pago", ["Se marcó por error", "El monto está mal", "Se pagó de otra cuenta"]);
       if(motivo && await suGuardar(fondo, Object.assign({ accion:"deshacer", motivo }, mid), "Listo: volvió a pendiente.", true)) fondo.remove();
     }
   });
@@ -27650,16 +27766,28 @@ function abrirSacarSu(x, listo){
     if(await suGuardar(fondo, { accion:"sacar", id: x.id, hasta: fondo.querySelector("#suHas").value || null }, x.nombre + ": listo.")){ fondo.remove(); listo(); }
   });
 }
-document.getElementById("suPers").addEventListener("click", abrirPersonasSu);
-document.getElementById("suCuerpo").addEventListener("click", e => {
-  const m = e.target.closest("[data-su-mes]"), c = e.target.closest("[data-su-c]"), p = e.target.closest("[data-su-pagar]");
-  if(m) pintarSueldos(SU.suc, m.dataset.suMes); else if(c) abrirSueldo(c.dataset.suC); else if(p) abrirPagarSueldos(p.dataset.suPagar);
-});
-/** Desde la agenda: a los sueldos de esa razón social y ese mes. */
-function irSueldos(suc, vence){
-  if(VISTA_ABIERTA !== "cuentas") abrirVista("cuentas");
-  const s = suc || sucDeTrabajo();
-  pintarSueldos(s, vence ? (s === "tsl" ? vence.slice(0, 7) : suMover(vence.slice(0, 7), -1)) : "").then(() => document.getElementById("suCard").scrollIntoView({ behavior:"smooth", block:"start" }));
+/** Los sueldos de esa razón social, traídos: false (y dice por qué) si no se pudo. */
+async function suListo(suc, mes){
+  await pintarSueldos(suc, mes);
+  if(SU.d && !SU.error) return true;
+  toast(SU.error || "No pude leer los sueldos: probá de nuevo."); return false;
+}
+/* V.0.12.173: la planilla del mes (cada persona y cada sábado), en su ventana. */
+function abrirMesSu(suc, mes){
+  const fondo = suVentana("suMes", "Sueldos", 980, '<p class="envio-n" id="suSub"></p><div id="suCuerpo"></div>' +
+    '<div class="envio-acc"><button class="b2" type="button" id="suPers">Personas y montos</button><button class="b3" type="button" data-su-no>Cerrar</button></div>');
+  fondo.addEventListener("click", e => {
+    const m = e.target.closest("[data-su-mes]"), c = e.target.closest("[data-su-c]"), p = e.target.closest("[data-su-pagar]");
+    if(m) pintarSueldos(SU.suc, m.dataset.suMes); else if(c) abrirSueldo(c.dataset.suC); else if(p) abrirPagarSueldos(p.dataset.suPagar);
+    else if(e.target.closest("#suPers")) abrirPersonasSu();
+  });
+  fondo.querySelector(".x").focus();
+  return pintarSueldos(suc, mes);
+}
+/** Desde un renglón de la agenda: pagar los de ese día, o ver cada uno. */
+async function irSueldos(suc, vence, pagar){
+  const s = suc || sucDeTrabajo(), mes = vence ? (s === "tsl" ? vence.slice(0, 7) : suMover(vence.slice(0, 7), -1)) : "";
+  if(!pagar) abrirMesSu(s, mes); else if(await suListo(s, mes)) abrirPagarSueldos(vence);
 }
 
 // Al entrar (cuando ya arrancó la página) y cada 15 minutos.
@@ -27937,8 +28065,8 @@ function avisoAcopioElim(d){
 /* ---- pasar a acopio y el retiro */
 async function pasarAAcopio(d, boton){
   const no = porQueNoAcopio(d); if(no){ toast(no); return; }
-  if(!confirm("¿Pasar " + nombreDoc(d) + " " + numeroCorto(d) + " de " + d.cliente + " a acopio?\\n\\n" +
-    "La mercadería ya salió del stock con la venta: queda anotada para que la retire después, de a partes si quiere, cada vez con su remito para firmar.")) return;
+  if(!(await preguntar("Pasar a acopio", "¿Pasar " + nombreDoc(d) + " " + numeroCorto(d) + " de " + d.cliente + " a acopio?\\n\\n" +
+    "La mercadería ya salió del stock con la venta: queda anotada para que la retire después, de a partes si quiere, cada vez con su remito para firmar.", "Pasar a acopio"))) return;
   if(boton) boton.disabled = true;
   const r = await pedirJson("POST", ACOPIO_URL, { accion:"pasar", yo: soyYo(), documentoId: d.id });
   if(boton) boton.disabled = false;
@@ -28053,8 +28181,8 @@ function abrirRetiro(a, alCobrar){
 }
 async function deshacerRetiroAc(a, ult, boton, fin){
   if(!ult) return;
-  if(!confirm("¿Deshago el retiro " + ult.n + " del acopio " + a.numero + " (" + (ult.renglones || []).map(y => cantTxt(y.cant) + " × " + y.cod).join(", ") + ")?\\n\\n" +
-    "Vuelve a quedar para retirar. El remito de ese retiro queda marcado como deshecho.")) return;
+  if(!(await preguntar("Deshacer el retiro", "¿Deshago el retiro " + ult.n + " del acopio " + a.numero + " (" + (ult.renglones || []).map(y => cantTxt(y.cant) + " × " + y.cod).join(", ") + ")?\\n\\n" +
+    "Vuelve a quedar para retirar. El remito de ese retiro queda marcado como deshecho.", "Deshacer"))) return;
   boton.disabled = true;
   const d = await pedirJson("POST", ACOPIO_URL, { accion:"deshacer", yo: soyYo(), id: a.id });
   if(document.body.contains(boton)) boton.disabled = false;
@@ -28199,7 +28327,7 @@ function abrirCargaAcopio(){
     const rs = ren.filter(r => r.cant > 0);
     if(!rs.length){ toast("Cargá al menos un artículo con cantidad."); q.focus(); return; }
     const dep = $("acDep").value, descontar = $("acDesc").checked;
-    if(descontar && !confirm("Va a bajar el stock de " + DEPOSITOS[dep] + " en lo que cargaste. ¿Seguro que esa venta no bajó el stock en GBP ni en Punto?")) return;
+    if(descontar && !(await preguntar("Bajar el stock", "Va a bajar el stock de " + DEPOSITOS[dep] + " en lo que cargaste. ¿Seguro que esa venta no bajó el stock en GBP ni en Punto?", "Bajar el stock"))) return;
     const cl = CLIENTES.find(y => y && y.n && plano(y.n) === plano(cliente));
     ok.disabled = true;
     const d = await pedirJson("POST", ACOPIO_URL, { accion:"cargar", yo: soyYo(), idLocal, sucursal: sucDeCaja(), dep,
@@ -28554,8 +28682,8 @@ function tfVentana(id, titulo, cuerpo, cuidar){
   f.innerHTML = '<div class="envio-caja" style="width:min(760px,100%)" role="dialog" aria-label="' + atrib(titulo) + '">' +
     '<div class="envio-h"><h3>' + txt(titulo) + '</h3><button class="x" type="button" data-tf-no aria-label="cerrar">×</button></div>' + cuerpo + '</div>';
   document.body.appendChild(f);
-  const v = { f, guardando:false, escribio:false, $: s => f.querySelector(s), fin: () => { if(!v.guardando && v.puedeIrse()) f.remove(); },
-    puedeIrse: () => !v.escribio || confirm("Lo que escribiste acá no se guardó. ¿Salir igual?") };
+  const v = { f, guardando:false, escribio:false, $: s => f.querySelector(s), fin: async () => { if(v.guardando || (v.escribio && !(await v.puedeIrse()))) return; f.remove(); },
+    puedeIrse: async () => !v.escribio || await preguntar("Salir sin guardar", "Lo que escribiste acá no se guardó. ¿Salir igual?", "Salir sin guardar", "Seguir acá") };
   if(cuidar) f.addEventListener("input", () => { v.escribio = true; });
   f.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); v.fin(); } });
   f.addEventListener("click", e => { if(e.target === f || e.target.closest("[data-tf-no]")) v.fin(); });
@@ -28668,7 +28796,7 @@ function tfArmar(){
     if(v.guardando) return;
     const h = e.target.closest("[data-tf-hit]"); if(h){ sumar(hits[+h.dataset.tfHit]); return; }
     const x = e.target.closest("[data-tf-x]"); if(x){ ed.ren.splice(+x.closest("[data-tf-i]").dataset.tfI, 1); guardar(); pintar(); return; }
-    if(e.target.closest("#tfVaciar")){ if(confirm("¿Saco todo lo cargado en este envío?")){ ed = nuevo(); guardar(); poner(); q.focus(); } return; }
+    if(e.target.closest("#tfVaciar")){ if((await preguntar("Vaciar el envío", "¿Saco todo lo cargado en este envío?", "Vaciar"))){ ed = nuevo(); guardar(); poner(); q.focus(); } return; }
     const ok = e.target.closest("#tfOk"); if(!ok) return;
     if(!ed.ren.length){ toast("Cargá al menos un artículo."); q.focus(); return; }
     for(let i = 0; i < ed.ren.length; i++){
@@ -28744,17 +28872,17 @@ function tfVer(x, modo, aviso){
   v.f.addEventListener("click", async e => {
     if(v.guardando) return;
     const t = e.target, r = t.closest("[data-tf-remito]"); if(r){ tfPdf(x, r); return; }
-    if(t.closest("[data-tf-volver]")){ if(v.puedeIrse()) tfVer(x); return; }
+    if(t.closest("[data-tf-volver]")){ if(await v.puedeIrse()) tfVer(x); return; }
     if(t.closest("[data-tf-distinto]")){ tfVer(x, "distinto"); return; }
     if(t.closest("[data-tf-anular]")){ tfAnular(x); return; }
-    const rs = t.closest("[data-tf-res]"); if(rs){ if(v.puedeIrse()) tfVer(x, +rs.dataset.tfRes); return; }
+    const rs = t.closest("[data-tf-res]"); if(rs){ if(await v.puedeIrse()) tfVer(x, +rs.dataset.tfRes); return; }
     const todo = t.closest("[data-tf-todo]"); if(todo){ await llego(todo, { todo:true }); return; }
     const lok = t.closest("#tfLOk");
     if(lok){
       const inps = [...v.f.querySelectorAll("[data-tf-l]")], p = tfLlegada(x.renglones, inps.map(i => i.value));
       if(p.error){ toast(p.error); inps[p.i].focus(); inps[p.i].select(); return; }
       const faltan = p.llego.filter(y => y.cant < x.renglones[y.i].cant - 0.0005).map(y => cantTxt(tfR3(x.renglones[y.i].cant - y.cant)) + " × " + String(x.renglones[y.i].tit || x.renglones[y.i].cod).slice(0, 50));
-      if(faltan.length && !confirm("Queda anotado que falta:\\n\\n" + faltan.slice(0, 12).join("\\n") + (faltan.length > 12 ? "\\ny " + (faltan.length - 12) + " más" : "") + "\\n\\n¿Guardo lo que llegó?")) return;
+      if(faltan.length && !(await preguntar("Falta mercadería", "Queda anotado que falta:\\n\\n" + faltan.slice(0, 12).join("\\n") + (faltan.length > 12 ? "\\ny " + (faltan.length - 12) + " más" : "") + "\\n\\n¿Guardo lo que llegó?", "Guardar lo que llegó"))) return;
       await llego(lok, { llego: p.llego });
       return;
     }
@@ -29100,9 +29228,9 @@ function emVentana(o){
   const v = { fondo, $: s => fondo.querySelector(s), ok: fondo.querySelector("[data-em-ok]"),
     error(t){ const e = fondo.querySelector(".em-err"); e.textContent = t || ""; e.hidden = !t; if(t) e.scrollIntoView({ block:"nearest" }); },
     cerrar(){ fondo.remove(); try{ if(vuelve && vuelve.isConnected) vuelve.focus(); }catch(e){} } };
-  const salir = () => {
+  const salir = async () => {
     if(guardando) return;
-    if(o.cuida && tocado && !confirm("¿Cerrar sin guardar? Se pierde lo que cargaste.")) return;
+    if(o.cuida && tocado && !(await preguntar("Cerrar sin guardar", "¿Cerrar sin guardar? Se pierde lo que cargaste.", "Cerrar sin guardar", "Seguir acá"))) return;
     v.cerrar();
     if(o.alSalir) o.alSalir();
   };
@@ -29168,7 +29296,7 @@ function abrirNovedadEm(e, tipo){
         justificada: val.justificada, sancion: val.sancion, dias: val.dias, nota: val.nota, archivo };
       let r = await pedirJson("POST", EM_URL, c);
       if(r.aviso){
-        if(!confirm(r.aviso + " ¿La anoto igual?")) return "No se anotó. " + r.aviso;
+        if(!(await preguntar("Revisá antes de anotar", r.aviso + " ¿La anoto igual?", "Anotarla igual"))) return "No se anotó. " + r.aviso;
         r = await pedirJson("POST", EM_URL, Object.assign(c, { confirmar:true }));
       }
       if(r.error) return r.error;
@@ -29362,7 +29490,7 @@ document.getElementById("v-empleados").addEventListener("click", async ev => {
     texto: "<b>" + txt(e.nombre) + "</b> sale de la lista y de los cumpleaños. La ficha queda guardada con toda su historia, y se puede reincorporar." +
       (e.usuario ? " Su usuario de Punto sigue entrando: si corresponde, desactivalo en Usuarios." : "") });
   else if("emReinc" in k){
-    if(!confirm("¿Reincorporar a " + e.nombre + "? Vuelve a la lista con toda su historia.")) return;
+    if(!(await preguntar("Reincorporar", "¿Reincorporar a " + e.nombre + "? Vuelve a la lista con toda su historia.", "Reincorporar"))) return;
     b.disabled = true;
     const r = await pedirJson("POST", EM_URL, { accion:"volver", yo: soyYo(), id:e.id, version:e.version });
     b.disabled = false;
@@ -30886,12 +31014,13 @@ async function cbAnular(id){
   // Lo que tiene a favor ahí antes de anular (la ventana lo trajo recién).
   const sv = ((CB.d && CB.d.saldos) || []).find(x => x.sucursal === c.sucursal && x.clienteId === c.clienteId);
   const af = { aFavor: sv && c.clienteId ? sv.aFavor : 0, n: sucDe(c.sucursal).n };
-  const motivo = (prompt(cbPreguntaAnular(c, af)) || "").trim();
+  const motivo = await pedirMotivo(c.tipo === "a-cuenta" ? "Anular el pago a cuenta" : c.tipo === "devolucion" ? "Anular la devolución" : "Anular la cobranza",
+    cbPreguntaAnular(c, af), "Anular", ["Cargado por error", "Está repetido", "El monto está mal"]);
   if(!motivo) return;
   let r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo });
   // V.0.12.10: un pago a cuenta que ya no está entero a favor: cuánto pasa a deber.
   if(r.aviso){
-    if(!confirm(r.aviso + "\\n\\n¿Lo anulo igual?")) return;
+    if(!(await preguntar("Revisá antes de anular", r.aviso + "\\n\\n¿Lo anulo igual?", "Anular igual"))) return;
     r = await pedirJson("POST", CB_URL, { accion:"anular", yo: soyYo(), id, motivo, confirmado: true });
   }
   if(r.error){ toast("No se anuló: " + r.error); return; }
@@ -31395,8 +31524,8 @@ document.getElementById("usdBarra").addEventListener("click", async e => {
   const b = e.target.closest("[data-usd-todos]"); if(!b) return;
   const tipo = b.dataset.usdTodos, cods = JSON.parse(document.getElementById("usdBarra").dataset.cods || "[]");
   if(!cods.length) return;
-  if(cods.length > 1 && !confirm("¿Pasar " + cods.length + " artículos al dólar " + DOL_TIPO_TXT[tipo] + " (compra del día)? Sus precios en pesos se recalculan con ese dólar." +
-    "\\nLos que tienen un dólar fijo lo siguen usando.")) return;
+  if(cods.length > 1 && !(await preguntar("Cambiar de dólar", "¿Pasar " + cods.length + " artículos al dólar " + DOL_TIPO_TXT[tipo] + " (compra del día)? Sus precios en pesos se recalculan con ese dólar." +
+    "\\nLos que tienen un dólar fijo lo siguen usando.", "Cambiar"))) return;
   b.disabled = true;
   if(await cambiarDolarArts(cods, tipo, false)) toast(cods.length + (cods.length === 1 ? " artículo toma" : " artículos toman") + " el dólar " + DOL_TIPO_TXT[tipo] + ".");
   b.disabled = false;

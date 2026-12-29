@@ -12,6 +12,7 @@ import {
   sacarLogo,
   subirLogo,
 } from "@/app/admin/marcas/actions";
+import { preguntar } from "@/components/admin/ventana";
 
 type Fila = {
   id: string;
@@ -107,10 +108,10 @@ export function MarcasAdmin({ marcas }: { marcas: Fila[] }) {
     });
   }
 
-  function sinLogo(f: Fila) {
+  async function sinLogo(f: Fila) {
     setError(null);
     setOk(null);
-    if (!confirm(`¿Sacar el logo de ${f.name}?`)) return;
+    if (!(await preguntar("Sacar el logo", `¿Sacar el logo de ${f.name}?`, "Sacarlo"))) return;
     iniciar(async () => {
       const r = await sacarLogo(f.id);
       if (r.error) setError(r.error);
@@ -118,15 +119,17 @@ export function MarcasAdmin({ marcas }: { marcas: Fila[] }) {
     });
   }
 
-  function borrar(f: Fila) {
+  async function borrar(f: Fila) {
     setError(null);
     setOk(null);
     if (
-      !confirm(
+      !(await preguntar(
+        "Borrar la marca",
         f.editable
           ? `¿Borrar la marca "${f.name}" del listado?`
           : `¿Sacar "${f.name}" del listado? Si algún día la necesitás, agregala de nuevo con el mismo nombre y vuelve con su logo.`,
-      )
+        "Borrar",
+      ))
     )
       return;
     iniciar(async () => {

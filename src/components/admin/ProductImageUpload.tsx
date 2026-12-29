@@ -37,6 +37,7 @@ import {
 import { mejorarFoto, type ProgresoMejora } from "@/lib/mejorar-foto";
 import { esPorVersionNueva, recargar, sePuedeRecargar } from "@/lib/desfasaje";
 import { anotarErrorDePantalla } from "@/lib/errores-de-pantalla";
+import { preguntar } from "@/components/admin/ventana";
 
 type Img = { id: string; position: number };
 
@@ -437,7 +438,7 @@ export function ProductImageUpload({
     setLink("");
   }
 
-  function onTraerDeFV(aunqueSeaDeOtraTerminacion = false, reemplazar = false) {
+  async function onTraerDeFV(aunqueSeaDeOtraTerminacion = false, reemplazar = false) {
     if (!marcaConWeb) {
       setFv({
         ok: false,
@@ -447,9 +448,11 @@ export function ProductImageUpload({
     }
     if (
       reemplazar &&
-      !window.confirm(
+      !(await preguntar(
+        "Buscar las fotos de nuevo",
         `Se busca de nuevo en la web de ${fabricante} con el código completo. Si encuentra el producto exacto, se sacan las ${images.length} fotos que tiene ahora y se ponen las de ahí, y la descripción va al cuadro para revisar. Si no lo encuentra, no se toca nada. ¿Seguimos?`,
-      )
+        "Buscar de nuevo",
+      ))
     )
       return;
     enSegundoPlano(async () => {

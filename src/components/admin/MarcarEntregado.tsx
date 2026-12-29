@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { updateOrderStatus } from "@/app/admin/pedidos/actions";
+import { preguntar } from "@/components/admin/ventana";
 
 // Marca el pedido como entregado desde el listado, sin tener que entrar.
 //
@@ -33,8 +34,8 @@ export function MarcarEntregado({
       type="button"
       disabled={pendiente}
       title={`Marcar el pedido de ${cliente} como entregado`}
-      onClick={() => {
-        if (!confirm(`¿Marcar como ENTREGADO el pedido de ${cliente}?`)) return;
+      onClick={async () => {
+        if (!(await preguntar("Marcar como entregado", `¿Ya se entregó el pedido de ${cliente}?`, "Marcar entregado"))) return;
         empezar(async () => {
           const r = await updateOrderStatus(orderId, "entregado");
           if (r?.error) setError(r.error);

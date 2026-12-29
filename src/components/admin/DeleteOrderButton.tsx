@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Loader2 } from "lucide-react";
 import { deleteOrder } from "@/app/admin/pedidos/actions";
+import { pedirTexto, preguntar } from "@/components/admin/ventana";
 
 export function DeleteOrderButton({
   orderId,
@@ -21,26 +22,27 @@ export function DeleteOrderButton({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  function onDelete() {
+  async function onDelete() {
     // Un pedido confirmado ya es una venta: borrarlo de un clic es muy
     // facil de hacer sin querer, asi que se pregunta dos veces.
     if (
-      !confirm(
-        `¿Eliminar el pedido #${orderNumber}? Esta acción no se puede deshacer.`,
-      )
+      !(await preguntar(
+        `Eliminar el pedido #${orderNumber}`,
+        "Esta acción no se puede deshacer." +
+          (facturado
+            ? "\n\nOJO: tiene una factura emitida en ARCA. Borrarlo del panel NO anula la factura: para eso hay que emitir una nota de crédito."
+            : ""),
+        "Eliminar",
+      ))
     )
       return;
 
-    if (facturado) {
-      alert(
-        "Este pedido tiene una factura emitida en ARCA. Borrarlo del panel NO anula la factura: para eso hay que emitir una nota de crédito.",
-      );
-    }
-
     if (confirmacionDoble) {
-      const escrito = prompt(
-        `Para confirmar que querés borrar el pedido #${orderNumber}, escribí el número: ${orderNumber}`,
-      );
+      const escrito = await pedirTexto("Última confirmación", `Para borrar el pedido #${orderNumber}, escribí el número: ${orderNumber}`, {
+        etiqueta: "Número del pedido",
+        ok: "Borrar el pedido",
+        max: 12,
+      });
       if (escrito === null) return;
       if (escrito.trim() !== String(orderNumber)) {
         setError("El número no coincide. No se borró nada.");

@@ -7,6 +7,7 @@ import {
   guardarAplicacionML,
 } from "@/app/admin/productos/mercadolibre/actions";
 import { CampoClave } from "@/components/admin/CampoClave";
+import { preguntar } from "@/components/admin/ventana";
 
 // Los tres pasos para conectar la cuenta de MercadoLibre de Sanitarios
 // Conesa: crear la aplicacion en MercadoLibre, cargar aca su numero y su
@@ -47,8 +48,8 @@ export function ConexionMercadoLibre({
     });
   }
 
-  function desconectar() {
-    if (!confirm("¿Desconectar MercadoLibre? Se deja de buscar ahí hasta que lo conectes de nuevo.")) return;
+  async function desconectar() {
+    if (!(await preguntar("Desconectar MercadoLibre", "Se deja de buscar ahí hasta que lo conectes de nuevo.", "Desconectar"))) return;
     iniciar(async () => {
       const r = await desconectarMercadoLibre();
       setMsg("error" in r ? { ok: false, texto: r.error } : { ok: true, texto: "Desconectado." });

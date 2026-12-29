@@ -30,6 +30,7 @@ import {
 } from "@/app/admin/productos/importar/actions";
 import type { ComboCalculado } from "@/lib/combos";
 import { formatPrice } from "@/lib/order";
+import { avisar } from "@/components/admin/ventana";
 
 export function ImportExcelFlow({ dctoContado }: { dctoContado: number }) {
   const [stage, setStage] = useState<"upload" | "preview" | "done">("upload");
@@ -83,7 +84,7 @@ export function ImportExcelFlow({ dctoContado }: { dctoContado: number }) {
       });
       const d = await r.json().catch(() => null);
       if (d && !d.error) setSync((x) => ({ cadaMin: x?.cadaMin ?? 15, activo: d.activo ?? x?.activo ?? true, ultimo: d.ultimo ?? x?.ultimo ?? null }));
-      else alert((d && d.error) || "No se pudo: probá de nuevo.");
+      else void avisar("No se pudo", (d && d.error) || "Probá de nuevo.");
     } finally {
       setSyncCorriendo(false);
     }

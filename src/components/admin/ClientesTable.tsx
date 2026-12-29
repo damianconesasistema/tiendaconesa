@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Search, Trash2, Mail, Phone } from "lucide-react";
 import { fechaHoraPedido, formatPrice } from "@/lib/order";
 import { borrarCliente } from "@/app/admin/clientes/actions";
+import { preguntar } from "@/components/admin/ventana";
 
 type Cliente = {
   id: string;
@@ -35,9 +36,9 @@ export function ClientesTable({ clientes, q }: { clientes: Cliente[]; q: string 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [input]);
 
-  function borrar(c: Cliente) {
+  async function borrar(c: Cliente) {
     setError(null);
-    if (!confirm(`¿Borrar a ${c.nombre}? No se puede deshacer.`)) return;
+    if (!(await preguntar("Borrar el cliente", `¿Borrar a ${c.nombre}? No se puede deshacer.`, "Borrar"))) return;
     iniciar(async () => {
       const r = await borrarCliente(c.id);
       if (r.error) setError(r.error);

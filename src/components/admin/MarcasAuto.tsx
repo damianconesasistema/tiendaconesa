@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Tags } from "lucide-react";
 import { asignarMarcasAuto } from "@/app/admin/productos/actions";
+import { preguntar } from "@/components/admin/ventana";
 
 // Lee el titulo de cada producto y le pone la marca. Por defecto solo toca lo
 // que esta sin marca, asi lo que se corrigio a mano no se pisa.
@@ -45,10 +46,12 @@ export function MarcasAuto() {
           <button
             type="button"
             disabled={pendiente}
-            onClick={() => {
+            onClick={async () => {
               if (
-                confirm(
+                await preguntar(
+                  "Etiquetar todos de nuevo",
                   "Vuelve a detectar la marca de TODOS los productos y pisa las que hayas puesto a mano. ¿Seguir?",
+                  "Etiquetar todos",
                 )
               )
                 etiquetar(true);

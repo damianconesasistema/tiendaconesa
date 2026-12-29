@@ -8,6 +8,7 @@ import { buscar, indexar } from "@/lib/buscar";
 import { esPorVersionNueva } from "@/lib/desfasaje";
 import type { Comparacion, PrecioAfuera } from "@/lib/comparador";
 import { agregarPrecioDeLink, compararPrecios, quitarPrecioDeLink } from "@/app/admin/comparador/actions";
+import { preguntar } from "@/components/admin/ventana";
 
 // La pantalla del comparador de precios. Ver src/lib/comparador.ts y
 // src/app/admin/comparador/page.tsx.
@@ -929,8 +930,8 @@ function Lista({
                 {r.manual && quitar && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`¿Saco el precio de ${r.tienda} del comparador?`)) void quitar(r.link);
+                    onClick={async () => {
+                      if (await preguntar("Sacar el precio", `¿Saco el precio de ${r.tienda} del comparador?`, "Sacarlo")) void quitar(r.link);
                     }}
                     title="Sacar este precio (lo agregaste con un link)"
                     className="ml-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-[var(--border)] align-middle text-[var(--muted)] hover:border-[var(--brand-red)] hover:text-[var(--brand-red)]"

@@ -13,6 +13,7 @@ import { redactarDescripcionIA } from "@/app/admin/productos/actions";
 import { subrubrosDe } from "@/lib/subrubros";
 import { alfabetico, OPCION_NUEVO, SIN_EXTRAS, todosLosRubros, type RubrosExtra } from "@/lib/rubros";
 import { useRubrosAMano } from "@/components/admin/useRubrosAMano";
+import { preguntar } from "@/components/admin/ventana";
 
 type Product = {
   itemId: string;
@@ -250,17 +251,20 @@ export function ProductForm({
   // izquierda): va al cuadro como la de "Buscar en la web", sin guardar. Si ya
   // habia texto escrito, se pregunta antes de pisarlo.
   useEffect(() => {
-    function recibir(e: Event) {
+    async function recibir(e: Event) {
       const d = (e as CustomEvent<{ itemId: string; texto: string }>).detail;
       if (!d || d.itemId !== product.itemId || !descRef.current) return;
       const actual = descRef.current.value.trim();
       if (
         actual &&
-        !window.confirm(
+        !(await preguntar(
+          "Reemplazar la descripción",
           "Este producto ya tiene descripción.\n\n¿La reemplazo por la del link? (Recién se guarda cuando apretás Guardar.)",
-        )
+          "Reemplazar",
+        ))
       )
         return;
+      if (!descRef.current) return;
       descRef.current.value = d.texto;
       guardarBorrador();
       setWebMsg({ ok: true, texto: "Descripción traída del link. Revisala y apretá Guardar." });
@@ -270,13 +274,14 @@ export function ProductForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product.itemId]);
 
-  function buscarEnLaWeb() {
+  async function buscarEnLaWeb() {
     const actual = descRef.current?.value.trim();
     if (actual) {
-      const ok = window.confirm(
+      const ok = await preguntar(
+        "Reemplazar la descripción",
         "Este producto ya tiene descripción.\n\n" +
-          "Si seguís, se reemplaza por la que encuentre en la web y lo que está escrito se pierde (recién cuando apretás Guardar).\n\n" +
-          "¿Reemplazar igual?",
+          "Si seguís, se reemplaza por la que encuentre en la web y lo que está escrito se pierde (recién cuando apretás Guardar).",
+        "Reemplazar igual",
       );
       if (!ok) return;
     }
@@ -336,14 +341,14 @@ export function ProductForm({
     });
   }
 
-  function escribirConIA() {
+  async function escribirConIA() {
     // Si ya hay texto escrito a mano, preguntamos antes de pisarlo.
     const actual = descRef.current?.value.trim();
     if (actual) {
-      const ok = window.confirm(
-        "Este producto ya tiene descripción.\n\n" +
-          "Si seguís, la IA la reemplaza por completo y lo que está escrito se pierde.\n\n" +
-          "¿Reemplazar igual?",
+      const ok = await preguntar(
+        "Reemplazar la descripción",
+        "Este producto ya tiene descripción.\n\nSi seguís, la IA la reemplaza por completo y lo que está escrito se pierde.",
+        "Reemplazar igual",
       );
       if (!ok) return;
     }

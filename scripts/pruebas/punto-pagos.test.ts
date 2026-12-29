@@ -526,6 +526,32 @@ test("V.0.12.152: la agenda va en tres partes: proveedores, gastos del negocio (
   assert.deepEqual(partes(l, (p) => p.monto, true, "personal").map((s) => s.k), ["personal"]);
 });
 
+// Damián, 29/12/2026: "esto entra en la agenda de pagos, porque debería estar
+// unificado" (la tarjeta de Sueldos) y "el aguinaldo sería aguinaldo y sueldo
+// sería otra aparte".
+test("V.0.12.173: los sueldos son una parte de la agenda, y el aguinaldo va aparte", () => {
+  const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
+  const m = /\/\* \[secpg:ini\] \*\/([\s\S]*?)\/\* \[secpg:fin\] \*\//.exec(fuente);
+  assert.ok(m, "falta el bloque [secpg]");
+  type Sec = { k: string; n: number; tot: number; grupos: { n: string }[] };
+  const partes = new Function("COLL_ES", `${m[1].replace(/\\\\/g, "\\")}; return pgSecciones;`)(new Intl.Collator("es")) as
+    (lista: unknown[], montoDe: (p: { monto: number }) => number, conPersonal: boolean, tipo: string, conSueldos?: boolean) => Sec[];
+  const monto = (p: { monto: number }) => p.monto;
+  const l = [
+    { tipo: "gasto", rubro: "Sueldos", sueldos: 3, monto: 900 }, { tipo: "gasto", rubro: "Sueldos", monto: 100 },
+    { tipo: "gasto", rubro: "Aguinaldo", monto: 50 }, { tipo: "gasto", rubro: "Luz", monto: 20 },
+  ];
+  const r = partes(l, monto, false, "", true);
+  assert.deepEqual(r.map((s) => [s.k, s.n, s.tot]), [["pago-proveedor", 0, 0], ["sueldos", 2, 1000], ["gasto", 2, 70]]);
+  assert.deepEqual(r[2].grupos.map((g) => g.n), ["Aguinaldo", "Luz"]);
+  assert.deepEqual(partes(l, monto, false, "sueldos", true).map((s) => s.k), ["sueldos"]);
+  // Sin nadie cargado, la parte está igual para el que la maneja; el resto no la ve.
+  assert.deepEqual(partes([], monto, false, "", true).map((s) => s.k), ["pago-proveedor", "sueldos", "gasto"]);
+  assert.deepEqual(partes([], monto, false, "").map((s) => s.k), ["pago-proveedor", "gasto"]);
+  // Una sola: la tarjeta suelta ya no está.
+  assert.ok(!fuente.includes('id="suCard"'));
+});
+
 test("V.0.12.158: los títulos de la agenda filtran (todos los eCheq) y ordenan", () => {
   const fuente = readFileSync(new URL("../../src/app/sistema/punto.ts", import.meta.url), "utf8");
   const m = /\/\* \[colpg:ini\] \*\/([\s\S]*?)\/\* \[colpg:fin\] \*\//.exec(fuente);

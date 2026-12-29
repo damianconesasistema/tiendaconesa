@@ -15,6 +15,7 @@ import {
 import { precioCuotas } from "@/lib/precios";
 import { formatPrice } from "@/lib/order";
 import { guardarCostosMp, marcarCostosRevisados } from "@/app/admin/mercadopago/actions";
+import { preguntar } from "@/components/admin/ventana";
 
 // La pantalla "Mercado Pago": los costos del mes y lo que le cobran al
 // cliente. Ver src/app/admin/mercadopago/actions.ts y src/lib/costos-mp.ts.
@@ -73,7 +74,7 @@ export function CostosMercadoPago({
   const dias = diasDesdeRevisados(revisados);
   const toca = tocaRevisarCostos(revisados);
 
-  function guardar() {
+  async function guardar() {
     setError(null);
     setOk(null);
     const subidas = [...nuevos.values()]
@@ -89,11 +90,13 @@ export function CostosMercadoPago({
     const sacados = [...hoy.keys()].filter((c) => !nuevos.has(c)).map((c) => `${c} cuotas: se deja de ofrecer`);
     const lista = [...subidas, ...sacados];
     if (
-      !confirm(
+      !(await preguntar(
+        "Cambiar las cuotas",
         `Esto cambia ya los precios en cuotas de la tienda${local ? ` (${local})` : ""}:\n\n${
           lista.length ? lista.join("\n") : "los recargos quedan igual"
         }\n\n¿Seguimos?`,
-      )
+        "Cambiar los precios",
+      ))
     )
       return;
     iniciar(async () => {

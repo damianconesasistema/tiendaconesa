@@ -15,6 +15,7 @@ import {
   addHistoricalPrice,
   deleteHistoryEntry,
 } from "@/app/admin/productos/actions";
+import { preguntar } from "@/components/admin/ventana";
 
 type Entry = {
   id: string;
@@ -98,8 +99,8 @@ export function PriceHistoryPanel({
     });
   }
 
-  function remove(entryId: string) {
-    if (!confirm("¿Eliminar esta entrada del historial?")) return;
+  async function remove(entryId: string) {
+    if (!(await preguntar("Eliminar del historial", "¿Eliminar esta entrada del historial?", "Eliminar"))) return;
     startTransition(async () => {
       await deleteHistoryEntry(entryId, itemId);
     });

@@ -188,6 +188,11 @@ export const PAGINA = String.raw`<!DOCTYPE html>
   .boton.rojo { background: var(--rojo); border-color: var(--rojo); color: #fff; }
   .boton.rojo:hover { background: #c82614; }
   .boton[disabled] { opacity: .5; cursor: default; }
+  #seguro { width: min(420px, calc(100% - 32px)); border: 0; border-radius: 16px; padding: 22px; color: var(--negro); font-family: var(--texto); }
+  #seguro::backdrop { background: rgba(0, 0, 0, .4); }
+  #seguro h2 { margin: 0; font-family: var(--display); font-size: 17px; font-weight: 800; text-transform: uppercase; }
+  #seguro p { margin: 10px 0 4px; font-size: 14px; line-height: 1.5; }
+  #seguro form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   #cambiados { color: var(--rojo); font-size: 13px; font-weight: 600; margin: 10px 0 0; display: none; }
   /* Muchos articulos */
   #archivo { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -486,6 +491,14 @@ export const PAGINA = String.raw`<!DOCTYPE html>
     <p id="cambiados">Ojo: estás usando porcentajes distintos a los del Excel.</p>
   </div>
 </main>
+<dialog id="seguro" aria-labelledby="seguro-t">
+  <h2 id="seguro-t">Empezar de nuevo</h2>
+  <p>Se borra lo que cargaste: precio, descuentos, combo y el Excel.</p>
+  <form method="dialog">
+    <button class="boton" value="no">Cancelar</button>
+    <button class="boton rojo" value="si" autofocus>Borrar y empezar de nuevo</button>
+  </form>
+</dialog>
 <footer>Sanitarios Conesa · las mismas cuentas que el Excel "Simulador de costo"</footer>
 
 <script>
@@ -1279,7 +1292,11 @@ export const PAGINA = String.raw`<!DOCTYPE html>
   });
 
   el("de-nuevo").addEventListener("click", function () {
-    if (!confirm("¿Borrar lo que cargaste (precio, descuentos, combo y el Excel) y empezar de nuevo?")) return;
+    el("seguro").returnValue = "";
+    el("seguro").showModal();
+  });
+  el("seguro").addEventListener("close", function () {
+    if (el("seguro").returnValue !== "si") return;
     try { localStorage.removeItem(CLAVE); } catch (e) { /* nada */ }
     borrarPlanillaGuardada(function () { location.reload(); });
   });

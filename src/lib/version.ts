@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.172";
+export const APP_VERSION = "V.0.12.173";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.173",
+    date: "2026-12-29",
+    changes: [
+      "Punto, el panel de la tienda y el simulador de costo: las preguntas, los motivos y los avisos salen en una ventana con el diseño del sistema, en vez del cuadro del navegador. Cada botón dice lo que hace (Eliminar, Reemplazar, Emitir igual…) y los motivos tienen los de siempre a mano (Cargado por error, Está repetido, Ya se pagó…).",
+      "Agenda de pagos: los sueldos son una parte más de la agenda, con su total, y se pagan desde ahí. La planilla de cada persona se abre con «Ver el mes» y ya no hay una tarjeta aparte. En el filtro se puede elegir «Solo sueldos».",
+    ],
+  },
   {
     version: "V.0.12.172",
     date: "2026-12-29",
