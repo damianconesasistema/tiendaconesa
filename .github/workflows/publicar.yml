@@ -67,6 +67,18 @@ jobs:
       - name: Lugar en el disco del servidor
         run: $SSH 'sudo bash -s' < /opt/conesa/deploy/limpiar-disco.sh || echo "    (no se pudo revisar el disco, seguimos)"
 
+      # 29/12/2026: en Google los respaldos no se borraban nunca y desde el
+      # 27/01/2027 se pagan. Quedan los de los ultimos 30 dias y el ultimo de
+      # cada mes anterior (ver deploy/limpiar-respaldos.sh). Ademas corre sola
+      # todos los dias (programar-respaldos.sh, abajo). Nunca frena.
+      - name: Respaldos viejos en Google
+        run: |
+          f=/usr/local/bin/conesa-limpiar-respaldos
+          $SSH "sudo tee $f.nuevo >/dev/null && sudo chmod 755 $f.nuevo && sudo mv -f $f.nuevo $f" \
+            < /opt/conesa/deploy/limpiar-respaldos.sh \
+            && $SSH "sudo $f" \
+            || echo "    (no se pudieron limpiar los respaldos viejos, seguimos)"
+
       # 15/12/2026: respaldos de la base dos veces por dia, a las 2 y a las 14
       # (ver deploy/programar-respaldos.sh). Si falla no frena la publicacion:
       # la copia fuera de Google avisa por mail si falta un respaldo.
@@ -91,17 +103,6 @@ jobs:
             if [ "$r" = nuevo ]; then echo "COPIA_PROBAR=1" >> "$GITHUB_ENV"; fi
           fi
           $SSH 'sudo bash -s' < /opt/conesa/deploy/programar-respaldos.sh || echo "    (no se pudieron programar los respaldos, seguimos)"
-
-      # 29/12/2026: en Google los respaldos no se borraban nunca y desde el
-      # 27/01/2027 se pagan. Quedan los de los ultimos 30 dias y el ultimo de
-      # cada mes anterior (ver deploy/limpiar-respaldos.sh). Nunca frena.
-      - name: Respaldos viejos en Google
-        run: |
-          f=/usr/local/bin/conesa-limpiar-respaldos
-          $SSH "sudo tee $f.nuevo >/dev/null && sudo chmod 755 $f.nuevo && sudo mv -f $f.nuevo $f" \
-            < /opt/conesa/deploy/limpiar-respaldos.sh \
-            && $SSH "sudo $f --probar" \
-            || echo "    (no se pudieron limpiar los respaldos viejos, seguimos)"
 
       # Sin cache de npm: el cache busca el package-lock DENTRO de la carpeta
       # del runner y el nuestro esta en /opt/conesa, que es a proposito (ver

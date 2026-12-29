@@ -18,9 +18,15 @@
 # Al final se mira que GitHub acepte el permiso, para que se vea en la
 # publicacion.
 #
+# 29/12/2026: una vez por dia, a las 5:30 hora argentina, se borran los
+# respaldos viejos del deposito de Google (conesa-limpiar-respaldos =
+# deploy/limpiar-respaldos.sh, que pone Publicar): quedan los del ultimo mes y
+# el ultimo de cada mes anterior. Va aparte: si falta, los respaldos se
+# programan igual.
+#
 # Si ya esta igual, no toca nada. Si algo falla, avisa y sale con error.
-# CONESA_BIN y CONESA_CRON son para las pruebas
-# (scripts/pruebas/pedir-copia-afuera.test.ts).
+# CONESA_BIN, CONESA_CRON y CONESA_CRON_LIMPIAR son para las pruebas
+# (scripts/pruebas/pedir-copia-afuera.test.ts y limpiar-respaldos.test.ts).
 
 set -euo pipefail
 
@@ -47,6 +53,19 @@ else
   chmod 644 "$ARCHIVO.nuevo"
   mv "$ARCHIVO.nuevo" "$ARCHIVO"
   echo "    respaldos: quedaron a las 2 y a las 14 (hora argentina), con la copia de afuera"
+fi
+
+LIMPIAR="${CONESA_CRON_LIMPIAR:-/etc/cron.d/conesa-limpiar-respaldos}"
+LINEA_LIMPIAR="30 8 * * * root $BIN/conesa-limpiar-respaldos >> $LOG 2>&1"
+if [ ! -x "$BIN/conesa-limpiar-respaldos" ]; then
+  echo "    OJO: falta $BIN/conesa-limpiar-respaldos (lo pone Publicar): los respaldos viejos de Google no se limpian solos"
+elif [ "$(cat "$LIMPIAR" 2>/dev/null)" = "$LINEA_LIMPIAR" ]; then
+  echo "    limpieza de los respaldos viejos de Google: ya estaba, todos los dias a las 5:30 (hora argentina)"
+else
+  printf '%s\n' "$LINEA_LIMPIAR" > "$LIMPIAR.nuevo"
+  chmod 644 "$LIMPIAR.nuevo"
+  mv "$LIMPIAR.nuevo" "$LIMPIAR"
+  echo "    limpieza de los respaldos viejos de Google: quedo todos los dias a las 5:30 (hora argentina)"
 fi
 
 "$BIN/conesa-pedir-copia" --probar || true

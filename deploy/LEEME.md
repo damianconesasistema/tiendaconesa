@@ -9,7 +9,7 @@ Todo en una sola maquina: la pagina, la base de datos y los respaldos.
 | La maquina (e2-micro, free tier) | US$ 0 |
 | Disco 30 GB **standard** (free tier) | US$ 0 |
 | **Direccion IP publica** | **~US$ 3,65** |
-| Respaldos en Cloud Storage (5 GB gratis) | US$ 0 |
+| Respaldos en Cloud Storage (5 GB gratis; el resto US$ 0,02 por GB) | centavos |
 | Trafico de salida arriba de 1 GB | ~US$ 0,12 por GB |
 
 Total realista: **US$ 4 al mes**. La VM es gratis; la IP publica no lo es
@@ -112,6 +112,11 @@ Google Cloud Storage (5 GB gratis):
    clase Standard.
 2. Poner el nombre en `BUCKET=` dentro de `/etc/conesa.env`.
 3. Probar: `sudo /usr/local/bin/conesa-backup`
+
+Los viejos se borran solos todos los dias a las 5:30 (y en cada publicacion):
+quedan todos los de los ultimos 30 dias y el ultimo de cada mes anterior. Para
+ver que borraria sin borrar nada:
+`sudo /usr/local/bin/conesa-limpiar-respaldos --probar`
 
 ## Comandos del dia a dia
 

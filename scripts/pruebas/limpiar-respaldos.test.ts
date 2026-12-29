@@ -151,3 +151,30 @@ test("no muestra las claves del servidor", () => {
   const { salida } = limpiar([c("2026-10-27_2037"), c("2026-10-31_2210"), c("2026-12-29_0500")]);
   assert.ok(!salida.includes("no-mostrar-esto"));
 });
+
+// deploy/programar-respaldos.sh, que corre Publicar en el servidor, lo deja
+// en el cron una vez por día.
+function programar(conLimpieza = true, veces = 1) {
+  const dir = mkdtempSync(join(tmpdir(), "cron-")).replace(/\\/g, "/");
+  const nombres = ["conesa-backup", "conesa-pedir-copia", ...(conLimpieza ? ["conesa-limpiar-respaldos"] : [])];
+  for (const n of nombres) writeFileSync(join(dir, n), "#!/usr/bin/env bash\n", { mode: 0o755 });
+  const env = { ...process.env, CONESA_BIN: dir, CONESA_CRON: `${dir}/cron-backup`, CONESA_CRON_LIMPIAR: `${dir}/cron-limpiar` };
+  let r = spawnSync("bash", ["deploy/programar-respaldos.sh"], { encoding: "utf8", env });
+  for (let i = 1; i < veces; i++) r = spawnSync("bash", ["deploy/programar-respaldos.sh"], { encoding: "utf8", env });
+  const leer = (n: string) => (existsSync(join(dir, n)) ? readFileSync(join(dir, n), "utf8") : "");
+  return { r, salida: r.stdout + r.stderr, dir, backup: leer("cron-backup"), limpiar: leer("cron-limpiar") };
+}
+
+test("la limpieza queda programada una vez por día", () => {
+  const { r, salida, dir, limpiar: cron } = programar();
+  assert.equal(r.status, 0, salida);
+  assert.equal(cron, `30 8 * * * root ${dir}/conesa-limpiar-respaldos >> /var/log/conesa-backup.log 2>&1\n`);
+  assert.match(programar(true, 2).salida, /limpieza.*ya estaba/);
+});
+
+test("si falta la limpieza, los respaldos se programan igual", () => {
+  const { r, backup, limpiar: cron } = programar(false);
+  assert.equal(r.status, 0);
+  assert.match(backup, /conesa-backup/);
+  assert.equal(cron, "");
+});
