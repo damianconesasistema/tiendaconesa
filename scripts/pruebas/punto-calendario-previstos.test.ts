@@ -81,3 +81,18 @@ test("los sueldos que arma el servidor, si en lo que se mira hay sueldos de esa 
   assert.deepEqual(l.map((p) => [p.proveedor, p.vence, p.monto, p.previsto]), [["Sueldos · 2 personas", "2027-02-06", 300, true]]);
   assert.deepEqual(f.prev([{ ...ene, sueldos: 0 }], [ene], HOY, sueldos), []);
 });
+
+// "el sueldo debería estar en verde": en el Calendario los sueldos son un tipo aparte.
+test("V.0.12.178: en el total, los sueldos van aparte de los gastos", () => {
+  const sec = /\/\* \[secpg:ini\] \*\/([\s\S]*?)\/\* \[secpg:fin\] \*\//.exec(fuente);
+  assert.ok(sec, "falta el bloque [secpg]");
+  const tipoP = new Function("COLL_ES", `${sec[1].replace(/\\\\/g, "\\")}; return pgSecDe;`)(new Intl.Collator("es")) as (p: unknown) => string;
+  const sueldo = { ...LUZ, id: "s", tipo: "gasto", rubro: "Sueldos", vence: "2027-01-02", monto: 300, repetir: false, sueldos: 2 };
+  const meses = f.cal([{ ...LUZ, tipo: "gasto", vence: "2027-01-05", monto: 100 }, sueldo], HOY, false);
+  const t = (f.tot as unknown as (m: unknown, tipo: typeof tipoP) => { tipos: string[]; total: number; por: Record<string, number> })(meses, tipoP);
+  assert.deepEqual(t.tipos, ["sueldos", "gasto"]);
+  assert.deepEqual(t.por, { sueldos: 300, gasto: 100 });
+  assert.equal(t.total, 400);
+  // Cada tipo que puede salir tiene su color, también el previsto.
+  for (const k of ["pago-proveedor", "sueldos", "gasto", "personal"]) assert.match(fuente, new RegExp(`"prev-${k}":\\["FF`));
+});

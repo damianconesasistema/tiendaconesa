@@ -25999,20 +25999,23 @@ function pgCalendario(pagos, hoy, pag){
 /** V.0.12.152 (Damián: "que sume el total de todos los meses también en otra
     solapa"): cada mes con lo suyo, y el total. Solo los tipos que hay.
     V.0.12.157: "por" y "total" son en pesos; los dólares, aparte. */
-function pgTotalMeses(meses){
-  const suma = (l, usd) => l.reduce((x, y) => x + (y.usd === !!usd ? Math.round(y.monto * 100) : 0), 0) / 100, tipoDe = x => x.p.tipo || "pago-proveedor";
-  const todos = meses.flatMap(m => m.todos), tipos = ["pago-proveedor", "gasto", "personal"].filter(t => todos.some(x => tipoDe(x) === t));
+function pgTotalMeses(meses, tipoP = p => p.tipo || "pago-proveedor"){
+  const suma = (l, usd) => l.reduce((x, y) => x + (y.usd === !!usd ? Math.round(y.monto * 100) : 0), 0) / 100, tipoDe = x => tipoP(x.p);
+  const todos = meses.flatMap(m => m.todos), tipos = ["pago-proveedor", "sueldos", "gasto", "personal"].filter(t => todos.some(x => tipoDe(x) === t));
   const por = l => Object.fromEntries(tipos.map(t => [t, suma(l.filter(x => tipoDe(x) === t))])), pre = todos.filter(x => x.p.previsto);
   return { tipos, filas: meses.map(m => ({ titulo: m.titulo, n: m.n, total: m.total, usd: m.usd, prev: m.prev, prevUsd: m.prevUsd, por: por(m.todos) })), n: todos.length, total: suma(todos), usd: suma(todos, true),
     prev: suma(pre), prevUsd: suma(pre, true), por: por(todos) };
 }
 /* [calpg:fin] */
 /** Los colores: lo vencido y lo pagado mandan sobre lo que es. Lo previsto, el
-    mismo color más claro. */
+    mismo color más claro. V.0.12.178 (Damián: "el sueldo debería estar en
+    verde"): los sueldos van aparte de los gastos, con el verde de la agenda. */
 const PG_CAL_COLOR = { vencido:["FFF6BDB6", "Vencido"], pagado:["FFD3EDD8", "Pagado"], anulado:["FFE3E1DD", "Eliminado"],
-  "pago-proveedor":["FFDCE9F7", "Proveedor"], gasto:["FFFFE8C2", "Gasto"], personal:["FFE8DCF4", "Personal"],
-  "prev-pago-proveedor":["FFF1F6FC", "Proveedor previsto"], "prev-gasto":["FFFFF6E6", "Gasto previsto"], "prev-personal":["FFF6F1FB", "Personal previsto"] };
-const pgCalClase = (p, hoy) => p.previsto ? "prev-" + (p.tipo || "pago-proveedor") : p.estado === "pagado" || p.estado === "anulado" ? p.estado : pgVence(p, hoy) < hoy ? "vencido" : p.tipo || "pago-proveedor";
+  "pago-proveedor":["FFDCE9F7", "Proveedor"], sueldos:["FFC9EBE0", "Sueldo"], gasto:["FFFFE8C2", "Gasto"], personal:["FFE8DCF4", "Personal"],
+  "prev-pago-proveedor":["FFF1F6FC", "Proveedor previsto"], "prev-sueldos":["FFE4F5F0", "Sueldo previsto"], "prev-gasto":["FFFFF6E6", "Gasto previsto"], "prev-personal":["FFF6F1FB", "Personal previsto"] };
+const pgCalClase = (p, hoy) => p.previsto ? "prev-" + pgSecDe(p) : p.estado === "pagado" || p.estado === "anulado" ? p.estado : pgVence(p, hoy) < hoy ? "vencido" : pgSecDe(p);
+/** En la celda, cada persona que cobra en su renglón. */
+const pgCalNom = p => p.sueldos ? p.proveedor.split(", ").join("\\n") : p.proveedor;
 function armarCalendarioPg(meses, sub, hoy){
   // Los estilos se anotan a medida que se usan: est({...}) da su número.
   const fonts = [], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], bordes = ["<border><left/><right/><top/><bottom/><diagonal/></border>"], xfs = [];
@@ -26041,9 +26044,9 @@ function armarCalendarioPg(meses, sub, hoy){
     const rojo = est({ b:1, sz:20, color:"FFFFFFFF", fondo:"FFE63022", h:"center" }), gris = est({ sz:10, color:"FF6B675F", h:"center" });
     fila(1, 36, texto(0, 1, rojo, m.titulo.toUpperCase()) + ocho.slice(1).map(c => vacia(c, 1, rojo)).join(""));
     fila(2, 18, texto(0, 2, gris, sub + (m.prev || m.prevUsd ? " · En más claro, lo previsto: " + pgTot(m.prev, m.prevUsd) : "")));
-    const porTipo = ["pago-proveedor", "gasto", "personal"].map(t => {
-      const l = m.todos.filter(x => (x.p.tipo || "pago-proveedor") === t), v = usd => l.reduce((x, y) => x + (y.usd === usd ? Math.round(y.monto * 100) : 0), 0) / 100;
-      return l.length ? (t === "gasto" ? "Gastos " : t === "personal" ? "Personales " : "Proveedores ") + pgTot(v(false), v(true)) : "";
+    const porTipo = ["pago-proveedor", "sueldos", "gasto", "personal"].map(t => {
+      const l = m.todos.filter(x => pgSecDe(x.p) === t), v = usd => l.reduce((x, y) => x + (y.usd === usd ? Math.round(y.monto * 100) : 0), 0) / 100;
+      return l.length ? (t === "gasto" ? "Gastos " : t === "sueldos" ? "Sueldos " : t === "personal" ? "Personales " : "Proveedores ") + pgTot(v(false), v(true)) : "";
     }).filter(Boolean);
     let r = 5;
     const cuerpo = () => m.semanas.forEach(s => {
@@ -26063,16 +26066,16 @@ function armarCalendarioPg(meses, sub, hoy){
         const det = x.map(y => y ? [que(y.p) ? que(y.p) + (y.p.cuotas > 1 ? " (" + parte(y.p) + ")" : "") : y.p.cuotas > 1 ? parte(y.p).replace(/^./, l => l.toUpperCase()) : y.p.rubro || "",
           y.p.vence2 && y.p.estado === "pendiente" ? "Hasta el " + pgDia(y.p.vence2) + " (2º venc.)" : "",
           sucDe(y.p.sucursal).n + (y.p.forma ? " · " + pgFormaTxt(y.p) : ""), y.p.previsto ? "Previsto" : ""].filter(Boolean) : []);
-        const renglones = x.map((y, c) => y ? Math.ceil(y.p.proveedor.length / 21) + det[c].reduce((a, t) => a + Math.ceil(t.length / 25), 0) : 0);
+        const renglones = x.map((y, c) => y ? pgCalNom(y.p).split("\\n").reduce((a, t) => a + Math.ceil(t.length / 21), 0) + det[c].reduce((a, t) => a + Math.ceil(t.length / 25), 0) : 0);
         const color = (y, c) => y ? PG_CAL_COLOR[pgCalClase(y.p, hoy)][0] : s.dias[c] ? "" : "FFECEAE6";
         fila(rt, Math.max(30, Math.max(...renglones) * 13.5 + 5), x.map((y, c) => {
           const e = est({ sz:10, wrap:1, v:"top", borde: i ? "lrt" : "lr", fondo: color(y, c) });
-          return y ? letra(c, rt, e, '<r><rPr><b/>' + (y.p.previsto ? '<i/>' : '') + '<sz val="10"/><color rgb="FF1F1D1A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + xmlEsc(y.p.proveedor) + '</t></r>' +
+          return y ? letra(c, rt, e, '<r><rPr><b/>' + (y.p.previsto ? '<i/>' : '') + '<sz val="10"/><color rgb="FF1F1D1A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + xmlEsc(pgCalNom(y.p)) + '</t></r>' +
             det[c].map(t => '<r><rPr><sz val="9"/><color rgb="FF55514A"/><rFont val="Calibri"/></rPr><t xml:space="preserve">' + "\\n" + xmlEsc(t) + '</t></r>').join("")) : vacia(c, rt, e);
         }).join("") + (s.usd && !i ? plata(7, rt, tot2, s.usd, sumar(true)) : vacia(7, rt, tot2)));
         fila(rm, 18, x.map((y, c) => {
           const e = est({ b:1, sz:11, plata:1, usd: y && y.usd ? 1 : 0, h:"right", borde: i === alto - 1 ? "lrb" : "lr", fondo: color(y, c) });
-          if(y && !y.usd){ const t = y.p.tipo || "pago-proveedor"; (donde[k][t] = donde[k][t] || []).push("'" + m.titulo + "'!" + colLetra(c) + rm); }
+          if(y && !y.usd){ const t = pgSecDe(y.p); (donde[k][t] = donde[k][t] || []).push("'" + m.titulo + "'!" + colLetra(c) + rm); }
           return y ? plata(c, rm, e, y.monto) : vacia(c, rm, e);
         }).join("") + vacia(7, rm, tot2));
       }
@@ -26098,7 +26101,7 @@ function armarCalendarioPg(meses, sub, hoy){
       '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/></worksheet>';
   });
   // V.0.12.152: la solapa «Total», con todos los meses. Suma lo de cada hoja.
-  const T = pgTotalMeses(meses), hojaTotal = () => {
+  const T = pgTotalMeses(meses, pgSecDe), hojaTotal = () => {
     // V.0.12.175: al final, cuánto de ese total es previsto (en cada moneda).
     const pre = [T.prev ? ["prev", 0, "previsto"] : null, T.prevUsd ? ["prevUsd", 1, "previsto en dólares"] : null].filter(Boolean);
     const filas = [], ult = T.tipos.length + 2, conPre = ult + (T.usd ? 2 : 1), cols = conPre + pre.length, idx = [...Array(cols).keys()], rFin = 5 + T.filas.length;
