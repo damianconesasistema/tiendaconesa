@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { conceptoPago } from "@/lib/punto-cuentas-reglas";
 import { prisma } from "@/lib/db";
 import { CLAVE_INGRESOS } from "@/lib/punto-articulos";
 import {
@@ -128,7 +129,7 @@ export async function listarFacturasPrv(
   const sinFactura: PagoSinFactura[] = r.sinFactura
     .map((id) => sucDe.get(id))
     .filter((p): p is (typeof pagos)[number] => !!p && suyo(p.sucursal))
-    .map((p) => ({ id: p.id, version: p.version, dia: p.pagadoDia || "", forma: p.forma, monto: p.montoPagado ?? p.monto, ...enUsd(p.moneda), sucursal: p.sucursal, concepto: p.concepto }));
+    .map((p) => ({ id: p.id, version: p.version, dia: p.pagadoDia || "", forma: p.forma, monto: p.montoPagado ?? p.monto, ...enUsd(p.moneda), sucursal: p.sucursal, concepto: conceptoPago(p.concepto) }));
   const aFavor = Object.entries(r.aFavor)
     .map(([id, monto]) => ({ p: sucDe.get(id), monto }))
     .filter((x) => !!x.p && suyo(x.p.sucursal))

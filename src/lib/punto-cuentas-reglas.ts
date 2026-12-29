@@ -65,6 +65,18 @@ const PALABRAS_RUBRO: readonly string[] = (
 const SIGLAS_RUBRO = new Set(["IVA", "IIBB", "ABL", "ART", "ARCA", "AFIP", "OSDE", "SRL", "SA"]);
 const sinTildes = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const BIEN_ESCRITA = new Map(PALABRAS_RUBRO.map((p) => [sinTildes(p), p]));
+/** V.0.12.169: las que además aparecen en el concepto de un pago. */
+const PALABRAS_CONCEPTO: readonly string[] = (
+  "factura facturas nota notas recibo recibos remito remitos ticket pago pagos saldo saldos deuda deudas anticipo anticipos seña cuota cuotas " +
+  "resumen resúmenes período períodos vencimiento vencimientos plan planes refinanciación parcial total mensual semanal quincena semana semanas " +
+  "mes meses día días año años enero febrero marzo abril mayo junio julio agosto septiembre setiembre octubre noviembre diciembre lunes martes " +
+  "miércoles jueves viernes sábado domingo varias tasa tasas grupo banco compra compras materiales artículos productos repuestos caño caños " +
+  "arreglo arreglos service servicio servicios técnico técnica prepaga cuenta cuentas corriente cheque cheques transferencia transferencias " +
+  "efectivo débito automático primer primera primero segunda segundo tercer tercera último última nuevo nueva local negocio casa depósito " +
+  "contrato trabajo trabajos mano instalación empleado empleados renta rentas ingresos brutos ganancias bienes personales pendiente pendientes " +
+  "adelanto adelantos con sin por para al que lo un una más menos hasta desde entre según"
+).split(" ");
+const DE_CONCEPTO = new Map([...BIEN_ESCRITA, ...PALABRAS_CONCEPTO.map((p) => [sinTildes(p), p] as const)]);
 /** ¿Se diferencian en una sola letra: de más, de menos, cambiada, o dos dadas vuelta? */
 function aUnaLetra(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
@@ -73,6 +85,14 @@ function aUnaLetra(a: string, b: string): boolean {
   if (a.length === b.length)
     return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+/** Esa palabra bien escrita, si está en la lista o si es un error de tipeo de
+ *  una sola de ellas; si no, null. */
+function bienEscrita(p: string, lista: ReadonlyMap<string, string>): string | null {
+  const k = sinTildes(p), bien = lista.get(k);
+  if (bien || k.length < 7) return bien ?? null;
+  const cerca = [...lista.keys()].filter((c) => c[0] === k[0] && c.slice(-2) === k.slice(-2) && aUnaLetra(k, c));
+  return cerca.length === 1 ? lista.get(cerca[0])! : null;
 }
 /**
  * V.0.12.167. Damián, con «CREDIDTO FINANCIERO» en la lista: "fijate de poner
@@ -83,17 +103,35 @@ function aUnaLetra(a: string, b: string): boolean {
  * igual (un plural o un femenino no son un error).
  */
 export function nombreRubro(x: string): string {
-  const r = x.replace(/\s+/g, " ").trim().replace(/\p{L}+/gu, (p) => {
-    if (SIGLAS_RUBRO.has(p)) return p;
-    const k = sinTildes(p), bien = BIEN_ESCRITA.get(k);
-    if (bien) return bien;
-    if (k.length >= 7) {
-      const cerca = [...BIEN_ESCRITA.keys()].filter((c) => c[0] === k[0] && c.slice(-2) === k.slice(-2) && aUnaLetra(k, c));
-      if (cerca.length === 1) return BIEN_ESCRITA.get(cerca[0])!;
-    }
-    return p === p.toUpperCase() ? p.toLowerCase() : p;
-  });
+  const r = x.replace(/\s+/g, " ").trim().replace(/\p{L}+/gu, (p) =>
+    SIGLAS_RUBRO.has(p) ? p : bienEscrita(p, BIEN_ESCRITA) ?? (p === p.toUpperCase() ? p.toLowerCase() : p));
   return r.charAt(0).toUpperCase() + r.slice(1);
+}
+const SIGLAS_CONCEPTO = new Set([...SIGLAS_RUBRO, "EPEC", "ANSES", "ARBA", "AGIP", "UOCRA", "UTEDYC", "CUIT", "USD", "LED", "DNI"]);
+/**
+ * V.0.12.169. Lo mismo con el concepto de un pago («CARGA DE MATAFUEGO»). Acá
+ * hay nombres (de un banco, de una persona): la palabra que no está en la lista
+ * queda con la inicial en mayúscula. La letra y el número de una factura no se
+ * tocan.
+ */
+export function conceptoPago(x: string): string {
+  const t = x.replace(/\s+/g, " ").trim();
+  const r = t.replace(/\p{L}+/gu, (p, i: number) => {
+    if (SIGLAS_CONCEPTO.has(p)) return p;
+    if (/^echeqs?$/i.test(p)) return "eCheq" + p.slice(5).toLowerCase();
+    if (p.length === 1) {
+      // «pago a cuenta», «luz e internet»; la A de «Factura A» queda.
+      const suelta = /^[aeouy]$/i.test(p) && /^ \p{L}/u.test(t.slice(i + 1)) && !/(factura|fact|fc|nota|recibo|ticket)s?\.? $/i.test(t.slice(0, i));
+      return suelta ? p.toLowerCase() : p;
+    }
+    const bien = bienEscrita(p, DE_CONCEPTO);
+    if (bien) return bien;
+    if (p !== p.toUpperCase()) return p;
+    if (/\d/.test(t[i - 1] ?? "")) return p.toLowerCase();
+    // Sin vocales es una sigla o una medida (PVC, FV, KG).
+    return /[AEIOUÁÉÍÓÚÜ]/.test(p) ? p.charAt(0) + p.slice(1).toLowerCase() : p;
+  });
+  return r.startsWith("eCheq") ? r : r.charAt(0).toUpperCase() + r.slice(1);
 }
 /** Un rubro escrito a mano, sumado a la lista. Si ya estaba (sin mirar
  *  mayúsculas ni tildes), queda el que estaba. String = el error. */

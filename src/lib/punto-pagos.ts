@@ -1,6 +1,6 @@
 import { Prisma, type PuntoMovimiento, type PuntoPago } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { type Cuenta, esRubroDeGerencia } from "@/lib/punto-cuentas-reglas";
+import { type Cuenta, conceptoPago, esRubroDeGerencia } from "@/lib/punto-cuentas-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import {
   type CambioPago,
@@ -61,7 +61,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   proveedorId: p.proveedorId,
   proveedor: p.proveedor,
   sucursal: p.sucursal,
-  concepto: p.concepto,
+  concepto: conceptoPago(p.concepto),
   monto: p.monto,
   moneda: p.moneda === "USD" ? "USD" : "ARS",
   vence: p.vence,
@@ -181,7 +181,7 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
             proveedorId: p.proveedorId,
             proveedor: p.proveedor,
             sucursal: p.sucursal,
-            concepto: p.concepto,
+            concepto: conceptoPago(p.concepto),
             monto: c.monto,
             moneda: p.moneda,
             vence: c.vence,
@@ -223,7 +223,7 @@ const datosDe = (c: DatosPago) => ({
   proveedorId: c.proveedorId,
   proveedor: c.proveedor,
   sucursal: c.sucursal,
-  concepto: c.concepto,
+  concepto: conceptoPago(c.concepto),
   monto: c.monto,
   moneda: c.moneda,
   vence: c.vence,
@@ -377,7 +377,7 @@ async function agendarMesQueViene(tx: Prisma.TransactionClient, p: PuntoPago, gr
           proveedorId: este.proveedorId,
           proveedor: este.proveedor,
           sucursal: este.sucursal,
-          concepto: este.concepto,
+          concepto: conceptoPago(este.concepto),
           monto: x.monto,
           moneda: este.moneda,
           vence: x.vence,
@@ -581,7 +581,7 @@ export async function pagarPago(
               iva: ivas[i],
               cuentaId: cuenta.id,
               monto: -x.monto,
-              detalle: detalleMovimiento(antes, [
+              detalle: detalleMovimiento({ ...antes, concepto: conceptoPago(antes.concepto) }, [
                 `eCheq ${i + 1}/${n}`,
                 enDolares,
                 x.cobro ? `se debita el ${x.cobro.split("-").reverse().join("/")}` : "",
@@ -607,7 +607,7 @@ export async function pagarPago(
             iva: antes.tipo === "gasto" ? pp.iva : 0,
             cuentaId: cuenta.id,
             monto: -(pesos ?? pp.monto),
-            detalle: detalleMovimiento(antes, [enDolares, debita, pp.detalle].filter(Boolean).join(" · ")),
+            detalle: detalleMovimiento({ ...antes, concepto: conceptoPago(antes.concepto) }, [enDolares, debita, pp.detalle].filter(Boolean).join(" · ")),
           },
         });
       if (cuenta && adjunto && !pp.partes.length)
@@ -624,7 +624,7 @@ export async function pagarPago(
             proveedorId: antes.proveedorId,
             proveedor: antes.proveedor,
             sucursal: antes.sucursal,
-            concepto: antes.concepto,
+            concepto: conceptoPago(antes.concepto),
             monto: resto,
             moneda,
             vence: antes.vence,
@@ -657,7 +657,7 @@ export async function pagarPago(
             proveedorId: antes.proveedorId,
             proveedor: antes.proveedor,
             sucursal: antes.sucursal,
-            concepto: antes.concepto,
+            concepto: conceptoPago(antes.concepto),
             monto: montoFinal ? pp.monto : antes.monto,
             moneda,
             vence: mesSiguiente(antes.vence),

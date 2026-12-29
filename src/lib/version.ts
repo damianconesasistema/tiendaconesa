@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.168";
+export const APP_VERSION = "V.0.12.169";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.169",
+    date: "2026-12-28",
+    changes: [
+      "Agenda de pagos: los conceptos van en minúscula y con sus tildes, los que ya estaban y los nuevos («Carga de matafuego»). Los nombres quedan con mayúscula y el número y la letra de la factura no se tocan.",
+    ],
+  },
   {
     version: "V.0.12.168",
     date: "2026-12-28",
