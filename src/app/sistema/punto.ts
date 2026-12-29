@@ -1179,6 +1179,10 @@ td.pg-acc button{padding:4px 10px}
 /* V.0.12.183: los botones van abajo; al lado, con tres, apretaban el nombre. */
 .cta-fila{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; padding:9px 14px; border-top:1px solid var(--line); font-size:13.5px}
 .cta-fila:first-child{border-top:0}
+/* Las tablas de la columna finita de Rentabilidad: que entren sin correrlas. */
+table.angosta th, table.angosta td{padding-left:6px; padding-right:6px; font-size:12.5px}
+table.angosta th{font-size:10.5px; letter-spacing:.03em}
+table.angosta td.nom{min-width:0; white-space:normal}
 .cta-fila small{display:block; color:var(--ink-3); font-size:12px}
 .cta-fila .saldo{font-family:var(--font-m); font-weight:700; font-variant-numeric:tabular-nums}
 .cta-fila .cta-acc{grid-column:1 / -1; display:flex; gap:6px; flex-wrap:wrap}
@@ -2696,7 +2700,7 @@ footer{
     <div>
       <div class="card" style="margin-bottom:16px">
         <div class="card-h"><h3>Por sucursal</h3><span class="sub">la sucursal en la que estás</span></div>
-        <div class="tabla-wrap"><table class="densa">
+        <div class="tabla-wrap"><table class="densa angosta">
           <thead><tr><th>Sucursal</th><th class="r">Vendido</th><th class="r">Deja</th><th class="r">Margen</th></tr></thead>
           <tbody id="tbRentaSuc"></tbody>
         </table></div>
@@ -2707,7 +2711,7 @@ footer{
       </div>
       <div class="card" style="margin-bottom:16px">
         <div class="card-h"><h3>Lo que se lleva la tarjeta</h3></div>
-        <div class="tabla-wrap"><table class="densa">
+        <div class="tabla-wrap"><table class="densa angosta">
           <thead><tr><th>Cómo pagó</th><th class="r">Cobrado</th><th class="r">Recargo</th><th class="r">Ventas</th></tr></thead>
           <tbody id="tbTarjeta"></tbody>
         </table></div>
@@ -15434,18 +15438,32 @@ for(const [cont,cual,fn] of [["rentaSucs","renta",()=>pintarRenta()],["contaSucs
   });
 }
 
+/* [rentalin:ini] */
+/** V.0.12.186. Damián, 29/12/2026: "dice 135 vendido y cuando en realidad
+    108.000". Lo vendido de cada renglón, con el descuento de la venta (por
+    pagar en efectivo, por ejemplo) repartido en proporción: la suma da lo
+    mismo que la venta. */
+function vendidosDe(v){
+  const lista = v.linea.map(l => pdl(l).contado * l.cant), t = lista.reduce((a, x) => a + x, 0);
+  const parte = t > 0 ? ventaBase(v) / t : 1;
+  return lista.map(x => x * parte);
+}
 /** Junta lo vendido por una clave cualquiera (rubro, marca, vendedor…). */
 function agrupar(vs, clave){
   const m = {};
-  for(const v of vs) for(const l of v.linea){
-    const p = pdl(l), k = clave(p, v);
-    const g = m[k] || (m[k] = {vend:0, costo:0, un:0});
-    g.vend  += p.contado * l.cant;
-    g.costo += p.costo   * l.cant;
-    g.un    += l.cant;
+  for(const v of vs){
+    const ve = vendidosDe(v);
+    v.linea.forEach((l, i) => {
+      const p = pdl(l), k = clave(p, v);
+      const g = m[k] || (m[k] = {vend:0, costo:0, un:0});
+      g.vend  += ve[i];
+      g.costo += p.costo * l.cant;
+      g.un    += l.cant;
+    });
   }
   return m;
 }
+/* [rentalin:fin] */
 const filaMargen = (nom, g, mx) => {
   const deja = g.vend - g.costo, mp = g.costo>0 ? deja/g.costo*100 : 0;
   const cls = mp>=S.objetivo ? "p-ok" : (mp>=10 ? "p-warn" : "p-bad");
@@ -15467,6 +15485,8 @@ function pintarRenta(){
   const cobrado = vs.reduce((a,v)=>a+ventaCobrado(v),0);
   const costo   = vs.reduce((a,v)=>a+v.linea.reduce((b,l)=>b+pdl(l).costo*l.cant,0),0);
   const deja    = vendido - costo;
+  // El redondeo del total (centavos) no es un recargo.
+  const recargo = Math.max(0, cobrado - vendido);
   const mp      = costo>0 ? deja/costo*100 : 0;
   const un      = vs.reduce((a,v)=>a+v.linea.reduce((b,l)=>b+l.cant,0),0);
   const cls     = mp>=S.objetivo ? "" : (mp>=10 ? "" : "alerta");
@@ -15475,7 +15495,7 @@ function pintarRenta(){
     tile("Vendido de contado", fmt(vendido), vs.length+" ventas · "+quien) +
     tile("Costó la mercadería", fmt(costo), "lo que hay que reponer") +
     tile("Deja", fmt(deja), pct(mp)+" sobre el costo", cls) +
-    tile("Entró por caja", fmt(cobrado), fmt(cobrado-vendido)+" es recargo de tarjeta") +
+    tile("Entró por caja", fmt(cobrado), fmt(recargo)+" es recargo de tarjeta") +
     tile("Ticket promedio", fmt(vs.length?cobrado/vs.length:0), un+" unidades en total");
 
   // El aviso de arriba dice lo que importa en una sola frase.
@@ -15489,7 +15509,7 @@ function pintarRenta(){
       ? "Hoy el negocio deja "+pct(mp)+", arriba del objetivo de "+S.objetivo+"%."
       : "Hoy el negocio deja "+pct(mp)+", abajo del objetivo de "+S.objetivo+"%.")+
     '</b> '+flojas.length+' de '+vs.length+' ventas dejaron menos del 10%. '+
-    'El recargo de tarjeta ('+fmt(cobrado-vendido)+') entró por caja pero no es ganancia: lo paga la tarjeta.</div>';
+    'El recargo de tarjeta ('+fmt(recargo)+') entró por caja pero no es ganancia: lo paga la tarjeta.</div>';
 
   // Rubro y marca.
   const rub = agrupar(vs, p=>p.rub);
@@ -15505,10 +15525,13 @@ function pintarRenta(){
 
   // Articulo por articulo, los que mas dejan arriba y los que pierden abajo.
   const art = {};
-  for(const v of vs) for(const l of v.linea){
-    const p = pdl(l);
-    const g = art[l.cod] || (art[l.cod] = {p, un:0, vend:0, costo:0});
-    g.un += l.cant; g.vend += p.contado*l.cant; g.costo += p.costo*l.cant;
+  for(const v of vs){
+    const ve = vendidosDe(v);
+    v.linea.forEach((l, i) => {
+      const p = pdl(l);
+      const g = art[l.cod] || (art[l.cod] = {p, un:0, vend:0, costo:0});
+      g.un += l.cant; g.vend += ve[i]; g.costo += p.costo*l.cant;
+    });
   }
   document.getElementById("tbArt").innerHTML = Object.values(art)
     .sort((a,b)=>(b.vend-b.costo)-(a.vend-a.costo))
@@ -16154,11 +16177,14 @@ document.getElementById("bajadas").addEventListener("click",e=>{
 
   } else {
     const f = [["Fecha","Comprobante","Razon social","Codigo","Articulo","Rubro","Marca",
-                "Cantidad","Precio unitario","Subtotal","Costo unitario"]];
-    for(const v of vs.filter(x=>x.facturada).concat(factPedidoDe(S_FIL.conta))) for(const l of v.linea){
-      const p = pdl(l);
-      f.push([HOY, v.nro, sucDe(v.suc).n, p.cod, p.tit, p.rub, p.prov,
-              l.cant, num2(p.contado), num2(p.contado*l.cant), num2(p.costo)]);
+                "Cantidad","Precio unitario","Subtotal","Costo unitario","Subtotal con descuento"]];
+    for(const v of vs.filter(x=>x.facturada).concat(factPedidoDe(S_FIL.conta))){
+      const ve = vendidosDe(v);
+      v.linea.forEach((l, i) => {
+        const p = pdl(l);
+        f.push([HOY, v.nro, sucDe(v.suc).n, p.cod, p.tit, p.rub, p.prov,
+                l.cant, num2(p.contado), num2(p.contado*l.cant), num2(p.costo), num2(ve[i])]);
+      });
     }
     bajarCSV("detalle-por-articulo-"+sufijo(), f);
   }

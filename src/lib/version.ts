@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.185";
+export const APP_VERSION = "V.0.12.186";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.186",
+    date: "2026-12-29",
+    changes: [
+      "Rentabilidad: por rubro, por marca y por artículo ahora muestran lo que se vendió de verdad, con el descuento por la forma de pago ya restado. Antes mostraban el precio de lista y el margen salía más alto.",
+      "Contable: el detalle por artículo suma una columna con el subtotal con descuento.",
+    ],
+  },
   {
     version: "V.0.12.185",
     date: "2026-12-29",
