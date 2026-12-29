@@ -71,7 +71,7 @@ test("cambiar la fecha y el monto: dice qué cambia y manda lo demás como estab
   ]);
   assert.equal(x.dudoso, false);
   assert.deepEqual(x.datos, { id: "p1", version: 4, proveedorId: "prv9", proveedor: "PROVEEDOR UNO", sucursal: "tsl", concepto: "Factura A 0001-00000011",
-    monto: 300000, moneda: "ARS", vence: "2026-12-20", forma: "echeq", nroCheque: "", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" });
+    monto: 300000, moneda: "ARS", vence: "2026-12-20", vence2: "", forma: "echeq", nroCheque: "", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" });
 });
 
 test("cambiar a quién: se suelta el proveedor de antes (lo busca la página por el nombre)", () => {
@@ -162,7 +162,7 @@ test("un renglón sin código es un pago nuevo", () => {
   const x = r.renglones[0];
   assert.equal(x.que, "nuevo");
   assert.equal(x.dudoso, false);
-  assert.deepEqual(x.datos, { proveedorId: null, proveedor: "EPEC", sucursal: "tsl", concepto: "Luz de enero", monto: 90000, moneda: "ARS", vence: "2027-01-10",
+  assert.deepEqual(x.datos, { proveedorId: null, proveedor: "EPEC", sucursal: "tsl", concepto: "Luz de enero", monto: 90000, moneda: "ARS", vence: "2027-01-10", vence2: "",
     forma: "", nroCheque: "", tipo: "gasto", rubro: "Servicios", repetir: false, avisar: 3, nota: "" });
 });
 
@@ -196,7 +196,7 @@ test("si falta una columna, eso queda como estaba; sin la del Código no se lee"
 });
 
 test("aplicar: todo o nada, sin repetidos y con tope", () => {
-  const c = { id: "p1", version: 4, proveedorId: null, proveedor: "UNO", sucursal: "srl", concepto: "", monto: 10, vence: "2026-12-20", forma: "", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" };
+  const c = { id: "p1", version: 4, proveedorId: null, proveedor: "UNO", sucursal: "srl", concepto: "", monto: 10, vence: "2026-12-20", vence2: "", forma: "", tipo: "pago-proveedor", rubro: "", repetir: false, avisar: 3, nota: "" };
   const n = { ...c, id: undefined, version: undefined, idLocal: "xl-abc123" };
   const ok = limpiarExcelPagos({ cambios: [c], nuevos: [n] });
   assert.ok(typeof ok === "object");

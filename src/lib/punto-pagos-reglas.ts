@@ -36,6 +36,12 @@ export function mesSiguiente(dia: string): string {
   const ultimo = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
   return `${anio}-${String(mes).padStart(2, "0")}-${String(Math.min(d, ultimo)).padStart(2, "0")}`;
 }
+/** V.0.12.170: el 2º vencimiento del mes que viene. "" si no tiene, o si por
+ *  ser un mes corto cae el mismo día que el primero. */
+export function segundoDelMesQueViene(vence: string, vence2: string): string {
+  const v = vence2 ? mesSiguiente(vence2) : "";
+  return v > mesSiguiente(vence) ? v : "";
+}
 /** V.0.12.162 (Damián: "hacerlo en 4 cuotas o más y que sea semanal"; eligió
  *  que el mes sume siempre lo mismo): un pago de todos los meses repartido en
  *  las semanas del mes. mes: el que se reparte; dia: 0 domingo a 6 sábado;
@@ -113,6 +119,8 @@ export type Pago = {
   moneda: MonedaPago;
   /** YYYY-MM-DD. */
   vence: string;
+  /** V.0.12.170: el 2º vencimiento de un servicio; "" = tiene uno solo. */
+  vence2: string;
   forma: FormaPago;
   /** V.0.12.154: el N° de cheque o eCheq; "" = no lleva, o falta cargarlo. */
   nroCheque: string;
@@ -164,6 +172,7 @@ export type PedidoPago = {
   moneda: MonedaPago;
   /** El vencimiento de la primera. */
   vence: string;
+  vence2: string;
   forma: FormaPago;
   /** El de la primera cuota (los de todas, en nrosCheque). */
   nroCheque: string;
@@ -192,6 +201,7 @@ export type CambioPago = {
   monto: number;
   moneda: MonedaPago;
   vence: string;
+  vence2: string;
   forma: FormaPago;
   nroCheque: string;
   tipo: TipoAgenda;
@@ -354,13 +364,22 @@ function limpiarDatos(o: Record<string, unknown>): Omit<CambioPago, "id" | "vers
   if (!esDia(o.vence)) return "Poné la fecha en que vence.";
   const vence = o.vence;
   if (vence < "2020-01-01" || vence > "2099-12-31") return "La fecha de vencimiento no se entiende.";
+  // V.0.12.170: hasta cuándo se puede pagar un servicio que trae dos fechas.
+  const vence2 = o.vence2 == null ? "" : String(o.vence2);
+  if (vence2) {
+    if (!esDia(vence2)) return "La fecha del 2º vencimiento no se entiende.";
+    if (tipo === "pago-proveedor") return "El 2º vencimiento es para los servicios y gastos: en un pago a proveedor va una sola fecha.";
+    if (esSi(o.repetir) && esSi(o.porSemana)) return "Un gasto que se paga por semana no lleva 2º vencimiento.";
+    if (vence2 <= vence) return "El 2º vencimiento tiene que ser después del primero.";
+    if (diasEntre(vence, vence2) > 90) return "El 2º vencimiento queda a más de 90 días del primero: fijate la fecha.";
+  }
   const forma = String(o.forma ?? "") as FormaPago;
   if (forma && !(FORMAS_PAGO as readonly string[]).includes(forma)) return "Elegí cómo se paga.";
   const avisar = enteroDe(o.avisar, AVISAR_DEFAULT);
   if (!Number.isInteger(avisar) || avisar < 0 || avisar > AVISAR_MAXIMO)
     return `Los días de aviso van de 0 (el mismo día) a ${AVISAR_MAXIMO}.`;
   return {
-    proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, moneda, vence, forma,
+    proveedorId, proveedor, sucursal, concepto: texto(o.concepto, 120), monto, moneda, vence, vence2, forma,
     nroCheque: llevaNroCheque(forma) ? nroChequeDe(o.nroCheque) : "",
     tipo: tipo as TipoAgenda, rubro, repetir: o.repetir === true || o.repetir === "true", avisar, nota: texto(o.nota, 300),
   };
@@ -460,6 +479,7 @@ export function limpiarPedidoPago(x: unknown): PedidoPago | string {
   const cada = enteroDe(o.cada, 30);
   if (cuotas > 1 && (!Number.isInteger(cada) || cada < 1 || cada > 366)) return "Decí cada cuántos días vence la siguiente cuota (de 1 a 366).";
   if (aCentavos(d.monto) < cuotas) return "El monto no alcanza para tantas cuotas.";
+  if (d.vence2 && cuotas > 1) return "Un pago en cuotas no lleva 2º vencimiento: cada cuota tiene su fecha.";
   if (d.repetir && cuotas > 1) return "Un pago que se repite todos los meses va en una sola cuota.";
   // V.0.12.154: cada cuota es un cheque distinto, con su número.
   const nros = Array.isArray(o.nrosCheque) ? o.nrosCheque : [d.nroCheque];
@@ -585,14 +605,20 @@ export function armarCuotas(p: Pick<PedidoPago, "monto" | "vence" | "cuotas" | "
 
 export type Situacion = "vencido" | "hoy" | "pronto" | "despues" | "pagado" | "anulado";
 
+/** V.0.12.170 (Damián: "para que sepas hasta cuándo podés pagar"): la fecha que
+ *  manda hoy. Pasado el primer vencimiento, el segundo si lo tiene. */
+type ConVence = Pick<Pago, "estado" | "vence" | "avisar"> & { vence2?: string };
+export const venceAhora = (p: Pick<ConVence, "vence" | "vence2">, hoy: string): string => (p.vence2 && p.vence < hoy ? p.vence2 : p.vence);
+
 /** Donde esta ese pago hoy: vencido, vence hoy, pronto (ya entro en los dias
- *  de aviso), despues, o ya pagado / anulado. */
-export function situacion(p: Pick<Pago, "estado" | "vence" | "avisar">, hoy: string): Situacion {
+ *  de aviso, o ya paso el primero y corre el segundo), despues, o ya pagado /
+ *  anulado. */
+export function situacion(p: ConVence, hoy: string): Situacion {
   if (p.estado !== "pendiente") return p.estado;
-  const faltan = diasEntre(hoy, p.vence);
+  const v = venceAhora(p, hoy), faltan = diasEntre(hoy, v);
   if (faltan < 0) return "vencido";
   if (faltan === 0) return "hoy";
-  return faltan <= p.avisar ? "pronto" : "despues";
+  return v !== p.vence || faltan <= p.avisar ? "pronto" : "despues";
 }
 
 /** Los pesos y, aparte, los dólares (usd va solo si hay). */
@@ -606,7 +632,7 @@ const montosDe = (l: readonly ConMonto[]): Montos => {
 export type Resumen = Record<"vencido" | "hoy" | "pronto" | "despues", { n: number } & Montos>;
 
 /** Cuantos y cuanto en cada situacion (solo los pendientes). */
-export function resumenAgenda(pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar"> & ConMonto)[], hoy: string): Resumen {
+export function resumenAgenda(pagos: readonly (ConVence & ConMonto)[], hoy: string): Resumen {
   const r: Resumen = { vencido: { n: 0, total: 0 }, hoy: { n: 0, total: 0 }, pronto: { n: 0, total: 0 }, despues: { n: 0, total: 0 } };
   for (const k of Object.keys(r) as (keyof Resumen)[]) {
     const l = pagos.filter((p) => situacion(p, hoy) === k);
@@ -618,7 +644,7 @@ export function resumenAgenda(pagos: readonly (Pick<Pago, "estado" | "vence" | "
 /** V.0.12.163 (Damián: "debería ser independiente por sucursal"): el aviso,
  *  cada razón social por su lado. Solo las que tienen algún pago. */
 export function avisoPorSucursal(
-  pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar" | "proveedor" | "sucursal"> & ConMonto)[],
+  pagos: readonly (ConVence & Pick<Pago, "proveedor" | "sucursal"> & ConMonto)[],
   hoy: string,
 ): Record<string, { resumen: Resumen; quienes: QuienesAviso }> {
   const r: Record<string, { resumen: Resumen; quienes: QuienesAviso }> = {};
@@ -635,7 +661,7 @@ export function avisoPorSucursal(
 export type QuienAviso = { proveedor: string; n: number; vence: string } & Montos;
 export type QuienesAviso = Record<"vencido" | "hoy" | "pronto", { lista: QuienAviso[]; mas: number }>;
 export function quienesAviso(
-  pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar" | "proveedor"> & ConMonto)[],
+  pagos: readonly (ConVence & Pick<Pago, "proveedor"> & ConMonto)[],
   hoy: string,
   tope = 6,
 ): QuienesAviso {
@@ -644,9 +670,9 @@ export function quienesAviso(
     const s = situacion(p, hoy);
     if (s !== "vencido" && s !== "hoy" && s !== "pronto") continue;
     const k = String(p.proveedor || "").trim() || "Sin proveedor";
-    const g = grupos[s].get(k) ?? { l: [], vence: p.vence };
+    const v = venceAhora(p, hoy), g = grupos[s].get(k) ?? { l: [], vence: v };
     g.l.push(p);
-    if (p.vence < g.vence) g.vence = p.vence;
+    if (v < g.vence) g.vence = v;
     grupos[s].set(k, g);
   }
   const r = {} as QuienesAviso;
@@ -664,7 +690,7 @@ export function quienesAviso(
  *  arriba: vencidos, los que vencen hoy y los que ya entraron en sus días de
  *  aviso. null = no hay nada que avisar (ese día no llega nada). */
 export function avisoPush(
-  pagos: readonly (Pick<Pago, "estado" | "vence" | "avisar" | "proveedor"> & ConMonto)[],
+  pagos: readonly (ConVence & Pick<Pago, "proveedor"> & ConMonto)[],
   hoy: string,
 ): { titulo: string; cuerpo: string } | null {
   const r = resumenAgenda(pagos, hoy);
@@ -791,6 +817,7 @@ const diaTxt = (d: string) => d.split("-").reverse().join("/");
 export function queCambia(a: DatosPago, b: DatosPago): CampoCambiado[] {
   const ver: [string, (p: DatosPago) => string][] = [
     ["Vence", (p) => diaTxt(p.vence)],
+    ["2º vencimiento", (p) => (p.vence2 ? diaTxt(p.vence2) : "")],
     ["A quién", (p) => p.proveedor],
     ["Concepto", (p) => p.concepto],
     ["Monto", (p) => plataTxt(p.monto, p.moneda)],
@@ -823,7 +850,7 @@ export type RevisionExcel = { renglones: RenglonExcel[]; iguales: number; cerrad
 
 /** Los títulos que baja la página, por como empiezan. */
 const COLUMNAS_EXCEL: Record<string, string> = {
-  vence: "vence", aquien: "proveedor", concepto: "concepto", monto: "monto", moneda: "moneda", quees: "tipo", rubro: "rubro", paga: "sucursal",
+  vence: "vence", "2vencimiento": "vence2", aquien: "proveedor", concepto: "concepto", monto: "monto", moneda: "moneda", quees: "tipo", rubro: "rubro", paga: "sucursal",
   forma: "forma", ndecheque: "nroCheque", serepite: "repetir", avisar: "avisar", nota: "nota", situacion: "situacion", codigo: "codigo",
 };
 
@@ -888,6 +915,10 @@ export function revisarExcelPagos(
     // Lo que no tiene columna queda como estaba (o, en uno nuevo, vacío).
     const vence = hay("vence") ? fechaDeExcel(celda("vence")) : (p?.vence ?? null);
     if (!vence) return void mal(`No entiendo la fecha en que vence${t("vence", 30) ? ` («${t("vence", 30)}»)` : ""}: ponela así, 15/12/2026.`);
+    // V.0.12.170: sin la columna (un Excel bajado antes), el que tenía; vacía, no tiene.
+    const vence2 = !hay("vence2") ? (p?.vence2 ?? "") : t("vence2", 30) ? fechaDeExcel(celda("vence2")) : "";
+    if (vence2 == null) return void mal(`No entiendo el 2º vencimiento («${t("vence2", 30)}»): ponelo así, 15/12/2026, o dejalo vacío.`);
+    if (vence2 && p?.semana) return void mal("Un gasto que se paga por semana no lleva 2º vencimiento.");
     const monto = hay("monto") ? numeroDeExcel(celda("monto")) : (p?.monto ?? null);
     if (monto == null) return void mal(`No entiendo el monto${t("monto", 30) ? ` («${t("monto", 30)}»)` : ""}.`);
     // V.0.12.157: sin la columna (un Excel bajado antes) o vacía, la que tenía.
@@ -921,7 +952,7 @@ export function revisarExcelPagos(
     const d = limpiarDatos({
       proveedorId: p && quien === p.proveedor ? p.proveedorId : null,
       proveedor: hay("proveedor") ? t("proveedor", 120) : p?.proveedor,
-      sucursal, concepto: hay("concepto") ? t("concepto", 120) : p?.concepto, monto, moneda, vence, forma, nroCheque, tipo, rubro, repetir, avisar,
+      sucursal, concepto: hay("concepto") ? t("concepto", 120) : p?.concepto, monto, moneda, vence, vence2, forma, nroCheque, tipo, rubro, repetir, avisar,
       nota: hay("nota") ? t("nota", 300) : p?.nota,
     });
     if (typeof d === "string") return void mal(d);
@@ -944,7 +975,7 @@ export function revisarExcelPagos(
     r.renglones.push({
       ...base, que: "nuevo", dudoso: !!igual,
       avisos: (copia ? ["Es copia de otro renglón: se agenda como un pago nuevo."] : []).concat(igual ? [`Ya hay uno igual ${igual.estado === "pagado" ? "ya pagado" : "agendado"} (mismo nombre, vencimiento y monto).`] : []),
-      cambios: [{ campo: "Vence", antes: "", ahora: diaTxt(d.vence) }, { campo: "Monto", antes: "", ahora: plataTxt(d.monto, d.moneda) }],
+      cambios: [{ campo: "Vence", antes: "", ahora: diaTxt(d.vence) + (d.vence2 ? ` (2º ${diaTxt(d.vence2)})` : "") }, { campo: "Monto", antes: "", ahora: plataTxt(d.monto, d.moneda) }],
       datos: d,
     });
   });

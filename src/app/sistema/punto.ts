@@ -25392,18 +25392,24 @@ const pgPl = (p, n) => pgMon(n == null ? p.monto : n, p.moneda === "USD");
 const pgTot = (pesos, usd) => [pesos || !usd ? fmt2(pesos) : "", usd ? pgMon(usd, true) : ""].filter(Boolean).join(" + ");
 /* [monpg:fin] */
 const pgQue = p => txt(p.proveedor) + (p.concepto ? " · " + txt(p.concepto) : "") + (p.semana || p.cuotas > 1 ? " · " + (p.semana ? "semana " : "cuota ") + p.cuota + "/" + p.cuotas : "");
+/* [sitpg:ini] */
+/** V.0.12.170 (Damián: "cuando un servicio tiene 1 o 2 vencimientos… para que
+    sepas hasta cuándo podés pagar"): pasado el primero, manda el segundo. */
+const pgVence = (p, hoy) => p.vence2 && p.vence < hoy ? p.vence2 : p.vence;
+const pgVenceTxt = p => pgDia(p.vence) + (p.vence2 ? " (2º " + pgDia(p.vence2) + ")" : "");
 function pgSituacion(p, hoy){
   if(p.estado !== "pendiente") return p.estado;
-  const f = pgDiasEntre(hoy, p.vence);
-  return f < 0 ? "vencido" : f === 0 ? "hoy" : f <= p.avisar ? "pronto" : "despues";
+  const v = pgVence(p, hoy), f = pgDiasEntre(hoy, v);
+  return f < 0 ? "vencido" : f === 0 ? "hoy" : v !== p.vence || f <= p.avisar ? "pronto" : "despues";
 }
 /** Cómo está, en palabras (la pantalla, el Excel y el PDF). */
 function pgSitPlano(p, hoy){
   if(p.estado === "pagado") return "Pagado el " + pgDia(p.pagadoDia);
   if(p.estado === "anulado") return "Eliminado";
-  const f = pgDiasEntre(hoy, p.vence);
-  return f < 0 ? "Vencido hace " + (-f) + (f === -1 ? " día" : " días") : f === 0 ? "Vence hoy" : "En " + f + (f === 1 ? " día" : " días");
+  const v = pgVence(p, hoy), f = pgDiasEntre(hoy, v), dos = v !== p.vence;
+  return f < 0 ? "Vencido hace " + (-f) + (f === -1 ? " día" : " días") : f === 0 ? (dos ? "2º vencimiento hoy" : "Vence hoy") : (dos ? "2º vencimiento en " : "En ") + f + (f === 1 ? " día" : " días");
 }
+/* [sitpg:fin] */
 function pgSitTxt(p, hoy){
   const s = pgSituacion(p, hoy);
   return '<span class="pill ' + (s === "pagado" ? 'p-ok' : s === "vencido" ? 'p-bad' : s === "hoy" || s === "pronto" ? 'p-warn' : 'p-n') + '">' + pgSitPlano(p, hoy) + '</span>';
@@ -25684,7 +25690,7 @@ function pintarListaPg(){
       : p.estado === "anulado" ? "Eliminó " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
       : p.nota ? txt(p.nota) : "Lo agendó " + txt(p.creadoPor);
     return '<tr data-sec="' + sec + '" class="pg-sec-f' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' pg-' + s : '') + '">' +
-      '<td>' + pgDia(p.vence) + '</td>' +
+      '<td>' + pgDia(p.vence) + (p.vence2 ? '<small class="fp-sub" title="Segundo vencimiento: hasta ese día se puede pagar">2º ' + pgDia(p.vence2) + '</small>' : '') + '</td>' +
       '<td class="nom">' + txt(p.proveedor) + '<small>' + det + '</small></td>' +
       '<td>' + txt(p.concepto || "—") + (p.semana ? ' <span class="pill p-n" title="' + atrib(pgPl(p, p.semana.total)) + ' por mes, repartidos por semana">semana ' + p.cuota + '/' + p.cuotas + '</span>' :
           p.cuotas > 1 ? ' <span class="pill p-n">cuota ' + p.cuota + '/' + p.cuotas + '</span>' : '') +
@@ -25735,23 +25741,23 @@ function pgNadaQueBajar(){
 document.getElementById("pgXlsx").addEventListener("click", () => {
   if(pgNadaQueBajar()) return;
   const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
-  const cols = [{ t:"Vence", w:12, fecha:true }, { t:"A quién", w:32 }, { t:"Concepto", w:34 }, { t:"Monto", w:15, plata:true }, { t:"Moneda", w:10 }, { t:"Qué es", w:12 }, { t:"Rubro", w:18 },
+  const cols = [{ t:"Vence", w:12, fecha:true }, { t:"2º vencimiento", w:15, fecha:true }, { t:"A quién", w:32 }, { t:"Concepto", w:34 }, { t:"Monto", w:15, plata:true }, { t:"Moneda", w:10 }, { t:"Qué es", w:12 }, { t:"Rubro", w:18 },
     { t:"Paga", w:18 }, { t:"Forma", w:15 }, { t:"N° de cheque", w:18 }, { t:"Se repite", w:10 }, { t:"Avisar (días antes)", w:18 }, { t:"Nota", w:34 }, { t:"Cuota", w:8 }, { t:"Situación", w:20 }]
     .concat(pag ? [{ t:"Monto pagado", w:15, plata:true }, { t:"Pesos que salieron", w:18, plata:true }, { t:"Lo pagó", w:14 }, { t:"Salió de", w:22 }] : [], [{ t:"Código (no tocar)", w:32, oculta:true }]);
   // V.0.12.153: los sueldos no van en el que se corrige y se vuelve a subir (se cambian en Sueldos).
   const todos = PG.grupos.flatMap(g => g.l), van = pag ? todos : todos.filter(p => !p.sueldos);
   if(!van.length){ toast("Acá solo hay sueldos: se cambian en Sueldos. Para bajarlos está el Calendario o el PDF."); return; }
   if(van.length < todos.length) toast("Este Excel va sin los sueldos: se cambian en Sueldos. En el Calendario y el PDF sí están.");
-  const filas = van.map(p => [serieXlsx(p.vence), p.proveedor, p.concepto || "", p.monto, p.moneda === "USD" ? "dólares" : "pesos", PG_QUE[p.tipo || "pago-proveedor"], p.rubro || "",
+  const filas = van.map(p => [serieXlsx(p.vence), p.vence2 ? serieXlsx(p.vence2) : "", p.proveedor, p.concepto || "", p.monto, p.moneda === "USD" ? "dólares" : "pesos", PG_QUE[p.tipo || "pago-proveedor"], p.rubro || "",
     sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", p.nroCheque || "", p.repetir ? "sí" : "", p.avisar, p.nota || "", p.cuotas > 1 ? p.cuota + " de " + p.cuotas : "", pgSitPlano(p, hoy)]
     .concat(pag ? [p.montoPagado == null ? "" : p.montoPagado, p.moneda === "USD" ? p.pesos || "" : p.cuentaId ? p.montoPagado : "", p.pagadoPor || "", pgCuentaN(p.cuentaId)] : [], [p.id + "." + p.version]));
-  bajarXlsx("Agenda-de-pagos-Conesa-" + hoyArchivo() + ".xlsx", "Agenda de pagos", cols, filas, 2);
+  bajarXlsx("Agenda-de-pagos-Conesa-" + hoyArchivo() + ".xlsx", "Agenda de pagos", cols, filas, 3);
 });
 document.getElementById("pgPdf").addEventListener("click", () => {
   if(pgNadaQueBajar()) return;
   const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
   const cols = [{ t:"Vence" }, { t:"A quién" }, { t:"Concepto" }, { t:"Paga" }, { t:"Forma" }, { t:"Monto", plata:true }, { t:"Situación" }, { t: pag ? "Salió de" : "Nota" }];
-  const filas = PG.grupos.flatMap(g => [{ g:g.n, t:g.cuantos }].concat(g.l.map(p => [pgDia(p.vence), p.proveedor,
+  const filas = PG.grupos.flatMap(g => [{ g:g.n, t:g.cuantos }].concat(g.l.map(p => [pgVenceTxt(p), p.proveedor,
     (p.concepto || "") + (p.cuotas > 1 ? " (cuota " + p.cuota + " de " + p.cuotas + ")" : "") + (p.repetir && p.estado === "pendiente" ? " · todos los meses" : ""),
     sucDe(p.sucursal).n, pgFormaTxt(p), pgPl(p, pag && p.montoPagado != null ? p.montoPagado : p.monto), pgSitPlano(p, hoy), pag ? pgCuentaN(p.cuentaId) : p.nota || ""])));
   const suma = k => PG.grupos.reduce((a, g) => a + Math.round(g[k] * 100), 0) / 100;
@@ -25804,7 +25810,7 @@ function pgTotalMeses(meses){
 /** Los colores: lo vencido y lo pagado mandan sobre lo que es. */
 const PG_CAL_COLOR = { vencido:["FFF6BDB6", "Vencido"], pagado:["FFD3EDD8", "Pagado"], anulado:["FFE3E1DD", "Eliminado"],
   "pago-proveedor":["FFDCE9F7", "Proveedor"], gasto:["FFFFE8C2", "Gasto"], personal:["FFE8DCF4", "Personal"] };
-const pgCalClase = (p, hoy) => p.estado === "pagado" || p.estado === "anulado" ? p.estado : p.vence < hoy ? "vencido" : p.tipo || "pago-proveedor";
+const pgCalClase = (p, hoy) => p.estado === "pagado" || p.estado === "anulado" ? p.estado : pgVence(p, hoy) < hoy ? "vencido" : p.tipo || "pago-proveedor";
 function armarCalendarioPg(meses, sub, hoy){
   // Los estilos se anotan a medida que se usan: est({...}) da su número.
   const fonts = [], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], bordes = ["<border><left/><right/><top/><bottom/><diagonal/></border>"], xfs = [];
@@ -25852,6 +25858,7 @@ function armarCalendarioPg(meses, sub, hoy){
       for(let i = 0; i < alto; i++){
         const rt = r++, rm = r++, x = siete.map(c => s.dias[c] ? s.dias[c].pagos[i] : null);
         const det = x.map(y => y ? [y.p.concepto ? y.p.concepto + (y.p.cuotas > 1 ? " (cuota " + y.p.cuota + " de " + y.p.cuotas + ")" : "") : y.p.cuotas > 1 ? "Cuota " + y.p.cuota + " de " + y.p.cuotas : y.p.rubro || "",
+          y.p.vence2 && y.p.estado === "pendiente" ? "Hasta el " + pgDia(y.p.vence2) + " (2º venc.)" : "",
           sucDe(y.p.sucursal).n + (y.p.forma ? " · " + pgFormaTxt(y.p) : "")].filter(Boolean) : []);
         const renglones = x.map((y, c) => y ? Math.ceil(y.p.proveedor.length / 21) + det[c].reduce((a, t) => a + Math.ceil(t.length / 25), 0) : 0);
         const color = (y, c) => y ? PG_CAL_COLOR[pgCalClase(y.p, hoy)][0] : s.dias[c] ? "" : "FFECEAE6";
@@ -26238,6 +26245,8 @@ async function abrirFormPg(p, tipo){
       '<div class="campo"><label for="pgfMoneda">Moneda</label><select id="pgfMoneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></div>' +
       '<div class="campo"><label for="pgfMonto" id="pgfMontoEt"></label><input id="pgfMonto" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>' +
       '<div class="campo"><label for="pgfVence" id="pgfVenceEt"></label><input id="pgfVence" type="date"></div>' +
+      // V.0.12.170 (Damián: "agregar los 2, para que sepas hasta cuándo podés pagar").
+      '<div class="campo" id="pgfVence2C"><label for="pgfVence2">2º vencimiento</label><input id="pgfVence2" type="date" title="Si la boleta trae dos fechas, la segunda: hasta ese día no figura vencido"></div>' +
       // V.0.11.285: el descuento por pago en término de la factura.
       (nuevo ? '<div class="campo"><label for="pgfDto">Desc. por pago en término %</label><input id="pgfDto" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>' : '') +
       (nuevo ? '<div class="campo"><label for="pgfCuotas">Cuotas</label><input id="pgfCuotas" type="number" min="1" max="36" step="1" value="1"></div>' +
@@ -26277,9 +26286,16 @@ async function abrirFormPg(p, tipo){
   // primer pago. Uno que ya va por semana se cambia solo, o con los que siguen.
   const alcSiguen = () => !!$("pgfAlc") && $("pgfAlc").value === "s";
   const porSem = () => $("pgfRep").value === "s" && (nuevo || !p.semana || alcSiguen());
+  // El 2º vencimiento, solo en lo que va en un pago (cada cuota y cada semana ya tienen su fecha).
+  const lleva2 = () => $("pgfTipo").value !== "pago-proveedor" && $("pgfRep").value !== "s" && cuotasDe() === 1;
+  const dosTxt = () => {
+    const a = $("pgfVence").value, b = lleva2() ? $("pgfVence2").value : "";
+    return !b ? "" : a && b <= a ? "El 2º vencimiento tiene que ser después del primero." : "Se puede pagar hasta el " + pgDia(b) + ": recién después de esa fecha figura vencido.";
+  };
   const verMoneda = () => {
+    $("pgfVence2").disabled = !lleva2(); $("pgfVence2C").style.opacity = lleva2() ? "" : ".45";
     $("pgfMontoEt").textContent = (porSem() ? "Total del mes" : nuevo ? "Monto total" : "Monto") + (enUsd() ? " en dólares *" : " *");
-    $("pgfVenceEt").textContent = porSem() ? (p && p.semana ? "Fecha de este pago *" : "Primer pago *") : nuevo ? "Vence (la primera) *" : "Vence *";
+    $("pgfVenceEt").textContent = porSem() ? (p && p.semana ? "Fecha de este pago *" : "Primer pago *") : cuotasDe() > 1 ? "Vence (la primera) *" : "Vence *";
   };
   $("pgfMoneda").addEventListener("change", () => { verMoneda(); ver(); });
   const cargarFacts = async () => {
@@ -26343,7 +26359,8 @@ async function abrirFormPg(p, tipo){
     // V.0.12.156: que no quede ningún hueco en la fila.
     const cp = $("pgfPrv").closest(".campo");
     cp.classList.toggle("dos", prv); cp.classList.toggle("ancho", !prv);
-    $("pgfNota").closest(".campo").classList.toggle("dos", nuevo && !prv);
+    $("pgfVence2C").style.display = prv ? "none" : "";
+    $("pgfNota").closest(".campo").classList.toggle("ancho", !nuevo && !prv);
     $("pgfDestAy").hidden = prv;
     $("pgfConc").placeholder = prv ? "Elegí una factura del proveedor o escribí: Factura A 0001-00001234, saldo…" : "Alquiler de enero, factura de luz, cuota 3…";
     cargarFacts();
@@ -26410,7 +26427,7 @@ async function abrirFormPg(p, tipo){
     $("pgfRep").value = p.semana ? "s" : p.repetir ? "1" : "";
     $("pgfPrv").value = p.proveedor; $("pgfForma").value = p.forma || ""; $("pgfConc").value = p.concepto || "";
     $("pgfMoneda").value = p.moneda === "USD" ? "USD" : "ARS";
-    $("pgfMonto").value = plata2(p.monto); $("pgfVence").value = p.vence; $("pgfAvisar").value = String(p.avisar); $("pgfNota").value = p.nota || "";
+    $("pgfMonto").value = plata2(p.monto); $("pgfVence").value = p.vence; $("pgfVence2").value = p.vence2 || ""; $("pgfAvisar").value = String(p.avisar); $("pgfNota").value = p.nota || "";
   }
   // V.0.11.285: con descuento por pago en término, se agenda lo que se paga
   // a tiempo (el total de la factura queda en la nota).
@@ -26431,7 +26448,7 @@ async function abrirFormPg(p, tipo){
     verNros();
     verMoneda();
     if(!nuevo){
-      $("pgfVer").textContent = porSem() ? semTxt(aNum($("pgfMonto").value) || 0) : !p.semana ? "" :
+      $("pgfVer").textContent = porSem() ? semTxt(aNum($("pgfMonto").value) || 0) : !p.semana ? dosTxt() :
         !alcSiguen() ? "Las otras semanas" + (p.repetir ? " y los meses que vienen" : "") + " quedan igual." :
         "Se deja de pagar por semana: queda este pago" + ($("pgfRep").value === "1" ? ", que se repite todos los meses con ese monto" : "") + ", y los que seguían este mes se eliminan.";
       return;
@@ -26447,6 +26464,7 @@ async function abrirFormPg(p, tipo){
       partes.push(n + " cuotas: " + Array.from({ length:n }, (_, i) =>
         pgDia(pgSumarDias(v, i * cada)) + " " + mon((i === n - 1 ? tot - base * (n - 1) : base) / 100)).join(" · "));
     }
+    if(dosTxt()) partes.push(dosTxt());
     $("pgfVer").textContent = partes.join(" ");
   };
   const fin = () => fondo.remove();
@@ -26462,7 +26480,7 @@ async function abrirFormPg(p, tipo){
     const cuerpo = { yo: soyYo(), proveedor: elegido ? elegido.razonSocial : dest ? dest.nombre : escrito,
       proveedorId: elegido ? elegido.id : !esPrv && p && pgMismoNom(p.proveedor, escrito) ? p.proveedorId || null : null,
       sucursal: $("pgfSuc").value, forma: $("pgfForma").value, nroCheque: NRO[0] || "", concepto: $("pgfConc").value, monto: aNum($("pgfMonto").value) || 0, moneda: $("pgfMoneda").value,
-      vence: $("pgfVence").value, avisar: $("pgfAvisar").value === "" ? pgAvisarGen() : +$("pgfAvisar").value, nota: $("pgfNota").value,
+      vence: $("pgfVence").value, vence2: lleva2() ? $("pgfVence2").value : "", avisar: $("pgfAvisar").value === "" ? pgAvisarGen() : +$("pgfAvisar").value, nota: $("pgfNota").value,
       tipo: $("pgfTipo").value, rubro: $("pgfTipo").value === "pago-proveedor" ? "" : $("pgfRubro").value, repetir: $("pgfRep").value !== "", porSemana: porSem(), siguen: alcSiguen() };
     const rubNuevo = cuerpo.rubro === "__nuevo" ? $("pgfRubNuevo").value.replace(/\\s+/g, " ").trim() : "";
     if(cuerpo.rubro === "__nuevo" && !rubNuevo){ toast("Escribí el nombre del rubro nuevo."); $("pgfRubNuevo").focus(); return; }
@@ -26546,7 +26564,7 @@ function abrirPagarPg(p){
   fondo.className = "envio"; fondo.id = "pgPagar";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(580px,100%)" role="dialog" aria-label="Marcar pagado">' +
     '<div class="envio-h"><h3>Marcar pagado</h3><button class="x" type="button" data-pgp-no aria-label="cerrar">×</button></div>' +
-    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>' + txt(sucDe(p.sucursal).n) + ' · agendado ' + pgPl(p) + ' · vence el ' + pgDia(p.vence) + (p.nroCheque ? ' · ' + txt(pgFormaTxt(p)) : '') + '</p>' +
+    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>' + txt(sucDe(p.sucursal).n) + ' · agendado ' + pgPl(p) + ' · vence el ' + pgVenceTxt(p) + (p.nroCheque ? ' · ' + txt(pgFormaTxt(p)) : '') + '</p>' +
     // V.0.12.65 (Damián: "sí, mejoralo"): el comprobante, como en Anotar
     // movimiento. La IA lo lee y completa monto, día, detalle y cuenta (en
     // amarillo). Se guarda con el movimiento de la cuenta.
@@ -27027,7 +27045,7 @@ function anularSemanaPg(p){
   fondo.className = "envio"; fondo.id = "pgAnuS";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(460px,100%)" role="dialog" aria-label="Eliminar el pago">' +
     '<div class="envio-h"><h3>Eliminar el pago</h3><button class="x" type="button" data-pgs-no aria-label="cerrar">×</button></div>' +
-    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>Vence el ' + pgDia(p.vence) + ' · ' + pgPl(p) + '</p>' +
+    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>Vence el ' + pgVenceTxt(p) + ' · ' + pgPl(p) + '</p>' +
     '<div class="campos">' +
       '<div class="campo ancho"><label for="pgsAlc">Qué se elimina</label><select id="pgsAlc"><option value="">Solo este pago: lo demás sigue igual</option>' +
         '<option value="s">Este y los que siguen' + (n ? ' (' + (n + 1) + ' de este mes)' : '') + ': no se agenda más</option></select></div>' +

@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.169";
+export const APP_VERSION = "V.0.12.170";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.170",
+    date: "2026-12-28",
+    changes: [
+      "Agenda de pagos: los servicios y gastos pueden llevar un 2º vencimiento. Pasada la primera fecha no figura vencido: dice cuántos días quedan hasta la segunda, y recién después pasa a vencido.",
+      "Si el gasto se repite todos los meses, el del mes que viene se agenda con las dos fechas. También está en el Excel (columna «2º vencimiento»), el Calendario y el PDF.",
+    ],
+  },
   {
     version: "V.0.12.169",
     date: "2026-12-28",

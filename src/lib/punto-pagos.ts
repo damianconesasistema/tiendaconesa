@@ -25,6 +25,7 @@ import {
   mesSiguiente,
   planSemanas,
   semanasDelMes,
+  segundoDelMesQueViene,
   semanasDesde,
   type SemanaPago,
   PARTES_MAXIMO,
@@ -65,6 +66,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   monto: p.monto,
   moneda: p.moneda === "USD" ? "USD" : "ARS",
   vence: p.vence,
+  vence2: p.vence2,
   forma: p.forma as FormaPago,
   nroCheque: p.nroCheque,
   tipo: p.tipo === "gasto" || p.tipo === "personal" ? p.tipo : "pago-proveedor",
@@ -151,8 +153,8 @@ export async function pendientesParaAviso(sucursales: readonly string[] | null) 
     // V.0.11.284: con el proveedor, para nombrarlo en el aviso.
     // V.0.12.66: con el tipo y el rubro, para no avisarle a cualquiera de un gasto de Gerencia.
     // V.0.12.153: con el grupo y la sucursal, para juntar los sueldos de un mismo día.
-    select: { estado: true, vence: true, avisar: true, monto: true, moneda: true, proveedor: true, tipo: true, rubro: true, grupo: true, sucursal: true },
-  }) as Promise<{ estado: EstadoPago; vence: string; avisar: number; monto: number; moneda: MonedaPago; proveedor: string; tipo: TipoAgenda; rubro: string; grupo: string; sucursal: string }[]>;
+    select: { estado: true, vence: true, vence2: true, avisar: true, monto: true, moneda: true, proveedor: true, tipo: true, rubro: true, grupo: true, sucursal: true },
+  }) as Promise<{ estado: EstadoPago; vence: string; vence2: string; avisar: number; monto: number; moneda: MonedaPago; proveedor: string; tipo: TipoAgenda; rubro: string; grupo: string; sucursal: string }[]>;
 }
 
 export async function pagoPorId(id: string): Promise<Pago | null> {
@@ -185,6 +187,7 @@ export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos
             monto: c.monto,
             moneda: p.moneda,
             vence: c.vence,
+            vence2: p.vence2,
             forma: p.forma,
             nroCheque: p.nrosCheque[c.cuota - 1] ?? "",
             tipo: p.tipo,
@@ -227,6 +230,7 @@ const datosDe = (c: DatosPago) => ({
   monto: c.monto,
   moneda: c.moneda,
   vence: c.vence,
+  vence2: c.vence2,
   forma: c.forma,
   nroCheque: c.nroCheque,
   tipo: c.tipo,
@@ -628,6 +632,7 @@ export async function pagarPago(
             monto: resto,
             moneda,
             vence: antes.vence,
+            vence2: antes.vence2,
             forma: antes.forma,
             tipo: antes.tipo,
             rubro: antes.rubro,
@@ -661,6 +666,7 @@ export async function pagarPago(
             monto: montoFinal ? pp.monto : antes.monto,
             moneda,
             vence: mesSiguiente(antes.vence),
+            vence2: segundoDelMesQueViene(antes.vence, antes.vence2),
             forma: antes.forma,
             tipo: antes.tipo,
             rubro: antes.rubro,

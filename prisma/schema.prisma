@@ -918,6 +918,9 @@ model PuntoPago {
   moneda        String    @default("ARS")
   /// YYYY-MM-DD
   vence         String
+  /// V.0.12.170 (migracion 97): el segundo vencimiento de un servicio, YYYY-MM-DD.
+  /// "" = tiene uno solo.
+  vence2        String    @default("")
   /// transferencia | efectivo | mercadopago | cheque | echeq | otro | "" (sin decir)
   forma         String    @default("")
   /// V.0.12.154 (migracion 90): el numero del cheque o eCheq ("" = no lleva, o

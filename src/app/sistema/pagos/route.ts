@@ -320,7 +320,7 @@ export async function POST(req: Request): Promise<Response> {
       if (!r.yaEstaba)
         await registrar(
           `Punto: agendó ${queEs(p)}`,
-          `${p.proveedor} · ${plataTxt(p.monto, p.moneda)}${p.semana ? ` por mes, en ${p.cuotas} pagos por semana` : p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}` +
+          `${p.proveedor} · ${plataTxt(p.monto, p.moneda)}${p.semana ? ` por mes, en ${p.cuotas} pagos por semana` : p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}${p.vence2 ? ` (2º ${p.vence2.split("-").reverse().join("/")})` : ""}` +
             ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}` +
             `${p.nrosCheque.some(Boolean) ? ` · ${p.forma === "echeq" ? "eCheq" : "cheque"} N° ${p.nrosCheque.filter(Boolean).join(", ")}` : ""}`,
           quien,
@@ -350,6 +350,7 @@ export async function POST(req: Request): Promise<Response> {
       const r = x.pago;
       const cambios = [
         antes.vence !== r.vence ? `vence ${antes.vence.split("-").reverse().join("/")} → ${r.vence.split("-").reverse().join("/")}` : "",
+        antes.vence2 !== r.vence2 ? (r.vence2 ? `2º vencimiento ${r.vence2.split("-").reverse().join("/")}` : "sin 2º vencimiento") : "",
         antes.monto !== r.monto || antes.moneda !== r.moneda ? `${plataTxt(antes.monto, antes.moneda)} → ${plataTxt(r.monto, r.moneda)}` : "",
         antes.proveedor !== r.proveedor ? `proveedor ${antes.proveedor} → ${r.proveedor}` : "",
         antes.nroCheque !== r.nroCheque ? `N° de cheque ${antes.nroCheque || "—"} → ${r.nroCheque || "—"}` : "",
