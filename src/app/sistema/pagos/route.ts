@@ -1,7 +1,7 @@
 import { registrar } from "@/lib/actividad";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, guardarRubros, leerRubros, listarCuentas } from "@/lib/punto-cuentas";
-import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, puedeMover, sumarRubro } from "@/lib/punto-cuentas-reglas";
+import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, nombreRubro, puedeMover, sumarRubro } from "@/lib/punto-cuentas-reglas";
 import { limpiarNros } from "@/lib/punto-facturas-prv-reglas";
 import {
   anularPago,
@@ -127,7 +127,7 @@ const plano = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").
 const rubroValido = async (yo: YoPunto, d: { tipo: string; rubro: string }) =>
   rubroEnLista(yo, d.rubro, await leerRubros(d.tipo === "personal" ? "personal" : "gasto"));
 function rubroEnLista(yo: YoPunto, rubro: string, rubros: readonly string[]): string | { error: string } {
-  const r = rubros.find((x) => plano(x) === plano(rubro));
+  const r = rubros.find((x) => plano(x) === plano(nombreRubro(rubro)));
   if (!r) return { error: `El rubro "${rubro}" no está en la lista de rubros de gasto (Gerencia → Cuentas y gastos → Rubros de gasto).` };
   if (!puedeTodo(yo) && esRubroDeGerencia(r)) return { error: `Un gasto de ${r} lo agenda Gerencia.` };
   return r;
@@ -374,6 +374,7 @@ export async function POST(req: Request): Promise<Response> {
         rubrosPersonales: puedeTodo(yo) ? rubrosPersonales : [],
         avisar,
         noPuede: (p) => otraSucursal(yo, p.sucursal) ?? (oculto(yo, p) ? "Ese pago lo maneja Gerencia." : null),
+        nombreRubro,
       });
       return json(typeof r === "string" ? { error: r } : { ok: true, ...r });
     }

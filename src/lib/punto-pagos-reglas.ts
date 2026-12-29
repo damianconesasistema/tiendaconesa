@@ -832,7 +832,7 @@ const COLUMNAS_EXCEL: Record<string, string> = {
  *  por qué ese usuario no puede dejarlo así (null = puede). */
 export function revisarExcelPagos(
   filas: unknown,
-  ctx: { pagos: readonly Pago[]; rubros: readonly string[]; rubrosPersonales: readonly string[]; avisar: number; noPuede: (p: DatosPago) => string | null },
+  ctx: { pagos: readonly Pago[]; rubros: readonly string[]; rubrosPersonales: readonly string[]; avisar: number; noPuede: (p: DatosPago) => string | null; nombreRubro?: (x: string) => string },
 ): RevisionExcel | string {
   if (!Array.isArray(filas) || filas.length < 1 || !filas.every(Array.isArray)) return "No pude leer ese Excel.";
   if (filas.length > FILAS_MAXIMO) return `Ese Excel tiene más de ${FILAS_MAXIMO} renglones: subilo por partes.`;
@@ -901,7 +901,7 @@ export function revisarExcelPagos(
     let rubro = p?.rubro ?? "";
     if (hay("rubro")) rubro = rubroEsc;
     if (tipo !== "pago-proveedor" && rubro && rubro !== p?.rubro) {
-      const de = (tipo === "personal" ? ctx.rubrosPersonales : ctx.rubros).find((x) => pelado(x) === pelado(rubro));
+      const de = (tipo === "personal" ? ctx.rubrosPersonales : ctx.rubros).find((x) => pelado(x) === pelado(ctx.nombreRubro ? ctx.nombreRubro(rubro) : rubro));
       if (!de) return void mal(`«${rubro}» no está en la lista de rubros ${tipo === "personal" ? "personales" : "de gasto"} (Gerencia → Cuentas y gastos → Rubros de gasto).`);
       rubro = de;
     }

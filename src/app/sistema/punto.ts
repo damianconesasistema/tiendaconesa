@@ -989,6 +989,7 @@ input.sel-art{width:16px; height:16px; margin:0 8px 0 0; vertical-align:-3px; ac
 .pg-th:hover, .pg-th.on{color:var(--accent)}
 .pg-th.on::after{color:var(--accent)}
 .pg-th.asc::after{content:" ↑"} .pg-th.desc::after{content:" ↓"}
+tr.pg-recien > td{background:#fff3c4 !important; transition:background .3s}
 .pg-col{position:fixed; z-index:92; width:260px; max-width:calc(100vw - 16px); max-height:min(420px,70vh); overflow:auto; background:var(--surface);
   border:1.5px solid var(--line-2); border-radius:10px; box-shadow:0 12px 30px rgba(0,0,0,.18); padding:6px}
 .pg-col button{display:block; width:100%; text-align:left; border:0; background:none; padding:8px 10px; border-radius:6px; font:inherit; font-size:14px; color:var(--ink); cursor:pointer}
@@ -13797,7 +13798,7 @@ function abrirMovimiento(op){
     let rubroAviso = "";
     if(rubroNuevo && todo && PLATA.d.rubros.length < 60){
       const rr = await pedirSrv(CTA_URL, { accion:"rubros", rubros: PLATA.d.rubros.concat([rubroNuevo]) });
-      if(rr.d && rr.d.ok && Array.isArray(rr.d.rubros)){ PLATA.d.rubros = rr.d.rubros; rubroAviso = " «" + rubroNuevo + "» quedó en la lista de rubros."; }
+      if(rr.d && rr.d.ok && Array.isArray(rr.d.rubros)){ PLATA.d.rubros = rr.d.rubros; rubroAviso = " El rubro quedó en la lista para la próxima."; }
       else rubroAviso = " No pude sumar «" + rubroNuevo + "» a la lista de rubros: el gasto quedó anotado igual.";
     }
     // Desde la Caja, lo de otra cuenta (un banco) no aparece en la lista de la
@@ -21299,6 +21300,8 @@ async function refrescarTodo(){
     if(v === "comprobantes"){ traerPresuHoy(); pintarComprobantes(true); }
     if(v === "caja" && typeof pintarPlataCaja === "function") pintarPlataCaja(true);
     if(v === "cuentas" && typeof pintarCuentas === "function") pintarCuentas();
+    // V.0.12.167: también la agenda de pagos (no con el filtro de un título abierto).
+    if((v === "cuentas" || v === "proveedores") && !document.getElementById("pgCol")) pintarPagos(true);
   } finally { REFRESCANDO = false; }
 }
 setInterval(refrescarTodo, 15000);
@@ -25554,17 +25557,48 @@ const PG_SEC = {
   gasto: { n:"Gastos del negocio", d:"alquiler, servicios, impuestos…", mas:"Gasto del negocio", nada:"No hay gastos del negocio agendados." },
   personal: { n:"Gastos personales", d:"no son del negocio", mas:"Gasto personal", nada:"No hay gastos personales agendados." }
 };
-async function pintarPagos(){
+/* [pgtraer:ini] */
+/** V.0.12.167 (Damián: "debería actualizarse sola la página cuando se termina
+    de cargar"): "sola" es la vuelta de cada 15 segundos, para ver lo que agendó
+    o pagó otro. Si no hay nada nuevo, o si falla, la pantalla queda como está. */
+async function pintarPagos(sola){
   const card = document.getElementById("pgCard"); if(!card) return;
   card.hidden = !puede("pagos");
   document.getElementById("pgNuevo").hidden = card.hidden;
   if(card.hidden) return;
-  if(!PG.d) pintarListaPg();
+  if(!PG.d && !sola) pintarListaPg();
+  const n = PG.pedido = (PG.pedido || 0) + 1;
   const d = await pedirJson("GET", PG_URL + "?dias=120");
-  if(d.error) PG.error = d.error; else { PG.d = d; PG.error = ""; }
+  // Una respuesta vieja que llega después de una más nueva no la tapa.
+  if(n < (PG.puesta || 0)) return;
+  if(d.error){ if(sola) return; PG.error = d.error; }
+  else {
+    const crudo = JSON.stringify(d), igual = sola && crudo === PG.crudo;
+    PG.puesta = n; PG.crudo = crudo; PG.d = d; PG.error = "";
+    if(igual) return;
+  }
   pintarListaPg();
   if(PG.d){ PG.avisos = { d: PG.d.avisos, hoy: PG.d.hoy }; pintarAvisoPagos(); }
 }
+/* [pgtraer:fin] */
+/* [pgver:ini] */
+/** El recién agendado, a la vista y marcado un momento. Si un filtro o la
+    búsqueda lo tapaban, se sacan. */
+function pgMostrar(id){
+  const boton = () => document.querySelector('#tbPg [data-pg-ed="' + id + '"]');
+  if(!boton()){
+    PG.ver = "pend"; PG.sit = ""; PG.busca = ""; PG.tipo = ""; PG.cols = {};
+    document.getElementById("pgVer").value = "pend";
+    document.getElementById("pgBusca").value = "";
+    document.getElementById("pgTipo").value = "";
+    pintarListaPg();
+  }
+  const b = boton(), fila = b && b.closest("tr"); if(!fila) return;
+  fila.classList.add("pg-recien");
+  fila.scrollIntoView({ behavior:"smooth", block:"center" });
+  setTimeout(() => fila.classList.remove("pg-recien"), 4000);
+}
+/* [pgver:fin] */
 function pintarListaPg(){
   const tb = document.getElementById("tbPg"), cnt = document.getElementById("pgCount"), tiles = document.getElementById("pgTiles");
   if(!tb) return;
@@ -26468,7 +26502,8 @@ async function abrirFormPg(p, tipo){
       cuerpo.siguen ? "Listo: ya no se paga por semana." : nuevo ? (r.pagos.length > 1 ? "Agendadas " + r.pagos.length + " cuotas: la primera vence el " + pgDia(r.pagos[0].vence) + "." :
       (cuerpo.tipo === "pago-proveedor" ? "Pago agendado" : "Gasto agendado") + ": vence el " + pgDia(r.pagos[0].vence) + (cuerpo.repetir ? " y se repite todos los meses" : "") + ".") : "Pago cambiado.") + (factNueva ? " La factura quedó cargada en el proveedor." : "") +
       (cuerpo.sucursal !== sucDeTrabajo() ? " Está en la agenda de " + sucDe(cuerpo.sucursal).n + ": para verlo, cambiá la sucursal de arriba." : ""));
-    pintarPagos();
+    await pintarPagos();
+    if(nuevo && cuerpo.sucursal === sucDeTrabajo() && r.pagos[0].id) pgMostrar(r.pagos[0].id);
   });
   verMoneda();
   pintarTipo();

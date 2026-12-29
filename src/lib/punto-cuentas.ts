@@ -14,6 +14,7 @@ import {
   type TipoMovimiento,
   diaAR,
   mismoPedido,
+  nombreRubro,
   RUBROS_BASE,
   RUBROS_MAXIMO,
   RUBROS_PERSONALES_BASE,
@@ -421,7 +422,7 @@ export async function guardarRubros(lista: unknown[], de: RubrosDe = "gasto"): P
   const vistos = new Set<string>();
   const limpia: string[] = [];
   for (const x of lista) {
-    const t = typeof x === "string" ? x.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) : "";
+    const t = typeof x === "string" ? nombreRubro(x.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40)) : "";
     const k = t.toLowerCase();
     if (!t || vistos.has(k)) continue;
     vistos.add(k);

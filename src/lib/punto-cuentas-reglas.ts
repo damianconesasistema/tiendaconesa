@@ -50,10 +50,55 @@ export const RUBROS_PERSONALES_BASE: readonly string[] = [
   "Obra social", "Internet y teléfono", "Luz", "Gas", "Agua", "Impuestos", "Colegio", "Tarjeta", "Varios",
 ];
 export const RUBROS_MAXIMO = 60;
+/** Las palabras de los rubros, bien escritas: con ellas se corrigen las tildes
+ *  y los errores de tipeo. Una que no está acá queda como se escribió. */
+const PALABRAS_RUBRO: readonly string[] = (
+  "alquiler alquileres luz gas agua internet teléfono teléfonos celular sueldo sueldos carga cargas social sociales impuesto impuestos " +
+  "gasto gastos bancario bancarios honorarios contador publicidad flete fletes combustible limpieza librería mantenimiento varios " +
+  "crédito créditos financiero financieros financiación préstamo préstamos matafuego matafuegos seguro seguros tarjeta tarjetas " +
+  "comisión comisiones colegio expensas jardinería ferretería electricidad electricista plomería pintura vehículo vehículos camión " +
+  "camioneta papelería farmacia médico veterinaria municipal municipales retención retenciones capacitación alarma cámaras vigilancia " +
+  "computación informática página energía jubilación indemnización construcción reparación reparaciones cafetería supermercado mercadería " +
+  "viáticos patente patentes autónomos monotributo aguinaldo vacaciones hipotecario educación gimnasio nafta embalaje envíos trámites " +
+  "escribanía abogado multas intereses uniformes herramientas insumos muebles maquinaria suscripción suscripciones obra y e de del la el los las en"
+).split(" ");
+const SIGLAS_RUBRO = new Set(["IVA", "IIBB", "ABL", "ART", "ARCA", "AFIP", "OSDE", "SRL", "SA"]);
+const sinTildes = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const BIEN_ESCRITA = new Map(PALABRAS_RUBRO.map((p) => [sinTildes(p), p]));
+/** ¿Se diferencian en una sola letra: de más, de menos, cambiada, o dos dadas vuelta? */
+function aUnaLetra(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length)
+    return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+/**
+ * V.0.12.167. Damián, con «CREDIDTO FINANCIERO» en la lista: "fijate de poner
+ * todo en minúscula siempre y si hay un error ortográfico arreglalo". Como los
+ * demás rubros: la primera letra en mayúscula y el resto en minúscula, salvo
+ * las siglas y los nombres propios. Un error de tipeo se corrige solo en
+ * palabras largas, si hay una sola a una letra de distancia y empieza y termina
+ * igual (un plural o un femenino no son un error).
+ */
+export function nombreRubro(x: string): string {
+  const r = x.replace(/\s+/g, " ").trim().replace(/\p{L}+/gu, (p) => {
+    if (SIGLAS_RUBRO.has(p)) return p;
+    const k = sinTildes(p), bien = BIEN_ESCRITA.get(k);
+    if (bien) return bien;
+    if (k.length >= 7) {
+      const cerca = [...BIEN_ESCRITA.keys()].filter((c) => c[0] === k[0] && c.slice(-2) === k.slice(-2) && aUnaLetra(k, c));
+      if (cerca.length === 1) return BIEN_ESCRITA.get(cerca[0])!;
+    }
+    return p === p.toUpperCase() ? p.toLowerCase() : p;
+  });
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
 /** Un rubro escrito a mano, sumado a la lista. Si ya estaba (sin mirar
  *  mayúsculas ni tildes), queda el que estaba. String = el error. */
 export function sumarRubro(lista: readonly string[], nombre: unknown): { rubro: string; rubros: string[]; nuevo: boolean } | string {
-  const rubro = texto(nombre, 40);
+  const rubro = nombreRubro(texto(nombre, 40));
   if (!rubro) return "Escribí el nombre del rubro.";
   const ya = lista.find((x) => llaveRubro(x) === llaveRubro(rubro));
   if (ya) return { rubro: ya, rubros: [...lista], nuevo: false };
@@ -250,7 +295,7 @@ export function limpiarPedidoMovimiento(x: unknown): PedidoMovimiento | string {
     if (o.sentido !== "entra" && o.sentido !== "sale") return "En un ajuste, decí si la plata entra o sale.";
     sentido = o.sentido;
   }
-  const rubro = tipo === "gasto" ? texto(o.rubro, 40) : "";
+  const rubro = tipo === "gasto" ? nombreRubro(texto(o.rubro, 40)) : "";
   if (tipo === "gasto" && !rubro) return "Elegí el rubro del gasto.";
   const detalle = texto(o.detalle, 200);
   const ivaN = o.iva == null || o.iva === "" ? 0 : Number(o.iva);
