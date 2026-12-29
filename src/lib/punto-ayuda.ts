@@ -333,7 +333,7 @@ export const AYUDA: TemaAyuda[] = [
     ],
     ojo: [
       "Arriba de la lista están los **Próximos cumpleaños**: tocá uno y se abre su ficha, con el teléfono para saludarlo.",
-      "El día antes y el mismo día aparece un aviso arriba. También puede llegar al celular a la mañana, desde **Avisarme en este celular**.",
+      "El día antes y el mismo día aparece un aviso arriba. También puede llegar a la mañana a la compu o al celular: tocá la campanita en cada aparato donde lo quieras.",
     ],
     capturas: [cap("cliente-nuevo.jpg", "Cliente nuevo: con el CUIT y Traer de ARCA se completa solo.")],
   },
@@ -721,7 +721,7 @@ export const AYUDA: TemaAyuda[] = [
     ],
     ojo: [
       "Con el horario cargado, Punto calcula solo los minutos de una llegada tarde.",
-      "El día antes y el mismo día de un cumpleaños aparece un aviso arriba. También puede llegar al celular a la mañana, desde **Avisarme en este celular**.",
+      "El día antes y el mismo día de un cumpleaños aparece un aviso arriba. También puede llegar a la mañana a la compu o al celular: tocá la campanita en cada aparato donde lo quieras.",
       "Las fichas y las vacaciones las carga Gerencia. El encargado anota a la gente de sus sucursales, no en su propia ficha, y anula lo que anotó él.",
     ],
     capturas: [],
@@ -758,7 +758,7 @@ export const AYUDA: TemaAyuda[] = [
     permisos: ["cuentas"],
     pasos: [
       "En **Gerencia**, **Cuentas y gastos**, los **Sueldos** son una parte de la agenda de pagos. Muestra los de la sucursal elegida arriba.",
-      "La primera vez: **Personas y montos**, el nombre, si cobra por semana o por mes, cuánto y desde cuándo, y **Agregar**. En una misma sucursal puede haber de las dos formas.",
+      "La primera vez: **Personas y montos**, elegí el nombre de la lista (o escribilo), si cobra por semana o por mes, cuánto y desde cuándo, y **Agregar**. En una misma sucursal puede haber de las dos formas.",
       "Por semana: se paga todos los sábados, 4 o 5 según el mes. Por mes: con recibo, para pagar del 1 al 10.",
       "Para pagar: **Pagar** en el renglón de la agenda, o **Ver el mes** y **Pagar** abajo de ese sábado o de ese mes. Destildá al que no, corregí el monto si esta vez cobra distinto, elegí de dónde sale la plata y confirmá.",
       "En **Ver el mes**, tocando el monto de una persona se paga sola, se cambia ese monto, se marca que esa semana no se le paga o, si ya está pagado, se deshace.",

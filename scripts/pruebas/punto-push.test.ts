@@ -77,7 +77,7 @@ registerHooks({
         ? { url: new URL("../../src/" + q.slice(2) + ".ts", import.meta.url).href, shortCircuit: true }
         : sigue(q, ctx),
 });
-const { avisosDelDia, avisosCumplesDelDia, avisosClientesDelDia } = await import("../../src/lib/punto-push.ts");
+const { avisosDelDia, avisosCumplesDelDia, avisosClientesDelDia, enCompu } = await import("../../src/lib/punto-push.ts");
 
 const A_LAS_7 = Date.parse("2026-12-14T10:05:00Z");
 const sub = (usuario: string): Sub => ({ id: usuario, endpoint: "cel-" + usuario, p256dh: "", auth: "", usuario });
@@ -138,4 +138,13 @@ test("cada aviso va con su etiqueta: uno no reemplaza al otro", async () => {
   assert.equal(new Set(M.temas).size, 3, M.temas.join());
   // Lo que acepta el servicio de avisos (RFC 8030): hasta 32, de base64url.
   for (const t of M.temas) assert.match(t, /^[A-Za-z0-9_-]{1,32}$/);
+});
+
+// V.0.12.176: en el Registro, si el aviso se prendió en una compu o en un celular.
+test("distingue una compu de un celular", () => {
+  assert.equal(enCompu("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/136.0 Safari/537.36"), true);
+  assert.equal(enCompu("Mozilla/5.0 (Linux; Android 10; K) Chrome/136.0 Mobile Safari/537.36"), false);
+  assert.equal(enCompu("Mozilla/5.0 (Linux; Android 14; SM-X200) Chrome/136.0 Safari/537.36"), false);
+  assert.equal(enCompu("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1"), false);
+  assert.equal(enCompu(""), false);
 });

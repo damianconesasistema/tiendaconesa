@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.175";
+export const APP_VERSION = "V.0.12.176";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.176",
+    date: "2026-12-29",
+    changes: [
+      "Sueldos, Personas y montos: al tocar el nombre sale la lista para elegir: los empleados cargados, los que ya están en la agenda por un sueldo y los usuarios de Punto de esa sucursal. Los que ya cobran no se repiten.",
+      "Avisos con la campanita (pagos y cumpleaños): dice si es para esta compu o para este celular, y qué es lo que llega. En la compu explica cómo prenderlo también en el celular.",
+    ],
+  },
   {
     version: "V.0.12.175",
     date: "2026-12-29",

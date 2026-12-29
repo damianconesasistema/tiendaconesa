@@ -981,6 +981,8 @@ input.sel-art{width:16px; height:16px; margin:0 8px 0 0; vertical-align:-3px; ac
 .lev{position:absolute; left:0; right:0; top:100%; margin-top:3px; z-index:30; max-height:280px; overflow:auto;
   background:var(--surface); border:1.5px solid var(--line-2); border-radius:8px; box-shadow:0 12px 30px rgba(0,0,0,.16); padding:4px}
 .lev[hidden]{display:none}
+#suGente .lev{max-height:200px}
+#suGente .tabla-wrap{min-height:110px}
 .lev button{display:block; width:100%; text-align:left; border:0; background:none; padding:7px 10px; border-radius:6px;
   font:inherit; font-size:14px; color:var(--ink); cursor:pointer; text-transform:none; letter-spacing:0}
 .lev button:hover, .lev button.on{background:var(--accent-soft)}
@@ -27477,8 +27479,12 @@ async function pgPushSuscripcion(){
   try{ const reg = await navigator.serviceWorker.getRegistration("/sistema"); return reg ? await reg.pushManager.getSubscription() : null; }
   catch(e){ return null; }
 }
+/** V.0.12.176 (Damián: "eso qué significa, poné las alertas en PC y celular"):
+    el aviso es del aparato donde se toca el botón, y hay que decir cuál. */
+const pushCelu = () => esCelu() || esIphone() || /Android/.test(navigator.userAgent);
+const pushAca = () => pushCelu() ? "este celular" : "esta compu";
 /* La línea para prender el aviso, la misma para los pagos y los cumpleaños:
-   el celular se anota una sola vez y el servidor manda lo que le toca a cada
+   el aparato se anota una sola vez y el servidor manda lo que le toca a cada
    uno. c: {caja, url, aviso, cuando, puede()}. Todos se prenden y se apagan
    juntos: pushTodos los nombra, empezando por el de esa pantalla. */
 const PUSH_AVISOS = [["el aviso de pagos", "el de pagos", () => pgPushPuede()],
@@ -27489,7 +27495,7 @@ const PG_PUSH = { caja:"pgPush", url: PG_URL, aviso: PUSH_AVISOS[0][0], cuando:"
 async function pushPintar(c){
   const b = document.getElementById(c.caja); if(!b) return;
   if(!c.puede()){ b.hidden = true; return; }
-  const ico = '<span aria-hidden="true">🔔</span> ';
+  const ico = '<span aria-hidden="true">🔔</span> ', aca = pushAca(), celu = pushCelu();
   if(!pgPushHay()){
     if(esIphone() && !instalada()){
       b.innerHTML = '<span>' + ico + 'Para que te llegue ' + c.aviso + ' al iPhone, primero agregá Punto a la pantalla de inicio (Compartir → Agregar a inicio) y abrilo desde ahí.</span>';
@@ -27505,12 +27511,15 @@ async function pushPintar(c){
   if(sub){
     // Que el servidor lo tenga con el usuario de ahora (una vez por visita).
     if(!PG.pushSync){ PG.pushSync = true; pedirJson("POST", c.url, { accion:"push-prender", yo: soyYo(), sub: sub.toJSON() }); }
-    b.innerHTML = '<span>' + ico + 'Este celular recibe ' + c.aviso + ' cada mañana a las 7, ' + c.cuando + '.</span>' +
+    b.innerHTML = '<span>' + ico + (celu ? 'Este celular' : 'Esta compu') + ' recibe ' + c.aviso + ' cada mañana a las 7, ' + c.cuando + '.' +
+        (celu ? '' : ' Si a esa hora está apagada, llega al abrir el navegador.') +
+        (/Windows/.test(navigator.userAgent) ? ' ¿Tocás Probar y no aparece? En Windows: Configuración, Sistema, Notificaciones, y activá el navegador.' : '') + '</span>' +
       '<button class="b3" type="button" data-push="probar">Probar</button>' +
-      '<button class="link-chico" type="button" data-push="apagar">Apagar en este celular</button>';
+      '<button class="link-chico" type="button" data-push="apagar">Apagar en ' + aca + '</button>';
   } else {
-    b.innerHTML = '<span>' + ico + '¿Querés que te avise al celular? Cada mañana a las 7, ' + c.cuando + '.</span>' +
-      '<button class="b2" type="button" data-push="prender">Avisarme en este celular</button>';
+    b.innerHTML = '<span>' + ico + '¿Querés que te llegue ' + c.aviso + ' a ' + aca + '? Es una notificación a las 7 de la mañana, ' + c.cuando + '.' +
+        (celu ? '' : ' Para el celular, entrá a Punto desde el celular y tocá este mismo botón.') + '</span>' +
+      '<button class="b2" type="button" data-push="prender">Avisarme en ' + aca + '</button>';
   }
   b.hidden = false;
 }
@@ -27540,9 +27549,9 @@ async function pushPrender(c){
     PG.pushSync = true;
     const p = await pedirJson("POST", c.url, { accion:"push-probar", yo: soyYo(), endpoint: sub.endpoint });
     toast(p.error ? "Avisos prendidos, pero la prueba no salió: " + p.error
-      : "Listo: este celular recibe " + pushTodos(c) + " cada mañana a las " + (r.hora || 7) + ". Te mandé uno de prueba: tiene que aparecer en unos segundos.");
+      : "Listo: " + pushAca() + " recibe " + pushTodos(c) + " cada mañana a las " + (r.hora || 7) + ". Te mandé uno de prueba: tiene que aparecer en unos segundos.");
   }catch(e){
-    toast("Este navegador no pudo prender los avisos (" + ((e && e.message) || e) + "). Probá desde Chrome en el celular, o con Punto instalado.");
+    toast("Este navegador no pudo prender los avisos (" + ((e && e.message) || e) + "). Probá desde Chrome" + (pushCelu() ? " en el celular, o con Punto instalado." : "."));
   }finally{ pushPintar(c); }
 }
 async function pushTocar(e, c){
@@ -27550,7 +27559,7 @@ async function pushTocar(e, c){
   const q = bt.getAttribute("data-push");
   bt.disabled = true;
   try{
-    if(q === "prender"){ await pushPrender(c); return; }
+    if(q === "prender"){ bt.textContent = "Prendiendo…"; await pushPrender(c); return; }
     const sub = await pgPushSuscripcion();
     if(!sub){ pushPintar(c); return; }
     if(q === "probar"){
@@ -27559,12 +27568,12 @@ async function pushTocar(e, c){
       return;
     }
     if(q === "apagar"){
-      if(!(await preguntar("Apagar los avisos", "¿Apago los avisos en este celular? Deja de recibir " + pushTodos(c) + ". Se puede volver a prender cuando quieras.", "Apagar"))) return;
+      if(!(await preguntar("Apagar los avisos", "¿Apago los avisos en " + pushAca() + "? Deja de recibir " + pushTodos(c) + ". Se puede volver a prender cuando quieras.", "Apagar"))) return;
       const r = await pedirJson("POST", c.url, { accion:"push-apagar", yo: soyYo(), endpoint: sub.endpoint });
       if(r.error){ toast("No se apagaron: " + r.error); return; }
       try{ await sub.unsubscribe(); }catch(e2){}
       PG.pushSync = false;
-      toast("Listo: este celular ya no recibe avisos de Punto.");
+      toast("Listo: " + pushAca() + " ya no recibe avisos de Punto.");
       pushPintar(c);
     }
   }finally{ bt.disabled = false; }
@@ -27839,6 +27848,25 @@ function abrirPagarSueldos(vence, soloId, montoDe){
     suRefrescar(true);
   });
 }
+/* [sunom:ini] */
+/** V.0.12.176 (Damián: "debería cargar los empleados"): a quién elegir. Los del
+    fichero de esa sucursal, los que ya están en la agenda por un sueldo y los
+    usuarios de Punto; sin repetir y sin los que ya cobran ("ya", sus nombres).
+    "Ana" no sale si ya está "Ana Paz". */
+function suNombres(empleados, destinos, usuarios, suc, ya){
+  const partes = n => plano(n).split(/\\s+/).filter(Boolean), l = [], estan = (ya || []).map(partes);
+  const pone = (n, d) => {
+    const v = String(n || "").replace(/\\s+/g, " ").trim(), p = partes(v);
+    if(!v || estan.some(e => p.every(t => e.indexOf(t) >= 0))) return;
+    estan.push(p); l.push({ v, d });
+  };
+  const deAca = x => !x.sucursal || String(x.sucursal).split(",").indexOf(suc) >= 0;
+  (empleados || []).filter(e => !e.bajaEn && e.sucursal && deAca(e)).forEach(e => pone(e.nombre, e.puesto || "Empleado"));
+  (destinos || []).filter(d => d.tipo === "gasto" && /sueldo|aguinaldo/i.test(d.rubro || "") && deAca(d)).forEach(d => pone(d.nombre, "Está en la agenda de pagos"));
+  (usuarios || []).filter(deAca).forEach(u => pone(u.nombre, "Usuario de Punto"));
+  return l.sort((a, b) => COLL_ES.compare(a.v, b.v));
+}
+/* [sunom:fin] */
 /* Quiénes cobran, cómo y cuánto. pre: {nombre, modo, monto} desde "Nuevo pago". */
 async function abrirPersonasSu(pre){
   if(!SU.d) return;
@@ -27847,7 +27875,8 @@ async function abrirPersonasSu(pre){
   let edita = null;
   const fondo = suVentana("suGente", "Personas y montos · " + nomSuc(suc), 600,
     '<p class="envio-n">Quién cobra, si es por semana o por mes, y cuánto. Queda agendado solo: todos los sábados, o para pagar del 1 al 10. Si cambiás un monto, vale desde el próximo pago; lo que ya se pagó no se toca.</p>' +
-    '<div class="campos"><div class="campo"><label for="suNom">Nombre *</label><input id="suNom" type="text" maxlength="80" autocomplete="off" list="suNomL"><datalist id="suNomL"></datalist></div>' +
+    '<div class="campos"><div class="campo"><label for="suNom">Nombre *</label><input id="suNom" type="text" maxlength="80" autocomplete="off" placeholder="Tocá y elegilo de la lista">' +
+        '<span class="por">Si no está, escribilo' + (emAcceso() === "gerencia" ? ' o <button class="link-chico" type="button" data-su-fichero>cargalo en Empleados</button>' : '') + '.</span></div>' +
       '<div class="campo"><label for="suModo">Cómo cobra *</label><select id="suModo"><option value="">Elegí…</option>' +
         Object.keys(SU_MODOS).map(m => '<option value="' + m + '">' + SU_MODOS[m] + '</option>').join("") + '</select></div>' +
       '<div class="campo"><label for="suMon" id="suMonEt"></label><input id="suMon" type="text" inputmode="decimal" autocomplete="off"></div>' +
@@ -27882,15 +27911,17 @@ async function abrirPersonasSu(pre){
     if(pre.monto && pre.modo === "mensual") $("#suMon").value = plata2(pre.monto);
     (pre.nombre ? $("#suMon") : $("#suNom")).focus();
   }
-  // Los nombres del fichero de empleados de esa sucursal, para no escribirlos.
-  if(emAcceso() === "gerencia") pedirJson("GET", EM_URL).then(d => {
-    const l = (d && d.empleados) || []; if(!fondo.isConnected) return;
-    $("#suNomL").innerHTML = l.filter(e => !e.bajaEn && emSucs(e).indexOf(suc) >= 0).map(e => '<option value="' + atrib(e.nombre) + '"></option>').join("");
-  }).catch(() => {});
+  let fichero = {};
+  if(emAcceso() === "gerencia") pedirJson("GET", EM_URL).then(d => { if(d && !d.error) fichero = d; }).catch(() => {});
+  listaEnVentana($("#suNom"), () => suNombres(fichero.empleados, PG.d && PG.d.destinos, fichero.usuarios, suc, SU.d.personas.filter(x => !edita || x.id !== edita.id).map(x => x.nombre)), {
+    vacio: "Todavía no hay empleados cargados: escribí el nombre.",
+    alElegir: () => { if(!edita) $("#suModo").focus(); },
+  });
   fondo.addEventListener("keydown", e => { if(e.key === "Enter" && e.target.matches("#suNom,#suMon")){ e.preventDefault(); $("#suGOk").click(); } });
   fondo.addEventListener("click", async e => {
     const ed = e.target.closest("[data-su-ed]"), sa = e.target.closest("[data-su-sacar]"), msg = $(".pgp-msg");
     if(e.target.closest("[data-su-dejar]")){ msg.textContent = ""; limpiar(); return; }
+    if(e.target.closest("[data-su-fichero]")){ fondo.remove(); const m = document.getElementById("suMes"); if(m) m.remove(); abrirVista("empleados"); return; }
     if(ed){ edita = SU.d.personas.find(x => x.id === ed.dataset.suEd); if(!edita) return; $("#suNom").value = edita.nombre; $("#suModo").value = modoDe(edita); $("#suMon").value = plata2(edita.monto); msg.textContent = ""; pintar(); $("#suMon").focus(); $("#suMon").select(); return; }
     if(sa){ const x = SU.d.personas.find(q => q.id === sa.dataset.suSacar); if(x) abrirSacarSu(x, pintar); return; }
     if(!e.target.closest("#suGOk")) return;

@@ -181,10 +181,11 @@ export async function verFicha(yo: Quien, id: unknown, anio: number): Promise<Fi
 /** Los que cumplen de acá a tantos días, de los que ve el que mira. */
 export const cumplesPara = async (yo: Quien, hoy: string, dias: number): Promise<Cumple[]> => cumplesDe(await visibles(yo), hoy, dias);
 
-/** Los usuarios de Punto, para unir la ficha con el suyo (solo Gerencia). */
-export async function usuariosParaUnir(): Promise<{ usuario: string; nombre: string }[]> {
-  const l = await prisma.adminUser.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { username: true, nombre: true } });
-  return l.map((u) => ({ usuario: u.username, nombre: u.nombre.replace(/[<>]/g, "") || u.username }));
+/** Los usuarios de Punto, para unir la ficha con el suyo y para elegir a quién
+ *  se le paga un sueldo (solo Gerencia). */
+export async function usuariosParaUnir(): Promise<{ usuario: string; nombre: string; sucursal: string | null }[]> {
+  const l = await prisma.adminUser.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { username: true, nombre: true, sucursal: true } });
+  return l.map((u) => ({ usuario: u.username, nombre: u.nombre.replace(/[<>]/g, "") || u.username, sucursal: u.sucursal }));
 }
 
 /** El archivo de una novedad. Solo se llama para Gerencia. */

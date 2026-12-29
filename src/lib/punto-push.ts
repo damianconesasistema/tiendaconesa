@@ -83,6 +83,10 @@ export async function clavesVapid(): Promise<ClavesVapid> {
   }
 }
 
+/** V.0.12.176: si el navegador que prendió el aviso es de una compu (para el
+ *  Registro). Un celular o una tableta dicen Android, iPhone o Mobile. */
+export const enCompu = (navegador: string): boolean => /Windows|Macintosh|Linux|CrOS/.test(navegador) && !/Android|iPhone|iPad|Mobile/.test(navegador);
+
 /** Guarda el celular de ese usuario. true = es nuevo (no estaba prendido). */
 export async function guardarSuscripcion(usuario: string, s: Suscripcion, aparato: string): Promise<boolean> {
   const antes = await prisma.puntoPushSuscripcion.findUnique({ where: { endpoint: s.endpoint }, select: { usuario: true } });
@@ -242,9 +246,9 @@ async function mandar(p: Preparado): Promise<Reparto> {
  *  que avisar, uno de muestra). Devuelve un texto si no se pudo. */
 export async function probarAviso(endpoint: string, usuario: string): Promise<{ habia: boolean } | string> {
   const f = await prisma.puntoPushSuscripcion.findUnique({ where: { endpoint }, select: { id: true, endpoint: true, p256dh: true, auth: true } });
-  if (!f) return "Este celular no tiene los avisos prendidos: tocá «Avisarme en este celular».";
+  if (!f) return "Acá no están prendidos los avisos: recargá la página y tocá el botón para prenderlos.";
   const a = await avisoDe(usuario, fechaAR(Date.now()).toISOString().slice(0, 10));
-  if (a === "sin permiso") return "Los avisos de pagos al celular son para Gerencia.";
+  if (a === "sin permiso") return "Los avisos de pagos son para Gerencia.";
   const aviso = a ?? {
     titulo: "Punto: avisos prendidos ✅",
     cuerpo: `Hoy no hay pagos vencidos ni por vencer. Cuando haya, te llega un aviso así a las ${HORA_AVISO} de la mañana.`,
@@ -256,7 +260,7 @@ export async function probarAviso(endpoint: string, usuario: string): Promise<{ 
  *  o uno de muestra. */
 async function probarCumples(endpoint: string, usuario: string, deClientes: boolean): Promise<{ habia: boolean } | string> {
   const f = await prisma.puntoPushSuscripcion.findUnique({ where: { endpoint }, select: { id: true, endpoint: true, p256dh: true, auth: true } });
-  if (!f) return "Este celular no tiene los avisos prendidos: tocá «Avisarme en este celular».";
+  if (!f) return "Acá no están prendidos los avisos: recargá la página y tocá el botón para prenderlos.";
   const a = await (deClientes ? cumplesDeClientesHoy : cumplesDeHoy)(usuario, fechaAR(Date.now()).toISOString().slice(0, 10));
   if (a === "sin permiso")
     return deClientes ? "Los avisos de cumpleaños de clientes son para quien tiene Clientes." : "Los avisos de cumpleaños son para quien ve el fichero de empleados.";
@@ -280,14 +284,14 @@ export async function accionPush(
     const s = limpiarSuscripcion(c.sub);
     if (typeof s === "string") return { error: s };
     const aparato = (navegador ?? "").slice(0, 160);
-    if (await guardarSuscripcion(usuario, s, aparato)) await registrar("Punto: prendió los avisos en un celular", aparato.slice(0, 120), usuario);
+    if (await guardarSuscripcion(usuario, s, aparato)) await registrar(`Punto: prendió los avisos en ${enCompu(aparato) ? "una compu" : "un celular"}`, aparato.slice(0, 120), usuario);
     return { ok: true, hora: HORA_AVISO };
   }
   if (c.accion !== "push-probar" && c.accion !== "push-apagar") return null;
   const endpoint = typeof c.endpoint === "string" ? c.endpoint.slice(0, 1000) : "";
-  if (!endpoint) return { error: "No sé de qué celular se trata: recargá la página." };
+  if (!endpoint) return { error: "No sé de qué aparato se trata: recargá la página." };
   if (c.accion === "push-apagar") {
-    if (await borrarSuscripcion(endpoint)) await registrar("Punto: apagó los avisos en un celular", "", usuario);
+    if (await borrarSuscripcion(endpoint)) await registrar(`Punto: apagó los avisos en ${enCompu(navegador ?? "") ? "una compu" : "un celular"}`, "", usuario);
     return { ok: true };
   }
   const r = await probarCumples(endpoint, usuario, deClientes);
@@ -296,7 +300,7 @@ export async function accionPush(
 
 async function mandarPrueba(f: Fila, aviso: Aviso, va: typeof DE_PAGOS, habia: boolean): Promise<{ habia: boolean } | string> {
   const x = await mandarA(f, JSON.stringify({ ...aviso, ...va }), await clavesVapid(), va.tag);
-  if (x.vencida) return "Este celular ya no recibe avisos (se apagaron en el navegador): prendelos de nuevo.";
+  if (x.vencida) return "Acá ya no llegan los avisos (se apagaron en el navegador): prendelos de nuevo.";
   if (!x.ok) return `No salió el aviso: ${x.error}. Probá de nuevo en un rato.`;
   return { habia };
 }
