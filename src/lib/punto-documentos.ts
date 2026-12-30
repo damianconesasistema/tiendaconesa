@@ -134,6 +134,10 @@ export type DocumentoNuevo = {
   /** V.0.12.192: el pedido de la tienda web del que sale. Lo pone solo el
    *  servidor (punto-venta-web.ts), nunca la pantalla. */
   web: VentaWeb | null;
+  /** V.0.12.194: una venta web de antes. El día en que se pagó (si no, ahora) y
+   *  sin tocar el stock. También lo pone solo el servidor. */
+  fecha?: Date | null;
+  sinStock?: boolean;
 };
 export type VentaWeb = { orden: string; numero: number; firma: string };
 
@@ -650,6 +654,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
     // V.0.12.36: las anotaciones del pie del PDF (solo en el papel).
     ...(d.notaPie ? { notaPie: d.notaPie } : {}),
     ...(d.web ? { web: d.web } : {}),
+    ...(d.sinStock ? { stock: STOCK_APARTE } : {}),
     // El presupuesto viejo que este pone a precios de hoy. No es origenId:
     // ese quiere decir "se vendio de", y el viejo no se vendio.
     ...(d.actualizaDe ? { actualizaDe: d.actualizaDe } : {}),
@@ -764,6 +769,7 @@ async function crear(d: DocumentoNuevo, usuario: string): Promise<Emitido> {
       const creado = await tx.puntoDocumento.create({
         data: {
           idLocal: d.idLocal,
+          ...(d.fecha ? { createdAt: d.fecha } : {}),
           tipo: d.tipo,
           comp: d.comp,
           letra: d.letra,
@@ -1262,6 +1268,9 @@ export async function crearNota(facturaId: string, n: NotaNueva, usuario: string
 const MUEVEN_STOCK = ["factura", "sin-comprobante", "pedido-interno", "nota-credito"];
 /** V.0.11.302: la factura de un pedido interno: su stock es el del pedido. */
 const STOCK_EN_PEDIDO = "en-pedido";
+/** V.0.12.194: su stock ya se descontó por otro lado: no se mueve nunca, tampoco
+ *  si se elimina o se recupera. */
+export const STOCK_APARTE = "aparte";
 /** V.0.99.96: lo de la nota de credito vuelve al deposito: mueve al reves. */
 const ENTRA_STOCK = ["nota-credito"];
 
@@ -1285,7 +1294,7 @@ export async function ajustarStockDe(id: string, alEmitir = false): Promise<Stoc
           : {}) as Record<string, unknown>;
         const quiere = actual.eliminadoEn ? "devuelto" : "salio";
         const esta = datos.stock;
-        if (esta === quiere || esta === STOCK_EN_PEDIDO) return [];
+        if (esta === quiere || esta === STOCK_EN_PEDIDO || esta === STOCK_APARTE) return [];
         if (esta !== "salio" && esta !== "devuelto" && !(alEmitir && quiere === "salio")) return [];
         // "salio" = lo del comprobante esta hecho: en una venta salio del
         // deposito; en una nota de credito, entro.

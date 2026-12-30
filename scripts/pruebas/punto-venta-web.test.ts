@@ -3,7 +3,7 @@
 // Todo inventado: ni pedidos ni precios de verdad.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codigoWeb, comisionWeb, firmaWeb, queHacer, QUIEN_WEB, renglonesWeb, sumaWeb } from "../../src/lib/punto-venta-web-reglas.ts";
+import { codigoWeb, comisionWeb, deAntes, firmaWeb, queHacer, QUIEN_WEB, renglonesWeb, sumaWeb } from "../../src/lib/punto-venta-web-reglas.ts";
 import { costoDeCodigo, costoDePunto } from "../../src/lib/punto-precio-reglas.ts";
 
 const DESDE = new Date("2026-12-29T03:00:00Z");
@@ -28,6 +28,22 @@ test("lo que no está cobrado por Mercado Pago no entra", () => {
 
 test("las de antes no se cargan", () => {
   assert.equal(queHacer(pedido({ paidAt: new Date("2026-12-28T20:00:00Z") }), null, "F", DESDE), null);
+});
+
+// V.0.12.194: "Sí, cargalos" (los pagados antes de que entraran solas).
+test("las de antes que pidió cargar entran, aunque el medio sea del formato viejo", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(deAntes), [true, false, true, true, false]);
+  const viejo = { deAntes: true, paidAt: new Date("2026-10-16T01:00:00Z"), paymentMethod: "mercadopago", sucursal: null };
+  assert.equal(queHacer(pedido(viejo), null, "F", DESDE), "crear");
+  assert.equal(queHacer(pedido({ ...viejo, sucursal: "traslasierra" }), null, "F", DESDE), "crear");
+  assert.equal(queHacer(pedido(viejo), doc(), "F", DESDE), null);
+});
+
+test("las de antes, solo si Mercado Pago las aprobó; la que eliminó una persona no vuelve", () => {
+  for (const x of [{ mpStatus: "pending" }, { mpStatus: null }, { mpStatus: "refunded" }, { paidAt: null }, { status: "cancelado" }])
+    assert.equal(queHacer(pedido({ deAntes: true, ...x }), null, "F", DESDE), null, JSON.stringify(x));
+  assert.equal(queHacer(pedido({ deAntes: true }), doc({ eliminado: true, eliminadoPor: "damian" }), "F", DESDE), null);
+  assert.equal(queHacer(pedido({ deAntes: true, status: "cancelado" }), doc(), "F", DESDE), "deshacer");
 });
 
 test("cancelada, devuelta o borrada: se deshace sola", () => {

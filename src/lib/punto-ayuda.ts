@@ -821,7 +821,7 @@ export const AYUDA: TemaAyuda[] = [
       "La comisión de Mercado Pago se anota sola, aparte, como un gasto de esa cuenta: no la cargues a mano.",
       "Si el pedido se cancela o Mercado Pago devuelve el pago, la venta, el stock y la comisión se deshacen solos. Si en el pedido se cambia un artículo, cambia también la venta.",
       "La factura se sigue haciendo desde el pedido: acá no se factura.",
-      "Entran las que se pagan por Mercado Pago desde el 29/12/2026. Las que se coordinan por WhatsApp o transferencia no entran solas.",
+      "Entran las que se pagan por Mercado Pago desde el 29/12/2026. Los pedidos 1, 3 y 4, de antes, figuran con el día en que se pagaron y no movieron el saldo ni el stock. Las que se coordinan por WhatsApp o transferencia no entran solas.",
     ],
     capturas: [],
   },

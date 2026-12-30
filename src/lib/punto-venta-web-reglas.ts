@@ -15,6 +15,11 @@ export const FORMA_WEB = "09-Tienda web";
 /** Los pagados antes no se cargan: el saldo de Mercado Pago que carga Damián
  *  ya los tiene adentro. */
 export const VENTAS_WEB_DESDE = new Date("2026-12-29T03:00:00.000Z");
+/** V.0.12.194: menos estos, pagados antes de que entraran solas, que Damián
+ *  pidió cargar (30/12/2026: "Sí, cargalos"). Van con el día en que se pagaron,
+ *  así no cambian el saldo ni son ventas de hoy, y no mueven el stock. */
+export const VENTAS_WEB_DE_ANTES: readonly number[] = [1, 3, 4];
+export const deAntes = (numero: number): boolean => VENTAS_WEB_DE_ANTES.includes(numero);
 
 export type PedidoWeb = {
   status: string;
@@ -23,6 +28,9 @@ export type PedidoWeb = {
   mpStatus: string | null;
   /** El local del pedido ("bsas"); null en los viejos, que son de Buenos Aires. */
   sucursal: string | null;
+  /** Uno de VENTAS_WEB_DE_ANTES: el medio y el local quedaron con el formato
+   *  viejo, así que alcanza con que Mercado Pago lo haya aprobado. */
+  deAntes?: boolean;
 };
 /** Lo que hace falta de la venta que ya está en Punto. */
 export type VentaCargada = { eliminado: boolean; eliminadoPor: string | null; firma: string };
@@ -38,8 +46,8 @@ export function queHacer(p: PedidoWeb | null, v: VentaCargada | null, firma: str
     return v.firma === firma ? null : "cambiar";
   }
   const vale =
-    !!p && !!p.paidAt && p.paidAt >= desde && p.mpStatus === "approved" && p.status !== "cancelado" &&
-    esDeMp(p.paymentMethod) && (p.sucursal ?? "bsas") === "bsas";
+    !!p && !!p.paidAt && p.mpStatus === "approved" && p.status !== "cancelado" &&
+    (p.deAntes || (p.paidAt >= desde && esDeMp(p.paymentMethod) && (p.sucursal ?? "bsas") === "bsas"));
   if (!vale) return null;
   if (!v) return "crear";
   return v.eliminadoPor === QUIEN_WEB ? "rehacer" : null;

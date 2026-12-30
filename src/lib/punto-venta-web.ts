@@ -15,17 +15,19 @@ import { leerArticulos } from "@/lib/punto-articulos";
 import { paraLosArticulos } from "@/lib/punto-asociar";
 import { aplicarAsociaciones } from "@/lib/punto-asociar-reglas";
 import { anotarMovimiento, cuentaPorId } from "@/lib/punto-cuentas";
-import { ajustarStockDe, crearDocumento, type DocumentoNuevo, editarPresupuesto, eliminarDocumento } from "@/lib/punto-documentos";
+import { ajustarStockDe, crearDocumento, type DocumentoNuevo, editarPresupuesto, eliminarDocumento, STOCK_APARTE } from "@/lib/punto-documentos";
 import { type ArticuloPrecio, costoDeCodigo } from "@/lib/punto-precio-reglas";
 import {
   codigoWeb,
   comisionWeb,
+  deAntes,
   firmaWeb,
   FORMA_WEB,
   queHacer,
   QUIEN_WEB,
   renglonesWeb,
   sumaWeb,
+  VENTAS_WEB_DE_ANTES,
   VENTAS_WEB_DESDE,
 } from "@/lib/punto-venta-web-reglas";
 import { piezasParaBuscar } from "@/lib/sku";
@@ -42,8 +44,15 @@ const PEDIDO = {
   include: { items: { include: { product: true }, orderBy: { id: "asc" } }, customer: true, branch: { select: { slug: true } } },
 } as const;
 const leerPedidos = (desde: Date) =>
-  prisma.order.findMany({ ...PEDIDO, where: { paidAt: { gte: VENTAS_WEB_DESDE }, updatedAt: { gte: desde } }, orderBy: { number: "asc" } });
+  prisma.order.findMany({
+    ...PEDIDO,
+    where: { OR: [{ paidAt: { gte: VENTAS_WEB_DESDE }, updatedAt: { gte: desde } }, { number: { in: [...VENTAS_WEB_DE_ANTES] } }] },
+    orderBy: { number: "asc" },
+  });
 type Pedido = Awaited<ReturnType<typeof leerPedidos>>[number];
+/** Cuándo se pagó. Null = recién: la venta es de ahora. En las de antes, el día
+ *  que dice Mercado Pago (paidAt es cuando se confirmó en el panel). */
+const pagadaEl = (o: Pedido): Date | null => (deAntes(o.number) ? (leerDetallePago(o.mpRawResponse)?.aprobadoEl ?? o.paidAt) : null);
 
 const objeto = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 
@@ -94,6 +103,7 @@ function armar(o: Pedido, firma: string, cuentaId: string, { porCod, ctx }: Prec
     redondeo: 0,
     notaPie: "",
     web: { orden: o.id, numero: o.number, firma },
+    ...(deAntes(o.number) ? { fecha: pagadaEl(o), sinStock: true } : {}),
   };
 }
 
@@ -105,7 +115,7 @@ async function anotarComision(o: Pedido, cuentaId: string): Promise<void> {
   const r = await anotarMovimiento(
     {
       idLocal: comisionDe(o.id), tipo: "gasto", cuentaId, cuentaDestinoId: null, monto, sentido: null,
-      rubro: "Gastos bancarios", detalle: `Comisión de Mercado Pago · venta web #${o.number}`, iva: 0, reparto: null, fecha: null,
+      rubro: "Gastos bancarios", detalle: `Comisión de Mercado Pago · venta web #${o.number}`, iva: 0, reparto: null, fecha: pagadaEl(o)?.toISOString() ?? null,
     },
     cuenta, null, QUIEN_WEB,
   );
@@ -175,7 +185,7 @@ export async function ventasWebAPunto(): Promise<{ hechas: number }> {
         const datos = objeto(v?.datos);
         const firma = o ? firmaWeb(o, o.items) : "";
         const que = queHacer(
-          o && { status: o.status, paidAt: o.paidAt, paymentMethod: o.paymentMethod, mpStatus: o.mpStatus, sucursal: o.branch?.slug ?? null },
+          o && { status: o.status, paidAt: o.paidAt, paymentMethod: o.paymentMethod, mpStatus: o.mpStatus, sucursal: o.branch?.slug ?? null, deAntes: deAntes(o.number) },
           v && { eliminado: !!v.eliminadoEn, eliminadoPor: v.eliminadoPor, firma: String(objeto(datos.web).firma ?? "") },
           firma,
           VENTAS_WEB_DESDE,
@@ -204,7 +214,7 @@ export async function ventasWebAPunto(): Promise<{ hechas: number }> {
         // El stock y la comisión van con la venta, también si la vuelta anterior
         // se cortó por la mitad o si una persona la eliminó o la recuperó. La
         // comisión que anuló una persona queda anulada.
-        if (datos.stock !== (viva ? "salio" : "devuelto")) await ajustarStockDe(id, true);
+        if (datos.stock !== STOCK_APARTE && datos.stock !== (viva ? "salio" : "devuelto")) await ajustarStockDe(id, true);
         const c = comisiones.get(comisionDe(orden));
         if (!viva) {
           if (c && !c.anuladoEn) await deshacerComision(orden);
