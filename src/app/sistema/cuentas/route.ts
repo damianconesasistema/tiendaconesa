@@ -25,10 +25,12 @@ import {
   type Cuenta,
   DESCUENTOS_BANCO,
   ajusteParaEmparejar,
+  anotadosPorDia,
   diaAR,
   esRubroDeGerencia,
   limpiarCuenta,
   limpiarDescuentosBanco,
+  limpiarDescuentosExtracto,
   limpiarPedidoMovimiento,
   ocultarRubrosDeGerencia,
   puedeMover,
@@ -36,6 +38,7 @@ import {
   saldoConVentas,
   ventasEntre,
 } from "@/lib/punto-cuentas-reglas";
+import { extractoDeIA, instruccionesExtracto } from "@/lib/punto-extracto-ia";
 import { cuentaSugerida, gastoDeIA, instruccionesGasto } from "@/lib/punto-gasto-ia";
 import { puedePunto } from "@/lib/punto-permisos";
 import { sinGerencia } from "@/lib/punto-pin-reglas";
@@ -58,6 +61,10 @@ import { quienEntra } from "../clave";
 //   - "leer-gasto" {tipo, nombre, datos} o {texto}, + {cuentaIds, sucursal}:
 //     la IA lee el comprobante del pago y devuelve los datos para completar
 //     el formulario (no guarda nada). Ver src/lib/punto-gasto-ia.ts.
+//   - "leer-extracto" {cuentaId} + {tipo, nombre, datos} o {texto}: la IA saca
+//     de la captura o del PDF del banco los impuestos, retenciones y
+//     comisiones (no guarda nada). Ver src/lib/punto-extracto-ia.ts.
+//   - "descuentos-banco" / "descuentos-extracto": los anota (solo gerencia).
 //   - "anular" {id, motivo}: anula el movimiento (y su otra pata). El cajero,
 //     solo lo suyo y de hoy.
 //   - "cuenta" {id?, ...}: crea o cambia una cuenta (solo gerencia).
@@ -275,26 +282,53 @@ export async function POST(req: Request): Promise<Response> {
       return json({ ok: true, gasto: { ...g, cuentaId: cuentaSugerida(g.banco, g.medio, cuentas, suc) } });
     }
 
+    // V.0.12.196. Damián, 30/12/2026: "hay alguna forma de hacerlo más masivo?"
+    // Lee la captura; con lo ya anotado, para no anotar dos veces lo mismo.
+    if (cuerpo.accion === "leer-extracto") {
+      if (!puedeTodo(yo)) return json({ error: "Los descuentos del banco los anota Gerencia." });
+      const c = typeof cuerpo.cuentaId === "string" ? await cuentaPorId(cuerpo.cuentaId.trim().slice(0, 40)) : null;
+      if (!c) return json({ error: "Esa cuenta ya no está: recargá la página." });
+      const texto = typeof cuerpo.texto === "string" ? cuerpo.texto.replace(/[ \t]+/g, " ").trim().slice(0, 20_000) : "";
+      let entrada: { texto: string } | { base64: string; mime: string };
+      if (texto) {
+        if (texto.length < 8) return json({ error: "Pegá los movimientos del banco: ese texto es muy corto." });
+        entrada = { texto };
+      } else {
+        const x = limpiarAdjunto(cuerpo);
+        if (typeof x === "string") return json({ error: x });
+        entrada = { base64: x.base64, mime: x.tipo };
+      }
+      const hoy = hoyAR();
+      const r = await leerPagoConIA(entrada, instruccionesExtracto(hoy), true);
+      if ("error" in r) return json({ error: r.error });
+      const e = extractoDeIA(r.crudo, hoy);
+      if (!e) return json({ error: "La IA contestó algo que no pude entender: probá de nuevo." });
+      const ya = anotadosPorDia(await todosLosMovimientosDe([c.id]), c.id);
+      const de = new Set(e.filas.map((f) => f.fecha));
+      return json({ ok: true, ...e, anotados: Object.fromEntries(Object.entries(ya).filter(([k]) => de.has(k.slice(0, 10)))) });
+    }
+
     // V.0.12.181: los impuestos, retenciones y comisiones que descuenta el
     // banco (o Mercado Pago), copiados a mano del extracto. Solo Gerencia.
-    if (cuerpo.accion === "descuentos-banco") {
+    // V.0.12.196: "descuentos-extracto" son los leídos de la captura, de varios días.
+    if (cuerpo.accion === "descuentos-banco" || cuerpo.accion === "descuentos-extracto") {
       if (!puedeTodo(yo)) return json({ error: "Los descuentos del banco los anota Gerencia." });
-      const ps = limpiarDescuentosBanco(cuerpo);
+      const ps = cuerpo.accion === "descuentos-extracto" ? limpiarDescuentosExtracto(cuerpo, hoyAR()) : limpiarDescuentosBanco(cuerpo);
       if (typeof ps === "string") return json({ error: ps });
       const c = await cuentaPorId(ps[0].cuentaId);
       if (!c) return json({ error: "Esa cuenta ya no está: recargá la página." });
       if (c.tipo === "efectivo") return json({ error: "Esto es para un banco o Mercado Pago: en el efectivo no hay descuentos." });
       const no = puedeMover(yo, ps[0], c, null);
       if (no) return json({ error: no });
-      // Un dia de antes del arranque no cambiaria el saldo: no emparejaria nada.
-      const dia = ps[0].fecha ? diaAR(ps[0].fecha) : hoyAR();
-      if (dia < c.desde) return json({ error: `Esa cuenta cuenta desde el ${c.desde.split("-").reverse().join("/")}: un descuento de antes ya está en el saldo con el que arrancó.` });
+      // V.0.12.196: uno de antes del arranque se anota igual (es un gasto de ese
+      // día); saldoDe no lo cuenta, porque el saldo que se cargó ya lo tenía.
+      const dias = [...new Set(ps.map((p) => (p.fecha ? diaAR(p.fecha) : hoyAR())))].map((d) => d.split("-").reverse().join("/"));
       const r = await anotarDescuentos(ps, String(cuerpo.idLocal), c, quien);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
           "Punto: anotó descuentos del banco",
-          `${c.nombre} (${c.sucursal}) · ${dia.split("-").reverse().join("/")} · ${ps.map((p) => `${p.detalle} ${pesos(p.monto)}`).join(" · ")}`,
+          `${c.nombre} (${c.sucursal}) · ${dias.join(", ")} · ${ps.map((p) => `${p.detalle} ${pesos(p.monto)}`).join(" · ")}`,
           quien,
         );
       return json({ ok: true, ...r });

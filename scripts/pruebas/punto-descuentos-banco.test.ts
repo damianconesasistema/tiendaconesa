@@ -48,6 +48,7 @@ test("la fecha es el día del débito, la misma en todos", () => {
   const r = ok({ fecha: "2026-12-20T15:00:00.000Z" });
   assert.deepEqual(r.map((p) => p.fecha), ["2026-12-20T15:00:00.000Z", "2026-12-20T15:00:00.000Z"]);
   assert.equal(typeof limpiarDescuentosBanco({ ...BASE, fecha: "2999-01-01T15:00:00.000Z" }), "string", "más adelante, no");
+  assert.match(String(limpiarDescuentosBanco({ ...BASE, fecha: "0026-12-20T15:00:00.000Z" })), /más de un año/i, "el año a medio escribir");
 });
 
 test("los nombres van en orden alfabético, con Otro al final", () => {
@@ -70,11 +71,24 @@ const bloque = /\/\* \[descbanco:ini\] \*\/([\s\S]*?)\/\* \[descbanco:fin\] \*\/
 const cuenta = () => {
   assert.ok(bloque, "falta el bloque [descbanco]");
   return new Function(`${bloque[1].replace(/\\\\/g, "\\")}; return cuentaDescBanco;`)() as
-    (saldo: number, montos: number[], banco: number | null) => { total: number; queda: number; dif: number | null };
+    (saldo: number, montos: number[], banco: number | null, antes?: number[]) => { total: number; queda: number; dif: number | null };
 };
 
 test("muestra cómo queda el saldo y si coincide con el banco", () => {
   assert.deepEqual(cuenta()(1000.1, [100.05, 0, 0.05], 900), { total: 100.1, queda: 900, dif: 0 });
   assert.deepEqual(cuenta()(1000, [100], 890), { total: 100, queda: 900, dif: -10 });
   assert.deepEqual(cuenta()(1000, [], null), { total: 0, queda: 1000, dif: null });
+});
+
+// V.0.12.196. Damián, 30/12/2026: "ahí no me permite modificar la fecha del
+// débito". La cuenta arrancaba ese mismo día y no dejaba elegir otro.
+test("los de antes del arranque suman al gasto, pero no bajan el saldo", () => {
+  assert.deepEqual(cuenta()(1000, [100], 900, [50.5]), { total: 150.5, queda: 900, dif: 0 });
+  assert.deepEqual(cuenta()(1000, [], 1000, [50]), { total: 50, queda: 1000, dif: 0 });
+});
+
+test("el calendario y el servidor aceptan un día de antes del arranque", () => {
+  assert.doesNotMatch(fuente, /id="dbaDia"[^\n]*min="' \+ c\.desde/);
+  const ruta = readFileSync(new URL("../../src/app/sistema/cuentas/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(ruta, /dia < c\.desde/);
 });

@@ -688,6 +688,21 @@ tr.mov-eliminado td:last-child{opacity:1}
 .mov-adj-est .link-chico{flex:0 0 auto; white-space:nowrap}
 .mov-adj-pegar{display:flex; flex-direction:column; gap:6px; align-items:flex-start}
 .mov-adj textarea{width:100%; box-sizing:border-box; border:1px solid var(--line-2); border-radius:10px; padding:9px 11px; font:500 13.5px var(--font-b); resize:vertical; min-height:70px; background:var(--surface)}
+#dbaFondo [hidden]{display:none !important}
+#dbaFondo textarea{margin:0}
+.dba-pie{border-top:1px solid var(--line); padding:10px 16px}
+.dba-pie p{margin:0; padding:0; font-size:14.5px; line-height:1.4}
+.dba-pie .nota{margin-top:4px; font-size:13px}
+#dbaFondo .envio-acc{border-top:0; padding-top:2px}
+.dba-cab{display:flex; align-items:baseline; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; margin:0 0 6px}
+.dba-lista{border:1px solid var(--line); border-radius:12px; overflow:hidden; margin:0 0 14px}
+.dba-dia{padding:7px 12px; background:var(--surface-2); font-size:12.5px; font-weight:700; color:var(--ink-2)}
+.dba-ren{display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; cursor:pointer}
+.dba-ren input{flex:0 0 auto; width:17px; height:17px; margin:0; accent-color:var(--accent)}
+.dba-ren > span:nth-child(2){flex:1 1 auto; min-width:0}
+.dba-ren small{display:block; color:var(--ink-3); font-size:12px; overflow-wrap:anywhere}
+.dba-ren .num{flex:0 0 auto; font-weight:600}
+.dba-ren:has(input:not(:checked)) .num{color:var(--ink-3); font-weight:500}
 .mov-form .mov-ia, #pgPagar .mov-ia{background:#fff8d6; border-color:#d9b400}
 .pgp-adj{padding:0 16px 12px}
 .pgp-adj [hidden]{display:none !important}
@@ -14246,17 +14261,41 @@ document.getElementById("btnDescBanco").addEventListener("click", () => {
 });
 /* [descbanco:ini] */
 /** V.0.12.181: cuánto suman los descuentos, cómo queda el saldo y cuánto falta
-    (o sobra) para lo que dice el banco. En centavos, para no arrastrar error. */
-function cuentaDescBanco(saldo, montos, banco){
-  const c = x => Math.round((Number(x) || 0) * 100);
-  const total = montos.reduce((a, x) => a + c(x), 0), queda = c(saldo) - total;
-  return { total: total / 100, queda: queda / 100, dif: banco === null ? null : (c(banco) - queda) / 100 };
+    (o sobra) para lo que dice el banco. En centavos, para no arrastrar error.
+    V.0.12.196: antes = los de antes del arranque de la cuenta. Son gasto, pero
+    el saldo con el que arrancó ya los tenía descontados. */
+function cuentaDescBanco(saldo, montos, banco, antes){
+  const c = x => Math.round((Number(x) || 0) * 100), suma = l => (l || []).reduce((a, x) => a + c(x), 0);
+  const baja = suma(montos), queda = c(saldo) - baja;
+  return { total: (baja + suma(antes)) / 100, queda: queda / 100, dif: banco === null ? null : (c(banco) - queda) / 100 };
+}
+/** V.0.12.196: de lo que se leyó de las capturas, lo que no hay que anotar de
+    nuevo: "ya" = ya está en Punto; "foto" = es el mismo renglón de otra
+    captura (se pisan al bajar la pantalla). Dos iguales en la misma captura
+    son dos. anotados: cuántos hay por día y por monto (anotadosPorDia). */
+function marcarExtracto(filas, anotados){
+  const vistos = Object.assign({}, anotados), r = [];
+  const clave = f => f.fecha + "|" + Math.round(f.monto * 100);
+  for(const foto of new Set(filas.map(f => f.foto))){
+    const n = {};
+    filas.forEach((f, i) => {
+      if(f.foto !== foto) return;
+      const k = clave(f);
+      n[k] = (n[k] || 0) + 1;
+      r[i] = n[k] <= (anotados[k] || 0) ? "ya" : n[k] <= (vistos[k] || 0) ? "foto" : "";
+    });
+    for(const k of Object.keys(n)) vistos[k] = Math.max(vistos[k] || 0, n[k]);
+  }
+  return r;
 }
 /* [descbanco:fin] */
 /* V.0.12.181, Impuestos y retenciones del banco. Damián, 29/12/2026: "cuando se
    cobra un cheque a veces se cobran impuestos, que son retenciones... para que
    quede alineado 100% con el banco"; "debería ser manual". Se copian del
-   extracto y cada uno queda como gasto de esa cuenta. Lo hace Gerencia. */
+   extracto y cada uno queda como gasto de esa cuenta. Lo hace Gerencia.
+   V.0.12.196, 30/12/2026: "ahí no me permite modificar la fecha del débito"
+   (la cuenta arrancaba ese día) y, con la captura del banco, "hay alguna forma
+   de hacerlo más masivo?": la IA los lee de la captura, cada uno con su día. */
 function abrirDescBanco(c, luego){
   if(!c || c.tipo === "efectivo" || !PLATA.d || document.getElementById("dbaFondo")) return;
   const idL = idNuevo(), hoy = PLATA.d.hoy, lista = PLATA.d.descuentosBanco || [];
@@ -14268,64 +14307,156 @@ function abrirDescBanco(c, luego){
     '<div class="envio-h"><h3 id="dbaTit">Impuestos y retenciones</h3>' +
       '<button type="button" id="dbaX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
     '<div class="mov-cuerpo">' +
-    '<p class="nota" style="margin:0 0 12px;padding:0"><b>' + txt(c.nombre) + ' · ' + txt(nomSuc(c.sucursal)) + '</b>. Copiá del extracto lo que descontó ' + contra + '. Los que no te cobró, dejalos vacíos.</p>' +
-    '<div class="mov-form" style="align-items:end">' +
-      '<label>Día del débito<input id="dbaDia" type="date" value="' + (c.desde > hoy ? c.desde : hoy) + '" min="' + c.desde + '" max="' + hoy + '"></label>' +
+    '<p class="nota" style="margin:0 0 12px;padding:0"><b>' + txt(c.nombre) + ' · ' + txt(nomSuc(c.sucursal)) + '</b>. Lo que descontó ' + contra + ': leelo de una captura o copialo a mano.</p>' +
+    '<div class="mov-adj" style="margin:0 0 14px">' +
+      '<div class="mov-adj-fila"><button class="b2" type="button" id="dbaLeer">📎 Leer la captura o el extracto</button>' +
+        '<button class="link-chico" type="button" id="dbaPegarBt">o pegá el texto</button>' +
+        '<input id="dbaArch" type="file" accept="image/*,application/pdf" multiple hidden></div>' +
+      '<small>Una o varias capturas de la lista de movimientos, o el PDF: encuentra todos los impuestos, retenciones y comisiones, cada uno con su día, y los anotás juntos.</small>' +
+      '<div class="mov-adj-pegar" id="dbaPegarCaja" hidden><textarea id="dbaPegar" rows="4" maxlength="20000" placeholder="Pegá acá los movimientos, como los muestra el banco"></textarea>' +
+        '<button class="b2" type="button" id="dbaPegarLeer">Leer</button></div>' +
+      '<b id="dbaEst" role="status" style="font-size:13.5px" hidden></b>' +
+    '</div>' +
+    '<p class="nota" id="dbaAntes" style="margin:0 0 12px;padding:0" hidden></p>' +
+    '<div id="dbaLista" hidden></div>' +
+    '<div class="mov-form" id="dbaMano" style="align-items:end;margin:0 0 12px">' +
+      '<label>Día del débito<input id="dbaDia" type="date" value="' + hoy + '" min="' + pgSumarDias(hoy, -366) + '" max="' + hoy + '"></label>' +
       '<label>N° de cheque o detalle<input id="dbaDet" type="text" maxlength="100" autocomplete="off" placeholder="Opcional"></label>' +
       lista.map(d => '<label>' + txt(d.nombre) + '<input type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" data-dba="' + atrib(d.id) + '"></label>').join("") +
-      '<label>Qué es el otro<input id="dbaOtro" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: sellado"></label>' +
-      '<label class="ancho">Cuánto dice ' + contra + ' después de descontarlos<input id="dbaReal" type="text" inputmode="decimal" autocomplete="off" placeholder="Opcional: para ver si coincide"></label>' +
+      '<label>Qué es el otro<input id="dbaOtro" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: sellado"></label></div>' +
+    '<div class="mov-form"><label class="ancho">Cuánto dice ' + contra + ' después de descontarlos<input id="dbaReal" type="text" inputmode="decimal" autocomplete="off" placeholder="Opcional: para ver si coincide"></label>' +
     '</div>' +
-    '<p id="dbaRes" style="margin:12px 0 0;font-size:14.5px;min-height:1.3em"></p>' +
-    '<p class="nota" id="dbaMsg" role="status" style="margin:6px 0 0;padding:0;min-height:1.2em"></p>' +
     '</div>' +
+    '<div class="dba-pie"><p id="dbaRes"></p><p class="nota" id="dbaMsg" role="status" hidden></p></div>' +
     '<div class="envio-acc"><button class="b2" type="button" id="dbaNo">Cancelar</button>' +
       '<button class="b1" type="button" id="dbaSi">Guardar</button></div>' +
     '</div></div>');
-  const g = id => document.getElementById(id), casillas = [...document.querySelectorAll("[data-dba]")];
+  const g = id => document.getElementById(id), casillas = [...document.querySelectorAll("[data-dba]")], fondo = g("dbaFondo");
+  // Lo leído de las capturas: {fotos, filas:[{foto, fecha, que, texto, monto, si, por}], anotados}.
+  const X = { fotos:0, filas:[], anotados:{} };
+  let leyendo = false;
+  const decir = (id, t) => { g(id).textContent = t; g(id).hidden = !t; };
+  const nomDesc = id => (lista.find(d => d.id === id) || {}).nombre || id;
   const cerrar = () => { const f = g("dbaFondo"); if(f) f.remove(); document.removeEventListener("keydown", tecla, true); };
   const tecla = e => { if(e.key === "Escape"){ e.stopPropagation(); cerrar(); } };
   document.addEventListener("keydown", tecla, true);
   const num = i => { const v = i.value.trim(); return v === "" ? null : aNum(v); };
+  // Lo que se va a guardar: lo tildado de la lista o, sin lista, los casilleros.
+  const elegidos = () => X.filas.length ? X.filas.filter(f => f.si) : casillas.map(i => ({ fecha:g("dbaDia").value || hoy, monto:num(i) || 0 })).filter(f => f.monto > 0);
+  const deAntes = f => f.fecha < c.desde;
   const pintar = () => {
-    const r = cuentaDescBanco(c.saldo, casillas.map(num), num(g("dbaReal")));
+    const van = elegidos(), antes = van.filter(deAntes);
+    const r = cuentaDescBanco(c.saldo, van.filter(f => !deAntes(f)).map(f => f.monto), num(g("dbaReal")), antes.map(f => f.monto));
+    const avisa = antes.length || (!X.filas.length && g("dbaDia").value && g("dbaDia").value < c.desde);
+    g("dbaAntes").hidden = !avisa;
+    g("dbaAntes").textContent = avisa ? "Lo de antes del " + fechaCorta(c.desde) + " queda anotado como gasto de su día, pero no baja el saldo: esta cuenta arrancó ese día en Punto y ese saldo ya lo tenía descontado." : "";
+    g("dbaSi").textContent = X.filas.length ? "Guardar " + van.length : "Guardar";
     const dif = r.dif === null ? "" : r.dif === 0 ? ' <b style="color:var(--ok)">Coincide con ' + contra + '.</b>'
       : ' <b style="color:var(--bad)">' + (r.dif < 0 ? "Todavía falta descontar " : "Se descuenta de más: ") + fmt2(Math.abs(r.dif)) + '.</b>';
     g("dbaRes").innerHTML = r.total || r.dif !== null
-      ? 'Se descuentan <b>' + fmt2(r.total) + '</b>. Punto pasa de ' + plataTxt(c.saldo) + ' a <b>' + plataTxt(r.queda) + '</b>.' + dif
+      ? 'Se anotan <b>' + fmt2(r.total) + '</b>. ' + (r.queda === c.saldo ? 'El saldo queda igual: <b>' + plataTxt(c.saldo) + '</b>.' : 'Punto pasa de ' + plataTxt(c.saldo) + ' a <b>' + plataTxt(r.queda) + '</b>.') + dif
       : 'Hoy Punto dice <b>' + plataTxt(c.saldo) + '</b>.';
   };
-  g("dbaFondo").addEventListener("input", () => { g("dbaMsg").textContent = ""; pintar(); });
+  const pintarLista = () => {
+    const caja = g("dbaLista"), hay = X.filas.length > 0;
+    caja.hidden = !hay; g("dbaMano").hidden = hay;
+    if(!hay){ caja.innerHTML = ""; return; }
+    const orden = X.filas.map((f, i) => i).sort((a, b) => X.filas[b].fecha.localeCompare(X.filas[a].fecha) || a - b), rep = X.filas.filter(f => f.por).length;
+    let dia = "";
+    caja.innerHTML = '<div class="dba-cab"><b>' + (X.filas.length === 1 ? "Encontré 1 descuento" : "Encontré " + X.filas.length + " descuentos") + '</b>' +
+        '<button class="link-chico" type="button" id="dbaVaciar">Borrar la lista y cargar a mano</button></div>' +
+      (rep ? '<p class="nota" style="margin:0 0 6px;padding:0">' + (rep === 1 ? "Uno quedó sin tildar porque está repetido." : rep + " quedaron sin tildar porque están repetidos.") + '</p>' : '') +
+      '<div class="dba-lista">' + orden.map(i => {
+        const f = X.filas[i], cab = f.fecha === dia ? "" : '<div class="dba-dia">' + f.fecha.split("-").reverse().join("/") + '</div>';
+        dia = f.fecha;
+        return cab + '<label class="dba-ren"><input type="checkbox" data-dba-i="' + i + '"' + (f.si ? " checked" : "") + '><span>' + txt(f.que === "otro" ? f.texto : nomDesc(f.que)) +
+          '<small>' + (f.por ? '<b>' + (f.por === "ya" ? "Ya está anotado" : "Repetido en otra captura") + '</b> · ' : '') + txt(f.que === "otro" ? "Otro descuento" : f.texto) + '</small></span><span class="num">' + fmt2(f.monto) + '</span></label>';
+      }).join("") + '</div>';
+  };
+  /* Lee de a una: cada captura es una vuelta a la IA. Lo tildado a mano se respeta. */
+  const leer = async cuerpos => {
+    if(leyendo || !cuerpos.length) return;
+    leyendo = true; g("dbaSi").disabled = g("dbaLeer").disabled = g("dbaPegarLeer").disabled = true;
+    const fallas = []; let hubo = 0, otros = 0, sinLeer = 0;
+    for(let i = 0; i < cuerpos.length; i++){
+      decir("dbaEst", "Leyendo" + (cuerpos.length > 1 ? " " + (i + 1) + " de " + cuerpos.length : "") + " con la IA… puede tardar un minuto.");
+      let cuerpo = cuerpos[i];
+      try{ if(cuerpo.archivo){ const no = cbAdjNo(cuerpo.archivo); if(no) throw new Error(no); cuerpo = await cbPrepararAdj(cuerpo.archivo); } }
+      catch(e){ fallas.push(e.message); continue; }
+      const { d } = await pedirSrv(CTA_URL, Object.assign({ accion:"leer-extracto", cuentaId:c.id }, cuerpo));
+      if(!fondo.isConnected) return;
+      if(!d || d.error || !Array.isArray(d.filas)){ fallas.push((d && d.error) || "Sin conexión."); continue; }
+      const foto = X.fotos++;
+      Object.assign(X.anotados, d.anotados || {});
+      for(const f of d.filas) X.filas.push({ foto, fecha:f.fecha, que:f.que, texto:f.texto, monto:f.monto, si:true, por:"" });
+      const marcas = marcarExtracto(X.filas, X.anotados);
+      X.filas.forEach((f, k) => { if(f.foto === foto){ f.por = marcas[k]; f.si = !marcas[k]; } });
+      hubo += d.filas.length; otros += d.otros || 0; sinLeer += d.sinLeer || 0;
+      pintarLista(); pintar();
+    }
+    leyendo = false; g("dbaSi").disabled = g("dbaLeer").disabled = g("dbaPegarLeer").disabled = false;
+    if(hubo){ g("dbaPegarCaja").hidden = true; g("dbaPegar").value = ""; g("dbaLeer").textContent = "📎 Sumar otra captura"; }
+    decir("dbaEst", [
+      fallas.length ? (cuerpos.length > 1 ? "No pude leer " + fallas.length + " de " + cuerpos.length + ": " : "No pude leerlo: ") + fallas[0] : "",
+      !hubo && !fallas.length ? "Ahí no encontré impuestos, retenciones ni comisiones." : "",
+      hubo && !X.filas.some(f => f.si) ? "Ya estaban todos anotados: no hay nada para guardar." : hubo ? "Revisá los montos y tocá Guardar." + (otros ? " Los cheques, transferencias y otros movimientos no se anotan acá." : "") : "",
+      sinLeer ? (sinLeer === 1 ? "Hay 1 que no se lee bien: cargalo a mano." : "Hay " + sinLeer + " que no se leen bien: cargalos a mano.") : "",
+    ].filter(Boolean).join(" "));
+  };
+  g("dbaLeer").onclick = () => g("dbaArch").click();
+  g("dbaArch").addEventListener("change", e => { const fs = [...(e.target.files || [])]; e.target.value = ""; leer(fs.map(archivo => ({ archivo }))); });
+  g("dbaPegarBt").onclick = () => { g("dbaPegarCaja").hidden = false; g("dbaPegar").focus(); };
+  g("dbaPegarLeer").onclick = () => {
+    const texto = g("dbaPegar").value.trim();
+    if(texto.length < 8){ decir("dbaEst", "Pegá los movimientos del banco."); g("dbaPegar").focus(); return; }
+    leer([{ texto }]);
+  };
+  // Una captura copiada (Ctrl+V en cualquier lado de la ventana).
+  fondo.addEventListener("paste", e => {
+    const fs = e.clipboardData ? [...(e.clipboardData.files || [])].filter(x => (x.type || "").indexOf("image/") === 0) : [];
+    if(fs.length){ e.preventDefault(); leer(fs.map(archivo => ({ archivo }))); }
+  });
+  g("dbaLista").addEventListener("change", e => { const i = e.target.dataset.dbaI; if(i !== undefined){ X.filas[+i].si = e.target.checked; pintar(); } });
+  g("dbaLista").addEventListener("click", e => {
+    if(e.target.id !== "dbaVaciar" || leyendo) return;
+    Object.assign(X, { fotos:0, filas:[], anotados:{} });
+    g("dbaLeer").textContent = "📎 Leer la captura o el extracto"; decir("dbaEst", ""); decir("dbaMsg", "");
+    pintarLista(); pintar();
+  });
+  g("dbaFondo").addEventListener("input", e => { decir("dbaMsg", ""); pintar(); });
   g("dbaFondo").addEventListener("click", e => { if(e.target.id === "dbaFondo") cerrar(); });
   g("dbaX").onclick = cerrar; g("dbaNo").onclick = cerrar;
   g("dbaSi").onclick = async () => {
-    const msg = g("dbaMsg"), montos = {};
-    for(const i of casillas){
+    const montos = {}, van = elegidos(), conLista = X.filas.length > 0;
+    if(conLista && !van.length){ decir("dbaMsg", "Dejá tildado al menos uno."); return; }
+    if(!conLista) for(const i of casillas){
       const v = num(i);
       if(v === null || v === 0) continue;
-      if(!(v > 0)){ msg.textContent = "Ese monto no se entiende: poné solo números, sin el signo menos."; i.focus(); return; }
+      if(!(v > 0)){ decir("dbaMsg", "Ese monto no se entiende: poné solo números, sin el signo menos."); i.focus(); return; }
       montos[i.dataset.dba] = v;
     }
-    if(!Object.keys(montos).length){ msg.textContent = "Poné al menos un monto."; casillas[0].focus(); return; }
-    if(montos.otro && !g("dbaOtro").value.trim()){ msg.textContent = "Escribí qué es el otro descuento."; g("dbaOtro").focus(); return; }
+    if(!conLista && !Object.keys(montos).length){ decir("dbaMsg", "Poné al menos un monto, o leé una captura."); casillas[0].focus(); return; }
+    if(montos.otro && !g("dbaOtro").value.trim()){ decir("dbaMsg", "Escribí qué es el otro descuento."); g("dbaOtro").focus(); return; }
     const dia = g("dbaDia").value;
-    if(!dia){ msg.textContent = "Poné el día del débito."; g("dbaDia").focus(); return; }
-    const p = { accion:"descuentos-banco", idLocal:idL, cuentaId:c.id, montos, detalle:g("dbaDet").value, otro:g("dbaOtro").value };
-    if(dia !== hoy) p.fecha = dia + "T15:00:00.000Z";   // las 12 del mediodía de ese día
-    g("dbaSi").disabled = true; msg.textContent = "Guardando…";
+    if(!conLista && (!dia || dia > hoy)){ decir("dbaMsg", dia ? "El día del débito no puede ser de más adelante." : "Poné el día del débito."); g("dbaDia").focus(); return; }
+    const p = conLista
+      ? { accion:"descuentos-extracto", idLocal:idL, cuentaId:c.id, lineas: van.map(f => ({ fecha:f.fecha, que:f.que, monto:f.monto, nombre:f.texto })) }
+      : { accion:"descuentos-banco", idLocal:idL, cuentaId:c.id, montos, detalle:g("dbaDet").value, otro:g("dbaOtro").value };
+    if(!conLista && dia !== hoy) p.fecha = dia + "T15:00:00.000Z";   // las 12 del mediodía de ese día
+    g("dbaSi").disabled = true; decir("dbaMsg", "Guardando…");
     const { d, red } = await pedirSrv(CTA_URL, p);
     if(!g("dbaSi")) return;
     g("dbaSi").disabled = false;
-    if(!d || d.error){ msg.textContent = red
+    if(!d || d.error){ decir("dbaMsg", red
       ? "No sé si llegó (" + ((d && d.error) || "sin conexión") + "). Tocá Guardar de nuevo: si ya había llegado, no se anota dos veces."
-      : "No se guardó: " + ((d && d.error) || "probá de nuevo."); return; }
-    const n = Object.keys(montos).length, r = cuentaDescBanco(c.saldo, Object.values(montos), null);
+      : "No se guardó: " + ((d && d.error) || "probá de nuevo.")); return; }
+    const n = van.length, r = cuentaDescBanco(c.saldo, van.map(f => f.monto), null);
     cerrar();
     toast(d.yaEstaba ? "Ya estaban anotados." : (n === 1 ? "1 descuento anotado" : n + " descuentos anotados") + " en " + c.nombre + ": " + fmt2(r.total) + ".");
     if(luego) luego();
   };
   pintar();
-  casillas[0].focus();
+  g("dbaLeer").focus();
 }
 
 /* V.0.12.187, la mercadería retirada por pagar. Damián, 29/12/2026: "voy

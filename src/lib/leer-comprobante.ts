@@ -370,6 +370,8 @@ export async function leerComprobante(
 export async function leerPagoConIA(
   entrada: { base64: string; mime: string } | { texto: string },
   instrucciones: string,
+  /** V.0.12.196: un extracto son muchos renglones, tarda más en escribirlos. */
+  largo = false,
 ): Promise<{ crudo: unknown } | { error: string }> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) {
@@ -387,9 +389,9 @@ export async function leerPagoConIA(
     {
       // Un comprobante son pocos datos: se contesta rápido. La página espera
       // 60 s, más que esto, para que llegue el mensaje de acá.
-      limiteTotal: 45_000,
-      limiteIntento: 30_000,
-      maxTokens: 1024,
+      limiteTotal: largo ? 90_000 : 45_000,
+      limiteIntento: largo ? 80_000 : 30_000,
+      maxTokens: largo ? 32768 : 1024,
       sinRespuesta: "La IA no devolvió nada: probá de nuevo, o completá los datos a mano.",
       tardo: "La IA tardó demasiado y corté la espera: probá de nuevo en un minuto, o completá los datos a mano.",
     },

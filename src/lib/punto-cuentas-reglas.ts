@@ -389,6 +389,8 @@ export const DESCUENTOS_BANCO: readonly { id: string; nombre: string; rubro: str
   { id: "otro", nombre: "Otro descuento", rubro: "Gastos bancarios" },
 ];
 
+const UN_ANIO = 367 * 24 * 60 * 60 * 1000;
+
 /** Lo que viene de la pagina: {idLocal, cuentaId, fecha?, detalle?, otro?,
  *  montos: {comision, cheque, ...}}. Un pedido por descuento, o el error. */
 export function limpiarDescuentosBanco(x: unknown): PedidoMovimiento[] | string {
@@ -398,6 +400,9 @@ export function limpiarDescuentosBanco(x: unknown): PedidoMovimiento[] | string 
   if (!/^[A-Za-z0-9_-]{6,50}$/.test(base)) return "Falta la marca del formulario: recargá la página.";
   const montos = o.montos && typeof o.montos === "object" ? (o.montos as Record<string, unknown>) : {};
   if (Object.keys(montos).some((k) => !DESCUENTOS_BANCO.some((d) => d.id === k))) return "Hay un descuento que no existe: recargá la página.";
+  // V.0.12.196: el día puede ser de antes del arranque de la cuenta (queda como
+  // gasto y no cambia el saldo). El año a medio escribir (0026), no.
+  if (typeof o.fecha === "string" && Date.parse(o.fecha) < Date.now() - UN_ANIO) return "Ese día es de hace más de un año: revisá la fecha.";
   const extra = texto(o.detalle, 100);
   const otro = texto(o.otro, 60);
   const pedidos: PedidoMovimiento[] = [];
@@ -418,6 +423,92 @@ export function limpiarDescuentosBanco(x: unknown): PedidoMovimiento[] | string 
     pedidos.push(p);
   }
   return pedidos.length ? pedidos : "Poné al menos un monto.";
+}
+
+const enPesos = (c: number): string => dePesos(c).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * V.0.12.196. Damián, 30/12/2026, con la captura del banco: "hay alguna forma
+ * de hacerlo más masivo?". Los que se leyeron de la captura o del extracto
+ * (punto-extracto-ia.ts), ya revisados: {idLocal, cuentaId, lineas: [{fecha,
+ * que, monto, nombre?}]}. Un gasto por día y por tipo, con cada débito en el
+ * detalle ("· 3 débitos: 1,00 + 2,00 + 3,00"): la lista no se llena de
+ * renglones de dos pesos y se sabe cuáles ya están. O todos o ninguno.
+ */
+export function limpiarDescuentosExtracto(x: unknown, hoy: string): PedidoMovimiento[] | string {
+  if (!x || typeof x !== "object") return "No entendí los descuentos.";
+  const o = x as Record<string, unknown>;
+  const base = typeof o.idLocal === "string" ? o.idLocal : "";
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(base)) return "Falta la marca del formulario: recargá la página.";
+  const lineas = Array.isArray(o.lineas) ? o.lineas : [];
+  if (!lineas.length) return "Dejá tildado al menos uno.";
+  if (lineas.length > 1000) return "Son demasiados juntos: guardalos en dos veces.";
+  const grupos = new Map<string, { dia: string; tipo: number; nombre: string; montos: number[] }>();
+  const mas = Date.parse(hoy + "T12:00:00Z") - UN_ANIO;
+  for (const l of lineas) {
+    const f = l && typeof l === "object" ? (l as Record<string, unknown>) : {};
+    const tipo = DESCUENTOS_BANCO.findIndex((d) => d.id === f.que);
+    if (tipo < 0) return "Hay un descuento que no existe: recargá la página.";
+    if (!esDia(f.fecha) || f.fecha > hoy || Date.parse(f.fecha + "T12:00:00Z") < mas) return "Hay un descuento con una fecha que no sirve: destildalo y cargalo a mano.";
+    const m = typeof f.monto === "number" && f.monto > 0 && f.monto <= MONTO_MAXIMO ? aCentavos(f.monto) : 0;
+    if (!m) return "Hay un descuento con un monto que no se entiende: destildalo y cargalo a mano.";
+    const nombre = DESCUENTOS_BANCO[tipo].id === "otro" ? texto(f.nombre, 60) : DESCUENTOS_BANCO[tipo].nombre;
+    if (!nombre) return "Falta qué es uno de los descuentos: destildalo y cargalo a mano.";
+    const k = `${f.fecha}|${tipo}|${nombre.toLowerCase()}`;
+    const g = grupos.get(k) ?? { dia: f.fecha, tipo, nombre, montos: [] };
+    g.montos.push(m);
+    grupos.set(k, g);
+  }
+  const pedidos: PedidoMovimiento[] = [];
+  const nro = new Map<string, number>();
+  const orden = [...grupos.values()].sort((a, b) => a.dia.localeCompare(b.dia) || a.tipo - b.tipo || a.nombre.localeCompare(b.nombre, "es"));
+  for (const g of orden) {
+    const d = DESCUENTOS_BANCO[g.tipo];
+    // El detalle entra en 200 letras: si son muchos, van en más de un gasto.
+    for (let i = 0; i < g.montos.length; ) {
+      let n = 1;
+      const detalle = (k: number) => (k === 1 ? g.nombre : `${g.nombre} · ${k} débitos: ${g.montos.slice(i, i + k).map(enPesos).join(" + ")}`);
+      while (i + n < g.montos.length && detalle(n + 1).length <= 200) n++;
+      const marca = `${base}-${g.dia.replace(/-/g, "")}-${d.id}`;
+      const v = (nro.get(marca) ?? 0) + 1;
+      nro.set(marca, v);
+      const p = limpiarPedidoMovimiento({
+        idLocal: v === 1 ? marca : `${marca}-${v}`,
+        tipo: "gasto",
+        cuentaId: o.cuentaId,
+        monto: dePesos(g.montos.slice(i, i + n).reduce((a, c) => a + c, 0)),
+        rubro: d.rubro,
+        detalle: detalle(n),
+        fecha: g.dia === hoy ? null : `${g.dia}T15:00:00.000Z`,   // las 12 del mediodía
+      });
+      if (typeof p === "string") return `${g.nombre}: ${p}`;
+      pedidos.push(p);
+      i += n;
+    }
+  }
+  return pedidos;
+}
+
+/** Los débitos que junta ese gasto, en centavos. Si no los dice (o no suman
+ *  lo mismo), es uno solo. */
+export function partesDescuento(detalle: string, monto: number): number[] {
+  const total = Math.abs(aCentavos(monto));
+  const m = /· (\d+) débitos: ([\d.,+ ]+)$/.exec(detalle);
+  if (!m) return [total];
+  const partes = m[2].split("+").map((x) => aCentavos(Number(x.trim().replace(/\./g, "").replace(",", "."))));
+  return partes.length === Number(m[1]) && partes.reduce((a, c) => a + c, 0) === total ? partes : [total];
+}
+
+/** Cuántos débitos hay ya anotados en esa cuenta por día y por monto
+ *  ("2026-12-29|321": 2), para no anotar dos veces la misma captura. */
+export function anotadosPorDia(movs: readonly Movimiento[], cuentaId: string): Record<string, number> {
+  const r: Record<string, number> = {};
+  for (const m of movs) {
+    if (m.cuentaId !== cuentaId || m.tipo !== "gasto" || m.anulado) continue;
+    const dia = diaAR(m.fecha);
+    for (const c of partesDescuento(m.detalle, m.monto)) r[`${dia}|${c}`] = (r[`${dia}|${c}`] ?? 0) + 1;
+  }
+  return r;
 }
 
 /** Si lo guardado con esa marca son esos mismos descuentos (el reintento). */
