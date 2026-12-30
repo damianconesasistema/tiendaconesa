@@ -5,6 +5,7 @@ import {
   type Envio,
   type Quien,
   anularEnvio,
+  datosParaRetirar,
   enviar,
   envioPorId,
   listarEnvios,
@@ -24,10 +25,12 @@ import { quienEntra } from "../clave";
 // GET ?resumen=1 -> {enCamino: {cod: {BA, TS, de}}, abiertos, puede}: lo que está
 //   en camino de cada artículo, sin costos. Cualquiera de Punto (lo muestra
 //   Artículos); abiertos (para el aviso de arriba) viene vacío sin el permiso.
+// GET ?datos=1 -> {usuarios:[{id, nombre}], patentes}: para armar uno, los
+//   usuarios activos y las patentes ya cargadas. Con el permiso.
 // GET -> {envios, enCamino, puede}; GET ?id=ID -> {envio, puede};
 // GET ?pdf=ID -> el remito interno. Con el permiso «Retiros de mercadería».
 // POST {yo, accion}, con el permiso:
-//   - "enviar" {idLocal, de, para: "srl"|"cnc"|"tsl", lleva, patente, nota, renglones:[{cod, cant, costo}]}
+//   - "enviar" {idLocal, de, para: "srl"|"cnc"|"tsl", llevaId, patente, nota, renglones:[{cod, cant, costo}]}
 //   - "recibir" {id, todo:true} o {id, llego:[{i, cant}]}
 //   - "resolver" {id, idLocal, i, cant, que:"llego"|"vuelve"|"perdido", motivo}
 //   - "anular" {id, motivo, estaba}: si ya se recibió, solo quien administra
@@ -90,6 +93,7 @@ export async function GET(req: Request): Promise<Response> {
       return json({ enCamino: r.enCamino, abiertos: puede.envia ? r.abiertos : [], puede });
     }
     if (!puede.envia) return json({ error: SIN_PERMISO });
+    if (u.searchParams.get("datos")) return json(await datosParaRetirar());
     const id = u.searchParams.get("id");
     if (id) {
       const envio = await envioPorId(id);

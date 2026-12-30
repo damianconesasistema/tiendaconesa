@@ -324,7 +324,7 @@ export const AYUDA: TemaAyuda[] = [
     pasos: [
       "**Comprobantes → Retiros de mercadería → Anotar retiro**. Elegí **de dónde sale** y **a qué sucursal va**: CONESA SRL, SANITARIOS CNC o TRASLASIERRA.",
       "Buscá cada artículo por nombre, código o código de barras y poné la cantidad. Abajo se ve el **total al costo con IVA**.",
-      "Poné **quién la retira** (y la patente, si querés) y tocá **Confirmar el retiro**. Sale el remito con el costo de cada artículo.",
+      "Elegí **quién la retira** entre los usuarios del sistema. La **patente** es opcional: elegí una de las que ya se cargaron, o **Otra patente** para escribir una nueva, que queda para la próxima. Tocá **Confirmar el retiro**. Sale el remito con el costo de cada artículo.",
       "Baja del stock de donde sale y queda **en camino**: no cuenta en ningún stock hasta que llegue.",
       "Cuando llega, la sucursal que la recibe abre el retiro (está en el aviso de arriba) y toca **Llegó todo**. Ahí entra sola en su stock: no hay que cargarla a mano.",
       "Si no coincide, tocá **Llegó distinto** y cambiá solo lo que no llegó completo (0 si no llegó nada). Lo que faltó queda a la vista hasta que alguien toque **Resolver**.",

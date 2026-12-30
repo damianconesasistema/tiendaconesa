@@ -11,6 +11,7 @@ import {
   type PedidoEnvio,
   type PedidoLlegada,
   type PedidoResolucion,
+  type QuienRetira,
   type RenglonEnvio,
   type Resolucion,
   alAnular,
@@ -23,8 +24,11 @@ import {
   mismoDeposito,
   mismoPedido,
   movimientos,
+  nombreQuienRetira,
   nombreSuc,
+  patentesUsadas,
   porQueNoRecibe,
+  quienesRetiran,
   recibir,
   resolver,
   totalDe,
@@ -179,12 +183,15 @@ export async function enviar(
 ): Promise<(Hecho & { distinto: boolean }) | string> {
   const par = elegirPar(p.de, p.para, sucursales);
   if ("error" in par) return par.error;
+  const u = await prisma.adminUser.findUnique({ where: { id: p.llevaId }, select: { username: true, nombre: true, activo: true } });
+  if (!u || !u.activo) return "Ese usuario ya no está activo: elegí quién la retira de nuevo.";
+  const lleva = nombreQuienRetira(u);
   const directo = mismoDeposito(par.de, par.para);
   return conCandado(async (tx) => {
     const ya = await tx.puntoTransferencia.findUnique({ where: { idLocal: p.idLocal } });
     if (ya) {
       const envio = envioDe(ya);
-      const distinto = !mismoPedido(envio.renglones, p.renglones) || envio.sucursal !== par.de || envio.para !== par.para || envio.lleva !== p.lleva || envio.patente !== p.patente || envio.nota !== p.nota;
+      const distinto = !mismoPedido(envio.renglones, p.renglones) || envio.sucursal !== par.de || envio.para !== par.para || envio.lleva !== lleva || envio.patente !== p.patente || envio.nota !== p.nota;
       return { envio, yaEstaba: true, distinto, stock: await stockDe(tx, envio.renglones) };
     }
     const cods = p.renglones.map((r) => r.cod);
@@ -211,7 +218,7 @@ export async function enviar(
         ...(directo ? { creadoEn: ahora, recibido: cants as unknown as Prisma.InputJsonValue, recibidoEn: ahora, recibidoPor: quien.usuario, recibidoNombre: quien.nombre, estado: "recibido" } : {}),
         usuario: quien.usuario,
         nombre: quien.nombre,
-        lleva: p.lleva,
+        lleva,
         patente: p.patente,
         nota: p.nota,
         renglones: renglones as unknown as Prisma.InputJsonValue,
@@ -296,6 +303,18 @@ export async function anularEnvio(
 }
 
 /* ------------------------------------------------------------------ leer */
+
+/** Para armar uno (V.0.12.201). Damián, 30/12/2026: "en quién retira, ¿me
+ *  podés poner los usuarios del sistema? [...] y también recordá las patentes
+ *  de los vehículos cuando se cargan". Los usuarios activos, y las patentes de
+ *  los retiros que no se anularon (una mal escrita se va al anularlo). */
+export async function datosParaRetirar(): Promise<{ usuarios: QuienRetira[]; patentes: string[] }> {
+  const [usuarios, filas] = await Promise.all([
+    prisma.adminUser.findMany({ where: { activo: true }, select: { id: true, username: true, nombre: true } }),
+    prisma.puntoTransferencia.findMany({ where: { anuladoEn: null, patente: { not: "" } }, select: { patente: true }, distinct: ["patente"], take: 1000 }),
+  ]);
+  return { usuarios: quienesRetiran(usuarios), patentes: patentesUsadas(filas.map((f) => f.patente)) };
+}
 
 /** Los de los últimos 180 días, más todo lo que sigue en camino o con
  *  faltante; el más nuevo primero. */

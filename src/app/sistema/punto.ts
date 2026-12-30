@@ -4914,7 +4914,7 @@ function acCelda(p, d){
    todavía no llegó; no cuenta en ninguno. TF.abiertos: los que siguen en
    camino o con faltante, para el aviso de arriba. */
 const TF_URL = "/sistema/transferencias";
-const TF = { por:{}, abiertos:[], puede:{}, firma:"", sinPintar:false };
+const TF = { por:{}, abiertos:[], puede:{}, firma:"", sinPintar:false, usuarios:null, patentes:[], sinDatos:false };
 /** Lo que está en camino a ese depósito; sin decir cuál, a los dos. */
 function tfEnCamino(p, d){ const x = p && TF.por[p.cod]; return !x ? 0 : d ? (+x[d] || 0) : (+x.BA || 0) + (+x.TS || 0); }
 /** El "+N en camino" debajo del stock, en Artículos. */
@@ -29430,7 +29430,12 @@ function tfBorradorLeido(t){
   if(!b || typeof b !== "object" || typeof b.idLocal !== "string" || !Array.isArray(b.ren)) return null;
   const s = x => typeof x === "string" ? x : "";
   return { idLocal: b.idLocal, ren: b.ren.filter(r => r && typeof r.cod === "string" && r.cod).map(r => ({ cod: r.cod, cant: typeof r.cant === "number" && r.cant > 0 ? r.cant : 0 })),
-    de: TF_SUCS.indexOf(b.de) >= 0 ? b.de : "", para: TF_SUCS.indexOf(b.para) >= 0 && b.para !== b.de ? b.para : "", lleva: s(b.lleva), patente: s(b.patente), nota: s(b.nota) };
+    de: TF_SUCS.indexOf(b.de) >= 0 ? b.de : "", para: TF_SUCS.indexOf(b.para) >= 0 && b.para !== b.de ? b.para : "", llevaId: s(b.llevaId), patente: s(b.patente), nota: s(b.nota) };
+}
+/** La patente x entre las que ya se cargaron, escrita como sea; "" si es otra. */
+function tfPatEn(lista, x){
+  const k = t => String(t || "").toUpperCase().replace(/[^A-ZÑ0-9]/g, ""), v = k(x);
+  return (v && lista.find(p => k(p) === v)) || "";
 }
 function tfNro(n){ return "TR-" + String(+n || 0).padStart(8, "0"); }
 /** Qué pasó con lo que faltó del retiro e. */
@@ -29681,7 +29686,7 @@ function tfArmar(){
   const deHay = TF_SUCS.filter(x => tfParas(x, suyas).length), deAca = aca && aca !== "tsl" && deHay.indexOf(aca) >= 0 ? aca : "";
   // Para quién, si no se eligió: la sucursal en la que se está; si no, Traslasierra.
   const paraDe = de => { const l = tfParas(de, suyas); return l.length === 1 ? l[0] : l.indexOf(aca) >= 0 ? aca : l.indexOf("tsl") >= 0 ? "tsl" : ""; };
-  const nuevo = () => ({ idLocal: acIdLocal(), ren:[], de: deAca, para: paraDe(deAca), lleva:"", patente:"", nota:"" });
+  const nuevo = () => ({ idLocal: acIdLocal(), ren:[], de: deAca, para: paraDe(deAca), llevaId:"", patente:"", nota:"" });
   let guardado = null; try{ guardado = tfBorradorLeido(localStorage.getItem(tfClaveBorrador())); }catch(e){}
   let ed = guardado || nuevo();
   if(deHay.indexOf(ed.de) < 0) ed.de = deAca;
@@ -29697,8 +29702,8 @@ function tfArmar(){
       '<div class="combo-res" id="tfRes" hidden></div></div></div>' +
     '<div id="tfRen"></div><div class="tf-total" id="tfTot"></div>' +
     '<div class="campos">' +
-      '<div class="campo"><label for="tfLleva">Quién la retira *</label><input id="tfLleva" type="text" maxlength="80" autocomplete="off"></div>' +
-      '<div class="campo"><label for="tfPat">Patente</label><input id="tfPat" type="text" maxlength="12" autocomplete="off" style="text-transform:uppercase"></div>' +
+      '<div class="campo"><label for="tfLleva">Quién la retira *</label><select id="tfLleva"></select></div>' +
+      '<div class="campo"><label for="tfPatSel">Patente</label><select id="tfPatSel"></select><input id="tfPat" type="text" maxlength="12" autocomplete="off" aria-label="Patente" placeholder="Escribí la patente" style="text-transform:uppercase"></div>' +
       '<div class="campo" style="grid-column:1 / -1"><label for="tfNota">Nota</label><input id="tfNota" type="text" maxlength="300" autocomplete="off"></div>' +
     '</div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-tf-no>Seguir después</button><button class="b3" type="button" id="tfVaciar">Vaciar</button>' +
@@ -29732,7 +29737,7 @@ function tfArmar(){
     }
     $("#tfTot").innerHTML = ed.ren.length ? '<span>' + ed.ren.length + (ed.ren.length === 1 ? ' artículo' : ' artículos') + ' · ' + tfUn(tfUnidades(cc)) + '</span><b>Total al costo con IVA ' + fmt2(tfTotal(cc)) + '</b>' +
       (ed.de && ed.para && tfTotal(cc) > 0 ? '<small style="flex-basis:100%;text-align:right;color:var(--ink-2)">' + txt(sucDe(ed.para).n) + ' se lo queda debiendo a ' + txt(sucDe(ed.de).n) + '</small>' : '') : '';
-    $("#tfVaciar").hidden = !(ed.ren.length || ed.lleva || ed.patente || ed.nota);
+    $("#tfVaciar").hidden = !(ed.ren.length || ed.llevaId || ed.patente || ed.nota);
   };
   const pintar = () => {
     $("#tfRen").innerHTML = ed.ren.map((r, i) => { const p = prod(r.cod); return '<div class="tf-fila" data-tf-i="' + i + '">' +
@@ -29741,8 +29746,34 @@ function tfArmar(){
       '<div class="tf-plata"></div><button class="x" type="button" data-tf-x aria-label="Sacar ' + atrib(p ? p.tit : r.cod) + '">×</button></div>'; }).join("");
     cuentas();
   };
-  const poner = () => { $("#tfLleva").value = ed.lleva; $("#tfPat").value = ed.patente; $("#tfNota").value = ed.nota; pintarDe(); pintar(); };
-  poner();
+  // V.0.12.201: quién la retira se elige de los usuarios del sistema, y la
+  // patente, de las que ya se cargaron (o se escribe otra, y queda).
+  let otraPat = false;
+  const pintarQuien = () => {
+    const l = TF.usuarios, s = $("#tfLleva");
+    s.innerHTML = '<option value="">' + (l ? 'Elegí quién la retira…' : TF.sinDatos ? 'No pude traer los usuarios' : 'Buscando…') + '</option>' +
+      (l || []).map(u => '<option value="' + atrib(u.id) + '">' + txt(u.nombre) + '</option>').join("") + (!l && TF.sinDatos ? '<option value="__otra_vez">Probar de nuevo</option>' : '');
+    s.value = l && l.some(u => u.id === ed.llevaId) ? ed.llevaId : "";
+  };
+  const pintarPat = () => {
+    const l = TF.patentes || [], s = $("#tfPatSel"), i = $("#tfPat"), ya = tfPatEn(l, ed.patente);
+    // Si la está escribiendo, no se le cambia el casillero abajo de los dedos.
+    const otra = otraPat || document.activeElement === i || (!!ed.patente && !ya);
+    s.innerHTML = '<option value="">Sin patente</option>' + l.map(p => '<option value="' + atrib(p) + '">' + txt(p) + '</option>').join("") + '<option value="__otra">+ Otra patente…</option>';
+    s.value = otra ? "__otra" : ya;
+    s.hidden = !l.length; i.hidden = !!l.length && !otra;
+    if(i.value !== ed.patente) i.value = ed.patente;
+    s.closest(".campo").querySelector("label").htmlFor = s.hidden ? "tfPat" : "tfPatSel";
+  };
+  const traerDatos = async () => {
+    TF.sinDatos = false; if(!TF.usuarios) pintarQuien();
+    const d = await pedirJson("GET", TF_URL + "?datos=1");
+    if(d && !d.error && Array.isArray(d.usuarios)){ TF.usuarios = d.usuarios; TF.patentes = Array.isArray(d.patentes) ? d.patentes : []; } else TF.sinDatos = true;
+    if(!v.f.isConnected) return;
+    pintarQuien(); pintarPat();
+  };
+  const poner = () => { otraPat = false; $("#tfNota").value = ed.nota; pintarQuien(); pintarPat(); pintarDe(); pintar(); };
+  poner(); traerDatos();
   let hits = [];
   const cerrarRes = () => { res.hidden = true; hits = []; };
   /** escaneado: el cursor queda en el buscador, para el que sigue. */
@@ -29780,7 +29811,9 @@ function tfArmar(){
   v.f.addEventListener("input", e => {
     const t = e.target, f = t.closest("[data-tf-i]");
     if(f && t.matches("[data-tf-c]")) ed.ren[+f.dataset.tfI].cant = cantDe(t.value);
-    else if(t.id === "tfLleva") ed.lleva = t.value; else if(t.id === "tfPat") ed.patente = t.value; else if(t.id === "tfNota") ed.nota = t.value;
+    else if(t.id === "tfLleva"){ if(t.value === "__otra_vez"){ traerDatos(); return; } ed.llevaId = t.value; }
+    else if(t.id === "tfPatSel"){ otraPat = t.value === "__otra"; ed.patente = otraPat ? "" : t.value; pintarPat(); if(otraPat) $("#tfPat").focus(); }
+    else if(t.id === "tfPat") ed.patente = t.value; else if(t.id === "tfNota") ed.nota = t.value;
     else return;
     guardar(); cuentas();
   });
@@ -29801,9 +29834,9 @@ function tfArmar(){
       const mal = !p ? r.cod + " ya no está en Artículos: sacalo del retiro." : !(r.cant > 0) ? "Revisá la cantidad de " + String(p.tit).slice(0, 40) + "." : !esEntera(r.cant) && !fraccionable(p) ? avisoNoFracc(p) : "";
       if(mal){ toast(mal); const c = v.f.querySelector('[data-tf-i="' + i + '"] [data-tf-c]'); if(c) c.focus(); return; }
     }
-    if(!ed.lleva.trim()){ toast("Escribí quién la retira."); $("#tfLleva").focus(); return; }
-    const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, de: ed.de, para: ed.para, lleva: ed.lleva, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
-    if(!d) return;
+    if(!$("#tfLleva").value){ toast(TF.usuarios ? "Elegí quién la retira." : "Todavía no pude traer los usuarios: probá de nuevo en un momento."); if(!TF.usuarios) traerDatos(); $("#tfLleva").focus(); return; }
+    const d = await tfGuardar(v, ok, { accion:"enviar", idLocal: ed.idLocal, de: ed.de, para: ed.para, llevaId: ed.llevaId, patente: ed.patente, nota: ed.nota, renglones: conCosto() });
+    if(!d){ traerDatos(); return; }
     const q2 = tfTrasEnviar(d);
     v.fin();
     toast(q2.toast);

@@ -78,16 +78,60 @@ export const numeroTR = (n: number): string => "TR-" + String(Math.max(0, Math.r
 /* ------------------------------------------------------------- armar */
 
 export type RenglonPedido = { cod: string; cant: number; costo: number };
-/** para: quién se la lleva. */
-export type PedidoEnvio = { idLocal: string; de: string; para: string; lleva: string; patente: string; nota: string; renglones: RenglonPedido[] };
+/** para: la sucursal que se la lleva. llevaId: el usuario que la retira
+ *  (V.0.12.201; el nombre lo pone el servidor). */
+export type PedidoEnvio = { idLocal: string; de: string; para: string; llevaId: string; patente: string; nota: string; renglones: RenglonPedido[] };
+
+/** Sin espacios, puntos ni guiones: para saber si dos patentes son la misma. */
+const clavePatente = (x: string): string => x.toUpperCase().replace(/[^A-ZÑ0-9]/g, "");
+const PATENTES = [/^([A-Z]{2})(\d{3})([A-Z]{2})$/, /^([A-Z]{3})(\d{3})$/, /^([A-Z])(\d{3})([A-Z]{3})$/, /^(\d{3})([A-Z]{3})$/];
+
+/** "ab123cd", "AB-123-CD" -> "AB 123 CD": siempre escrita igual, así se
+ *  recuerda una sola vez. Lo que no es una patente argentina queda como está. */
+export function patenteProlija(x: unknown): string {
+  const t = linea(x, 40).toUpperCase(), k = clavePatente(t);
+  if (!k) return "";
+  for (const p of PATENTES) {
+    const m = p.exec(k);
+    if (m) return m.slice(1).join(" ");
+  }
+  return t.slice(0, 12).trim();
+}
+
+/** Las que ya se cargaron, una vez cada una y en orden. */
+export function patentesUsadas(lista: readonly string[]): string[] {
+  const por = new Map<string, string>();
+  for (const x of lista) {
+    const p = patenteProlija(x);
+    if (p && !por.has(clavePatente(p))) por.set(clavePatente(p), p);
+  }
+  return [...por.values()].sort((a, b) => a.localeCompare(b, "es"));
+}
+
+export type QuienRetira = { id: string; nombre: string };
+export const nombreQuienRetira = (u: { username: string; nombre: string }): string => linea(u.nombre, 80) || linea(u.username, 80);
+
+/** Los usuarios para elegir quién la retira, por nombre. Si dos se llaman
+ *  igual, se ve también el usuario. */
+export function quienesRetiran(filas: readonly { id: string; username: string; nombre: string }[]): QuienRetira[] {
+  const veces = new Map<string, number>(), clave = (n: string) => n.toLowerCase();
+  const l = filas.map((f) => ({ id: f.id, username: f.username, nombre: nombreQuienRetira(f) }));
+  for (const u of l) veces.set(clave(u.nombre), (veces.get(clave(u.nombre)) ?? 0) + 1);
+  return l
+    .map((u) => ({ id: u.id, nombre: (veces.get(clave(u.nombre)) ?? 0) > 1 ? `${u.nombre} (${u.username})` : u.nombre }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
 
 export function limpiarEnvio(x: unknown): PedidoEnvio | string {
   if (!x || typeof x !== "object") return "No entendí lo que me mandaste.";
   const o = x as Record<string, unknown>;
   const idLocal = typeof o.idLocal === "string" ? o.idLocal.trim() : "";
   if (!ID_LOCAL.test(idLocal)) return "Falta la marca del retiro: recargá la página.";
-  const lleva = linea(o.lleva, 80);
-  if (!lleva) return "Escribí quién lo retira.";
+  // Una página abierta de antes manda el nombre escrito a mano.
+  if (o.llevaId === undefined && linea(o.lleva, 80))
+    return "Quién la retira ahora se elige de los usuarios del sistema: recargá la página. Lo que cargaste no se pierde.";
+  const llevaId = typeof o.llevaId === "string" ? o.llevaId.trim() : "";
+  if (!ID.test(llevaId)) return "Elegí quién la retira.";
   const filas = objetos(o.renglones);
   if (filas.length > MAX_RENGLONES_ENVIO) return `Son más de ${MAX_RENGLONES_ENVIO} artículos: hacelo en dos retiros.`;
   const por = new Map<string, RenglonPedido>();
@@ -103,7 +147,7 @@ export function limpiarEnvio(x: unknown): PedidoEnvio | string {
     else por.set(cod, { cod, cant, costo });
   }
   if (!por.size) return "Cargá al menos un artículo.";
-  return { idLocal, de: linea(o.de, 10), para: linea(o.para, 10), lleva, patente: linea(o.patente, 12).toUpperCase(), nota: linea(o.nota, 300), renglones: [...por.values()] };
+  return { idLocal, de: linea(o.de, 10), para: linea(o.para, 10), llevaId, patente: patenteProlija(o.patente), nota: linea(o.nota, 300), renglones: [...por.values()] };
 }
 
 /** Los renglones como quedan guardados: con la descripción, el código de

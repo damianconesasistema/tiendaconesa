@@ -21,6 +21,9 @@ import {
   faltaDe,
   faltaTotal,
   limpiarEnvio,
+  patenteProlija,
+  patentesUsadas,
+  quienesRetiran,
   limpiarLlegada,
   limpiarResolucion,
   mismoPedido,
@@ -44,7 +47,7 @@ const ARTS: Record<string, { tit: string; fab: string; fracciona: boolean }> = {
 };
 const art = (c: string) => ARTS[c] ?? null;
 const piezas = (c: string): Pieza[] | undefined => (c === "C" ? [{ cod: "A", cant: 2 }, { cod: "B", cant: 1 }] : undefined);
-const pedido = (renglones: unknown[], mas: Record<string, unknown> = {}) => ({ idLocal: "envio-0001", lleva: "Beto", renglones, ...mas });
+const pedido = (renglones: unknown[], mas: Record<string, unknown> = {}) => ({ idLocal: "envio-0001", llevaId: "usuario-beto", renglones, ...mas });
 function ok<T>(x: T | string): T {
   if (typeof x === "string") assert.fail(x);
   return x as T;
@@ -53,7 +56,7 @@ const armar = (renglones: unknown[]) => ok(armarRenglones(ok(limpiarEnvio(pedido
 const envio = (renglones: unknown[]): Movido => ({ renglones: armar(renglones), recibido: null, resoluciones: [], anulado: false });
 
 test("el pedido: quién lo lleva es obligatorio y los datos quedan prolijos", () => {
-  assert.match(String(limpiarEnvio(pedido([{ cod: "A", cant: 1, costo: 10 }], { lleva: "  " }))), /quién lo retira/i);
+  assert.match(String(limpiarEnvio(pedido([{ cod: "A", cant: 1, costo: 10 }], { llevaId: "  " }))), /elegí quién la retira/i);
   assert.match(String(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { idLocal: "x" }))), /recargá/i);
   assert.match(String(limpiarEnvio(pedido([]))), /al menos un artículo/i);
   const p = ok(limpiarEnvio(pedido([{ cod: " A ", cant: "2", costo: 100.456 }, { cod: "A", cant: 1, costo: 100.456 }, { cod: "B", cant: "0,5", costo: -3 }],
@@ -61,6 +64,41 @@ test("el pedido: quién lo lleva es obligatorio y los datos quedan prolijos", ()
   assert.equal(p.patente, "AB 123 CD");
   assert.equal(p.nota, "bcon cuidado/b");
   assert.deepEqual(p.renglones, [{ cod: "A", cant: 3, costo: 100.46 }, { cod: "B", cant: 0.5, costo: 0 }]);
+});
+
+// V.0.12.201. Damián, 30/12/2026: "en quién retira, ¿me podés poner los
+// usuarios del sistema? que sea solo interno esto".
+test("quién la retira es un usuario del sistema: un nombre escrito a mano ya no pasa", () => {
+  const p = ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }])));
+  assert.equal(p.llevaId, "usuario-beto");
+  const vieja = String(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { llevaId: undefined, lleva: "Beto Inventado" })));
+  assert.match(vieja, /recargá/i, "una página abierta de antes");
+  assert.match(String(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { llevaId: "Beto Inventado" }))), /elegí quién la retira/i);
+});
+
+test("la lista de quién la retira: por nombre, y dos iguales se distinguen por su usuario", () => {
+  const l = quienesRetiran([
+    { id: "3", username: "zoe", nombre: "Zoe Falsa" }, { id: "1", username: "beto", nombre: "Beto Inventado" }, { id: "4", username: "angel", nombre: "Ángel <b>Falso</b>" },
+    { id: "2", username: "beto2", nombre: "beto  inventado" }, { id: "5", username: "sinnombre", nombre: " " },
+  ]);
+  assert.deepEqual(l, [
+    { id: "4", nombre: "Ángel bFalso/b" }, { id: "1", nombre: "Beto Inventado (beto)" }, { id: "2", nombre: "beto inventado (beto2)" },
+    { id: "5", nombre: "sinnombre" }, { id: "3", nombre: "Zoe Falsa" },
+  ]);
+});
+
+test("la patente queda siempre escrita igual", () => {
+  for (const x of ["ab123cd", " AB 123 CD ", "ab-123-cd", "A.B.123.C.D"]) assert.equal(patenteProlija(x), "AB 123 CD", x);
+  assert.equal(patenteProlija("abc123"), "ABC 123");
+  assert.equal(patenteProlija("a123bcd"), "A 123 BCD", "moto nueva");
+  assert.equal(patenteProlija("123 abc"), "123 ABC", "moto de antes");
+  assert.equal(patenteProlija("camión 2"), "CAMIÓN 2", "lo que no parece patente queda como lo escribieron");
+  for (const x of ["", "  ", "-", null, 7]) assert.equal(patenteProlija(x), "");
+  assert.equal(ok(limpiarEnvio(pedido([{ cod: "A", cant: 1 }], { patente: "ab123cd" }))).patente, "AB 123 CD");
+});
+
+test("las patentes ya cargadas: una vez cada una, en orden", () => {
+  assert.deepEqual(patentesUsadas(["ZZ 999 ZZ", "ab123cd", "AB 123 CD", "", "AB-123-CD", "abc 123"]), ["AB 123 CD", "ABC 123", "ZZ 999 ZZ"]);
 });
 
 test("una cantidad que no se entiende o demasiados renglones: avisa, no los saltea", () => {

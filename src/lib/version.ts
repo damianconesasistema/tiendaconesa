@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.200";
+export const APP_VERSION = "V.0.12.201";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.201",
+    date: "2026-12-30",
+    changes: [
+      "Retiros de mercadería: quién la retira se elige de los usuarios activos del sistema. Ya no se escribe a mano.",
+      "Retiros de mercadería: las patentes que se cargan quedan guardadas para elegirlas la próxima vez, desde cualquier compu.",
+    ],
+  },
   {
     version: "V.0.12.200",
     date: "2026-12-30",
