@@ -27,6 +27,8 @@ export type DescuentoLeido = {
   texto: string;
   /** Lo que descontó, en positivo. */
   monto: number;
+  /** V.0.12.199: puede ser otra vez el que está en la ventana del detalle. */
+  rep?: true;
 };
 export type ExtractoLeido = {
   filas: DescuentoLeido[];
@@ -78,6 +80,29 @@ function diaValido(x: unknown, hoy: string): string {
   return dias >= 0 && dias <= 366 ? s : "";
 }
 
+/** V.0.12.199. Las capturas con «Detalles del movimiento» abierto muestran ese
+ *  movimiento dos veces: en la ventana y en la lista. La IA lo manda aparte, en
+ *  "ventana", pero a veces igual lo cuenta en las dos. Acá se suma si no estaba
+ *  y se marca el que sobra: la pantalla lo muestra sin tildar. */
+function cruzarVentana(filas: DescuentoLeido[], ventana: DescuentoLeido | null): void {
+  const mismo = (a: DescuentoLeido, b: DescuentoLeido) => a.fecha === b.fecha && a.que === b.que && a.monto === b.monto;
+  if (ventana) {
+    const iguales = filas.filter((f) => mismo(f, ventana));
+    if (!iguales.length) filas.push(ventana);
+    if (iguales.length > 1) iguales[iguales.length - 1].rep = true;
+    return;
+  }
+  // Sin el aviso de la IA: el mismo débito con el nombre entero (la ventana) y
+  // con el nombre cortado (la lista). Hay una sola ventana: se marca uno.
+  const corte = (t: string) => t.match(/^(.*?)\s*(?:…|\.{2,})$/)?.[1].toLowerCase();
+  const sigue = (cortado: string, entero: string) => {
+    const c = corte(cortado);
+    return !!c && corte(entero) === undefined && entero.toLowerCase().startsWith(c);
+  };
+  const sobra = filas.find((b, j) => filas.slice(0, j).some((a) => mismo(a, b) && (sigue(a.texto, b.texto) || sigue(b.texto, a.texto))));
+  if (sobra) sobra.rep = true;
+}
+
 /** Lo que contestó la IA, revisado. Null = no contestó una lista. */
 export function extractoDeIA(crudo: unknown, hoy: string): ExtractoLeido | null {
   if (!crudo || typeof crudo !== "object" || Array.isArray(crudo)) return null;
@@ -85,13 +110,20 @@ export function extractoDeIA(crudo: unknown, hoy: string): ExtractoLeido | null 
   if (!Array.isArray(o.filas)) return null;
   const n = Number(o.otros);
   const r: ExtractoLeido = { filas: [], otros: Number.isInteger(n) && n > 0 && n < 10_000 ? n : 0, sinLeer: 0 };
-  for (const x of o.filas.slice(0, MAX_FILAS)) {
+  const leer = (x: unknown): DescuentoLeido | "otro" | "mal" => {
     const f = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
     const texto = textoDe(f.detalle), que = claseDescuento(texto, f.tipo), monto = montoConSigno(f.monto), fecha = diaValido(f.fecha, hoy);
-    if (!que || (monto !== null && monto > 0)) { r.otros++; continue; }
-    if (!monto || !fecha) { r.sinLeer++; continue; }
-    r.filas.push({ fecha, que, texto, monto: -monto / 100 });
+    if (!que || (monto !== null && monto > 0)) return "otro";
+    return monto && fecha ? { fecha, que, texto, monto: -monto / 100 } : "mal";
+  };
+  for (const x of o.filas.slice(0, MAX_FILAS)) {
+    const f = leer(x);
+    if (f === "otro") r.otros++;
+    else if (f === "mal") r.sinLeer++;
+    else r.filas.push(f);
   }
+  const v = leer(o.ventana);
+  cruzarVentana(r.filas, typeof v === "string" ? null : v);
   r.sinLeer += Math.max(0, o.filas.length - MAX_FILAS);
   return r;
 }
@@ -105,7 +137,7 @@ export function instruccionesExtracto(hoy: string): string {
     "",
     "Devolvé SOLO un JSON con esta forma, sin texto alrededor y sin markdown:",
     "",
-    '{"filas":[{"fecha":"2026-11-05","detalle":"Impuesto sobre operaciones de débito","monto":"-12.34","tipo":"impuesto_cheque"}],"otros":3}',
+    '{"filas":[{"fecha":"2026-11-05","detalle":"Impuesto sobre operaciones de débito","monto":"-12.34","tipo":"impuesto_cheque"}],"otros":3,"ventana":null}',
     "",
     "Reglas, y son estrictas:",
     "- PROHIBIDO inventar. Lo que no se lea con seguridad va \"\".",
@@ -115,7 +147,7 @@ export function instruccionesExtracto(hoy: string): string {
     "- \"monto\": el número solo, sin $ y sin separador de miles: si dice 1.234,56 poné 1234.56. Con el signo menos si la plata SALIÓ de la cuenta (en rojo, con flecha para abajo o en la columna de débitos) y sin signo si ENTRÓ (una devolución).",
     "- \"tipo\": uno de estos: impuesto_cheque (el impuesto a los débitos y créditos, Ley 25.413, \"impuesto sobre operaciones\"), iibb (Ingresos Brutos, SIRCREB, SIRTAC), iva (el IVA de una comisión), comision (comisiones, mantenimiento, aranceles), otro (sellado, percepción u otro descuento del banco).",
     "- NO son descuentos: cheques, eCheqs, transferencias, depósitos, extracciones, compras, pagos. Esos no van en \"filas\": contalos en \"otros\".",
-    "- Si arriba de la lista hay abierta una ventana con el detalle de un movimiento (\"Detalles del movimiento\"), es uno de los renglones de la lista: va una sola vez. Si en la lista no se ve, tomalo de la ventana.",
+    "- Si arriba de la lista hay abierta una ventana con el detalle de un movimiento (\"Detalles del movimiento\"), ese movimiento va en \"ventana\", con la misma forma que una fila. En \"filas\" van solo los renglones de la lista, cada uno una sola vez: no agregues el de la ventana. Si no hay ninguna ventana abierta, \"ventana\" es null.",
     "- Un renglón cortado por el borde de la captura, al que no se le ve el monto o la fecha, no va.",
     "- Si no es un extracto ni una lista de movimientos, devolvé {\"filas\":[],\"otros\":0}.",
   ].join("\n");

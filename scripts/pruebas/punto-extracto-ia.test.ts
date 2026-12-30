@@ -153,3 +153,34 @@ test("los que ya estaban anotados quedan sin tildar", () => {
   assert.deepEqual(marcar([F(0, 3.21), F(0, 3.21), F(0, 5)], { "2026-12-29|321": 1 }), ["ya", "", ""]);
   assert.deepEqual(marcar([F(0, 3.21), F(1, 3.21), F(1, 3.21)], { "2026-12-29|321": 1 }), ["ya", "ya", ""]);
 });
+
+// V.0.12.199. En las capturas de Damián con «Detalles del movimiento» abierto,
+// el modelo de repuesto contó dos veces el mismo débito: el de la lista y el
+// de la ventana. Se hubiera anotado de más.
+const conVentana = (filas: unknown[], ventana?: unknown) => extractoDeIA({ filas, otros: 0, ventana }, "2026-12-30")!.filas.map((f) => !!f.rep);
+const V = (detalle: string, monto = "-12.34", fecha = "2026-12-29") => ({ fecha, detalle, monto, tipo: "impuesto_cheque" });
+
+test("el del detalle abierto, contado dos veces, queda marcado", () => {
+  const abierto = V("Impuesto sobre operaciones de credito"), enLista = V("Impuesto sobre operaciones d...");
+  assert.deepEqual(conVentana([abierto, V("Impuesto sobre operaciones d...", "-5"), enLista], abierto), [false, false, true]);
+  assert.deepEqual(conVentana([V("Impuesto Ley 25413"), V("Impuesto Ley 25413")], V("Impuesto Ley 25413")), [false, true], "con el mismo texto");
+});
+
+test("aunque la IA no avise de la ventana: el mismo débito, entero y cortado", () => {
+  assert.deepEqual(conVentana([V("Impuesto sobre operaciones de credito"), V("Impuesto sobre operaciones d...")]), [false, true]);
+  assert.deepEqual(conVentana([V("Impuesto sobre operaciones d…"), V("Impuesto sobre operaciones de debito")]), [false, true]);
+});
+
+test("dos débitos iguales de verdad no se marcan", () => {
+  assert.deepEqual(conVentana([V("Impuesto Ley 25413"), V("Impuesto Ley 25413")]), [false, false], "sin ventana");
+  assert.deepEqual(conVentana([V("Impuesto Ley 25413"), V("Impuesto Ley 25413")], V("Impuesto Ley 25413", "-99")), [false, false, false], "la ventana es de otro, que se suma");
+  assert.deepEqual(conVentana([V("Impuesto Ley 25413")], V("Impuesto Ley 25413")), [false], "está una sola vez");
+  assert.deepEqual(conVentana([V("Impuesto Ley 25413"), V("Impuesto Ley 25413"), V("Impuesto Ley 25413")], V("Impuesto Ley 25413")), [false, false, true], "sobra uno solo");
+});
+
+test("el de la ventana que no está en la lista se suma", () => {
+  const r = extractoDeIA({ filas: [V("Impuesto Ley 25413", "-5")], otros: 0, ventana: V("Impuesto Ley 25413", "-7") }, "2026-12-30")!;
+  assert.deepEqual(r.filas.map((f) => f.monto), [5, 7]);
+  assert.equal(extractoDeIA({ filas: [], otros: 1, ventana: { fecha: "2026-12-29", detalle: "DEBITO CHEQUE", monto: "-9", tipo: "otro" } }, "2026-12-30")!.filas.length, 0);
+  assert.equal(extractoDeIA({ filas: [], otros: 1, ventana: "x" }, "2026-12-30")!.filas.length, 0);
+});

@@ -14386,7 +14386,7 @@ function abrirDescBanco(c, luego){
         const f = X.filas[i], cab = f.fecha === dia ? "" : '<div class="dba-dia">' + f.fecha.split("-").reverse().join("/") + '</div>';
         dia = f.fecha;
         return cab + '<label class="dba-ren"><input type="checkbox" data-dba-i="' + i + '"' + (f.si ? " checked" : "") + '><span>' + txt(f.que === "otro" ? f.texto : nomDesc(f.que)) +
-          '<small>' + (f.por ? '<b>' + (f.por === "ya" ? "Ya está anotado" : "Repetido en otra captura") + '</b> · ' : '') + txt(f.que === "otro" ? "Otro descuento" : f.texto) + '</small></span><span class="num">' + fmt2(f.monto) + '</span></label>';
+          '<small>' + (f.por ? '<b>' + (f.por === "ya" ? "Ya está anotado" : f.por === "detalle" ? "Es el que tenés abierto en el detalle: tildalo solo si son dos" : "Repetido en otra captura") + '</b> · ' : '') + txt(f.que === "otro" ? "Otro descuento" : f.texto) + '</small></span><span class="num">' + fmt2(f.monto) + '</span></label>';
       }).join("") + '</div>';
   };
   /* Lee de a una: cada captura es una vuelta a la IA. Lo tildado a mano se respeta. */
@@ -14404,9 +14404,9 @@ function abrirDescBanco(c, luego){
       if(!d || d.error || !Array.isArray(d.filas)){ fallas.push((d && d.error) || "Sin conexión."); continue; }
       const foto = X.fotos++;
       Object.assign(X.anotados, d.anotados || {});
-      for(const f of d.filas) X.filas.push({ foto, fecha:f.fecha, que:f.que, texto:f.texto, monto:f.monto, si:true, por:"" });
+      for(const f of d.filas) X.filas.push({ foto, fecha:f.fecha, que:f.que, texto:f.texto, monto:f.monto, rep:!!f.rep, si:true, por:"" });
       const marcas = marcarExtracto(X.filas, X.anotados);
-      X.filas.forEach((f, k) => { if(f.foto === foto){ f.por = marcas[k]; f.si = !marcas[k]; } });
+      X.filas.forEach((f, k) => { if(f.foto === foto){ f.por = marcas[k] || (f.rep ? "detalle" : ""); f.si = !f.por; } });
       hubo += d.filas.length; otros += d.otros || 0; sinLeer += d.sinLeer || 0;
       pintarLista(); pintar();
     }

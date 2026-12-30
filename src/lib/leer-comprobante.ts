@@ -418,7 +418,8 @@ export async function leerPagoConIA(
       // 60 s, más que esto, para que llegue el mensaje de acá.
       limiteTotal: largo ? 90_000 : 45_000,
       // V.0.12.198: la mitad, para que quede tiempo de probar con otro modelo.
-      limiteIntento: largo ? 45_000 : 20_000,
+      // Una captura se lee en segundos; un PDF de varias hojas tarda más.
+      limiteIntento: largo ? ("mime" in entrada && entrada.mime === "application/pdf" ? 45_000 : 25_000) : 20_000,
       maxTokens: largo ? 32768 : 1024,
       sinRespuesta: "La IA no devolvió nada: probá de nuevo, o completá los datos a mano.",
       tardo: "La IA tardó demasiado y corté la espera: probá de nuevo en un minuto, o completá los datos a mano.",
