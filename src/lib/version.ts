@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.201";
+export const APP_VERSION = "V.0.12.202";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,13 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.202",
+    date: "2026-12-30",
+    changes: [
+      "Ingreso a Punto: el botón para poner el ícono de Conesa ahora está también en el celular. En Android se instala desde ahí; en el iPhone muestra los pasos.",
+    ],
+  },
   {
     version: "V.0.12.201",
     date: "2026-12-30",

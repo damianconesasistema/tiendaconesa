@@ -31,8 +31,9 @@ export default async function EntrarAlSistema({ searchParams }: { searchParams: 
   // la tienda (Damian, 23/11/2026: "eso tiene que ser un login aparte, no es
   // el login de la pagina, es del sistema"): tapa todo lo de la tienda.
   return (
-    <main className="fixed inset-0 z-[1000] flex flex-col items-center justify-center overflow-auto bg-[#f5f4f2] px-6 py-16">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-white p-8 shadow-sm sm:p-10">
+    <main className="fixed inset-0 z-[1000] flex flex-col items-center overflow-auto bg-[#f5f4f2] px-6 py-16">
+      {/* mt-auto y mb-auto: centrado, pero si no entra se puede subir hasta arriba. */}
+      <div className="mt-auto w-full max-w-md rounded-2xl border border-[var(--border)] bg-white p-8 shadow-sm sm:p-10">
         <div className="text-center">
           <span className="font-display text-xs font-bold uppercase tracking-[0.35em] text-[var(--brand-red)]">
             Sistema Punto
@@ -50,7 +51,7 @@ export default async function EntrarAlSistema({ searchParams }: { searchParams: 
         <LoginForm inicio="/sistema" />
       </div>
       <InstalarPunto />
-      <p className="mt-6 text-xs text-[var(--muted)]">Sanitarios Conesa · sistema interno</p>
+      <p className="mb-auto mt-6 text-xs text-[var(--muted)]">Sanitarios Conesa · sistema interno</p>
     </main>
   );
 }

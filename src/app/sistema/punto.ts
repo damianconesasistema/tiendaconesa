@@ -7439,7 +7439,7 @@ function mostrarAvisoInstalar(){
   d.id = "instAviso"; d.className = "inst-aviso" + (pc ? " pc" : ""); d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Instalar Punto " + donde);
   d.innerHTML = '<img src="/punto-apple-touch-icon.png" alt="" width="44" height="44">' +
     '<div class="tx"><b>Instalá Punto ' + donde + '</b><span>' + (ios
-      ? 'Tocá <b>Compartir</b> (el cuadrado con la flecha para arriba) y después <b>Agregar a inicio</b>: queda el ícono de Conesa.'
+      ? 'Tocá <b>Compartir</b> (el cuadrado con la flecha para arriba; si no lo ves, está en el menú al lado de la dirección) y después <b>Agregar a Inicio</b>: queda el ícono de Conesa.'
       : pc ? 'Queda el ícono de Conesa en el escritorio: doble clic y entrás.'
       : 'Queda el ícono de Conesa en la pantalla de inicio y se abre como una app.') + '</span></div>' +
     '<div class="bt">' + (ios ? '' : '<button class="b1" type="button" data-inst-si>Instalar</button>') +
