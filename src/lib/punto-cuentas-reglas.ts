@@ -511,6 +511,21 @@ export function anotadosPorDia(movs: readonly Movimiento[], cuentaId: string): R
   return r;
 }
 
+/**
+ * V.0.12.197. Damián, 30/12/2026: "tiene que coincidir el saldo de la cuenta
+ * con Punto". Un débito de antes del arranque no baja el saldo; pero si el
+ * saldo se cargó a la tarde y el banco lo cobró esa noche, ese saldo no lo
+ * tenía. Cuánto corregir el saldo de arranque (en negativo) para que Punto
+ * quede en lo que dice el banco; 0 = ya coincide; null = la diferencia no
+ * puede ser de esos débitos (sobra, o falta más que todos juntos): no se toca.
+ */
+export function correccionArranque(queda: number, antes: readonly number[], banco: number): number | null {
+  if (!Number.isFinite(banco)) return null;
+  const dif = aCentavos(banco) - aCentavos(queda);
+  if (dif === 0) return 0;
+  return dif < 0 && -dif <= antes.reduce((a, x) => a + aCentavos(x), 0) ? dePesos(dif) : null;
+}
+
 /** Si lo guardado con esa marca son esos mismos descuentos (el reintento). */
 export function mismosDescuentos(guardados: readonly Movimiento[], pedidos: readonly PedidoMovimiento[]): boolean {
   return (

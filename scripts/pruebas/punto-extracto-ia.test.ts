@@ -16,6 +16,7 @@ test("reconoce cada descuento por cómo lo escribe el banco", () => {
     ["IMP.LEY 25413 DEB.GRAL", "cheque"],
     ["Impuesto s/débitos y créditos", "cheque"],
     ["Impuesto sobre operaciones de credito", "cheque"],
+    ["IMP.S/OPER.DEBITOS", "cheque"],
     ["Recaudación SIRCREB Córdoba", "iibb"],
     ["Retención Ing. Brutos", "iibb"],
     ["Percepción IIBB CABA", "iibb"],
@@ -27,6 +28,7 @@ test("reconoce cada descuento por cómo lo escribe el banco", () => {
 
 test("un cheque o una transferencia no son un descuento, diga lo que diga la IA", () => {
   assert.equal(claseDescuento("DEBITO CHEQUE CAMARA RE...", "impuesto_cheque"), null);
+  assert.equal(claseDescuento("CH.CAM.RECIB.ACH.ECH", "impuesto_cheque"), null);
   assert.equal(claseDescuento("Transferencia inmediata", "comision"), null);
   assert.equal(claseDescuento("Pago de servicios", "no"), null);
   assert.equal(claseDescuento("Importe debitado por eCheq", "otro"), null);

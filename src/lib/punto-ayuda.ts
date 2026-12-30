@@ -671,7 +671,7 @@ export const AYUDA: TemaAyuda[] = [
       "**Guardar**. Quedan como gastos de esa cuenta, uno por día y por tipo, y baja el saldo.",
     ],
     ojo: [
-      "Lo de antes del día en que arrancó la cuenta en Punto queda como gasto de su día, pero no baja el saldo: el saldo que se cargó ese día ya lo tenía descontado.",
+      "Lo de antes del día en que arrancó la cuenta en Punto queda como gasto de su día y no baja el saldo. Si el saldo de arranque no lo tenía descontado, poné **Cuánto dice el banco** y Punto ofrece corregirlo para que quede igual.",
       "No hace falta abrir el detalle de cada movimiento en la app del banco: alcanza con la lista.",
       "También está en **Gerencia**, **Cuentas y gastos**, con el botón **Impuestos** de cada cuenta.",
       "Si queda una diferencia que no sabés de qué es, **Emparejar**, en esa misma pantalla, anota un ajuste por lo que falta.",

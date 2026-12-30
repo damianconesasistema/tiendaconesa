@@ -26,6 +26,7 @@ import {
   DESCUENTOS_BANCO,
   ajusteParaEmparejar,
   anotadosPorDia,
+  correccionArranque,
   diaAR,
   esRubroDeGerencia,
   limpiarCuenta,
@@ -323,12 +324,28 @@ export async function POST(req: Request): Promise<Response> {
       // V.0.12.196: uno de antes del arranque se anota igual (es un gasto de ese
       // día); saldoDe no lo cuenta, porque el saldo que se cargó ya lo tenía.
       const dias = [...new Set(ps.map((p) => (p.fecha ? diaAR(p.fecha) : hoyAR())))].map((d) => d.split("-").reverse().join("/"));
-      const r = await anotarDescuentos(ps, String(cuerpo.idLocal), c, quien);
+      // V.0.12.197. Damián: "tiene que coincidir el saldo de la cuenta con
+      // Punto". La página manda lo que dice el banco y cuánto corregir; la
+      // cuenta se hace de nuevo acá. En un reintento ya se corrigió.
+      let corregir = 0;
+      if (cuerpo.corregir != null) {
+        const hoy = hoyAR();
+        const [movs, cobradas] = await Promise.all([todosLosMovimientosDe([c.id]), ventasCobradasPorCuenta([c.id], c.desde)]);
+        if (!movs.some((m) => ps.some((p) => p.idLocal === m.grupo))) {
+          const deAntes = (p: (typeof ps)[number]) => !!p.fecha && diaAR(p.fecha) < c.desde;
+          const queda = saldoConVentas(c, movs, cobradas, hoy).saldo - ps.filter((p) => !deAntes(p)).reduce((a, p) => a + p.monto, 0);
+          const x = correccionArranque(queda, ps.filter(deAntes).map((p) => p.monto), typeof cuerpo.banco === "number" ? cuerpo.banco : Number.NaN);
+          if (!x || Math.round(x * 100) !== Math.round(Number(cuerpo.corregir) * 100))
+            return json({ error: "El saldo de esa cuenta cambió mientras tanto: cerrá esta ventana y abrila de nuevo." });
+          corregir = x;
+        }
+      }
+      const r = await anotarDescuentos(ps, String(cuerpo.idLocal), c, quien, corregir);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
           "Punto: anotó descuentos del banco",
-          `${c.nombre} (${c.sucursal}) · ${dias.join(", ")} · ${ps.map((p) => `${p.detalle} ${pesos(p.monto)}`).join(" · ")}`,
+          `${c.nombre} (${c.sucursal}) · ${dias.join(", ")} · ${corregir ? `saldo de arranque de ${pesos(c.saldoInicial)} a ${pesos(c.saldoInicial + corregir)}, el banco dice ${pesos(Number(cuerpo.banco))} · ` : ""}${ps.map((p) => `${p.detalle} ${pesos(p.monto)}`).join(" · ")}`,
           quien,
         );
       return json({ ok: true, ...r });

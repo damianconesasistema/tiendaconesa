@@ -309,6 +309,9 @@ export async function anotarDescuentos(
   marca: string,
   cuenta: Cuenta,
   quien: string,
+  /** V.0.12.197: cuánto corregir el saldo de arranque (correccionArranque),
+   *  junto con los descuentos: o las dos cosas o ninguna. */
+  corregir = 0,
 ): Promise<{ movimientos: Movimiento[]; yaEstaba: boolean } | string> {
   const guardados = async () =>
     (await prisma.puntoMovimiento.findMany({ where: { cuentaId: cuenta.id, idLocal: { startsWith: `${marca}-` } } })).map(movimientoDe);
@@ -320,23 +323,33 @@ export async function anotarDescuentos(
   if (antes.length) return conLoGuardado(antes);
   const ahora = new Date();
   try {
-    const filas = await prisma.$transaction(
-      pedidos.map((p) =>
-        prisma.puntoMovimiento.create({
-          data: {
-            idLocal: p.idLocal, grupo: p.idLocal, fecha: p.fecha ? new Date(p.fecha) : ahora, usuario: quien, tipo: p.tipo,
-            rubro: p.rubro, detalle: p.detalle, iva: 0, reparto: Prisma.DbNull,
-            cuentaId: cuenta.id, sucursal: cuenta.sucursal, monto: signoOrigen(p) * p.monto,
-          },
-        }),
-      ),
+    // Si alguien cambió el saldo de arranque mientras tanto, no encuentra la
+    // cuenta y no se guarda nada.
+    const arranque = corregir
+      ? [prisma.puntoCuenta.update({
+          where: { id: cuenta.id, saldoInicial: cuenta.saldoInicial },
+          data: { saldoInicial: Math.round((cuenta.saldoInicial + corregir) * 100) / 100 },
+        })]
+      : [];
+    const altas = pedidos.map((p) =>
+      prisma.puntoMovimiento.create({
+        data: {
+          idLocal: p.idLocal, grupo: p.idLocal, fecha: p.fecha ? new Date(p.fecha) : ahora, usuario: quien, tipo: p.tipo,
+          rubro: p.rubro, detalle: p.detalle, iva: 0, reparto: Prisma.DbNull,
+          cuentaId: cuenta.id, sucursal: cuenta.sucursal, monto: signoOrigen(p) * p.monto,
+        },
+      }),
     );
+    // Primero las altas: el mismo pedido dos veces choca ahí, con su marca.
+    const filas = (await prisma.$transaction([...altas, ...arranque])).slice(0, altas.length) as Awaited<(typeof altas)[number]>[];
     return { movimientos: filas.map(movimientoDe), yaEstaba: false };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const ya = await guardados();
       if (ya.length) return conLoGuardado(ya);
     }
+    if (corregir && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025")
+      return "El saldo de esa cuenta cambió mientras tanto: cerrá esta ventana y abrila de nuevo.";
     throw e;
   }
 }

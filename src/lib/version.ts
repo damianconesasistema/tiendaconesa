@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.196";
+export const APP_VERSION = "V.0.12.197";
 
 export type VersionEntry = {
   version: string;
@@ -22,11 +22,18 @@ export type VersionEntry = {
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: "V.0.12.197",
+    date: "2026-12-30",
+    changes: [
+      "Impuestos y retenciones: si el saldo de arranque de la cuenta no tenía descontados algunos débitos de antes, con lo que dice el banco se corrige y Punto queda en el mismo saldo.",
+    ],
+  },
+  {
     version: "V.0.12.196",
     date: "2026-12-30",
     changes: [
       "Impuestos y retenciones del banco: se leen de una o varias capturas de los movimientos (o del PDF del extracto) y se anotan todos juntos, cada uno con su día. Lo que ya estaba anotado o se repite entre capturas viene sin tildar.",
-      "Impuestos y retenciones: el día del débito puede ser anterior al arranque de la cuenta en Punto. Queda como gasto de ese día y no cambia el saldo.",
+      "Impuestos y retenciones: el día del débito puede ser anterior al arranque de la cuenta en Punto. Queda como gasto de ese día.",
     ],
   },
   {

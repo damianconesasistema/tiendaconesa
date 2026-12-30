@@ -698,6 +698,7 @@ tr.mov-eliminado td:last-child{opacity:1}
 .dba-lista{border:1px solid var(--line); border-radius:12px; overflow:hidden; margin:0 0 14px}
 .dba-dia{padding:7px 12px; background:var(--surface-2); font-size:12.5px; font-weight:700; color:var(--ink-2)}
 .dba-ren{display:flex; align-items:center; gap:10px; padding:8px 12px; border-top:1px solid var(--line); font-size:14px; cursor:pointer}
+.dba-corr{border:1px solid var(--line-2); border-radius:12px; margin:12px 0 0}
 .dba-ren input{flex:0 0 auto; width:17px; height:17px; margin:0; accent-color:var(--accent)}
 .dba-ren > span:nth-child(2){flex:1 1 auto; min-width:0}
 .dba-ren small{display:block; color:var(--ink-3); font-size:12px; overflow-wrap:anywhere}
@@ -14269,6 +14270,15 @@ function cuentaDescBanco(saldo, montos, banco, antes){
   const baja = suma(montos), queda = c(saldo) - baja;
   return { total: (baja + suma(antes)) / 100, queda: queda / 100, dif: banco === null ? null : (c(banco) - queda) / 100 };
 }
+/** V.0.12.197: cuánto corregir el saldo de arranque para que quede en lo que
+    dice el banco. La misma cuenta que el servidor (correccionArranque en
+    punto-cuentas-reglas.ts). null = la diferencia no es de esos débitos. */
+function correccionArranque(queda, antes, banco){
+  if(banco === null || !Number.isFinite(banco)) return null;
+  const c = x => Math.round((Number(x) || 0) * 100), dif = c(banco) - c(queda);
+  if(dif === 0) return 0;
+  return dif < 0 && -dif <= antes.reduce((a, x) => a + c(x), 0) ? dif / 100 : null;
+}
 /** V.0.12.196: de lo que se leyó de las capturas, lo que no hay que anotar de
     nuevo: "ya" = ya está en Punto; "foto" = es el mismo renglón de otra
     captura (se pisan al bajar la pantalla). Dos iguales en la misma captura
@@ -14324,8 +14334,9 @@ function abrirDescBanco(c, luego){
       '<label>N° de cheque o detalle<input id="dbaDet" type="text" maxlength="100" autocomplete="off" placeholder="Opcional"></label>' +
       lista.map(d => '<label>' + txt(d.nombre) + '<input type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" data-dba="' + atrib(d.id) + '"></label>').join("") +
       '<label>Qué es el otro<input id="dbaOtro" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: sellado"></label></div>' +
-    '<div class="mov-form"><label class="ancho">Cuánto dice ' + contra + ' después de descontarlos<input id="dbaReal" type="text" inputmode="decimal" autocomplete="off" placeholder="Opcional: para ver si coincide"></label>' +
-    '</div>' +
+    '<div class="mov-form"><label class="ancho">Cuánto dice ' + contra + ' después de descontarlos<input id="dbaReal" type="text" inputmode="decimal" autocomplete="off" placeholder="El saldo de hoy: para ver si coincide"></label></div>' +
+    '<label class="dba-ren dba-corr" id="dbaCorrEt" hidden><input type="checkbox" id="dbaCorr" checked><span>Corregir el saldo de arranque en <b id="dbaCorrM"></b>' +
+      '<small>Cuando se cargó, el banco todavía no había cobrado todos estos débitos. Así Punto queda igual que ' + contra + '.</small></span></label>' +
     '</div>' +
     '<div class="dba-pie"><p id="dbaRes"></p><p class="nota" id="dbaMsg" role="status" hidden></p></div>' +
     '<div class="envio-acc"><button class="b2" type="button" id="dbaNo">Cancelar</button>' +
@@ -14344,12 +14355,17 @@ function abrirDescBanco(c, luego){
   // Lo que se va a guardar: lo tildado de la lista o, sin lista, los casilleros.
   const elegidos = () => X.filas.length ? X.filas.filter(f => f.si) : casillas.map(i => ({ fecha:g("dbaDia").value || hoy, monto:num(i) || 0 })).filter(f => f.monto > 0);
   const deAntes = f => f.fecha < c.desde;
+  const corregir = (r, antes) => correccionArranque(r.queda, antes.map(f => f.monto), num(g("dbaReal"))) || 0;
   const pintar = () => {
     const van = elegidos(), antes = van.filter(deAntes);
     const r = cuentaDescBanco(c.saldo, van.filter(f => !deAntes(f)).map(f => f.monto), num(g("dbaReal")), antes.map(f => f.monto));
     const avisa = antes.length || (!X.filas.length && g("dbaDia").value && g("dbaDia").value < c.desde);
     g("dbaAntes").hidden = !avisa;
-    g("dbaAntes").textContent = avisa ? "Lo de antes del " + fechaCorta(c.desde) + " queda anotado como gasto de su día, pero no baja el saldo: esta cuenta arrancó ese día en Punto y ese saldo ya lo tenía descontado." : "";
+    g("dbaAntes").textContent = avisa ? "Esta cuenta arrancó en Punto el " + fechaCorta(c.desde) + ". Lo de antes queda como gasto de su día y no baja el saldo, salvo que el saldo de arranque no lo tuviera descontado: poné abajo cuánto dice hoy " + contra + " y se corrige." : "";
+    const corr = corregir(r, antes);
+    g("dbaCorrEt").hidden = !corr;
+    g("dbaCorrM").textContent = fmt2(Math.abs(corr || 0));
+    if(corr && g("dbaCorr").checked){ r.queda = Math.round((r.queda + corr) * 100) / 100; r.dif = 0; }
     g("dbaSi").textContent = X.filas.length ? "Guardar " + van.length : "Guardar";
     const dif = r.dif === null ? "" : r.dif === 0 ? ' <b style="color:var(--ok)">Coincide con ' + contra + '.</b>'
       : ' <b style="color:var(--bad)">' + (r.dif < 0 ? "Todavía falta descontar " : "Se descuenta de más: ") + fmt2(Math.abs(r.dif)) + '.</b>';
@@ -14442,6 +14458,8 @@ function abrirDescBanco(c, luego){
     const p = conLista
       ? { accion:"descuentos-extracto", idLocal:idL, cuentaId:c.id, lineas: van.map(f => ({ fecha:f.fecha, que:f.que, monto:f.monto, nombre:f.texto })) }
       : { accion:"descuentos-banco", idLocal:idL, cuentaId:c.id, montos, detalle:g("dbaDet").value, otro:g("dbaOtro").value };
+    const antes = van.filter(deAntes), rr = cuentaDescBanco(c.saldo, van.filter(f => !deAntes(f)).map(f => f.monto), null), corr = g("dbaCorr").checked ? corregir(rr, antes) : 0;
+    if(corr){ p.corregir = corr; p.banco = num(g("dbaReal")); }
     if(!conLista && dia !== hoy) p.fecha = dia + "T15:00:00.000Z";   // las 12 del mediodía de ese día
     g("dbaSi").disabled = true; decir("dbaMsg", "Guardando…");
     const { d, red } = await pedirSrv(CTA_URL, p);
@@ -14452,7 +14470,7 @@ function abrirDescBanco(c, luego){
       : "No se guardó: " + ((d && d.error) || "probá de nuevo.")); return; }
     const n = van.length, r = cuentaDescBanco(c.saldo, van.map(f => f.monto), null);
     cerrar();
-    toast(d.yaEstaba ? "Ya estaban anotados." : (n === 1 ? "1 descuento anotado" : n + " descuentos anotados") + " en " + c.nombre + ": " + fmt2(r.total) + ".");
+    toast(d.yaEstaba ? "Ya estaban anotados." : (n === 1 ? "1 descuento anotado" : n + " descuentos anotados") + " en " + c.nombre + ": " + fmt2(r.total) + "." + (corr ? " El saldo quedó en " + plataTxt(p.banco) + ", igual que " + contra + "." : ""));
     if(luego) luego();
   };
   pintar();
