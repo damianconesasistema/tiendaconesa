@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.199";
+export const APP_VERSION = "V.0.12.200";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.200",
+    date: "2026-12-30",
+    changes: [
+      "Venta: el precio de un artículo cargado a mano se puede cambiar en su renglón. En los artículos del sistema, no.",
+      "Venta: en un artículo a mano, el precio que se escribe es el de Lista 1 y la Lista 2 se calcula sola, con 25 % más. Los que ya estaban cargados siguen con su precio.",
+      "Venta en el celular: los montos del renglón ya no se pisan.",
+    ],
+  },
   {
     version: "V.0.12.199",
     date: "2026-12-30",

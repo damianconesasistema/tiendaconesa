@@ -105,7 +105,7 @@ export const AYUDA: TemaAyuda[] = [
       "Con **Cambiar** elegís el documento, la lista de precios, la condición de venta y el descuento.",
       "En el buscador escribí pedazos de la marca, el rubro, el nombre o el código, en cualquier orden. Tocá el renglón (o Enter) y entra a la venta.",
       "Para más de uno, poné el número en **Cant.** o escribilo adelante: 3*inodoro suma 3.",
-      "Si el artículo no está en el sistema, **A mano**.",
+      "Si el artículo no está en el sistema, **A mano**. El precio que ponés es el de Lista 1; la Lista 2 sale sola, con 25 % más. Después, en ese renglón, el precio se puede cambiar: escribilo en el casillero y Enter.",
       "Cuando está todo, **CONFIRMAR PEDIDO**: va a la caja de tu sucursal y el cajero lo cobra. Si lo cobra otra sucursal, **Pasar a otra sucursal**.",
     ],
     ojo: [

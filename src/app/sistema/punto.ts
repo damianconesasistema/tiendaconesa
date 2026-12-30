@@ -510,6 +510,7 @@ section[hidden]{display:none}
   .lin-t td.nom{line-height:1.25}
   .lin-t .c{gap:4px}
   table.lin-t .c button{width:22px; height:22px; border-radius:6px; font-size:14px}
+  .lin-t .pre-inp{width:104px; padding:2px 6px; border-radius:6px; font-size:12.5px}
   .lin-t .cant-inp{width:54px; padding:2px 5px; margin:0 2px; border-radius:6px; font-size:13.5px}
   .lin-t .stk{padding:1px 7px; font-size:12px}
   .lin-t .quitar-fila{padding:0 5px}
@@ -1171,7 +1172,10 @@ td.pg-acc button{padding:4px 10px}
 /* V.0.12.33: la cantidad del renglón, para escribir. */
 .cant-inp{width:58px; padding:4px 6px; margin:0 4px; border:1px solid var(--line-2); border-radius:8px;
   background:var(--surface); font:inherit; font-weight:700; text-align:center; color:var(--ink)}
-.cant-inp:focus{border-color:var(--accent); outline:none; box-shadow:0 0 0 3px rgba(230,48,32,.14)}
+/* V.0.12.200: el precio del cargado a mano, para escribir. */
+.pre-inp{width:112px; padding:4px 8px; border:1px solid var(--line-2); border-radius:8px; background:var(--surface);
+  font:inherit; font-weight:600; text-align:right; color:var(--ink)}
+.cant-inp:focus, .pre-inp:focus{border-color:var(--accent); outline:none; box-shadow:0 0 0 3px rgba(230,48,32,.14)}
 /* V.0.12.31: el redondeo a mano del total. */
 .tk-ajuste{display:flex; justify-content:flex-end; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0 0; font-size:12.5px; color:var(--ink-2)}
 .tk-ajuste .b3{padding:5px 12px; font-size:12.5px}
@@ -2303,17 +2307,19 @@ footer{
   #res td:nth-child(6){grid-area:btn}
   #res td:nth-child(5) input{width:72px}
   #res .sumar{min-width:96px}
-  /* Los renglones de la venta, igual: nombre y sacar; código, precio y
-     subtotal; stock y el más y menos. */
-  .lin-t tr{display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"nom nom x" "cod prc sub" "stk dto cant";
+  /* Los renglones de la venta, igual: nombre y sacar; código y stock; precio
+     y el más y menos; con descuento y subtotal. V.0.12.200 (Damián: "los
+     montos se pisan, que eso no pase"): dos montos por renglón, no tres. */
+  .lin-t tr{display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"nom nom x" "cod cod stk" "prc cant cant" "dto sub sub";
     gap:6px 10px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line)}
   .lin-t td.ix{display:none}
-  .lin-t td:nth-child(2){grid-area:cod}
+  .lin-t td:nth-child(2){grid-area:cod; white-space:normal; overflow-wrap:anywhere}
   .lin-t td:nth-child(3){grid-area:nom; font-size:14px}
-  .lin-t td:nth-child(4){grid-area:stk}
+  .lin-t td:nth-child(4){grid-area:stk; text-align:right}
   .lin-t td:nth-child(5){grid-area:cant; justify-self:end}
-  .lin-t td:nth-child(6){grid-area:prc; text-align:right}
-  .lin-t td:nth-child(7){grid-area:dto; text-align:right; font-size:13px}
+  .lin-t td:nth-child(6){grid-area:prc}
+  .lin-t .pre-inp{width:100%; max-width:130px; min-height:40px; box-sizing:border-box; padding:4px 5px; font-size:13.5px}
+  .lin-t td:nth-child(7){grid-area:dto; font-size:13px; white-space:normal}
   .lin-t td:nth-child(7)::before{content:"c/desc. "; font-size:11px; font-weight:500; color:var(--ink-3)}
   .lin-t td:nth-child(8){grid-area:sub; text-align:right; font-size:15px}
   .lin-t td:nth-child(9){grid-area:x; justify-self:end}
@@ -4288,14 +4294,15 @@ footer{
       <h3>Artículo a mano</h3>
       <button class="x" id="amX" aria-label="cerrar">×</button>
     </div>
-    <p class="envio-n">Para lo que no está cargado en el sistema. Sale en el comprobante como cualquier otro, pero no mueve stock.</p>
+    <p class="envio-n">Para lo que no está cargado en el sistema. Sale en el comprobante como cualquier otro, pero no mueve stock. El precio después se puede cambiar en el renglón de la venta.</p>
     <div class="campos">
       <div class="campo ancho"><label for="amTit">Descripción</label>
         <input id="amTit" type="text" maxlength="200" placeholder="Como tiene que salir en el comprobante" autocomplete="off"></div>
       <div class="campo"><label for="amCant">Cantidad</label>
         <input id="amCant" type="number" min="1" step="1" value="1"></div>
-      <div class="campo"><label for="amPre">Precio de contado, con IVA</label>
-        <input id="amPre" type="text" inputmode="decimal" autocomplete="off" placeholder="por unidad, ej. 60.000"></div>
+      <div class="campo"><label for="amPre">Precio de Lista 1, con IVA</label>
+        <input id="amPre" type="text" inputmode="decimal" autocomplete="off" placeholder="por unidad, ej. 60.000">
+        <span class="por" id="amL2"></span></div>
       <div class="campo"><label for="amIva">IVA</label>
         <select id="amIva"><option value="21" selected>21%</option><option value="10.5">10,5%</option></select></div>
       <div class="campo"><label for="amCosto">Costo con IVA (si lo sabés)</label>
@@ -4705,8 +4712,9 @@ function precioLinea(p, cant){
   // Con Lista 1 elegida arriba, el precio sale de la Lista 1 (en un artículo
   // cargado a mano no hay Lista 1: va su precio).
   // Como GBP (V.0.11.190): el precio es el de la Lista elegida, tal cual.
-  // El artículo cargado a mano va con el precio que se le puso.
-  if(p.aMano) return { contado: p.contado, unPago: p.contado, may: false };
+  // El artículo cargado a mano va con el precio que se le puso (V.0.12.200:
+  // lo escrito es la Lista 1 y de ahí sale la Lista 2).
+  if(p.aMano){ const am = precioAMano(p, S.lista); return { contado: am, unPago: am, may: false }; }
   const conL1 = S.lista === 1;
   // V.0.11.250: el por mayor sale SOLO con "Lista Mayorista" elegida en la
   // venta (S.lista 0), a mano, cuando el cliente lo pide. Antes salía solo
@@ -5144,6 +5152,7 @@ function armarManual(m){
     unPago: +m.unPago > 0 ? cent(+m.unPago) : redondear(contado * RECARGO_1PAGO),
     costo, costoBase:costo, iva: +m.iva === 10.5 ? 10.5 : 21, aMano:true, sinCosto: !(+m.costo > 0),
     dep:{ BA:0, TS:0 }, propio: plano(m.cod+" "+tit), blob: plano(m.cod+" "+tit) };
+  if(+m.lista1 > 0) p.lista1 = cent(+m.lista1);
   return ponerStock(p);
 }
 /** Los artículos a mano de un comprobante guardado (otra compu, otra pestaña). */
@@ -5163,6 +5172,41 @@ function agregarManual(m){
   if(MANUALES.length > 2000) MANUALES.splice(0, MANUALES.length - 2000);
   return p;
 }
+const codigoAMano = () => "AM-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+/* [preciomano:ini] */
+/** V.0.12.200. Damián, 30/12/2026: "si se agrega un precio a mano, que el monto
+    que ingresó lo convierta en lista 2". Lo que se escribe es la Lista 1; la
+    Lista 2 lleva el 25 % de siempre. Los cargados antes no tienen lista1:
+    siguen con su único precio. */
+const L2_A_MANO = 25;
+function preciosDeLista1(l1){
+  const l2 = cent(l1 * (1 + L2_A_MANO / 100));
+  return { contado:l2, unPago:l2, lista1:l1 };
+}
+/** Su precio con la lista elegida en la venta (no tiene precio por mayor). */
+function precioAMano(p, lista){
+  return lista === 1 && +p.lista1 > 0 ? +p.lista1 : p.contado;
+}
+/** Como se guarda y como viaja con la venta. */
+function datosManual(p){
+  return Object.assign({ cod:p.cod, tit:p.tit, contado:p.contado, unPago:p.unPago, costo: p.sinCosto ? 0 : p.costo, iva:p.iva },
+                       +p.lista1 > 0 ? { lista1:p.lista1 } : {});
+}
+/** "Que se pueda editar el monto, solamente en el que se carga manual": lo
+    escrito es el precio de la lista que se ve en el renglón. Con otro precio
+    es otro artículo a mano (código nuevo): lo que ya se guardó con el anterior
+    no cambia, y las otras compus, que guardan el precio por código, lo ven. */
+function manualConPrecio(p, precio, cod, lista){
+  const pr = !(+p.lista1 > 0) ? { contado:precio }
+    : lista === 1 ? preciosDeLista1(precio)
+    : { contado:precio, unPago:precio, lista1:cent(precio / (1 + L2_A_MANO / 100)) };
+  return Object.assign({ cod, tit:p.tit, costo: p.sinCosto ? 0 : p.costo, iva:p.iva }, pr);
+}
+/** Facturando un pedido interno, no: va lo del pedido, a su precio. */
+function seEditaPrecio(p, s){
+  return !!(p && p.aMano) && !(s.facturaPedido && s.origen === s.facturaPedido.id);
+}
+/* [preciomano:fin] */
 /* Lo que la venta deja: el recargo de tarjeta no es ganancia, lo paga la
    tarjeta. Así que el margen se mide siempre contra el precio de contado. */
 /* Una venta guardada trae lo de ese momento: el precio y el costo de cada
@@ -7425,20 +7469,28 @@ function abrirAMano(){
   document.getElementById("q").value = ""; buscar();
   document.getElementById("amPre").value = ""; document.getElementById("amCosto").value = "";
   document.getElementById("amIva").value = "21";
+  verLista2AMano();
   document.getElementById("aMano").hidden = false;
   document.getElementById("amTit").focus();
 }
+/** V.0.12.200: a cuánto queda la Lista 2 de lo que se está escribiendo. */
+function verLista2AMano(){
+  const l1 = cent(aNum(document.getElementById("amPre").value));
+  document.getElementById("amL2").textContent = l1 > 0
+    ? "Lista 2: " + fmt(preciosDeLista1(l1).contado) : "la Lista 2 se calcula sola: " + L2_A_MANO + " % más";
+}
+document.getElementById("amPre").addEventListener("input", verLista2AMano);
 function sumarAMano(){
   const tit = document.getElementById("amTit").value.trim();
   if(EMITIENDO){ toast("Esperá un segundo: se está guardando el comprobante."); return; }
   if(!GBP.listo){ toast("Esperá un segundo: se están cargando los artículos."); return; }
   const pre = cent(aNum(document.getElementById("amPre").value));
   if(!tit){ toast("Poné la descripción."); document.getElementById("amTit").focus(); return; }
-  if(!(pre > 0)){ toast("Poné el precio de contado."); document.getElementById("amPre").focus(); return; }
+  if(!(pre > 0)){ toast("Poné el precio de Lista 1."); document.getElementById("amPre").focus(); return; }
   if(topeLleno()) return;
-  const cod = "AM-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
-  const p = agregarManual({ cod, tit, contado:pre, costo:cent(aNum(document.getElementById("amCosto").value)) || 0,
-                            iva:+document.getElementById("amIva").value });
+  const cod = codigoAMano();
+  const p = agregarManual(Object.assign({ cod, tit, costo:cent(aNum(document.getElementById("amCosto").value)) || 0,
+                            iva:+document.getElementById("amIva").value }, preciosDeLista1(pre)));
   if(!p){ toast("No se pudo cargar ese artículo."); return; }
   document.getElementById("aMano").hidden = true;
   sumar(p.cod, Math.max(1, Math.floor(+document.getElementById("amCant").value || 1)));
@@ -7727,7 +7779,7 @@ function pintarTicket(){
             // también, porque ir subiendo es más complicado": se escribe acá.
             '<input class="cant-inp" type="text" inputmode="decimal" data-sin-miles autocomplete="off" data-cant-cod="'+l.cod+'" value="'+cantTxt(l.cant)+'" aria-label="cantidad" title="'+(fraccionable(p) ? 'Escribí la cantidad (acepta fracciones: 0,5) y Enter' : 'Escribí la cantidad y Enter')+'">'+
             '<button data-m="+" data-cod="'+l.cod+'" aria-label="uno más">+</button></span></td>'+
-          '<td class="r" style="color:var(--ink-2)">'+fmt(pl.contado)+'</td>'+
+          '<td class="r" style="color:var(--ink-2)">'+(seEditaPrecio(p, S) ? '<input class="pre-inp" type="text" inputmode="decimal" autocomplete="off" data-pre-cod="'+l.cod+'" data-era="'+pl.contado+'" value="'+plata2(pl.contado)+'" aria-label="precio" title="Cargado a mano: escribí el precio por unidad, con IVA, y Enter">' : fmt(pl.contado))+'</td>'+
           '<td class="r con-dto"'+(+S.desc > 0 ? ' style="color:var(--ok);font-weight:600"' : ' style="color:var(--ink-2)"')+'>'+fmt(u)+'</td>'+
           '<td class="r" style="font-weight:600">'+fmt(u*l.cant)+'</td>'+
           '<td><button class="quitar-fila" data-m="x" data-cod="'+l.cod+'" title="sacar de la venta" aria-label="sacar de la venta">×</button></td>'+
@@ -7974,6 +8026,39 @@ document.getElementById("tkLineas").addEventListener("change", e => {
 });
 document.getElementById("tkLineas").addEventListener("focusin", e => {
   const i = e.target.closest && e.target.closest("input.cant-inp"); if(i) try{ i.select(); }catch(x){}
+});
+/* V.0.12.200: el precio del cargado a mano, igual que la cantidad: Enter o
+   salir del casillero lo aplica, Escape vuelve al que estaba. */
+function aplicarPrecioRenglon(i, alTerminar){
+  const l = S.linea.find(x => x.cod === i.dataset.preCod), p = l && prod(l.cod);
+  if(!l || !seEditaPrecio(p, S)) return;
+  const era = +i.dataset.era, volver = () => { i.value = plata2(era); };
+  if(EMITIENDO){ volver(); return; }
+  const n = cent(aNum(i.value));
+  if(!(n > 0)){ volver(); toast("Ese precio no sirve: poné un número mayor que cero."); return; }
+  if(n !== era){
+    const nuevo = agregarManual(manualConPrecio(p, n, codigoAMano(), S.lista));
+    if(!nuevo){ volver(); toast("No se pudo cambiar el precio."); return; }
+    l.cod = nuevo.cod;
+    pintarTicket();
+  } else volver();
+  if(alTerminar) alTerminar();
+}
+document.getElementById("tkLineas").addEventListener("keydown", e => {
+  const i = e.target.closest && e.target.closest("input.pre-inp"); if(!i) return;
+  if(e.key === "Enter"){
+    e.preventDefault(); e.stopPropagation();
+    aplicarPrecioRenglon(i, () => { const q = document.getElementById("qCant"); if(q){ q.focus(); try{ q.select(); }catch(x){} } });
+  } else if(e.key === "Escape"){
+    e.preventDefault(); e.stopPropagation();
+    i.value = plata2(+i.dataset.era); i.blur();
+  }
+});
+document.getElementById("tkLineas").addEventListener("change", e => {
+  const i = e.target.closest && e.target.closest("input.pre-inp"); if(i) aplicarPrecioRenglon(i);
+});
+document.getElementById("tkLineas").addEventListener("focusin", e => {
+  const i = e.target.closest && e.target.closest("input.pre-inp"); if(i) try{ i.select(); }catch(x){}
 });
 document.getElementById("tkLineas").addEventListener("click",e=>{
   const b = e.target.closest("button[data-m]"); if(!b) return;
@@ -20805,8 +20890,7 @@ function guardarLocal(cerrando){
     // Los artículos a mano de todas las pestañas: se juntan por código.
     const man = {};
     for(const m of (d.manuales || [])) if(m && m.cod) man[m.cod] = m;
-    for(const p of MANUALES) man[p.cod] = { cod:p.cod, tit:p.tit, contado:p.contado, unPago:p.unPago,
-                                            costo: p.sinCosto ? 0 : p.costo, iva:p.iva };
+    for(const p of MANUALES) man[p.cod] = datosManual(p);
     d.manuales = Object.keys(man).map(k => man[k]).slice(-300);
     d.tabs[MI_PESTANA] = {
       vivo: Date.now(), cerrada: !!cerrando || CERRANDO, oculta: document.visibilityState === "hidden",
@@ -21229,8 +21313,7 @@ async function deAUna(clave, f){
 /** Los artículos a mano de esos códigos, para que otra compu los pueda
     mostrar (no están en su catálogo). */
 function manualesDe(cods){
-  return MANUALES.filter(p => cods.has(p.cod)).map(p => ({ cod:p.cod, tit:p.tit, contado:p.contado,
-    unPago:p.unPago, costo: p.sinCosto ? 0 : p.costo, iva:p.iva }));
+  return MANUALES.filter(p => cods.has(p.cod)).map(datosManual);
 }
 /** El cliente como viaja con la venta (el cajero de otra compu lo ve). */
 // V.0.12.22: con su cuenta corriente (habilitada, límite y sucursales): sin
