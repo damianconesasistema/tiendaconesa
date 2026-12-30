@@ -14,7 +14,7 @@
 // precio mal, y eso es peor que no tener nada.
 
 import { facturaDeIA, type FacturaIA } from "./punto-factura-ia";
-import { modelosDeRepuesto, pideOtroModelo } from "./gemini-repuesto";
+import { modelosDeRepuesto, ordenDeModelos, pideOtroModelo, topeDeIntento } from "./gemini-repuesto";
 
 const MODEL = process.env.GEMINI_MODEL_VISION ||
   process.env.GEMINI_MODEL ||
@@ -151,6 +151,14 @@ function sacarJson(texto: string): Crudo | null {
   }
 }
 
+/** Lo que se usa de lo que contesta Google. */
+type Contestado = { error?: { message?: string }; candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
+
+type Vuelta = { r: { ok: boolean; status: number }; data: Contestado };
+
+/** V.0.12.198: los modelos que se quedaron mudos, y cuándo. */
+const colgados = new Map<string, number>();
+
 type Parte = { inline_data: { mime_type: string; data: string } } | { text: string };
 
 /** V.0.12.63: los modelos que tiene Google, para elegir uno de repuesto. Se
@@ -198,60 +206,79 @@ async function pedirAGemini(
   const EMPEZO = Date.now();
   const queda = () => op.limiteTotal - (Date.now() - EMPEZO);
 
-  async function llamar(modelo = MODEL) {
-    const r = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
-      {
-        signal: AbortSignal.timeout(
-          Math.max(1_000, Math.min(op.limiteIntento, queda())),
-        ),
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: partes }],
-          generationConfig: {
-            // Cero creatividad: esto es copiar un papel, no redactar.
-            temperature: 0,
-            maxOutputTokens: op.maxTokens,
-            responseMimeType: "application/json",
-          },
-        }),
-      },
-    );
-    return { r, data: await r.json() };
+  async function llamar(modelo: string, tope: number): Promise<Vuelta> {
+    try {
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`,
+        {
+          signal: AbortSignal.timeout(Math.max(1_000, Math.min(tope, queda()))),
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: partes }],
+            generationConfig: {
+              // Cero creatividad: esto es copiar un papel, no redactar.
+              temperature: 0,
+              maxOutputTokens: op.maxTokens,
+              responseMimeType: "application/json",
+            },
+          }),
+        },
+      );
+      return { r, data: (await r.json()) as Contestado };
+    } catch (e) {
+      const n = (e as Error)?.name;
+      if (n !== "TimeoutError" && n !== "AbortError") throw e;
+      // V.0.12.198: se quedó mudo. Se anota, para no esperarlo de nuevo.
+      colgados.set(modelo, Date.now());
+      return { r: { ok: false, status: 504 }, data: null };
+    }
   }
 
   try {
-    let { r, data } = await llamar();
-
-    // El modelo se satura seguido y contesta 503. Es pasajero. Pero el
-    // reintento no puede comerse el tope: si ya no queda tiempo, se
-    // contesta con lo que hay en vez de hacer esperar al pedo.
-    for (let i = 1; i <= 2 && (r.status === 503 || r.status === 500); i++) {
-      if (queda() < 8_000) break;
-      await new Promise((res) => setTimeout(res, i * 2000));
-      ({ r, data } = await llamar());
-    }
-
-    // V.0.12.63: si sigue saturado (o sin cupo, o el modelo no existe), se
-    // prueba con otro modelo antes de rendirse. Cada modelo tiene su propia
+    // V.0.12.63: si el modelo está saturado (o sin cupo, o no existe), se
+    // prueba con otro antes de rendirse. Cada modelo tiene su propia
     // capacidad: el 10/12/2026 un comprobante quedó sin leer por un 503 que
     // los dos reintentos con el mismo modelo no salvaron.
-    if (!r.ok && pideOtroModelo(r.status, data?.error?.message || "")) {
-      for (const otro of modelosDeRepuesto(await listaDeModelos(key), MODEL)) {
-        if (queda() < 6_000) break;
-        try {
-          const prueba = await llamar(otro);
-          if (prueba.r.ok) {
-            console.warn(`[leer-comprobante] "${MODEL}" no anduvo (${r.status}); leí con "${otro}".`);
-            ({ r, data } = prueba);
-            break;
-          }
-        } catch {
-          // Ese tampoco: se sigue con el próximo, y si no hay, con el error del primero.
+    // V.0.12.198: también si no contesta. El 30/12/2026 se quedaba mudo y se
+    // gastaba todo el tiempo esperándolo.
+    const enFila = async () => ordenDeModelos(MODEL, modelosDeRepuesto(await listaDeModelos(key), MODEL), colgados, Date.now());
+    let fila = colgados.has(MODEL) ? await enFila() : [MODEL];
+    let primera: Vuelta | null = null;
+    let buena: Vuelta | null = null;
+    for (let i = 0; i < fila.length && !buena; i++) {
+      if (i > 0 && queda() < 6_000) break;
+      const modelo = fila[i];
+      const tope = i === 0 && modelo === MODEL ? op.limiteIntento : topeDeIntento(queda(), op.limiteTotal, fila.length - 1 - i);
+      try {
+        let x = await llamar(modelo, tope);
+        // Se satura seguido y contesta 503. Es pasajero. Pero el reintento no
+        // puede comerse el tope: si ya no queda tiempo, se contesta con lo
+        // que hay en vez de hacer esperar al pedo.
+        for (let n = 1; i === 0 && n <= 2 && (x.r.status === 503 || x.r.status === 500); n++) {
+          if (queda() < 8_000) break;
+          await new Promise((res) => setTimeout(res, n * 2000));
+          x = await llamar(modelo, tope);
         }
+        primera ??= x;
+        if (x.r.ok) {
+          buena = x;
+          colgados.delete(modelo);
+          if (modelo !== MODEL) console.warn(`[leer-comprobante] "${MODEL}" no anduvo (${colgados.has(MODEL) ? "no contesta" : primera.r.status}); leí con "${modelo}".`);
+        }
+      } catch (e) {
+        // Un repuesto que falla: se sigue con el próximo, y si no hay, con el
+        // error del primero.
+        if (!primera) throw e;
+      }
+      if (i === 0 && primera && !primera.r.ok) {
+        if (!pideOtroModelo(primera.r.status, primera.data?.error?.message || "")) break;
+        if (fila.length === 1) fila = [modelo, ...(await enFila()).filter((m) => m !== modelo)];
       }
     }
+    const final = buena ?? primera;
+    if (!final || final.r.status === 504) return { error: op.tardo };
+    const { r, data } = final;
 
     if (!r.ok) {
       const msg = data?.error?.message || `Google respondió ${r.status}`;
@@ -289,7 +316,7 @@ async function pedirAGemini(
     }
 
     const texto: string = (data?.candidates?.[0]?.content?.parts || [])
-      .map((p: { text?: string }) => p.text || "")
+      .map((p) => p.text || "")
       .join("")
       .trim();
 
@@ -390,7 +417,8 @@ export async function leerPagoConIA(
       // Un comprobante son pocos datos: se contesta rápido. La página espera
       // 60 s, más que esto, para que llegue el mensaje de acá.
       limiteTotal: largo ? 90_000 : 45_000,
-      limiteIntento: largo ? 80_000 : 30_000,
+      // V.0.12.198: la mitad, para que quede tiempo de probar con otro modelo.
+      limiteIntento: largo ? 45_000 : 20_000,
       maxTokens: largo ? 32768 : 1024,
       sinRespuesta: "La IA no devolvió nada: probá de nuevo, o completá los datos a mano.",
       tardo: "La IA tardó demasiado y corté la espera: probá de nuevo en un minuto, o completá los datos a mano.",

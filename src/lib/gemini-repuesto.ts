@@ -35,11 +35,28 @@ export function modelosDeRepuesto(lista: unknown, actual: string): string[] {
   return [masNuevo(false), masNuevo(true)].filter((n): n is string => !!n);
 }
 
+/** Cuánto se deja descansar al modelo que se quedó mudo. */
+const DESCANSO = 10 * 60_000;
+
+/** V.0.12.198: en qué orden probarlos. El que se colgó hace poco va último:
+ *  si no, cada captura vuelve a esperar por él. `colgados`: modelo → cuándo. */
+export function ordenDeModelos(principal: string, repuestos: readonly string[], colgados: ReadonlyMap<string, number>, ahora: number): string[] {
+  const todos = [principal, ...repuestos];
+  const mudo = (m: string) => ahora - (colgados.get(m) ?? -Infinity) < DESCANSO;
+  return [...todos.filter((m) => !mudo(m)), ...todos.filter(mudo)];
+}
+
+/** V.0.12.198: cuánto esperar a un modelo. La mitad de lo que queda si
+ *  todavía hay otro para probar; todo, si es el último. */
+export function topeDeIntento(queda: number, limite: number, faltan: number): number {
+  return Math.max(1_000, Math.floor(Math.min(limite, faltan > 0 ? queda / 2 : queda)));
+}
+
 /** Si vale la pena probar con otro modelo: saturado (503, "overloaded",
- *  "high demand"), error interno de Google (500), sin cupo (429: el cupo es
+ *  "high demand"), no contestó a tiempo (504), error interno de Google (500), sin cupo (429: el cupo es
  *  por modelo) o el modelo configurado no existe (404). Una clave mala o una
  *  imagen demasiado grande no se arreglan cambiando de modelo. */
 export function pideOtroModelo(status: number, mensaje: string): boolean {
-  if (status === 503 || status === 500 || status === 429 || status === 404) return true;
+  if (status === 503 || status === 504 || status === 500 || status === 429 || status === 404) return true;
   return /overloaded|high demand|is not found/i.test(mensaje || "");
 }

@@ -3,7 +3,7 @@
 // del comprobante prueba con otro modelo en vez de rendirse.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { modelosDeRepuesto, pideOtroModelo } from "../../src/lib/gemini-repuesto.ts";
+import { modelosDeRepuesto, ordenDeModelos, pideOtroModelo, topeDeIntento } from "../../src/lib/gemini-repuesto.ts";
 
 const LISTA = [
   { name: "models/gemini-3.5-flash", supportedGenerationMethods: ["generateContent"] },
@@ -52,4 +52,29 @@ test("pideOtroModelo: lo que otro modelo no arregla", () => {
   assert.equal(pideOtroModelo(400, "API key not valid. Please pass a valid API key."), false);
   assert.equal(pideOtroModelo(413, "Request payload size exceeds the limit"), false);
   assert.equal(pideOtroModelo(200, ""), false);
+});
+
+// V.0.12.198. El 30/12/2026 el modelo de Google no contestaba nada: ni la
+// lectura ni un error. Se esperaban 80 s y se cortaba sin probar con otro.
+test("pideOtroModelo: el que se quedó mudo (504)", () => {
+  assert.equal(pideOtroModelo(504, ""), true);
+});
+
+test("ordenDeModelos: el que se colgó hace poco va último", () => {
+  const colgados = new Map([["a", 1_000]]);
+  assert.deepEqual(ordenDeModelos("a", ["b", "c"], new Map(), 5_000), ["a", "b", "c"]);
+  assert.deepEqual(ordenDeModelos("a", ["b", "c"], colgados, 5_000), ["b", "c", "a"]);
+  assert.deepEqual(ordenDeModelos("a", ["b", "c"], colgados, 1_000 + 11 * 60_000), ["a", "b", "c"], "a los 10 minutos se vuelve a probar");
+  assert.deepEqual(ordenDeModelos("a", [], colgados, 5_000), ["a"], "sin otro, es el que hay");
+  assert.deepEqual(ordenDeModelos("a", ["b"], new Map([["a", 1_000], ["b", 2_000]]), 5_000), ["a", "b"], "todos colgados: el orden de siempre");
+});
+
+test("topeDeIntento deja tiempo para el que sigue", () => {
+  assert.equal(topeDeIntento(90_000, 80_000, 2), 45_000);
+  assert.equal(topeDeIntento(45_000, 80_000, 1), 22_500);
+  assert.equal(topeDeIntento(22_000, 80_000, 0), 22_000, "el último usa lo que queda");
+  assert.equal(topeDeIntento(90_000, 30_000, 2), 30_000, "nunca más que su tope");
+  assert.equal(topeDeIntento(200, 30_000, 0), 1_000);
+  // AbortSignal.timeout no acepta decimales: con 39.001 se salteaba el modelo.
+  assert.equal(topeDeIntento(39_001, 90_000, 1), 19_500);
 });
