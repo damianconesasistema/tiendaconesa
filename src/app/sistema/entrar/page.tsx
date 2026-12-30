@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { InstalarPunto } from "@/components/admin/InstalarPunto";
 import { LoginForm } from "@/components/admin/LoginForm";
 import { quienEntra } from "@/app/sistema/clave";
 
@@ -48,6 +49,7 @@ export default async function EntrarAlSistema({ searchParams }: { searchParams: 
         </div>
         <LoginForm inicio="/sistema" />
       </div>
+      <InstalarPunto />
       <p className="mt-6 text-xs text-[var(--muted)]">Sanitarios Conesa · sistema interno</p>
     </main>
   );

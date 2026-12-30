@@ -2466,9 +2466,11 @@ footer{
 .esc-aprender input{width:100%; padding:10px 12px; font-size:16px; border:1px solid var(--line-2); border-radius:10px; margin:8px 0 2px}
 .esc-res button{display:block; width:100%; text-align:left; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface); margin-top:6px; cursor:pointer; font-size:14px; color:inherit}
 .esc-res button small{color:var(--ink-2); margin-right:6px}
-/* V.0.12.61: el aviso para instalar Punto en el celular. */
+/* V.0.12.61: el aviso para instalar Punto (en la compu, desde la V.0.12.195). */
 .inst-aviso{position:fixed; left:12px; right:12px; bottom:12px; z-index:1900; display:flex; gap:12px; align-items:center; flex-wrap:wrap;
   background:var(--surface); border:1px solid var(--line-2); border-radius:16px; padding:12px 14px; box-shadow:0 10px 30px rgba(0,0,0,.18)}
+/* En la compu, chico y en una esquina: que no tape la venta. */
+.inst-aviso.pc{right:auto; width:350px}
 .inst-aviso img{border-radius:10px; border:1px solid var(--line); flex:0 0 auto}
 .inst-aviso .tx{flex:1 1 180px; min-width:0; font-size:13.5px; line-height:1.35}
 .inst-aviso .tx > b{display:block; font-size:14.5px; margin-bottom:2px}
@@ -7347,32 +7349,45 @@ document.addEventListener("visibilitychange", () => { if(document.hidden && ESC.
    Conesa". Punto tiene su manifiesto (/punto-manifest.json) y sus íconos: en
    Android, Chrome lo instala con un toque; en el iPhone, Safari lo agrega
    desde Compartir → Agregar a inicio. En el celular, si todavía no está
-   instalado, un aviso abajo lo ofrece; si se cierra, vuelve en 30 días. */
+   instalado, un aviso abajo lo ofrece; si se cierra, vuelve en 30 días.
+   V.0.12.195 ("que se instale con un acceso directo en la pc"): también en la
+   compu, con Chrome o Edge. El ingreso tiene además su botón. */
 const INST = { evento:null };
 const instalada = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 const esCelu = () => !!(window.matchMedia && matchMedia("(pointer: coarse)").matches) && Math.min(screen.width, screen.height) < 820;
+const esCompu = () => !!(window.matchMedia && matchMedia("(pointer: fine)").matches);
 const esIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function avisoInstalarCerrado(){ try{ return Date.now() - (+localStorage.getItem("punto.instalar.no") || 0) < 30 * 864e5; }catch(e){ return false; } }
 function cerrarAvisoInstalar(recordar){
   if(recordar){ try{ localStorage.setItem("punto.instalar.no", String(Date.now())); }catch(e){} }
   const a = document.getElementById("instAviso"); if(a) a.remove();
 }
+/* [instalar:ini] */
+/** Qué ofrecer: "pc", "celu", "ios" (con los pasos) o nada. */
+function queInstalar(o){
+  if(o.instalada || o.cerrado) return null;
+  if(o.celu) return o.ios ? "ios" : o.evento ? "celu" : null;
+  return o.pc && o.evento ? "pc" : null;
+}
+/* [instalar:fin] */
 function mostrarAvisoInstalar(){
-  if(instalada() || !esCelu() || avisoInstalarCerrado() || document.getElementById("instAviso")) return;
-  const ios = esIphone();
-  if(!ios && !INST.evento) return;
+  if(document.getElementById("instAviso")) return;
+  const que = queInstalar({ instalada:instalada(), cerrado:avisoInstalarCerrado(), celu:esCelu(), ios:esIphone(), pc:esCompu(), evento:!!INST.evento });
+  if(!que) return;
+  const ios = que === "ios", pc = que === "pc", donde = pc ? "en esta compu" : "en el celular";
   const d = document.createElement("div");
-  d.id = "instAviso"; d.className = "inst-aviso"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Instalar Punto en el celular");
+  d.id = "instAviso"; d.className = "inst-aviso" + (pc ? " pc" : ""); d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Instalar Punto " + donde);
   d.innerHTML = '<img src="/punto-apple-touch-icon.png" alt="" width="44" height="44">' +
-    '<div class="tx"><b>Instalá Punto en el celular</b><span>' + (ios
+    '<div class="tx"><b>Instalá Punto ' + donde + '</b><span>' + (ios
       ? 'Tocá <b>Compartir</b> (el cuadrado con la flecha para arriba) y después <b>Agregar a inicio</b>: queda el ícono de Conesa.'
+      : pc ? 'Queda el ícono de Conesa en el escritorio: doble clic y entrás.'
       : 'Queda el ícono de Conesa en la pantalla de inicio y se abre como una app.') + '</span></div>' +
     '<div class="bt">' + (ios ? '' : '<button class="b1" type="button" data-inst-si>Instalar</button>') +
     '<button class="b3" type="button" data-inst-no>' + (ios ? 'Entendido' : 'Ahora no') + '</button></div>';
   document.body.appendChild(d);
 }
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); INST.evento = e; mostrarAvisoInstalar(); });
-window.addEventListener("appinstalled", () => { INST.evento = null; cerrarAvisoInstalar(false); toast("Listo: Punto quedó instalado en el celular."); });
+window.addEventListener("appinstalled", () => { INST.evento = null; cerrarAvisoInstalar(false); toast(esCelu() ? "Listo: Punto quedó instalado en el celular." : "Listo: el ícono de Punto quedó en el escritorio."); });
 document.addEventListener("click", async e => {
   if(!e.target.closest) return;
   if(e.target.closest("[data-inst-no]")){ cerrarAvisoInstalar(true); return; }

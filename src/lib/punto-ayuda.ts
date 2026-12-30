@@ -72,6 +72,25 @@ export const AYUDA: TemaAyuda[] = [
     ojo: ["Si una solapa o un botón no te aparece, es porque tu usuario no lo tiene. Lo habilita Gerencia, en Usuarios."],
     capturas: [cap("inicio.jpg", "Inicio: un acceso a cada pantalla.")],
   },
+  {
+    id: "instalar",
+    grupo: "Primeros pasos",
+    titulo: "Poner el ícono de Punto en el escritorio",
+    resumen: "Para entrar con doble clic, sin buscar la página.",
+    palabras: ["instalar", "icono", "acceso directo", "escritorio", "programa", "doble clic", "abrir", "compu", "pc", "celular"],
+    permisos: [],
+    pasos: [
+      "Abrí Punto con **Chrome** o **Edge**, en la compu donde lo querés.",
+      "En la pantalla de ingreso tocá **Poner el ícono en el escritorio** y confirmá con **Instalar**. Si ya entraste, abajo a la izquierda aparece un aviso con el mismo botón.",
+      "Queda el ícono de Conesa en el escritorio. Con doble clic se abre Punto en su ventana, en la pantalla de ingreso.",
+    ],
+    ojo: [
+      "Se hace una sola vez en cada compu. Cada uno sigue entrando con su usuario y su contraseña.",
+      "Si la sesión quedó abierta, entra directo. En una compu que usan varios, tocá **Salir** al terminar.",
+      "En el celular se ofrece solo, al entrar.",
+    ],
+    capturas: [],
+  },
 
   // --------------------------------------------------------- Venta y caja
   {
