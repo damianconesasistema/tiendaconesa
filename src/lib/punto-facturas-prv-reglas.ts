@@ -15,8 +15,16 @@
 // Sin ningún import a propósito: lo usan la ruta, el servidor de prueba y
 // las pruebas con node solo.
 
+/** V.0.12.203: NC = nota de crédito (resta), ND = nota de débito (suma). */
+export type ClaseNota = "NC" | "ND";
+
 export type FacturaPrv = {
   id: string;
+  /** V.0.12.203: si no es una factura sino una nota. Sin esto, es factura. */
+  clase?: ClaseNota;
+  /** A qué razón social está hecha la nota (srl | cnc | tsl): se usa solo en
+   *  los pagos de esa. Sin esto, en cualquiera. */
+  sucursal?: string;
   /** El proveedor de la lista, si se eligió de ahí. */
   proveedorId: string | null;
   proveedor: string;
@@ -81,11 +89,27 @@ export function nroFactura(x: unknown): string {
   return s.slice(0, 30);
 }
 
+/** Una nota nombrada en un texto, con su número: "Nota de crédito A 1-55",
+ *  "N. de débito n° 1-7", "NC 1-55", "N/D 1-7". */
+const NOTA_CON_NRO =
+  /\b(?:nota\s+de\s+(?:cr[eé]d|d[eé]b)[a-z]*|n\.?\s*de\s+(?:cr[eé]d|d[eé]b)[a-z]*|n[/.]?\s?[cd]\b)\.?\s*(?:[ABCMEX]\b\s*)?(?:n\s*(?:ro|[°º])?\.?\s*)?(\d{1,5}\s*-\s*\d{1,8})(?!\d)/gi;
+
 /** El número de factura que aparece en un texto ("Factura A 0001-00001234,
- *  saldo..."). "" si no hay. */
+ *  saldo..."). "" si no hay. V.0.12.203: el de una nota no cuenta. */
 export function nroEnTexto(t: unknown): string {
-  const m = /(\d{1,5})\s*-\s*(\d{1,8})(?!\d)/.exec(String(t ?? ""));
+  const m = /(\d{1,5})\s*-\s*(\d{1,8})(?!\d)/.exec(String(t ?? "").replace(NOTA_CON_NRO, " "));
   return m ? nroFactura(m[0]) : "";
+}
+
+/** V.0.12.203: el pago dice que es una nota de crédito y nada más ("Nota de
+ *  crédito 0001-00000055"): se cargó como algo a pagar, y suma en vez de restar. */
+export const soloNotaDeCredito = (t: unknown): boolean =>
+  /^\s*(?:nota\s+de\s+cr[eé]d|n\.?\s*de\s+cr[eé]d|n[/.]?\s?c\b)/i.test(String(t ?? "")) && !/fact|\bfc\b/i.test(String(t)) && !nroEnTexto(t);
+
+/** El número de esa nota ("" si no lo dice). */
+export function nroDeNota(t: unknown): string {
+  const m = new RegExp(NOTA_CON_NRO.source, "i").exec(String(t ?? ""));
+  return m ? nroFactura(m[1]) : "";
 }
 
 /** El tipo que aparece en un texto ("Factura A ...", "FC B ..."). */
@@ -95,11 +119,14 @@ export function tipoEnTexto(t: unknown): string {
 }
 
 /** Cómo va en el concepto del pago. */
-export const conceptoDeFactura = (f: Pick<FacturaPrv, "tipo" | "nro">): string => `Factura ${f.tipo ? f.tipo + " " : ""}${f.nro}`;
+export const conceptoDeFactura = (f: Pick<FacturaPrv, "tipo" | "nro" | "clase">): string =>
+  `${f.clase === "NC" ? "Nota de crédito" : f.clase === "ND" ? "Nota de débito" : "Factura"} ${f.tipo ? f.tipo + " " : ""}${f.nro}`;
 
-/** La misma factura: mismo proveedor, tipo y número. */
-export const mismaFactura = (a: Pick<FacturaPrv, "proveedor" | "tipo" | "nro">, b: Pick<FacturaPrv, "proveedor" | "tipo" | "nro">): boolean =>
-  clavePrv(a.proveedor) === clavePrv(b.proveedor) && a.nro === b.nro && (a.tipo === b.tipo || !a.tipo || !b.tipo);
+type Identidad = Pick<FacturaPrv, "proveedor" | "tipo" | "nro" | "clase">;
+/** La misma factura: mismo proveedor, tipo y número. Una nota y una factura
+ *  pueden tener el mismo número: son dos. */
+export const mismaFactura = (a: Identidad, b: Identidad): boolean =>
+  (a.clase ?? "") === (b.clase ?? "") && clavePrv(a.proveedor) === clavePrv(b.proveedor) && a.nro === b.nro && (a.tipo === b.tipo || !a.tipo || !b.tipo);
 
 export type PedidoFactura = Omit<FacturaPrv, "id" | "por" | "creado" | "archivo" | "moneda" | "neto" | "iva" | "cuitEmisor" | "cuitCliente"> & {
   moneda: "ARS" | "USD";
@@ -113,10 +140,12 @@ export type PedidoFactura = Omit<FacturaPrv, "id" | "por" | "creado" | "archivo"
 export function limpiarFactura(x: unknown): PedidoFactura | string {
   if (!x || typeof x !== "object") return "No entendí la factura.";
   const o = x as Record<string, unknown>;
+  const clase = o.clase == null || o.clase === "" ? "" : o.clase;
+  if (clase !== "" && clase !== "NC" && clase !== "ND") return "Decí si es una factura, una nota de crédito o una de débito.";
   const proveedor = texto(o.proveedor, 120);
   if (!proveedor) return "Decí de qué proveedor es la factura.";
   const nro = nroFactura(o.nro);
-  if (!nro) return "Poné el número de la factura (por ejemplo 0001-00001234).";
+  if (!nro) return `Poné el número de la ${clase ? "nota" : "factura"} (por ejemplo 0001-00001234).`;
   const tipo = texto(o.tipo, 2).toUpperCase();
   if (tipo && !(TIPOS_FACTURA as readonly string[]).includes(tipo)) return "El tipo de factura es A, B, C, M, E o X.";
   const fecha = dia(o.fecha), vence = dia(o.vence);
@@ -124,6 +153,7 @@ export function limpiarFactura(x: unknown): PedidoFactura | string {
   if (vence == null) return "El vencimiento de la factura no se entiende.";
   const monto = o.monto == null || o.monto === "" ? 0 : typeof o.monto === "number" ? o.monto : Number.NaN;
   if (!Number.isFinite(monto) || monto < 0 || monto >= 1e12) return "El total de la factura tiene que ser un número (o nada).";
+  if (clase && !(Math.round(monto * 100) > 0)) return "Poné el importe de la nota.";
   const moneda = o.moneda == null || o.moneda === "" ? "ARS" : o.moneda;
   if (moneda !== "ARS" && moneda !== "USD") return "Elegí si la factura es en pesos o en dólares.";
   const dtoPago = o.dtoPago == null || o.dtoPago === "" ? 0 : typeof o.dtoPago === "number" ? o.dtoPago : Number.NaN;
@@ -137,16 +167,21 @@ export function limpiarFactura(x: unknown): PedidoFactura | string {
     return d.length === 11 ? d : "";
   };
   const pid = texto(o.proveedorId, 60);
+  const sucursal = texto(o.sucursal, 5);
   return {
+    ...(clase ? { clase } : {}),
+    ...(clase && ["srl", "cnc", "tsl"].includes(sucursal) ? { sucursal } : {}),
     proveedorId: pid || null,
     proveedor,
     tipo,
     nro,
     fecha,
-    vence,
+    // Una nota de crédito no se paga: no vence.
+    vence: clase === "NC" ? "" : vence,
     monto: Math.round(monto * 100) / 100,
     moneda,
-    dtoPago: Math.round(dtoPago * 100) / 100,
+    // El de una nota es el del pago donde se usa.
+    dtoPago: clase ? 0 : Math.round(dtoPago * 100) / 100,
     nota: texto(o.nota, 200),
     neto: Math.round(neto * 100) / 100,
     iva: Math.round(iva * 100) / 100,
@@ -158,6 +193,112 @@ export function limpiarFactura(x: unknown): PedidoFactura | string {
 /** Lo que se paga con el descuento por pago en término (al centavo). */
 export const conDescuentoPago = (monto: number, dto: number): number =>
   Math.round(Math.round(monto * 100) * (1 - (dto > 0 && dto < 100 ? dto : 0) / 100)) / 100;
+
+// ------------------------------------------ V.0.12.203: las notas en un pago
+// Damián, 31/12/2026: "cuando el proveedor le hace la factura y después le
+// manda la nota de crédito, no puede cargarla, no está restando", "la de
+// débito suma, la de crédito resta". El monto del pago queda ya con las notas
+// (así los totales, los avisos, el Excel y el Calendario dan bien solos) y al
+// lado se guarda qué nota y cuánto (PuntoPago.notas). Lo que valía sin ellas
+// sale de ahí. La página hace la misma cuenta ([notaspg] en punto.ts).
+
+export type NotaDePago = {
+  /** El id de la nota en las facturas del proveedor. */
+  id: string;
+  clase: ClaseNota;
+  tipo: string;
+  nro: string;
+  /** El descuento por pago en término con que se tomó, en %. */
+  dto: number;
+  /** Lo que resta (NC) o suma (ND) en este pago. */
+  monto: number;
+  /** Cuánto de la nota se usó (sin el descuento). */
+  usa: number;
+};
+export type NotaElegida = { id: string; dto: number };
+export type NotaParaPago = Pick<NotaDePago, "id" | "clase" | "tipo" | "nro" | "dto"> & { saldo: number };
+const enC = (n: number): number => Math.round((Number.isFinite(n) ? n : 0) * 100);
+
+/** Un pago con sus notas: primero suman las de débito y después restan las de
+ *  crédito, sin pasar de cero. "sobra" = lo que no hizo falta de las de crédito. */
+export function aplicarNotas(base: number, notas: readonly NotaParaPago[]): { monto: number; notas: NotaDePago[]; sobra: number } {
+  let queda = enC(base), sobra = 0;
+  const l: NotaDePago[] = [];
+  const poner = ({ id, clase, tipo, nro, dto }: NotaParaPago, monto: number, usa: number) =>
+    l.push({ id, clase, tipo, nro, dto, monto: monto / 100, usa: usa / 100 });
+  for (const n of notas) {
+    const m = enC(conDescuentoPago(n.saldo, n.dto));
+    if (n.clase !== "ND" || m <= 0) continue;
+    poner(n, m, enC(n.saldo));
+    queda += m;
+  }
+  for (const n of notas) {
+    if (n.clase !== "NC") continue;
+    const s = enC(n.saldo), m = enC(conDescuentoPago(n.saldo, n.dto)), va = Math.min(m, queda);
+    const usa = va <= 0 ? 0 : va === m ? s : Math.min(s, Math.round(va / (1 - n.dto / 100)));
+    if (va > 0) poner(n, va, usa);
+    queda -= Math.max(0, va);
+    sobra += Math.max(0, s - usa);
+  }
+  return { monto: queda / 100, notas: l, sobra: sobra / 100 };
+}
+
+/** Lo que las notas le cambian al pago (negativo = resta). */
+export const ajusteNotas = (notas: readonly Pick<NotaDePago, "clase" | "monto">[]): number =>
+  notas.reduce((s, n) => s + (n.clase === "ND" ? 1 : -1) * enC(n.monto), 0) / 100 || 0;
+/** Lo que vale el pago sin sus notas. */
+export const montoSinNotas = (monto: number, notas: readonly Pick<NotaDePago, "clase" | "monto">[]): number =>
+  (enC(monto) - enC(ajusteNotas(notas))) / 100;
+
+/** Las de un pago guardado (la columna es JSON). */
+export function notasGuardadas(x: unknown): NotaDePago[] {
+  if (!Array.isArray(x)) return [];
+  return x.flatMap((n: Partial<NotaDePago> | null) =>
+    n && typeof n === "object" && typeof n.id === "string" && n.id && (n.clase === "NC" || n.clase === "ND")
+      ? [{ id: n.id, clase: n.clase, tipo: String(n.tipo ?? ""), nro: String(n.nro ?? ""), dto: Number(n.dto) || 0, monto: Number(n.monto) || 0, usa: Number(n.usa) || 0 }]
+      : [],
+  );
+}
+
+/** Lo que queda sin usar de una nota. Un pago eliminado la suelta. La de
+ *  débito se debe una sola vez: si ya va en un pago, no queda nada.
+ *  "menos": el pago que se está cambiando. */
+export function saldoDeNota(
+  n: Pick<FacturaPrv, "id" | "clase" | "monto">, pagos: readonly { id: string; estado: string; notas: readonly NotaDePago[] }[], menos = "",
+): number {
+  const usos = pagos.filter((p) => p.estado !== "anulado" && p.id !== menos).flatMap((p) => p.notas.filter((x) => x.id === n.id));
+  if (n.clase === "ND") return usos.length ? 0 : n.monto;
+  return Math.max(0, enC(n.monto) - usos.reduce((s, x) => s + enC(x.usa), 0)) / 100;
+}
+
+export const MAX_NOTAS_POR_PAGO = 20;
+/** Las notas que elige la página para un pago. String = el error. */
+export function limpiarNotasElegidas(x: unknown): NotaElegida[] | string {
+  if (x == null) return [];
+  if (!Array.isArray(x)) return "No entendí qué notas elegiste.";
+  if (x.length > MAX_NOTAS_POR_PAGO) return "Son demasiadas notas para un pago.";
+  const l: NotaElegida[] = [];
+  for (const n of x as Record<string, unknown>[]) {
+    const id = texto(n?.id, 60), dto = n?.dto == null || n.dto === "" ? 0 : Number(n.dto);
+    if (!id) return "No entendí qué notas elegiste.";
+    if (!(dto >= 0 && dto < 100)) return "El descuento por pago en término va de 0 a 99,99 %.";
+    if (!l.some((y) => y.id === id)) l.push({ id, dto: Math.round(dto * 100) / 100 });
+  }
+  return l;
+}
+
+/** "menos nota de crédito A 0001-00000055", para la cuenta y la Actividad. */
+export const notasTexto = (notas: readonly Pick<NotaDePago, "clase" | "tipo" | "nro">[]): string =>
+  notas.map((n) => `${n.clase === "ND" ? "más" : "menos"} ${conceptoDeFactura(n).replace("Nota", "nota")}`).join(", ");
+
+/** Las notas de una carga en cuotas, en partes (la última lleva los centavos). */
+export function repartirNotas(notas: readonly NotaDePago[], cuotas: number): NotaDePago[][] {
+  const parte = (n: number, i: number) => {
+    const t = enC(n), b = Math.floor(t / cuotas);
+    return (i === cuotas - 1 ? t - b * (cuotas - 1) : b) / 100;
+  };
+  return Array.from({ length: cuotas }, (_, i) => notas.map((n) => ({ ...n, monto: parte(n.monto, i), usa: parte(n.usa, i) })));
+}
 
 // ------------------------------------------ V.0.12.74: la unión con los pagos
 // Damián, 10/12/2026: "cuando tengo un eCheq luego tengo que asociarla a la
@@ -204,6 +345,8 @@ export type PagoParaReparto = {
   concepto: string;
   facturas: string[];
   sucursal: string;
+  /** V.0.12.203 */
+  notas?: NotaDePago[];
 };
 
 /** Las facturas de un pago: las elegidas y la que tenga el número en el concepto. */
@@ -225,6 +368,8 @@ export type PagoDeFactura = {
   /** V.0.12.157: es en la otra moneda y no se sabe a cuánto: se nombra, pero
    *  no descuenta de lo que falta. */
   aparte?: true;
+  /** V.0.12.203: esta parte no es plata: es esa nota de crédito. */
+  nota?: string;
 };
 export type EstadoFactura = {
   /** El total, o el total con el descuento por pago en término. 0 = sin total. */
@@ -243,18 +388,26 @@ export type EstadoFactura = {
  *  cuenta como pagada (en dólares, tiene que dar justo). Todo en centavos.
  *  V.0.12.157: cada pago va primero a las facturas de su moneda. Uno en dólares
  *  cubre una en pesos por los pesos que salieron de la cuenta; si no se sabe a
- *  cuánto, va aparte. */
+ *  cuánto, va aparte.
+ *  V.0.12.203: una nota de débito es otra cosa que se debe (porNota, por su
+ *  id) y la cubren los pagos que la tienen. La de crédito cubre las facturas
+ *  del pago que la tiene, antes que la plata. */
 export function repartirPagos(
-  facturas: Pick<FacturaPrv, "nro" | "fecha" | "creado" | "monto" | "moneda" | "dtoPago">[],
+  facturas: (Pick<FacturaPrv, "nro" | "fecha" | "creado" | "monto" | "moneda" | "dtoPago" | "clase"> & { id?: string })[],
   pagos: PagoParaReparto[],
-): { porNro: Record<string, EstadoFactura>; aFavor: Record<string, number>; sinFactura: string[] } {
+): { porNro: Record<string, EstadoFactura>; porNota: Record<string, EstadoFactura>; aFavor: Record<string, number>; sinFactura: string[] } {
   const c = (n: number) => Math.round((Number.isFinite(n) ? n : 0) * 100);
   type Cuenta = { aPagar: number; pagado: number; agendado: number; pagos: PagoDeFactura[]; orden: string; usd: boolean };
   const cuentas = new Map<string, Cuenta>();
+  const DE_NOTA = "nota:";
   for (const f of facturas) {
-    if (!f.nro || cuentas.has(f.nro)) continue;
-    const aPagar = f.dtoPago > 0 ? c(conDescuentoPago(f.monto, f.dtoPago)) : c(f.monto);
-    cuentas.set(f.nro, { aPagar: Math.max(0, aPagar), pagado: 0, agendado: 0, pagos: [], orden: (f.fecha || f.creado || "") + " " + f.nro, usd: f.moneda === "USD" });
+    if (f.clase === "NC") continue;
+    const k = f.clase ? DE_NOTA + f.id : f.nro;
+    if (!f.nro || cuentas.has(k)) continue;
+    // La de débito se paga con el descuento del pago donde va.
+    const dto = f.clase ? (pagos.flatMap((p) => (p.estado === "anulado" ? [] : p.notas || [])).find((n) => n.id === f.id)?.dto ?? 0) : f.dtoPago;
+    const aPagar = dto > 0 ? c(conDescuentoPago(f.monto, dto)) : c(f.monto);
+    cuentas.set(k, { aPagar: Math.max(0, aPagar), pagado: 0, agendado: 0, pagos: [], orden: (f.fecha || f.creado || "") + " " + f.nro, usd: f.moneda === "USD" });
   }
   const vivos = pagos.filter((p) => p.estado === "pagado" || p.estado === "pendiente");
   const clave = (p: PagoParaReparto) => (p.estado === "pagado" ? "0 " + (p.pagadoDia || "") : "1 " + (p.vence || "")) + " " + p.id;
@@ -263,45 +416,50 @@ export function repartirPagos(
   const sinFactura: string[] = [];
   for (const p of vivos) {
     const pagado = p.estado === "pagado";
-    const nros = facturasDelPago(p);
-    if (!nros.length) {
-      if (pagado) sinFactura.push(p.id);
-      continue;
-    }
-    const suyas = nros.map((n) => cuentas.get(n)).filter((x): x is Cuenta => !!x);
+    const nros = facturasDelPago(p), notas = p.notas || [];
+    const usd = p.moneda === "USD", total = c(pagado && p.montoPagado != null ? p.montoPagado : p.monto);
+    if (!nros.length && pagado && total > 0) sinFactura.push(p.id);
+    const suyas = [...nros, ...notas.map((n) => DE_NOTA + n.id)].map((n) => cuentas.get(n)).filter((x): x is Cuenta => !!x);
     if (!suyas.length) continue;
     suyas.sort((a, b) => (a.aPagar > 0 ? 0 : 1) - (b.aPagar > 0 ? 0 : 1) || (a.orden < b.orden ? -1 : a.orden > b.orden ? 1 : 0));
-    const usd = p.moneda === "USD", total = c(pagado && p.montoPagado != null ? p.montoPagado : p.monto);
     const cambio = usd && pagado && p.pesos && total > 0 ? c(p.pesos) / total : 0;
     suyas.sort((a, b) => (a.usd === usd ? 0 : 1) - (b.usd === usd ? 0 : 1));
-    let resto = total, enPesos = false, aparte = false;
-    for (const f of suyas) {
-      if (resto <= 0) break;
-      if (f.usd !== usd && !cambio) {
-        f.pagos.push({ id: p.id, estado: pagado ? "pagado" : "pendiente", dia: (pagado ? p.pagadoDia : p.vence) || "", forma: p.forma, monto: resto / 100, ...(usd ? { moneda: "USD" as const } : {}), aparte: true });
-        aparte = true;
-        continue;
+    const repartir = (monto: number, nota?: string): { resto: number; aparte: boolean } => {
+      const de = { id: p.id, estado: pagado ? ("pagado" as const) : ("pendiente" as const), dia: (pagado ? p.pagadoDia : p.vence) || "", forma: p.forma };
+      const con = nota ? { nota } : {};
+      let resto = monto, enPesos = false, aparte = false;
+      for (const f of suyas) {
+        if (resto <= 0) break;
+        if (f.usd !== usd && !cambio) {
+          f.pagos.push({ ...de, monto: resto / 100, ...(usd ? { moneda: "USD" as const } : {}), aparte: true, ...con });
+          aparte = true;
+          continue;
+        }
+        if (f.usd !== usd && !enPesos) {
+          resto = Math.round(resto * cambio);
+          enPesos = true;
+        }
+        const toma = f.aPagar > 0 ? Math.min(resto, Math.max(0, f.aPagar - f.pagado - f.agendado)) : resto;
+        if (toma <= 0) continue;
+        if (pagado) f.pagado += toma;
+        else f.agendado += toma;
+        f.pagos.push({ ...de, monto: toma / 100, ...(f.usd ? { moneda: "USD" as const } : {}), ...con });
+        resto -= toma;
       }
-      if (f.usd !== usd && !enPesos) {
-        resto = Math.round(resto * cambio);
-        enPesos = true;
-      }
-      const toma = f.aPagar > 0 ? Math.min(resto, Math.max(0, f.aPagar - f.pagado - f.agendado)) : resto;
-      if (toma <= 0) continue;
-      if (pagado) f.pagado += toma;
-      else f.agendado += toma;
-      f.pagos.push({ id: p.id, estado: pagado ? "pagado" : "pendiente", dia: (pagado ? p.pagadoDia : p.vence) || "", forma: p.forma, monto: toma / 100, ...(f.usd ? { moneda: "USD" as const } : {}) });
-      resto -= toma;
-    }
-    if (enPesos) resto = Math.round(resto / cambio);
-    if (pagado && resto > 0 && !aparte) aFavor[p.id] = resto / 100;
+      return { resto: enPesos ? Math.round(resto / cambio) : resto, aparte };
+    };
+    for (const n of notas) if (n.clase === "NC") repartir(c(n.monto), conceptoDeFactura(n));
+    const { resto, aparte } = repartir(total);
+    if (pagado && nros.length && resto > 0 && !aparte) aFavor[p.id] = resto / 100;
   }
-  const porNro: Record<string, EstadoFactura> = {};
-  for (const [nro, f] of cuentas) {
+  const porNro: Record<string, EstadoFactura> = {}, porNota: Record<string, EstadoFactura> = {};
+  for (const [k, f] of cuentas) {
     const falta = f.aPagar > 0 ? (f.aPagar - f.pagado <= (f.usd ? 0 : 100) ? 0 : f.aPagar - f.pagado) / 100 : null;
-    porNro[nro] = { aPagar: f.aPagar / 100, pagado: f.pagado / 100, agendado: f.agendado / 100, falta, pagos: f.pagos };
+    const e = { aPagar: f.aPagar / 100, pagado: f.pagado / 100, agendado: f.agendado / 100, falta, pagos: f.pagos };
+    if (k.startsWith(DE_NOTA)) porNota[k.slice(DE_NOTA.length)] = e;
+    else porNro[k] = e;
   }
-  return { porNro, aFavor, sinFactura };
+  return { porNro, porNota, aFavor, sinFactura };
 }
 
 /** Lo que dice "Agendar un pago" de una factura: "pagado" solo si no le
@@ -318,13 +476,13 @@ export function agendaDeFactura(e: EstadoFactura, unidos: { estado: string }[]):
  *  número) o, al subirla con el papel (deCualquierTipo), la del mismo
  *  proveedor y número aunque se haya cargado con otro tipo (la carga a mano
  *  arranca en A). */
-export function facturaParaCompletar<T extends Pick<FacturaPrv, "proveedor" | "tipo" | "nro">>(
+export function facturaParaCompletar<T extends Identidad>(
   lista: T[],
-  p: Pick<FacturaPrv, "proveedor" | "tipo" | "nro">,
+  p: Identidad,
   deCualquierTipo: boolean,
 ): T | undefined {
   const misma = lista.find((f) => mismaFactura(f, p));
   if (misma || !deCualquierTipo) return misma;
   const k = clavePrv(p.proveedor);
-  return lista.find((f) => clavePrv(f.proveedor) === k && f.nro === p.nro);
+  return lista.find((f) => (f.clase ?? "") === (p.clase ?? "") && clavePrv(f.proveedor) === k && f.nro === p.nro);
 }

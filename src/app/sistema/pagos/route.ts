@@ -2,7 +2,8 @@ import { registrar } from "@/lib/actividad";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, guardarRubros, leerRubros, listarCuentas } from "@/lib/punto-cuentas";
 import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, nombreRubro, puedeMover, sumarRubro } from "@/lib/punto-cuentas-reglas";
-import { limpiarNros } from "@/lib/punto-facturas-prv-reglas";
+import { type NotasLibres, notasLibres } from "@/lib/punto-facturas-prv";
+import { limpiarNotasElegidas, limpiarNros, montoSinNotas, notasTexto } from "@/lib/punto-facturas-prv-reglas";
 import {
   anularDelGrupo,
   anularPago,
@@ -21,7 +22,9 @@ import {
   pagarPago,
   pagoPorId,
   pagosPorIds,
+  pasarANota,
   pendientesParaAviso,
+  ponerNotas,
   recordarDestinos,
 } from "@/lib/punto-pagos";
 import {
@@ -77,6 +80,11 @@ import { quienEntra } from "../clave";
 //   - "anular" {id, version, motivo}: uno pendiente que no se va a pagar.
 //   - "facturas" {id, version, facturas}: V.0.12.74, los números de las
 //     facturas del proveedor que paga (pendiente o pagado; no mueve plata).
+//   - "notas" {id, version, notas: [{id, dto}]}: V.0.12.203, las notas de
+//     crédito (restan) y débito (suman) del proveedor en uno pendiente. Son
+//     las que quedan: la que no viene, sale. "cargar" también las acepta.
+//   - "pasar-nota" {id, version, a?: {id, version}}: una nota de crédito que
+//     se agendó como algo a pagar pasa a ser nota y se resta de "a".
 //   - "pagar" {id, version, idLocal, cuentaId?, monto, dia?, detalle, adjunto?}: lo
 //     marca pagado y anota el "pago a proveedor" en la cuenta. Si se paga
 //     menos, el resto queda pendiente.
@@ -180,9 +188,11 @@ export async function GET(req: Request): Promise<Response> {
     const dias = Math.min(366, Math.max(1, Math.round(Number(u.searchParams.get("dias")) || 60)));
     await sueldosAlDia(hoy);
     const veGastos = !oculto(yo, { tipo: "gasto" });
-    const [lista, cuentas, rubros, rubrosPersonales, avisarGeneral, destinos, cobran] = await Promise.all([
+    const [lista, cuentas, rubros, rubrosPersonales, avisarGeneral, destinos, cobran, libres] = await Promise.all([
       listarPagos({ sucursales: yo.sucursales, dias }), listarCuentas(), leerRubros(), leerRubros("personal"), leerAvisarGeneral(), leerDestinos(),
       veGastos ? leerPersonas() : [],
+      // Si esto fallara, la agenda se ve igual, sin el aviso de la nota sin restar.
+      notasLibres().catch((e): NotasLibres => (console.error("[pagos] notas:", e), {})),
     ]);
     // V.0.12.153: los sueldos de un mismo día, en un solo renglón. V.0.12.177:
     // en la agenda con el nombre de cada uno; en el aviso de arriba, sin nombres.
@@ -205,6 +215,8 @@ export async function GET(req: Request): Promise<Response> {
       sueldosPrevistos: sueldosPrevistos(cobran, hoy).filter((s) => !otraSucursal(yo, s.sucursal)),
       // V.0.12.69: cuántos días antes avisa, si no se elige otra cosa.
       avisarGeneral,
+      // V.0.12.203: las notas de crédito sin restar, por proveedor.
+      notasLibres: libres,
       hoy,
       dias,
     });
@@ -324,14 +336,17 @@ export async function POST(req: Request): Promise<Response> {
         if (typeof rb !== "string") return json(rb);
         p.rubro = rb;
       }
-      const r = await cargarPagos(p, quien);
+      const notas = limpiarNotasElegidas(cuerpo.notas);
+      if (typeof notas === "string") return json({ error: notas });
+      const r = await cargarPagos(p, quien, notas);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
           `Punto: agendó ${queEs(p)}`,
           `${p.proveedor} · ${plataTxt(p.monto, p.moneda)}${p.semana ? ` por mes, en ${p.cuotas} pagos por semana` : p.cuotas > 1 ? ` en ${p.cuotas} cuotas cada ${p.cada} días` : ""}${p.repetir ? " · se repite todos los meses" : ""} · vence ${p.vence.split("-").reverse().join("/")}${p.vence2 ? ` (2º ${p.vence2.split("-").reverse().join("/")})` : ""}` +
             ` · ${nombreSucursalPunto(p.sucursal)}${p.concepto ? ` · ${p.concepto}` : ""}` +
-            `${p.nrosCheque.some(Boolean) ? ` · ${p.forma === "echeq" ? "eCheq" : "cheque"} N° ${p.nrosCheque.filter(Boolean).join(", ")}` : ""}`,
+            `${p.nrosCheque.some(Boolean) ? ` · ${p.forma === "echeq" ? "eCheq" : "cheque"} N° ${p.nrosCheque.filter(Boolean).join(", ")}` : ""}` +
+            `${r.pagos[0].notas?.length ? ` · ${notasTexto(r.pagos[0].notas)}: quedan ${plataTxt(r.pagos.reduce((s, x) => s + Math.round(x.monto * 100), 0) / 100, p.moneda)}` : ""}`,
           quien,
         );
       if (!r.yaEstaba) await recordarDestinos([p]);
@@ -475,6 +490,45 @@ export async function POST(req: Request): Promise<Response> {
         quien,
       );
       return json({ ok: true, pago: r });
+    }
+
+    // V.0.12.203 (Damián: "la de débito suma, la de crédito resta").
+    if (cuerpo.accion === "notas" || cuerpo.accion === "pasar-nota") {
+      const id = idDe(cuerpo.id);
+      const version = Number(cuerpo.version);
+      if (!id || !Number.isInteger(version)) return json({ error: "Falta qué pago: recargá la agenda." });
+      const otroPago = cuerpo.accion === "pasar-nota" && cuerpo.a && typeof cuerpo.a === "object" ? (cuerpo.a as Record<string, unknown>) : null;
+      const a = otroPago ? { id: idDe(otroPago.id), version: Number(otroPago.version) } : null;
+      if (a && (!a.id || !Number.isInteger(a.version))) return json({ error: "Falta de qué pago se resta: recargá la agenda." });
+      const [antes, de] = await Promise.all([pagoPorId(id), a ? pagoPorId(a.id) : null]);
+      if (!antes || (a && !de)) return json({ error: "Ese pago ya no está." });
+      for (const p of de ? [antes, de] : [antes]) {
+        const mal = otraSucursal(yo, p.sucursal);
+        if (mal) return json({ error: mal });
+        if (oculto(yo, p)) return json({ error: "Ese pago lo maneja Gerencia." });
+      }
+      if (cuerpo.accion === "pasar-nota") {
+        const r = await pasarANota(id, version, a, quien);
+        if (typeof r === "string") return json({ error: r });
+        await registrar(
+          "Punto: pasó a nota de crédito un pago agendado",
+          `${quePago(antes)} · ${plataTxt(antes.monto, antes.moneda)}` +
+            (r.pago ? ` · se resta de ${quePago(r.pago)}: ${plataTxt(r.era, r.pago.moneda)} → ${plataTxt(r.pago.monto, r.pago.moneda)}` : " · queda a favor"),
+          quien,
+        );
+        return json({ ok: true, ...r });
+      }
+      const notas = limpiarNotasElegidas(cuerpo.notas);
+      if (typeof notas === "string") return json({ error: notas });
+      const r = await ponerNotas(id, version, notas, quien);
+      if (typeof r === "string") return json({ error: r });
+      await registrar(
+        "Punto: puso notas de crédito o débito en un pago",
+        `${quePago(r.pago)} · ${r.pago.notas?.length ? `${plataTxt(montoSinNotas(r.pago.monto, r.pago.notas), r.pago.moneda)} ${notasTexto(r.pago.notas)}` : "sin notas"} · ` +
+          `${plataTxt(r.era, r.pago.moneda)} → ${plataTxt(r.pago.monto, r.pago.moneda)}`,
+        quien,
+      );
+      return json({ ok: true, ...r });
     }
 
     if (cuerpo.accion === "pagar") {

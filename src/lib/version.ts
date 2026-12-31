@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.202";
+export const APP_VERSION = "V.0.12.203";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.203",
+    date: "2026-12-31",
+    changes: [
+      "Agenda de pagos: las notas de crédito y débito del proveedor. La de crédito resta y la de débito suma. En cada pago a proveedor está «NC / ND»: se carga el número y el total (o se sube el PDF o la foto y se lee sola), se ve la cuenta y el pago queda con lo que hay que pagar. Al agendar un pago nuevo está «+ Nota de crédito o débito».",
+      "Si la nota de crédito es más grande que el pago, lo que sobra queda a favor; si llega con la factura ya pagada, también. La agenda avisa cuando un proveedor tiene una sin restar.",
+      "Una nota de crédito que se había agendado como un pago (sumaba) se arregla desde ese mismo renglón: sale de la agenda y se resta del pago que se elija.",
+      "Ventas y presupuestos: con artículos cargados, cambiar de sucursal pregunta antes.",
+    ],
+  },
   {
     version: "V.0.12.202",
     date: "2026-12-30",

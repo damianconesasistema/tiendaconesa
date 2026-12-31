@@ -8,8 +8,10 @@
 // proveedor"; si sale del efectivo, la caja lo descuenta.
 //
 // Aca solo las reglas: que se acepta, las cuotas, que vence y el aviso. La
-// base esta en src/lib/punto-pagos.ts. Sin ningun import a proposito: lo usan
+// base esta en src/lib/punto-pagos.ts. Sin ningun import (solo tipos) a proposito: lo usan
 // la ruta, el servidor de prueba y las pruebas con node solo.
+
+import type { NotaDePago } from "@/lib/punto-facturas-prv-reglas";
 
 export const SUCURSALES_PAGO = ["srl", "cnc", "tsl"] as const;
 /** Como se piensa pagar ("" = sin decir). */
@@ -177,7 +179,18 @@ export type Pago = {
   /** V.0.12.74: los números de las facturas del proveedor que paga (además
    *  de la que tenga el número en el concepto). */
   facturas: string[];
+  /** V.0.12.203: las notas de crédito y débito que ya están en el monto. */
+  notas?: NotaDePago[];
 };
+
+/** V.0.12.203: con notas, el monto sale de ellas: para cambiar eso (o a quién,
+ *  o la moneda) primero hay que sacarlas. null = se puede. */
+type LoQueAtan = Pick<DatosPago, "monto" | "moneda" | "proveedor" | "tipo" | "sucursal">;
+export const trabaPorNotas = (antes: LoQueAtan & Pick<Pago, "notas">, ahora: LoQueAtan & { porSemana?: true }): string | null =>
+  antes.notas?.length &&
+  (ahora.porSemana || aCentavos(antes.monto) !== aCentavos(ahora.monto) || (["moneda", "proveedor", "tipo", "sucursal"] as const).some((k) => antes[k] !== ahora[k]))
+    ? "Ese pago tiene notas de crédito o débito: para cambiarle el monto, la moneda, el proveedor o quién paga, sacalas primero con «NC / ND»."
+    : null;
 
 /** Lo que llega de la pagina para cargar uno (o varios, en cuotas). */
 export type PedidoPago = {
@@ -1017,6 +1030,8 @@ export function revisarExcelPagos(
     if (p) {
       const cambios = queCambia(p, d);
       if (!cambios.length) return void r.iguales++;
+      const traba = trabaPorNotas(p, d);
+      if (traba) return void mal(traba);
       const viejo = Number(v) !== p.version;
       r.renglones.push({
         ...base, que: "cambio", cambios, dudoso: viejo,

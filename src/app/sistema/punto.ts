@@ -1068,6 +1068,7 @@ tr.pg-recien > td{background:#fff3c4 !important; transition:background .3s}
 .pf-fnueva{display:grid; grid-template-columns:70px minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr); gap:8px 10px; align-items:end; margin:10px 0}
 .pf-fnueva label{display:flex; flex-direction:column; gap:3px; font-size:11px; font-weight:700; color:var(--ink-2); margin:0; text-transform:uppercase; letter-spacing:.04em}
 .pf-fnueva label.d2{grid-column:span 2}
+.pf-fnueva label.d4{grid-column:1/-1}
 .pf-fnueva input, .pf-fnueva select{width:100%; min-width:0}
 .pf-fnueva button{height:40px}
 /* V.0.12.74: la factura subida con su archivo y cuánto está pagada. */
@@ -1081,6 +1082,32 @@ tr.pg-recien > td{background:#fff3c4 !important; transition:background .3s}
 .fp-avisos p{margin:0 0 6px}
 .fp-pagos{margin-top:12px; display:flex; flex-direction:column; gap:6px; font-size:13px}
 .fp-pagos label{display:flex; align-items:center; gap:8px; cursor:pointer}
+/* V.0.12.203: las notas de crédito (restan) y débito (suman) de un pago */
+.pgf-nt{padding:0 14px 10px; margin:0}
+.pgf-nt[hidden]{display:none}
+.pgf-nt > .b2{margin-right:10px}
+.pgf-nt > .nt-caja{margin-top:12px}
+.nt-caja .fp-pagos{margin-top:6px}
+.nt-caja .fp-pagos b.nc, .nt-cuenta .nc, .pg-nt.nc{color:var(--ok)}
+.nt-caja .fp-pagos b.nd, .nt-cuenta .nd, .pg-nt.nd{color:var(--bad)}
+.nt-dto{display:flex; align-items:center; gap:8px; margin-top:8px; font-size:12.5px; color:var(--ink-2); cursor:pointer}
+.nt-nueva{margin-top:12px; padding:11px 12px 12px; border:1px solid var(--line); border-radius:12px}
+.nt-nueva > b{display:block; margin-bottom:8px; font-size:13px}
+.nt-form{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px 12px}
+.nt-form label{grid-column:span 2; min-width:0}
+.nt-form label.g{grid-column:span 4}
+.nt-form label.m{grid-column:span 3}
+#pgForm .nt-form label, .nt-form label{display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--ink-2)}
+.nt-form input, .nt-form select{width:100%; min-width:0; height:38px; box-sizing:border-box; border:1px solid var(--line-2); border-radius:10px; padding:0 11px; font-size:14px; font-weight:500; text-transform:none; letter-spacing:0; color:var(--ink); background:var(--surface); font-family:var(--font-b)}
+.nt-form input:focus, .nt-form select:focus{border-color:var(--accent); outline:none}
+.nt-acc{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+.nt-cuenta{margin-top:14px; border-top:1px solid var(--line); padding-top:10px; font-size:13.5px}
+.nt-cuenta div{display:flex; justify-content:space-between; gap:14px; padding:2px 0}
+.nt-cuenta span:last-child{white-space:nowrap; font-variant-numeric:tabular-nums}
+.nt-cuenta .t{font-weight:800; font-size:15px; border-top:1px solid var(--line); margin-top:4px; padding-top:6px}
+#tbPg .pg-nt, #tbPg .pg-ojo{min-width:170px}
+.pg-ojo{display:block; margin-top:3px; padding:0; border:0; background:none; color:var(--bad); font-size:11.5px; font-weight:700; text-align:left; text-decoration:underline; cursor:pointer; white-space:normal}
+@media (max-width:560px){ .nt-form label, .nt-form label.g{grid-column:1/-1} .nt-acc button{flex:1 1 100%} }
 @media (max-width:700px){
   .pf-facts table.fp-tabla, .pf-facts table.fp-tabla tbody, .pf-facts table.fp-tabla tr, .pf-facts table.fp-tabla td{display:block; width:auto}
   .pf-facts table.fp-tabla thead{display:none}
@@ -1158,8 +1185,11 @@ tr.pg-ya-f td{background:var(--ok-soft)}
 .pg-ya{color:var(--ok); margin-right:10px}
 .pg-ya::before{content:"✓ "}
 tr.pg-hoy td{background:var(--warn-soft)}
-td.pg-acc{white-space:nowrap; text-align:right}
-td.pg-acc button{padding:4px 10px}
+/* V.0.12.203: con los cinco botones, en una pantalla angosta van en dos renglones. */
+td.pg-acc{min-width:238px; text-align:right}
+td.pg-acc button, td.pg-acc a{white-space:nowrap}
+td.pg-acc button{padding:4px 10px; margin:2px 0}
+@media (min-width:1500px){ td.pg-acc{white-space:nowrap} }
 .pg-cuotas{padding:2px 16px 4px; font-size:12.5px; color:var(--ink-2); min-height:1.2em}
 @media (max-width:820px){ .pg-aviso{padding:8px 14px} }
 .cnt-nota{align-items:center}
@@ -5822,7 +5852,8 @@ function toast(msg){
      const m = await pedirMotivo("Anular", "…", "Anular", ["Está repetido"]); // "" = se arrepintió
      avisar("No se puede", "…");
    Con "elegir" (V.0.12.174, un alcance: solo esta, esta y las que faltan) la
-   respuesta es { texto, cual }, con el número de la opción.
+   respuesta es { texto, cual }, con el número de la opción. Con "sinTexto"
+   (V.0.12.203) solo se elige: no hay nada para escribir.
    Mientras hay una abierta, lo de atrás no anda (tampoco los atajos). */
 const VENTANAS = [];
 let VENTANA_ENTER = false;
@@ -5838,7 +5869,7 @@ function abrirVentana(o){
       (c ? '<div class="campo ventana-c"><label for="' + id + 'c"></label>' + (c.varias ? '<textarea id="' + id + 'c"></textarea>' : '<input id="' + id + 'c" type="text" autocomplete="off">') +
         '<p class="ventana-err" role="alert" hidden></p>' + (c.opciones ? '<div class="ms-chips"></div>' : '') + '</div>' : '') +
       '<div class="envio-acc">' + (o.no ? '<button class="b3" type="button" data-vt-no data-vt-can></button>' : '') + '<button class="b1" type="button" data-vt-si></button></div></div>';
-    const $ = q => fondo.querySelector(q), campo = c ? $("#" + id + "c") : null, si = $("[data-vt-si]");
+    const $ = q => fondo.querySelector(q), campo = c ? $("#" + id + "c") : null, si = $("[data-vt-si]"), escribe = campo && !c.sinTexto;
     $("h3").textContent = o.titulo; $(".ventana-t").textContent = o.texto || ""; si.textContent = o.si;
     if(o.no) $("[data-vt-can]").textContent = o.no;
     if(c){
@@ -5846,6 +5877,7 @@ function abrirVentana(o){
       (c.elegir || []).forEach((t, i) => { fondo.querySelectorAll(".ventana-o span")[i].textContent = t; });
       campo.value = c.valor || ""; campo.maxLength = c.max || 2000; if(c.ejemplo) campo.placeholder = c.ejemplo;
       for(const t of c.opciones || []){ const b = document.createElement("button"); b.type = "button"; b.className = "ms-chip"; b.textContent = t; $(".ms-chips").appendChild(b); }
+      if(!escribe) $(".ventana-c").remove();
     }
     const fin = r => {
       const i = VENTANAS.indexOf(v); if(i < 0) return;
@@ -5854,7 +5886,7 @@ function abrirVentana(o){
       responder(r);
     };
     const v = { fondo, vuelve: document.activeElement,
-      foco(){ (campo || si).focus(); },
+      foco(){ (escribe ? campo : c ? $(".ventana-o input:checked") : si).focus(); },
       no(){ fin(c ? null : false); },
       si(){
         if(!c){ fin(true); return; }
@@ -5874,7 +5906,7 @@ function abrirVentana(o){
     for(const t of ["click", "mousedown", "input", "change"]) fondo.addEventListener(t, e => e.stopPropagation());
     document.body.appendChild(fondo);
     VENTANAS.push(v);
-    v.foco(); if(campo && c.valor) campo.select();
+    v.foco(); if(escribe && c.valor) campo.select();
   });
 }
 window.addEventListener("keydown", e => {
@@ -5926,12 +5958,30 @@ function pintarSucs(){
   document.getElementById("selSuc").innerHTML =
     SUCURSALES.filter(x => puedeSuc(x.id)).map(x=>'<option value="'+x.id+'"'+(x.id===S.suc?" selected":"")+'>'+x.n+'</option>').join("");
 }
-document.getElementById("selSuc").addEventListener("change",e=>{
+/* [sucpreg:ini] */
+/** V.0.12.203 (Damián: "cargaste un producto y cambiás de sucursal: cambia
+    automáticamente, no te pregunta"). Con artículos cargados, pregunta antes;
+    si es que no, los dos selectores vuelven a la que estaba. */
+async function pideCambioSuc(nueva){
+  for(const id of ["selSuc", "vtaSuc"]){ const el = document.getElementById(id); if(el) el.value = S.suc; }
+  if(nueva === S.suc) return false;
+  const n = S.linea.length; if(!n) return true;
+  const de = sucDe(S.suc).n, a = sucDe(nueva);
+  return preguntar("¿Cambiar de sucursal?", (n === 1 ? "Hay 1 artículo cargado" : "Hay " + n + " artículos cargados") + " para " + de + ".\\n\\n" +
+    (VSRV && VSRV.caja ? "Si cambiás, se cobra como " + a.n + ", con su CUIT y su punto de venta. La mercadería sigue saliendo del mismo depósito."
+      : "Si cambiás, el comprobante sale a nombre de " + a.n + ", con su CUIT y su punto de venta, y la mercadería se descuenta del depósito de " + DEPOSITOS[a.dep] + ". Los artículos quedan cargados."),
+    "Cambiar a " + a.n, "Seguir en " + de);
+}
+/* [sucpreg:fin] */
+document.getElementById("selSuc").addEventListener("change", async e=>{
+  const nueva = e.target.value;
+  if(!(await pideCambioSuc(nueva))) return;
   if(window.VSRV && VSRV.caja){
-    cobrarComoSucursal(e.target.value);
+    cobrarComoSucursal(nueva);
     return;
   }
-  S.suc = e.target.value;
+  S.suc = nueva;
+  document.getElementById("selSuc").value = S.suc;
   S.comp = null;                 // la numeracion es otra
   S.dep = null;                  // y cada sucursal vuelve a su deposito
   pintarCamposVenta(); pintarTicket(); buscar();
@@ -6345,15 +6395,16 @@ document.getElementById("resumenVta").addEventListener("click", e => {
   if(el && !el.disabled) el.focus();
 });
 
-document.getElementById("camposVta").closest(".card").addEventListener("change",e=>{
-  const id = e.target.id;
+document.getElementById("camposVta").closest(".card").addEventListener("change", async e=>{
+  const id = e.target.id, sucNueva = id==="vtaSuc" ? e.target.value : "";
+  if(id==="vtaSuc" && !(await pideCambioSuc(sucNueva))) return;
   if(id==="vtaSuc" && window.VSRV && VSRV.caja){
-    cobrarComoSucursal(e.target.value);
+    cobrarComoSucursal(sucNueva);
     document.getElementById("selSuc").value = S.suc;
     return;
   }
   if(id==="vtaSuc"){
-    S.suc = e.target.value; S.comp = null;
+    S.suc = sucNueva; S.comp = null;
     S.dep = null;   // cada sucursal vuelve a su deposito
     document.getElementById("selSuc").value = S.suc;
     buscar();   // el stock que se ve es el del otro depósito
@@ -19217,35 +19268,66 @@ prvG("prvAsociar").addEventListener("click", abrirAsociar);
    Se cargan acá o solas al agendar un pago con el número en el concepto; al
    agendar se eligen de la lista. */
 const FPRV_URL = "/sistema/proveedores/facturas";
-const FP = { prv: null, lista: [], en: 0, sinFactura: [], aFavor: [] };
-const conceptoFact = f => "Factura " + (f.tipo ? f.tipo + " " : "") + f.nro;
+const FP = { prv: null, lista: [], notas: [], en: 0, sinFactura: [], aFavor: [] };
+/* [notaspg:ini] */
+/** V.0.12.203 (Damián: "la de débito suma, la de crédito resta"): clase NC o
+    ND = una nota; sin clase, una factura. Las cuentas son las mismas que
+    aplicarNotas y montoSinNotas (src/lib/punto-facturas-prv-reglas.ts). */
+const conceptoFact = f => (f.clase === "NC" ? "Nota de crédito " : f.clase === "ND" ? "Nota de débito " : "Factura ") + (f.tipo ? f.tipo + " " : "") + f.nro;
+/** Una nota nombrada en un texto, con su número: ese no es el de la factura. */
+const NOTA_CON_NRO = /\\b(?:nota\\s+de\\s+(?:cr[eé]d|d[eé]b)[a-z]*|n\\.?\\s*de\\s+(?:cr[eé]d|d[eé]b)[a-z]*|n[/.]?\\s?[cd]\\b)\\.?\\s*(?:[ABCMEX]\\b\\s*)?(?:n\\s*(?:ro|[°º])?\\.?\\s*)?(\\d{1,5}\\s*-\\s*\\d{1,8})(?!\\d)/gi;
+const nroPad = (a, b) => a.padStart(a.length > 4 ? 5 : 4, "0") + "-" + b.padStart(8, "0");
 /** El número de factura que hay en un texto ("Factura A 0001-00001234"). */
 function nroFactTxt(t){
-  const m = /(\\d{1,5})\\s*-\\s*(\\d{1,8})(?!\\d)/.exec(String(t || ""));
-  return m ? m[1].padStart(m[1].length > 4 ? 5 : 4, "0") + "-" + m[2].padStart(8, "0") : "";
+  const m = /(\\d{1,5})\\s*-\\s*(\\d{1,8})(?!\\d)/.exec(String(t || "").replace(NOTA_CON_NRO, " "));
+  return m ? nroPad(m[1], m[2]) : "";
 }
+/** Dice que es una nota de crédito y nada más: agendada así, suma. */
+const soloNotaTxt = t => /^\\s*(?:nota\\s+de\\s+cr[eé]d|n\\.?\\s*de\\s+cr[eé]d|n[/.]?\\s?c\\b)/i.test(String(t || "")) && !/fact|\\bfc\\b/i.test(String(t)) && !nroFactTxt(t);
+/** El pago con sus notas: suman las de débito y después restan las de crédito, sin pasar de cero. */
+function pgConNotas(base, notas){
+  const c = n => Math.round((+n || 0) * 100), l = [];
+  const con = n => Math.round(c(n.saldo) * (1 - (n.dto > 0 && n.dto < 100 ? n.dto : 0) / 100));
+  let queda = c(base), sobra = 0;
+  for(const n of notas){
+    const m = con(n); if(n.clase !== "ND" || m <= 0) continue;
+    l.push({ id: n.id, clase: n.clase, tipo: n.tipo, nro: n.nro, dto: n.dto, monto: m / 100, usa: c(n.saldo) / 100 }); queda += m;
+  }
+  for(const n of notas){
+    if(n.clase !== "NC") continue;
+    const s = c(n.saldo), m = con(n), va = Math.min(m, queda), usa = va <= 0 ? 0 : va === m ? s : Math.min(s, Math.round(va / (1 - n.dto / 100)));
+    if(va > 0) l.push({ id: n.id, clase: n.clase, tipo: n.tipo, nro: n.nro, dto: n.dto, monto: va / 100, usa: usa / 100 });
+    queda -= Math.max(0, va); sobra += Math.max(0, s - usa);
+  }
+  return { monto: queda / 100, notas: l, sobra: sobra / 100 };
+}
+/** Lo que vale un pago sin sus notas. */
+const pgSinNotas = (monto, notas) => (Math.round(monto * 100) - (notas || []).reduce((s, n) => s + (n.clase === "ND" ? 1 : -1) * Math.round(n.monto * 100), 0)) / 100;
+/* [notaspg:fin] */
+/** Como la arma el servidor (clavePrv de punto-facturas-prv-reglas). */
+const claveNotas = s => plano(String(s || "")).toUpperCase().replace(/[^A-Z0-9]/g, "");
 const tipoFactTxt = t => { const m = /\\b(?:factura|fact|fc|f)\\.?\\s*([ABCMEX])\\b/i.exec(String(t || "")); return m ? m[1].toUpperCase() : ""; };
 /** V.0.12.74: las facturas, los pagos ya hechos sin factura y lo que quedó a favor. */
 async function traerFactsPrvTodo(nombre){
-  const nada = { facturas: [], sinFactura: [], aFavor: [] };
+  const nada = { facturas: [], notas: [], sinFactura: [], aFavor: [] };
   if(!nombre || !(puede("pagos") || puede("proveedores"))) return nada;
   const d = await pedirJson("GET", FPRV_URL + "?proveedor=" + encodeURIComponent(nombre));
   if(d.error) throw new Error(d.error);
-  return { facturas: d.facturas || [], sinFactura: d.sinFactura || [], aFavor: d.aFavor || [] };
+  return { facturas: d.facturas || [], notas: d.notas || [], sinFactura: d.sinFactura || [], aFavor: d.aFavor || [] };
 }
 async function traerFactsPrv(nombre){ return (await traerFactsPrvTodo(nombre)).facturas; }
 async function pintarFactsPrv(p){
   const c = prvG("pfFacturas"); if(!c) return;
   const en = ++FP.en;
-  FP.prv = p; FP.lista = []; FP.sinFactura = []; FP.aFavor = [];
+  FP.prv = p; FP.lista = []; FP.notas = []; FP.sinFactura = []; FP.aFavor = [];
   if(!p || !(puede("pagos") || puede("proveedores"))){ c.hidden = true; c.innerHTML = ""; return; }
   c.hidden = false;
-  c.innerHTML = '<div class="pf-facts"><h4>Facturas del proveedor</h4><p class="por">Trayendo las facturas…</p></div>';
+  c.innerHTML = '<div class="pf-facts"><h4>Facturas y notas del proveedor</h4><p class="por">Trayendo las facturas…</p></div>';
   let error = "";
   let d = null;
   try{ d = await traerFactsPrvTodo(p.razonSocial); }catch(e){ error = String(e.message || e); }
   if(en !== FP.en) return;
-  if(d){ FP.lista = d.facturas; FP.sinFactura = d.sinFactura; FP.aFavor = d.aFavor; }
+  if(d){ FP.lista = d.facturas; FP.notas = d.notas; FP.sinFactura = d.sinFactura; FP.aFavor = d.aFavor; }
   pintarFactsPrvLista(error);
 }
 function pintarFactsPrvLista(error){
@@ -19260,11 +19342,23 @@ function pintarFactsPrvLista(error){
     '<td>' + pagosDeFact(f) + '</td>' +
     '<td class="r">' + (f.archivo && !f.mercaderia && ingresa ? '<button class="link-chico" type="button" data-fp-ingresar="' + atrib(f.id) + '">Ingresar la mercadería</button> ' : '') +
       (f.origen === "compra" ? '' : '<button class="link-chico" type="button" data-fp-borrar="' + atrib(f.id) + '">Sacar</button>') + '</td></tr>';
-  c.innerHTML = '<div class="pf-facts"><div class="fp-cab"><h4>Facturas del proveedor</h4>' +
-      '<button class="b2" type="button" id="fpSubir">📎 Subir factura</button><input id="fpArch" type="file" accept="application/pdf,image/*" hidden></div>' +
+  // V.0.12.203: las notas, en la misma lista: la de crédito resta y la de débito suma.
+  const filaNota = n => '<tr><td>' + txt(conceptoFact(n)) +
+    (n.archivo ? ' <a class="link-chico" href="' + atrib(FPRV_URL + "?archivo=" + encodeURIComponent(n.id)) + '" target="_blank" rel="noopener" title="' + atrib(n.archivo) + '">📎 Ver</a>' : '') +
+    (n.sucursal && SUCURSALES.length > 1 ? '<small class="fp-sub">a nombre de ' + txt(nomSuc(n.sucursal)) + '</small>' : '') + '</td>' +
+    '<td data-et="Fecha">' + (n.fecha ? pgDia(n.fecha) : '') + '</td><td class="r" data-et="Total" style="white-space:nowrap">' + (n.clase === "NC" ? '− ' : '') + pgPl(n) + '</td><td data-et="Vence">' + (n.vence ? pgDia(n.vence) : '') + '</td>' +
+    '<td>' + (!n.saldo ? '<span class="pill p-ok">usada</span>' : '<span class="pill p-warn">' + (n.clase === "ND" ? "sin agendar" : n.saldo < n.monto ? "a favor " + pgPl(n, n.saldo) : "a favor, sin restar") + '</span>') +
+      (n.usos || []).map(x => '<small class="fp-sub">' + txt((n.clase === "ND" ? "Suma " : "Resta ") + pgPl(n, x.monto) + " en el pago " + (x.estado === "pagado" ? "del " : "que vence el ") + pgDia(x.dia)) + '</small>').join("") + '</td>' +
+    '<td class="r">' + (n.saldo === n.monto ? '<button class="link-chico" type="button" data-fp-borrar="' + atrib(n.id) + '">Sacar</button>' : '') + '</td></tr>';
+  const todas = FP.lista.concat(FP.notas).sort((a, b) => String(b.fecha || b.creado).localeCompare(String(a.fecha || a.creado)));
+  const libres = FP.notas.filter(n => n.clase === "NC" && n.saldo > 0);
+  c.innerHTML = '<div class="pf-facts"><div class="fp-cab"><h4>Facturas y notas del proveedor</h4>' +
+      '<button class="b2" type="button" id="fpSubir">📎 Subir factura o nota</button><input id="fpArch" type="file" accept="application/pdf,image/*" hidden></div>' +
     '<p class="por" style="margin:0">Subí la factura (PDF o foto): la IA lee sus datos y queda guardada con el archivo. También se puede cargar a mano acá abajo. Se eligen al agendar un pago (en Concepto) y en la agenda con «Facturas».</p>' +
+    '<p class="por" style="margin:4px 0 0">Las notas de crédito y débito van igual. Para que resten o sumen, elegilas en el pago: en la agenda, «NC / ND».</p>' +
     (error ? '<p class="cx-res mal">' + txt(error) + '</p>' : '') +
     '<div class="pf-fnueva">' +
+      cel("Qué es", '<select id="fpClase"><option value="">Factura</option><option value="NC">Nota de crédito (resta)</option><option value="ND">Nota de débito (suma)</option></select>', "d4") +
       cel("Tipo", '<select id="fpTipo"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="M">M</option><option value="X">X</option><option value="">—</option></select>') +
       cel("Número *", '<input id="fpNro" type="text" maxlength="20" placeholder="0001-00001234" autocomplete="off">') +
       cel("Fecha", '<input id="fpFecha" type="date">') +
@@ -19272,14 +19366,15 @@ function pintarFactsPrvLista(error){
       cel("Total", '<input id="fpMonto" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off">') +
       cel("Desc. por pago en término %", '<input id="fpDto" type="text" inputmode="decimal" placeholder="0" autocomplete="off">', "d2") +
       cel("Vence", '<input id="fpVence" type="date">') +
-      '<button class="b1" type="button" id="fpCargar">Cargar la factura</button></div>' +
+      '<button class="b1" type="button" id="fpCargar">Cargar</button></div>' +
     (FP.sinFactura.length ? '<p class="fp-nota"><b>Pagos sin factura:</b> ' + txt(sinFactTxt(FP.sinFactura)) + '</p>' : '') +
     (FP.aFavor.length ? '<p class="fp-nota"><b>A favor:</b> ' + FP.aFavor.map(x => pgPl(x) + ' ' + txt("(sobró " + (x.forma && PG_FORMAS[x.forma] ? "del " + PG_FORMAS[x.forma] : "de un pago") + (x.dia ? " del " + pgDia(x.dia) : "") + ")")).join(" · ") + '</p>' : '') +
-    (FP.lista.length ? '<div class="tabla-wrap" style="max-height:260px;overflow-y:auto;overflow-x:hidden"><table class="densa fp-tabla"><thead><tr><th>Factura</th><th>Fecha</th><th class="r">Total</th><th>Vence</th><th>Pagos</th><th></th></tr></thead><tbody>' +
-      FP.lista.map(fila).join("") + '</tbody></table></div>' : '<p class="por" style="margin:0">Todavía no tiene facturas cargadas.</p>') + '</div>';
+    (libres.length ? '<p class="fp-nota"><b>Notas de crédito sin restar:</b> ' + libres.map(n => txt((n.tipo ? n.tipo + " " : "") + n.nro) + ' · ' + pgPl(n, n.saldo)).join(" · ") + '</p>' : '') +
+    (todas.length ? '<div class="tabla-wrap" style="max-height:260px;overflow-y:auto;overflow-x:hidden"><table class="densa fp-tabla"><thead><tr><th>Factura o nota</th><th>Fecha</th><th class="r">Total</th><th>Vence</th><th>Pagos</th><th></th></tr></thead><tbody>' +
+      todas.map(f => f.clase ? filaNota(f) : fila(f)).join("") + '</tbody></table></div>' : '<p class="por" style="margin:0">Todavía no tiene facturas cargadas.</p>') + '</div>';
 }
 /** "eCheq $ 500.000,00 el 05/12/2026". */
-const pagoCorto = x => (x.forma && PG_FORMAS[x.forma] ? PG_FORMAS[x.forma] : "Pago") + " " + pgPl(x) + (x.dia ? " el " + pgDia(x.dia) : "");
+const pagoCorto = x => (x.nota ? x.nota : x.forma && PG_FORMAS[x.forma] ? PG_FORMAS[x.forma] : "Pago") + " " + pgPl(x) + (x.dia ? " el " + pgDia(x.dia) : "");
 /** Los últimos pagos sin factura (vienen del más viejo al más nuevo). Con los
     meses se juntan muchos: los demás, contados. */
 function sinFactTxt(lista){
@@ -19321,9 +19416,9 @@ function subirFactPrv(file){
     que dice "Leyendo…"; sigue(): si esa pantalla sigue abierta; dePago: el
     pago de la agenda desde donde se sube (ver abrirRevFact). */
 async function leerFactPrv(p, file, idBoton, sigue, dePago){
-  const b = prvG(idBoton);
-  const listo = () => { const x = prvG(idBoton); if(x){ x.disabled = false; x.textContent = "📎 Subir factura"; } };
-  if(b){ b.disabled = true; b.textContent = "Leyendo la factura…"; }
+  const b = prvG(idBoton), decia = b ? b.textContent : "";
+  const listo = () => { const x = prvG(idBoton); if(x){ x.disabled = false; x.textContent = decia; } };
+  if(b){ b.disabled = true; b.textContent = "Leyendo…"; }
   let enc;
   try{ enc = await encogerParaLaIA(file); }catch(e){ listo(); toast("No pude abrir ese archivo."); return; }
   const n0 = String(file.name || "factura"), pto = n0.lastIndexOf(".");
@@ -19338,8 +19433,9 @@ async function leerFactPrv(p, file, idBoton, sigue, dePago){
   }
   abrirRevFact(p, { base64: enc.base64, tipo: enc.mime, nombre }, d.factura || {}, d.filas || [], dePago);
 }
-/** dePago (V.0.12.149, desde la agenda): {pago, abrir(), unir(nro), volver()}:
-    la factura queda unida a ese pago al guardarla. */
+/** dePago (V.0.12.149, desde la agenda): {pago, abrir(), unir(nro, factura), volver()}:
+    la factura queda unida a ese pago al guardarla. V.0.12.203: con nota: true
+    se sube desde las notas de un pago (puede no estar agendado todavía). */
 function abrirRevFact(p, arch, fac, filas, dePago){
   const viejo = document.getElementById("fpRev"); if(viejo) viejo.remove();
   const url = URL.createObjectURL(blobDeBase64(arch.base64, arch.tipo));
@@ -19351,13 +19447,15 @@ function abrirRevFact(p, arch, fac, filas, dePago){
   document.body.insertAdjacentHTML("beforeend",
     '<div id="fpRev" class="envio" style="z-index:2000">' +
     '<div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="fpRevTit">' +
-    '<div class="envio-h"><h3 id="fpRevTit">Factura de ' + txt(p.razonSocial) + '</h3>' +
+    '<div class="envio-h"><h3 id="fpRevTit"></h3>' +
       '<button type="button" id="fpRevX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
     '<div class="mov-cuerpo">' +
     '<div class="fp-rev-prev">' + (esImg ? '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="La factura subida"></a>'
       : '<a class="b2" href="' + url + '" target="_blank" rel="noopener">📎 Ver el PDF (' + txt(arch.nombre) + ')</a>') + '</div>' +
-    '<p class="por" style="margin:8px 0 10px">' + (fac.numero || fac.total ? 'Revisá lo que leyó la IA y corregí lo que haga falta.' : 'Completá los datos de la factura.') + '</p>' +
+    '<p class="por" style="margin:8px 0 10px">' + (fac.numero || fac.total ? 'Revisá lo que leyó la IA y corregí lo que haga falta.' : 'Completá los datos.') + '</p>' +
     '<div class="mov-form">' +
+      '<label class="ancho">Qué es<select id="frClase">' + [["", "Factura"], ["NC", "Nota de crédito (resta)"], ["ND", "Nota de débito (suma)"]].map(o =>
+        '<option value="' + o[0] + '"' + ((fac.clase || (dePago && dePago.nota ? "NC" : "")) === o[0] ? " selected" : "") + '>' + o[1] + '</option>').join("") + '</select></label>' +
       '<label>Tipo<select id="frTipo">' + ["A","B","C","M","E","X",""].map(t => '<option value="' + t + '"' + ((fac.tipo || "") === t ? " selected" : "") + '>' + (t || "—") + '</option>').join("") + '</select></label>' +
       campo("Número *", "frNro", fac.numero || "", 'type="text" maxlength="20" autocomplete="off" placeholder="0001-00001234"') +
       campo("Fecha", "frFecha", fac.fecha || "", 'type="date"') +
@@ -19369,22 +19467,37 @@ function abrirRevFact(p, arch, fac, filas, dePago){
       campo("Desc. por pago en término %", "frDto", num(fac.dtoPago) || (dePago ? dtoDeNotaPg(dePago.pago.nota) : ""), 'type="text" inputmode="decimal" autocomplete="off" placeholder="0"') +
     '</div>' +
     '<div class="fp-avisos" id="frAvisos"></div>' +
-    (dePago ? '<p class="por" style="margin:10px 0 0">Queda guardada en ' + txt(p.razonSocial) + ' y unida a este pago: <b>' + txt(dePago.pago.concepto || "sin concepto") + ' · ' + pgPl(dePago.pago) + ' · ' +
-      (dePago.pago.estado === "pagado" ? 'pagado el ' + pgDia(dePago.pago.pagadoDia) : 'vence el ' + pgDia(dePago.pago.vence)) + '</b></p>' : '') +
-    (pagos.length ? '<div class="fp-pagos"><b>¿Es de alguno de estos pagos ya hechos sin factura?</b>' +
+    (dePago ? '<p class="por" style="margin:10px 0 0">Queda guardada en ' + txt(p.razonSocial) + '<span id="frUne"></span>' + (dePago.pago.id ? ' <b>' + txt(dePago.pago.concepto || "sin concepto") + ' · ' + pgPl(dePago.pago) + ' · ' +
+      (dePago.pago.estado === "pagado" ? 'pagado el ' + pgDia(dePago.pago.pagadoDia) : 'vence el ' + pgDia(dePago.pago.vence)) + '</b>' : '') + '</p>' : '') +
+    (pagos.length ? '<div class="fp-pagos" id="frPagos"><b>¿Es de alguno de estos pagos ya hechos sin factura?</b>' +
       pagos.map(x => '<label><input type="checkbox" data-fr-pago="' + atrib(x.id) + '"> ' + txt(pagoCorto(x)) + (SUCURSALES.length > 1 ? ' · ' + txt(nomSuc(x.sucursal)) : '') + '</label>').join("") + '</div>' : '') +
     '</div>' +
     '<div class="envio-acc"><button class="b2" type="button" id="frNo">Cancelar</button><button class="b1" type="button" id="frSi">Guardar la factura</button></div>' +
     '</div></div>');
   const fondo = document.getElementById("fpRev"), g = id => document.getElementById(id);
   const cuitPrv = String(p.cuit || "").replace(/[^0-9]/g, "");
+  // V.0.12.203: factura o nota. La de crédito no vence ni lleva descuento.
+  const clase = () => g("frClase").value, sucNota = () => SUC_DE_CUIT[fac.cuitCliente] || (dePago && dePago.pago.sucursal) || sucDeTrabajo();
+  const verClase = () => {
+    const c = clase(), caja = id => g(id).closest("label");
+    g("fpRevTit").textContent = (c === "NC" ? "Nota de crédito de " : c === "ND" ? "Nota de débito de " : "Factura de ") + p.razonSocial;
+    g("frSi").textContent = c ? "Guardar la nota" : "Guardar la factura";
+    caja("frTotal").firstChild.textContent = c ? "Total *" : "Total";
+    caja("frVence").hidden = c === "NC"; caja("frDto").hidden = !!c;
+    if(g("frPagos")) g("frPagos").hidden = !!c;
+    const hecho = dePago && dePago.pago.estado === "pagado" && dePago.pago.montoPagado !== 0;
+    if(g("frUne")) g("frUne").textContent = !dePago.pago.id ? (c ? " y se usa en el pago que estás agendando" : "") : !c ? " y unida a este pago:" : hecho ? ", para el próximo pago. Este ya está hecho:" :
+      dePago.nota ? " y se usa en este pago:" : c === "NC" ? " y se resta de este pago:" : " y se suma a este pago:";
+  };
   const avisos = () => {
     const l = [];
+    if(clase() && dePago && dePago.pago.sucursal && sucNota() !== dePago.pago.sucursal)
+      l.push("La nota está hecha a " + nomSuc(sucNota()) + " y este pago es de " + nomSuc(dePago.pago.sucursal) + ": queda guardada, pero no se puede usar acá.");
     if(fac.cuitEmisor && cuitPrv && fac.cuitEmisor !== cuitPrv)
       l.push("El CUIT de la factura (" + cuitTxt(fac.cuitEmisor) + ") no es el de " + p.razonSocial + " (" + cuitTxt(cuitPrv) + "): fijate que sea de este proveedor.");
     if(fac.cuitCliente && !SUC_DE_CUIT[fac.cuitCliente])
       l.push("La factura está hecha a otro CUIT (" + cuitTxt(fac.cuitCliente) + "), no a una razón social de Conesa.");
-    if(dePago && factEsOtra(dePago.pago.concepto, g("frNro").value))
+    if(dePago && !clase() && factEsOtra(dePago.pago.concepto, g("frNro").value))
       l.push("El pago dice «" + dePago.pago.concepto + "» y esta es la " + g("frNro").value.trim() + ": fijate que sea la factura de este pago.");
     const neto = aNum(g("frNeto").value) || 0, iva = aNum(g("frIva").value) || 0, total = aNum(g("frTotal").value) || 0;
     if(neto && total && Math.abs(neto + iva - total) > 1)
@@ -19392,8 +19505,8 @@ function abrirRevFact(p, arch, fac, filas, dePago){
     g("frAvisos").innerHTML = l.map(t => '<p class="cx-res mal">' + txt(t) + '</p>').join("") +
       (fac.cuitCliente && SUC_DE_CUIT[fac.cuitCliente] ? '<p class="por" style="margin:0">Hecha a ' + txt(nomSuc(SUC_DE_CUIT[fac.cuitCliente])) + '.</p>' : '');
   };
-  avisos();
-  fondo.addEventListener("input", e => { if(e.target.closest("#frNro,#frNeto,#frIva,#frTotal,#frMoneda")) avisos(); });
+  verClase(); avisos();
+  fondo.addEventListener("input", e => { if(e.target.closest("#frClase")) verClase(); if(e.target.closest("#frClase,#frNro,#frNeto,#frIva,#frTotal,#frMoneda")) avisos(); });
   let cerrado = false;
   const tecla = e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); } };
   const cerrar = () => { if(cerrado) return; cerrado = true; fondo.remove(); URL.revokeObjectURL(url); document.removeEventListener("keydown", tecla, true); };
@@ -19404,39 +19517,43 @@ function abrirRevFact(p, arch, fac, filas, dePago){
   g("frNo").addEventListener("click", dejar);
   g("frSi").addEventListener("click", async () => {
     const nro = g("frNro").value.trim();
-    if(!nro){ toast("Poné el número de la factura."); g("frNro").focus(); return; }
-    const b = g("frSi"); b.disabled = true; b.textContent = "Guardando…";
-    const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"subir", proveedor: p.razonSocial, proveedorId: p.id || null,
+    if(!nro){ toast("Poné el número de la " + (clase() ? "nota." : "factura.")); g("frNro").focus(); return; }
+    if(clase() && !(aNum(g("frTotal").value) > 0)){ toast("Poné el total de la nota."); g("frTotal").focus(); return; }
+    const b = g("frSi"), c = clase(); b.disabled = true; b.textContent = "Guardando…";
+    const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"subir", clase: c, sucursal: c ? sucNota() : "", proveedor: p.razonSocial, proveedorId: p.id || null,
       tipo: g("frTipo").value, nro, fecha: g("frFecha").value, vence: g("frVence").value,
       moneda: g("frMoneda").value, monto: aNum(g("frTotal").value) || 0, neto: aNum(g("frNeto").value) || 0, iva: aNum(g("frIva").value) || 0,
       dtoPago: aNum(g("frDto").value) || 0, cuitEmisor: fac.cuitEmisor || "", cuitCliente: fac.cuitCliente || "",
       adjunto: { tipo: arch.tipo, nombre: arch.nombre, datos: arch.base64 }, lectura: { filas, factura: fac } });
-    if(r.error){ b.disabled = false; b.textContent = "Guardar la factura"; toast("No se guardó: " + r.error); return; }
-    const elegidos = [...fondo.querySelectorAll("[data-fr-pago]:checked")].map(x => pagos.find(y => y.id === x.dataset.frPago)).filter(Boolean);
+    if(r.error){ b.disabled = false; verClase(); toast("No se guardó: " + r.error); return; }
+    const elegidos = c ? [] : [...fondo.querySelectorAll("[data-fr-pago]:checked")].map(x => pagos.find(y => y.id === x.dataset.frPago)).filter(Boolean);
     let unidos = 0, mal = "";
-    if(dePago){ const u = await dePago.unir(r.factura.nro); if(u.error) mal = u.error; else unidos = 1; }
+    if(dePago){ const u = await dePago.unir(r.factura.nro, r.factura); if(u.error) mal = u.error; else unidos = 1; }
     for(const x of elegidos){
       const u = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: x.id, version: x.version, facturas: [r.factura.nro] });
       if(u.error) mal = u.error; else unidos++;
     }
     cerrar();
-    toast((r.yaEstaba ? "Esa factura ya estaba: le guardé el archivo y los datos revisados." : "Factura guardada con su archivo.") +
+    if(c) toast((r.yaEstaba ? "Esa nota ya estaba: le guardé el archivo y los datos revisados." : "Nota guardada con su archivo.") + (mal ? " " + mal : !dePago ? " Para usarla, elegila en el pago: en la agenda, «NC / ND»." : ""));
+    else toast((r.yaEstaba ? "Esa factura ya estaba: le guardé el archivo y los datos revisados." : "Factura guardada con su archivo.") +
       (unidos ? dePago ? " Unida a este pago." : " Unida a " + (unidos === 1 ? "1 pago" : unidos + " pagos") + "." : "") + (mal ? (dePago ? " Pero no se unió al pago: " : " Un pago no se unió: ") + mal : ""));
     if(FP.prv === p || (dePago && FP.prv && clavePrv(FP.prv.razonSocial) === clavePrv(p.razonSocial))) pintarFactsPrv(FP.prv);
     if((unidos || dePago) && PG.d) pintarPagos();
-    if(dePago && unidos) dePago.volver();
+    if(dePago && (unidos || c)) dePago.volver();
   });
 }
 async function cargarFactPrv(){
   const p = FP.prv; if(!p) return;
-  const nro = prvG("fpNro").value.trim();
-  if(!nro){ toast("Poné el número de la factura."); prvG("fpNro").focus(); return; }
+  const nro = prvG("fpNro").value.trim(), clase = prvG("fpClase").value;
+  if(!nro){ toast("Poné el número de la " + (clase ? "nota." : "factura.")); prvG("fpNro").focus(); return; }
+  if(clase && !(aNum(prvG("fpMonto").value) > 0)){ toast("Poné el total de la nota."); prvG("fpMonto").focus(); return; }
   const b = prvG("fpCargar"); b.disabled = true; b.textContent = "Cargando…";
-  const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"cargar", proveedor: p.razonSocial, proveedorId: p.id || null,
+  const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"cargar", clase, sucursal: clase ? sucDeTrabajo() : "", proveedor: p.razonSocial, proveedorId: p.id || null,
     tipo: prvG("fpTipo").value, nro, fecha: prvG("fpFecha").value, vence: prvG("fpVence").value, moneda: prvG("fpMoneda").value,
     monto: aNum(prvG("fpMonto").value) || 0, dtoPago: aNum(prvG("fpDto").value) || 0 });
-  if(r.error){ b.disabled = false; b.textContent = "Cargar la factura"; toast("No se cargó: " + r.error); return; }
-  toast(r.yaEstaba ? "Esa factura ya estaba cargada: le completé lo que faltaba." : "Factura cargada: ya se puede elegir al agendar el pago.");
+  if(r.error){ b.disabled = false; b.textContent = "Cargar"; toast("No se cargó: " + r.error); return; }
+  if(PG.d) pintarPagos();
+  toast(clase ? (r.yaEstaba ? "Esa nota ya estaba cargada." : "Nota cargada, a nombre de " + nomSuc(sucDeTrabajo()) + ". Para usarla, elegila en el pago: en la agenda, «NC / ND».") : r.yaEstaba ? "Esa factura ya estaba cargada: le completé lo que faltaba." : "Factura cargada: ya se puede elegir al agendar el pago.");
   pintarFactsPrv(p);
 }
 prvG("pfFacturas").addEventListener("click", async e => {
@@ -19445,14 +19562,20 @@ prvG("pfFacturas").addEventListener("click", async e => {
   const bi = e.target.closest("[data-fp-ingresar]");
   if(bi){ const f = FP.lista.find(x => x.id === bi.dataset.fpIngresar); if(f) ingresarMercaderia(f); return; }
   const b = e.target.closest("[data-fp-borrar]"); if(!b) return;
-  const f = FP.lista.find(x => x.id === b.dataset.fpBorrar); if(!f) return;
-  if(!(await preguntar("Sacar la factura", "¿Saco la " + conceptoFact(f) + " de " + (FP.prv ? FP.prv.razonSocial : "este proveedor") + "?\\n\\nLos pagos que ya agendaste con ella quedan como están." + (f.archivo ? " El archivo de la factura también se borra." : ""), "Sacarla"))) return;
+  const f = FP.lista.concat(FP.notas).find(x => x.id === b.dataset.fpBorrar); if(!f) return;
+  if(!(await preguntar(f.clase ? "Sacar la nota" : "Sacar la factura", "¿Saco la " + conceptoFact(f) + " de " + (FP.prv ? FP.prv.razonSocial : "este proveedor") + "?\\n\\n" + (f.clase ? "No está puesta en ningún pago." : "Los pagos que ya agendaste con ella quedan como están.") + (f.archivo ? " El archivo también se borra." : ""), "Sacarla"))) return;
   const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"borrar", id: f.id });
   if(r.error){ toast("No se sacó: " + r.error); return; }
-  toast("Factura sacada.");
+  toast(f.clase ? "Nota sacada." : "Factura sacada.");
   pintarFactsPrv(FP.prv);
 });
 prvG("pfFacturas").addEventListener("change", e => {
+  if(e.target.id === "fpClase"){
+    // Una nota de crédito no vence, y ninguna lleva descuento propio.
+    const c = e.target.value; prvG("fpVence").disabled = c === "NC"; prvG("fpDto").disabled = !!c;
+    for(const id of ["fpVence", "fpDto"]) if(prvG(id).disabled) prvG(id).value = "";
+    return;
+  }
   if(e.target.id !== "fpArch") return;
   const f = e.target.files && e.target.files[0];
   e.target.value = "";
@@ -26526,6 +26649,12 @@ function pgMostrar(id){
   setTimeout(() => fila.classList.remove("pg-recien"), 4000);
 }
 /* [pgver:fin] */
+/** V.0.12.203: lo que tiene a favor sin restar el proveedor de ese pago (0 = nada). */
+function pgNotaLibre(p){
+  if(p.tipo !== "pago-proveedor" || p.semana) return 0;
+  return (((PG.d && PG.d.notasLibres) || {})[claveNotas(p.proveedor)] || []).filter(n => (!n.sucursal || n.sucursal === p.sucursal) && n.moneda === p.moneda)
+    .reduce((s, n) => s + Math.round(n.monto * 100), 0) / 100;
+}
 function pintarListaPg(){
   const tb = document.getElementById("tbPg"), cnt = document.getElementById("pgCount"), tiles = document.getElementById("pgTiles");
   if(!tb) return;
@@ -26589,6 +26718,15 @@ function pintarListaPg(){
         " Tocá <b>Nuevo pago</b> para agendar uno.") + '</td></tr>';
   }
   const cuentaN = id => { const c = (PG.d.cuentas || []).find(x => x.id === id); return c ? c.nombre : ""; };
+  // V.0.12.203: la nota de crédito sin restar se avisa en el primer pago
+  // pendiente del proveedor; la que se agendó como un pago, en ella misma.
+  const avisoNota = {}, yaDicho = new Set();
+  todos.filter(p => p.estado === "pendiente" && p.tipo === "pago-proveedor" && !p.semana).sort((a, b) => a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0).forEach(p => {
+    if(soloNotaTxt(p.concepto) && !(p.cuotas > 1) && !(p.notas || []).length){ avisoNota[p.id] = '<button class="pg-ojo" type="button" data-pg-pasar="' + atrib(p.id) + '">Es una nota de crédito y está sumando: arreglar</button>'; return; }
+    const k = claveNotas(p.proveedor) + "|" + p.moneda, libre = pgNotaLibre(p); if(!libre || yaDicho.has(k)) return;
+    yaDicho.add(k);
+    avisoNota[p.id] = '<button class="pg-ojo" type="button" data-pg-nota="' + atrib(p.id) + '">Hay nota de crédito sin restar: ' + pgPl(p, libre) + '</button>';
+  });
   const fila = p => {
     const s = pgSituacion(p, hoy), id = atrib(p.id), sec = pgSecDe(p);
     // V.0.12.153: los sueldos de un mismo día van en un renglón. V.0.12.177:
@@ -26607,10 +26745,12 @@ function pintarListaPg(){
         (p.estado === "pagado" && pgPuedeDeshacer(p, hoy) ? '<button class="b3" type="button" data-pg-desh="' + id + '" title="Vuelve a pendiente y anula el movimiento en la cuenta">Deshacer</button>' : '');
     // V.0.12.74: las facturas del proveedor que paga (también el eCheq que se pagó antes de que llegue la factura).
     const factBt = p.tipo === "pago-proveedor" && (p.estado === "pendiente" || p.estado === "pagado")
-      ? ' <button class="b3" type="button" data-pg-fact="' + id + '" title="Las facturas del proveedor que paga">Facturas</button>' : '';
+      ? ' <button class="b3" type="button" data-pg-fact="' + id + '" title="Las facturas del proveedor que paga">Facturas</button>' +
+        (p.semana ? '' : ' <button class="b3" type="button" data-pg-nota="' + id + '" title="Notas de crédito (restan) y de débito (suman) del proveedor">NC / ND</button>') : '';
+    const notas = (p.notas || []).filter(n => n.monto > 0), cubierto = p.estado === "pagado" && p.montoPagado === 0 && notas.length > 0;
     const factExtra = (p.facturas || []).filter(n => String(p.concepto || "").indexOf(n) < 0);
     const pagoDistinto = p.estado === "pagado" && p.montoPagado != null && Math.round(p.montoPagado * 100) !== Math.round(p.monto * 100);
-    const det = p.sueldos ? (p.sueldoModo === "mensual" ? "Sueldo por mes" : "Sueldo por semana") + (p.sueldos > 1 ? " · " + p.sueldos + " personas" : "") : p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : p.moneda === "USD" && !p.pesos ? " · en dólares" : " · sin anotar en una cuenta")
+    const det = p.sueldos ? (p.sueldoModo === "mensual" ? "Sueldo por mes" : "Sueldo por semana") + (p.sueldos > 1 ? " · " + p.sueldos + " personas" : "") : cubierto ? "Cubierto con nota de crédito · lo guardó " + txt(p.pagadoPor || "") : p.estado === "pagado" ? "Pagó " + txt(p.pagadoPor || "") + (p.cuentaId ? " · de " + txt(cuentaN(p.cuentaId) || "una cuenta") : p.moneda === "USD" && !p.pesos ? " · en dólares" : " · sin anotar en una cuenta")
       : p.estado === "anulado" ? "Eliminó " + txt(p.anuladoPor || "") + (p.motivo ? ": " + txt(p.motivo) : "")
       : p.nota ? txt(p.nota) : "Lo agendó " + txt(p.creadoPor);
     return '<tr data-sec="' + sec + '" class="pg-sec-f' + (p.estado === "pendiente" && (s === "vencido" || s === "hoy") ? ' pg-' + s : p.estado === "pagado" && sec === "sueldos" ? ' pg-ya-f' : '') + '">' +
@@ -26619,10 +26759,13 @@ function pintarListaPg(){
       '<td>' + txt(p.concepto || "—") + (p.semana ? ' <span class="pill p-n" title="' + atrib(pgPl(p, p.semana.total)) + ' por mes, repartidos por semana">semana ' + p.cuota + '/' + p.cuotas + '</span>' :
           p.cuotas > 1 ? ' <span class="pill p-n">cuota ' + p.cuota + '/' + p.cuotas + '</span>' : '') +
         (p.repetir && p.estado === "pendiente" ? ' <span class="pill p-n" title="' + (p.semana ? 'Al pagar el último del mes se agendan solos los del mes que viene' : 'Al pagarlo se agenda solo el del mes que viene') + '">todos los meses</span>' : '') +
-        (factExtra.length ? '<small class="fp-sub">' + txt(factExtra.map(n => "Fact. " + n).join(" · ")) + '</small>' : '') + '</td>' +
+        (factExtra.length ? '<small class="fp-sub">' + txt(factExtra.map(n => "Fact. " + n).join(" · ")) + '</small>' : '') +
+        notas.map(n => '<small class="fp-sub pg-nt ' + (n.clase === "ND" ? "nd" : "nc") + '">' + txt((n.clase === "ND" ? "más " : "menos ") + conceptoFact(n).replace("Nota", "nota")) + ' · ' + pgPl(p, n.monto) + '</small>').join("") +
+        (avisoNota[p.id] || '') + '</td>' +
       '<td>' + txt(sucDe(p.sucursal).n) + '</td>' +
       '<td>' + txt(PG_FORMAS[p.forma] || "—") + (p.nroCheque ? '<small class="fp-sub">N° ' + txt(p.nroCheque) + '</small>' : '') + '</td>' +
       '<td class="r">' + pgPl(p, montoDe(p)) + (pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + pgPl(p) + '</small>' : '') +
+        (notas.length ? '<small style="display:block;color:var(--ink-3)" title="Lo que valía sin las notas">eran ' + pgPl(p, pgSinNotas(p.monto, p.notas)) + '</small>' : '') +
         (p.estado === "pagado" && p.pesos ? '<small style="display:block;color:var(--ink-3)" title="A ' + fmt2(p.pesos / montoDe(p)) + ' cada dólar">fueron ' + fmt2(p.pesos) + '</small>' : '') + '</td>' +
       '<td>' + pgSitTxt(p, hoy) + '</td>' +
       '<td class="pg-acc">' + acc + factBt + '</td></tr>';
@@ -26663,6 +26806,8 @@ function pintarListaPg(){
 const PG_QUE = { "pago-proveedor":"Proveedor", gasto:"Gasto", personal:"Personal" };
 const pgCuentaN = id => { const c = ((PG.d && PG.d.cuentas) || []).find(x => x.id === id); return c ? c.nombre : ""; };
 const pgVerTxt = () => (PG.ver === "pagados" ? "Lo pagado (120 días)" : PG.ver === "anulados" ? "Lo eliminado (120 días)" : "Lo que hay que pagar" + (PG.sit ? ": " + PG_SIT[PG.sit].toLowerCase() : "")) + (pgColsTxt() ? " · " + pgColsTxt() : "");
+/** V.0.12.203: "menos nota de crédito A 0001-00000055 $ 200,00". Es para leer: al subir el Excel no se mira. */
+const pgNotasPlano = p => (p.notas || []).filter(n => n.monto > 0).map(n => (n.clase === "ND" ? "más " : "menos ") + conceptoFact(n).replace("Nota", "nota") + " " + pgPl(p, n.monto)).join(", ");
 function pgNadaQueBajar(){
   if(PG.grupos && PG.grupos.length) return false;
   toast("No hay pagos para exportar con ese filtro."); return true;
@@ -26671,14 +26816,14 @@ document.getElementById("pgXlsx").addEventListener("click", () => {
   if(pgNadaQueBajar()) return;
   const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
   const cols = [{ t:"Vence", w:12, fecha:true }, { t:"2º vencimiento", w:15, fecha:true }, { t:"A quién", w:32 }, { t:"Concepto", w:34 }, { t:"Monto", w:15, plata:true }, { t:"Moneda", w:10 }, { t:"Qué es", w:12 }, { t:"Rubro", w:18 },
-    { t:"Paga", w:18 }, { t:"Forma", w:15 }, { t:"N° de cheque", w:18 }, { t:"Se repite", w:10 }, { t:"Avisar (días antes)", w:18 }, { t:"Nota", w:34 }, { t:"Cuota", w:8 }, { t:"Situación", w:20 }]
+    { t:"Paga", w:18 }, { t:"Forma", w:15 }, { t:"N° de cheque", w:18 }, { t:"Se repite", w:10 }, { t:"Avisar (días antes)", w:18 }, { t:"Nota", w:34 }, { t:"Cuota", w:8 }, { t:"Situación", w:20 }, { t:"Notas créd. y déb.", w:34 }]
     .concat(pag ? [{ t:"Monto pagado", w:15, plata:true }, { t:"Pesos que salieron", w:18, plata:true }, { t:"Lo pagó", w:14 }, { t:"Salió de", w:22 }] : [], [{ t:"Código (no tocar)", w:32, oculta:true }]);
   // V.0.12.153: los sueldos no van en el que se corrige y se vuelve a subir (se cambian en Sueldos).
   const todos = PG.grupos.flatMap(g => g.l), van = pag ? todos : todos.filter(p => !p.sueldos);
   if(!van.length){ toast("Acá solo hay sueldos: se cambian en Sueldos. Para bajarlos está el Calendario o el PDF."); return; }
   if(van.length < todos.length) toast("Este Excel va sin los sueldos: se cambian en Sueldos. En el Calendario y el PDF sí están.");
   const filas = van.map(p => [serieXlsx(p.vence), p.vence2 ? serieXlsx(p.vence2) : "", p.proveedor, p.concepto || "", p.monto, p.moneda === "USD" ? "dólares" : "pesos", PG_QUE[p.tipo || "pago-proveedor"], p.rubro || "",
-    sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", p.nroCheque || "", p.repetir ? "sí" : "", p.avisar, p.nota || "", p.cuotas > 1 ? p.cuota + " de " + p.cuotas : "", pgSitPlano(p, hoy)]
+    sucDe(p.sucursal).n, p.forma ? PG_FORMAS[p.forma] : "", p.nroCheque || "", p.repetir ? "sí" : "", p.avisar, p.nota || "", p.cuotas > 1 ? p.cuota + " de " + p.cuotas : "", pgSitPlano(p, hoy), pgNotasPlano(p)]
     .concat(pag ? [p.montoPagado == null ? "" : p.montoPagado, p.moneda === "USD" ? p.pesos || "" : p.cuentaId ? p.montoPagado : "", p.pagadoPor || "", pgCuentaN(p.cuentaId)] : [], [p.id + "." + p.version]));
   bajarXlsx("Agenda-de-pagos-Conesa-" + hoyArchivo() + ".xlsx", "Agenda de pagos", cols, filas, 3);
 });
@@ -26687,7 +26832,7 @@ document.getElementById("pgPdf").addEventListener("click", () => {
   const hoy = PG.d.hoy || pgHoy(), pag = PG.ver === "pagados";
   const cols = [{ t:"Vence" }, { t:"A quién" }, { t:"Concepto" }, { t:"Paga" }, { t:"Forma" }, { t:"Monto", plata:true }, { t:"Situación" }, { t: pag ? "Salió de" : "Nota" }];
   const filas = PG.grupos.flatMap(g => [{ g:g.n, t:g.cuantos }].concat(g.l.map(p => [pgVenceTxt(p), p.proveedor,
-    (p.concepto || "") + (p.cuotas > 1 ? " (cuota " + p.cuota + " de " + p.cuotas + ")" : "") + (p.repetir && p.estado === "pendiente" ? " · todos los meses" : ""),
+    (p.concepto || "") + (p.cuotas > 1 ? " (cuota " + p.cuota + " de " + p.cuotas + ")" : "") + (p.repetir && p.estado === "pendiente" ? " · todos los meses" : "") + (pgNotasPlano(p) ? " · " + pgNotasPlano(p) : ""),
     sucDe(p.sucursal).n, pgFormaTxt(p), pgPl(p, pag && p.montoPagado != null ? p.montoPagado : p.monto), pgSitPlano(p, hoy), pag ? pgCuentaN(p.cuentaId) : p.nota || ""])));
   const suma = k => PG.grupos.reduce((a, g) => a + Math.round(g[k] * 100), 0) / 100;
   filas.push({ g:"Total", t:pgTot(suma("tot"), suma("usd")) });
@@ -27270,6 +27415,10 @@ async function abrirFormPg(p, tipo){
       '<div class="campo"><label for="pgfAvisar">Avisar</label><select id="pgfAvisar">' + pgAvisarOps(p ? p.avisar : pgAvisarGen()) + '</select></div>' +
       '<div class="campo"><label for="pgfNota">Nota</label><input id="pgfNota" type="text" maxlength="300" autocomplete="off" placeholder="opcional"></div>' +
     '</div>' +
+    // V.0.12.203 (Damián: "que se pueda agendar un pago de una factura y haya
+    // una nota de crédito y de débito"): al agendar. Después, con «NC / ND».
+    (nuevo ? '<div class="pgf-nt" id="pgfNt"><button class="b2" type="button" id="pgfNtBt" aria-expanded="false">+ Nota de crédito o débito</button><span class="por" id="pgfNtAy"></span><div id="pgfNtC" hidden></div></div>'
+      : (p.notas || []).length ? '<p class="por pgf-nt">' + txt("Este pago ya va con " + p.notas.map(n => (n.clase === "ND" ? "más " : "menos ") + conceptoFact(n).replace("Nota", "nota")).join(", ")) + '. Para cambiar el monto, la moneda, el proveedor o quién paga, sacalas primero con «NC / ND».</p>' : '') +
     '<div class="pg-cuotas" id="pgfVer"></div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-pgf-no>Cancelar</button>' +
       '<button class="b1" type="button" id="pgfOk">' + (nuevo ? "Agendar" : "Guardar") + '</button></div></div>';
@@ -27294,6 +27443,7 @@ async function abrirFormPg(p, tipo){
   });
   // V.0.11.285: las facturas del proveedor elegido, para el concepto.
   const FX = { prv: "", lista: [] };
+  let NT = null;   // V.0.12.203: sus notas de crédito y débito (al agendar)
   const enUsd = () => $("pgfMoneda").value === "USD", mon = n => pgMon(n, enUsd());
   // V.0.12.162: por semana, el monto es el total del mes y la fecha, la del
   // primer pago. Uno que ya va por semana se cambia solo, o con los que siguen.
@@ -27325,10 +27475,12 @@ async function abrirFormPg(p, tipo){
     const nom = $("pgfTipo").value === "pago-proveedor" ? $("pgfPrv").value.replace(/\\s+/g, " ").trim() : "";
     if(nom === FX.prv) return;
     FX.prv = nom; FX.lista = [];
+    if(NT) NT.poner([], "");
     const ay = $("pgfFactAyuda"); if(ay) ay.textContent = "";
     if(!nom) return;
-    let l = []; try{ l = await traerFactsPrv(nom); }catch(e){ return; }
+    let l = [], d = null; try{ d = await traerFactsPrvTodo(nom); l = d.facturas; }catch(e){ return; }
     if(FX.prv !== nom) return;
+    if(NT) NT.poner(d.notas, nom);
     FX.lista = l.slice().sort((a, b) => (a.agenda ? 1 : 0) - (b.agenda ? 1 : 0));
     const sin = FX.lista.filter(f => !f.agenda).length;
     if(ay) ay.textContent = FX.lista.length ? "· " + (sin === 1 ? "1 factura sin agendar" : sin + " facturas sin agendar") + ": tocá acá para elegir" : "";
@@ -27493,7 +27645,30 @@ async function abrirFormPg(p, tipo){
       faltan.map((x, i) => "cuota " + x.cuota + ", " + pgDia(f[i]) + ", " + (otra ? mon(m) : pgPl(x))).join(" · ") +
       ". Quedan con el mismo rubro, a quién y quién paga que esta; lo demás cambia solo si lo cambiás acá.";
   };
+  // V.0.12.203: las notas del proveedor elegido, con la cuenta. Se abre sola si tiene una de crédito sin restar.
+  const ntVer = abrir => {
+    $("pgfNtC").hidden = !abrir; $("pgfNtBt").setAttribute("aria-expanded", String(abrir));
+    $("pgfNtBt").textContent = abrir ? "Nota de crédito o débito" : "+ Nota de crédito o débito";
+  };
+  let ntClave = "";
+  if(nuevo){
+    NT = cajaNotasPg($("pgfNtC"), {
+      prv: () => { const e = $("pgfPrv").value.replace(/\\s+/g, " ").trim(); return !e ? null : prvs.find(x => clavePrv(x.razonSocial) === clavePrv(e)) || { id: null, razonSocial: e }; },
+      suc: () => $("pgfSuc").value, usd: enUsd, base: () => conDto(aNum($("pgfMonto").value) || 0, dtoDe()), dto: dtoDe,
+      cambia: () => verCuotas(),
+      llegaron: libre => { $("pgfNtAy").textContent = libre ? "Tiene una nota de crédito sin restar: tildala si va en este pago." : ""; if(libre) ntVer(true); }
+    });
+    $("pgfNtBt").addEventListener("click", () => ntVer($("pgfNtC").hidden));
+  }
+  const conNotas = () => !!NT && $("pgfTipo").value === "pago-proveedor" && NT.elegidas().length > 0;
   const ver = () => {
+    if(NT){
+      const k = [$("pgfSuc").value, enUsd(), dtoDe(), $("pgfTipo").value].join("|");
+      $("pgfNt").hidden = $("pgfTipo").value !== "pago-proveedor";
+      if(k !== ntClave){ ntClave = k; NT.pintar(); } else NT.pintarCuenta();   // avisa con cambia(): sigue en verCuotas
+    } else verCuotas();
+  };
+  const verCuotas = () => {
     verNros();
     verMoneda();
     if(!nuevo){
@@ -27503,10 +27678,11 @@ async function abrirFormPg(p, tipo){
       return;
     }
     const n = Math.max(1, Math.floor(+$("pgfCuotas").value || 1)), cada = Math.max(1, Math.floor(+$("pgfCada").value || 30));
-    const m0 = aNum($("pgfMonto").value) || 0, dto = dtoDe(), m = conDto(m0, dto), v = $("pgfVence").value;
+    const m0 = aNum($("pgfMonto").value) || 0, dto = dtoDe(), mDto = conDto(m0, dto), m = conNotas() ? NT.cuenta().monto : mDto, v = $("pgfVence").value;
     $("pgfCada").closest(".campo").style.opacity = n > 1 ? "" : ".45";
     const partes = [];
-    if(dto && m0 > 0) partes.push("Con " + pTxt(dto) + " % por pago en término se paga " + mon(m) + " (te ahorrás " + mon(Math.round((m0 - m) * 100) / 100) + "): eso queda agendado.");
+    if(dto && m0 > 0) partes.push("Con " + pTxt(dto) + " % por pago en término " + (m === mDto ? "se paga " : "son ") + mon(mDto) + " (te ahorrás " + mon(Math.round((m0 - mDto) * 100) / 100) + ")" + (m === mDto ? ": eso queda agendado." : "."));
+    if(m !== mDto) partes.push(m > 0 ? "Con las notas quedan " + mon(m) + " para pagar: eso queda agendado." : "La nota de crédito cubre todo: queda pagado, sin sacar plata.");
     if(porSem()) partes.push(semTxt(m));
     else if(n >= 2 && m > 0 && v){
       const tot = Math.round(m * 100), base = Math.floor(tot / n);
@@ -27538,6 +27714,17 @@ async function abrirFormPg(p, tipo){
     if(!cuerpo.proveedor){ toast(cuerpo.tipo === "pago-proveedor" ? "Decí a qué proveedor hay que pagarle." : "Decí a quién hay que pagarle."); $("pgfPrv").focus(); return; }
     if(!(cuerpo.monto > 0)){ toast("Poné el monto."); $("pgfMonto").focus(); return; }
     if(!cuerpo.vence){ toast("Poné la fecha en que vence."); $("pgfVence").focus(); return; }
+    // V.0.12.203: una nota de crédito sola no es un pago: sumaría.
+    if(nuevo && esPrv && soloNotaTxt(cuerpo.concepto)){
+      ntVer(true); $("pgfNt").scrollIntoView({ block:"center" });
+      toast("Eso es una nota de crédito: agendada como un pago, suma. Agendá la factura y cargá la nota acá, así resta."); return;
+    }
+    if(nuevo && esPrv && NT.escrita()){
+      const b = $("pgfOk"); b.disabled = true;
+      const va = await NT.cargar(); b.disabled = false;
+      if(!va){ ntVer(true); return; }
+    }
+    if(nuevo && conNotas()) cuerpo.notas = NT.elegidas();
     if(nuevo){ cuerpo.accion = "cargar"; cuerpo.idLocal = idLocal; cuerpo.cuotas = +$("pgfCuotas").value || 1; cuerpo.cada = +$("pgfCada").value || 30;
       cuerpo.nrosCheque = Array.from({ length: cuotasDe() }, (_, i) => NRO[i] || ""); }
     else { cuerpo.accion = "cambiar"; cuerpo.id = p.id; cuerpo.version = p.version;
@@ -27545,7 +27732,7 @@ async function abrirFormPg(p, tipo){
     // V.0.11.285: el número de factura escrito como venga ("2-777") va como
     // en las facturas ("0002-00000777"), así se reconoce después.
     const nroEsc = nuevo ? nroFactTxt(cuerpo.concepto) : "";
-    if(nroEsc) cuerpo.concepto = String(cuerpo.concepto).replace(/(\\d{1,5})\\s*-\\s*(\\d{1,8})(?!\\d)/, nroEsc);
+    if(nroEsc) cuerpo.concepto = String(cuerpo.concepto).replace(/(\\d{1,5})\\s*-\\s*(\\d{1,8})(?!\\d)/g, (t, a, b) => nroPad(a, b) === nroEsc ? nroEsc : t);
     // V.0.11.285: con descuento por pago en término.
     const total = cuerpo.monto, dto = cuerpo.tipo === "pago-proveedor" ? dtoDe() : 0;
     if(nuevo && dto && total > 0){
@@ -27574,15 +27761,17 @@ async function abrirFormPg(p, tipo){
       cuerpo.siguen && faltan.length ? (r.otros ? "Listo: cambiaron " + (r.otros + 1) + " cuotas." : "Pago cambiado.") :
       cuerpo.siguen ? "Listo: ya no se paga por semana." : nuevo ? (r.pagos.length > 1 ? "Agendadas " + r.pagos.length + " cuotas: la primera vence el " + pgDia(r.pagos[0].vence) + "." :
       (cuerpo.tipo === "pago-proveedor" ? "Pago agendado" : "Gasto agendado") + ": vence el " + pgDia(r.pagos[0].vence) + (cuerpo.repetir ? " y se repite todos los meses" : "") + ".") : "Pago cambiado.") + (factNueva ? " La factura quedó cargada en el proveedor." : "") +
+      (cuerpo.notas ? r.pagos[0].monto > 0 ? " Con las notas quedan " + pgPl(r.pagos[0], r.pagos.reduce((s, x) => s + Math.round(x.monto * 100), 0) / 100) + " para pagar." : " La nota de crédito cubre todo: quedó en «Lo pagado», sin sacar plata." : "") +
       (cuerpo.sucursal !== sucDeTrabajo() ? " Está en la agenda de " + sucDe(cuerpo.sucursal).n + ": para verlo, cambiá la sucursal de arriba." : "") +
       (cuerpo.tipo !== "pago-proveedor" && !pgEnCuentas() ? " Los gastos se ven en Gerencia → Cuentas y gastos." : ""));
     await pintarPagos();
-    if(nuevo && cuerpo.sucursal === sucDeTrabajo() && r.pagos[0].id) pgMostrar(r.pagos[0].id);
+    if(nuevo && cuerpo.sucursal === sucDeTrabajo() && r.pagos[0].id && r.pagos[0].estado === "pendiente") pgMostrar(r.pagos[0].id);
   });
   verMoneda();
   pintarTipo();
   pintarRep();
   ver();
+  if(p && (p.notas || []).length) for(const id of ["pgfTipo", "pgfPrv", "pgfSuc", "pgfMoneda", "pgfMonto"]) $(id).disabled = true;
   setTimeout(() => $(p ? "pgfVence" : "pgfPrv").focus(), 30);
 }
 
@@ -27617,7 +27806,10 @@ function abrirPagarPg(p){
   fondo.className = "envio"; fondo.id = "pgPagar";
   fondo.innerHTML = '<div class="envio-caja" style="width:min(580px,100%)" role="dialog" aria-label="Marcar pagado">' +
     '<div class="envio-h"><h3>Marcar pagado</h3><button class="x" type="button" data-pgp-no aria-label="cerrar">×</button></div>' +
-    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>' + txt(sucDe(p.sucursal).n) + ' · agendado ' + pgPl(p) + ' · vence el ' + pgVenceTxt(p) + (p.nroCheque ? ' · ' + txt(pgFormaTxt(p)) : '') + '</p>' +
+    '<p class="envio-n"><b>' + pgQue(p) + '</b><br>' + txt(sucDe(p.sucursal).n) + ' · agendado ' + pgPl(p) + ' · vence el ' + pgVenceTxt(p) + (p.nroCheque ? ' · ' + txt(pgFormaTxt(p)) : '') +
+      // V.0.12.203: el monto ya viene con las notas; si queda una sin restar, avisa antes de pagar.
+      (p.notas || []).filter(n => n.monto > 0).map(n => '<br><span class="pg-nt ' + (n.clase === "ND" ? "nd" : "nc") + '">' + txt((n.clase === "ND" ? "Ya sumada la " : "Ya restada la ") + conceptoFact(n).replace("Nota", "nota")) + ' (' + pgPl(p, n.monto) + ')</span>').join("") +
+      (pgNotaLibre(p) ? '<button class="pg-ojo" type="button" id="pgpNota">Hay nota de crédito sin restar: ' + pgPl(p, pgNotaLibre(p)) + '. Tocá acá para restarla antes de pagar.</button>' : '') + '</p>' +
     // V.0.12.65 (Damián: "sí, mejoralo"): el comprobante, como en Anotar
     // movimiento. La IA lo lee y completa monto, día, detalle y cuenta (en
     // amarillo). Se guarda con el movimiento de la cuenta.
@@ -27679,6 +27871,7 @@ function abrirPagarPg(p){
   document.body.appendChild(fondo);
   const $ = id => fondo.querySelector("#" + id);
   $("pgpMonto").value = plata2(p.monto); $("pgpDia").value = hoy;
+  if($("pgpNota")) $("pgpNota").addEventListener("click", () => { fondo.remove(); abrirNotasPg(p); });
   // V.0.12.154: el número cargado en la agenda va al movimiento de la cuenta.
   const detNro = p.nroCheque ? pgFormaTxt(p) : "";
   $("pgpDet").value = detNro;
@@ -28014,6 +28207,178 @@ function dtoDeNotaPg(nota){
   return m ? m[1] : "";
 }
 /* [factpago:fin] */
+/** V.0.12.203 (Damián: "que se pueda agendar un pago de una factura y haya una
+    nota de crédito y de débito"): las notas del proveedor que van en un pago,
+    con la cuenta a la vista. La usan «NC / ND» (un pago ya agendado) y la ventana
+    de agendar. De "o" salen, cada vez que hacen falta: prv(), suc(), usd(),
+    base() (lo que vale sin notas, ya con el descuento), dto() y pago (null si
+    todavía no está agendado); cambia() avisa que la cuenta es otra. */
+function cajaNotasPg(caja, o){
+  const p = o.pago || null, tenia = (p && p.notas) || [], hecho = !!p && p.estado === "pagado" && p.montoPagado !== 0;
+  const N = { l: [], prv: "", van: new Set(tenia.filter(n => n.monto > 0).map(n => n.id)), conDto: !tenia.length || tenia.some(n => n.dto > 0), vuelta: 0 };
+  const cel = (et, id, ctl, cls) => '<label' + (cls ? ' class="' + cls + '"' : '') + '>' + et + ctl.replace(/^<(input|select)/, '<$1 id="' + id + '"') + '</label>';
+  caja.classList.add("nt-caja");
+  caja.innerHTML = '<div data-nt="lista"></div><div data-nt="cuenta"></div>' +
+    '<div class="nt-nueva"><b>Cargar una nota del proveedor</b><div class="nt-form">' +
+      cel("Qué es", "ntClase", '<select><option value="NC">Nota de crédito (resta)</option><option value="ND">Nota de débito (suma)</option></select>', "g") +
+      cel("Tipo", "ntTipo", '<select>' + ["A","B","C","M","E","X",""].map(t => '<option value="' + t + '">' + (t || "—") + '</option>').join("") + '</select>') +
+      cel("Número", "ntNro", '<input type="text" maxlength="20" autocomplete="off" placeholder="0001-00001234">') +
+      cel("Fecha", "ntFecha", '<input type="date">') +
+      cel("Total de la nota", "ntMonto", '<input type="text" inputmode="decimal" autocomplete="off" placeholder="0,00">') +
+    '</div><div class="nt-acc"><button class="b2" type="button" id="ntCargar">Cargar la nota</button>' +
+      '<button class="b2" type="button" id="ntSubir">📎 Subir el PDF o la foto</button><input id="ntArch" type="file" accept="application/pdf,image/*" hidden></div></div>';
+  const g = id => caja.querySelector("#" + id), parte = k => caja.querySelector('[data-nt="' + k + '"]');
+  const usa = n => { const x = hecho ? null : tenia.find(y => y.id === n.id); return x ? x.usa : 0; };
+  const saldo = n => Math.round(((n.saldo || 0) + usa(n)) * 100) / 100;
+  const sirve = n => (!n.sucursal || n.sucursal === o.suc()) && (n.moneda === "USD") === !!o.usd() && saldo(n) > 0;
+  const dto = () => N.conDto ? o.dto() || 0 : 0;
+  const elegidas = () => N.l.filter(n => N.van.has(n.id) && sirve(n)).map(n => ({ id: n.id, clase: n.clase, tipo: n.tipo, nro: n.nro, dto: dto(), saldo: saldo(n) }));
+  const cuenta = () => pgConNotas(o.base() || 0, elegidas());
+  const mon = n => pgMon(n, o.usd()), signo = n => n.clase === "ND" ? "+ " : "− ", cl = n => n.clase === "ND" ? "nd" : "nc";
+  const pintar = () => {
+    // La que está en este pago o le queda algo. Las otras se nombran, para que no parezca que faltan.
+    const l = N.l.filter(sirve), no = N.l.filter(n => n.saldo > 0 && !sirve(n)), d = o.dto() || 0;
+    parte("lista").innerHTML = (l.length ? '<div class="fp-pagos">' + l.map(n =>
+        '<label><input type="checkbox" data-nt-id="' + atrib(n.id) + '"' + (N.van.has(n.id) && !hecho ? " checked" : "") + (hecho ? " disabled" : "") + '> <span><b class="' + cl(n) + '">' + txt(conceptoFact(n)) + '</b> ' +
+          txt([n.fecha ? pgDia(n.fecha) : "", signo(n) + mon(n.monto), saldo(n) < n.monto ? "quedan " + mon(saldo(n)) : ""].filter(Boolean).join(" · ")) +
+          (n.archivo ? ' <a class="link-chico" href="' + atrib(FPRV_URL + "?archivo=" + encodeURIComponent(n.id)) + '" target="_blank" rel="noopener" title="' + atrib(n.archivo) + '">📎 Ver</a>' : '') + '</span></label>').join("") + '</div>' +
+      (d && !hecho ? '<label class="nt-dto"><input type="checkbox" data-nt-dto' + (N.conDto ? " checked" : "") + '> <span>La nota también lleva el ' + pTxt(d) + ' % por pago en término, como la factura</span></label>' : '')
+      : '<p class="por" style="margin:0">' + (!o.prv() ? "Elegí primero el proveedor." : "Este proveedor no tiene notas de crédito o débito sin usar.") + '</p>') +
+      no.map(n => '<p class="por" style="margin:4px 0 0">' + txt("La " + conceptoFact(n).replace("Nota", "nota") + " no va acá: está " +
+        (n.sucursal && n.sucursal !== o.suc() ? "a nombre de " + nomSuc(n.sucursal) : n.moneda === "USD" ? "en dólares" : "en pesos") + ".") + '</p>').join("");
+    pintarCuenta();
+  };
+  const pintarCuenta = () => {
+    const c = cuenta(), base = o.base() || 0, r = (a, b, k) => '<div' + (k ? ' class="' + k + '"' : '') + '><span>' + a + '</span><span>' + b + '</span></div>', d = o.dto() || 0;
+    const con = n => n.dto ? ' (con ' + pTxt(n.dto) + ' %)' : '';
+    parte("cuenta").innerHTML = hecho || !c.notas.length || !(base > 0) ? "" : '<div class="nt-cuenta">' +
+      r((p ? "El pago" : "La factura") + (d && !p ? ' (con ' + pTxt(d) + ' %)' : ''), mon(base)) +
+      c.notas.map(n => r(txt(conceptoFact(n)) + con(n), signo(n) + mon(n.monto), cl(n))).join("") +
+      r("Se paga", mon(c.monto), "t") + '</div>' +
+      (c.sobra > 0 ? '<p class="por" style="margin:6px 0 0">De la nota de crédito quedan ' + mon(c.sobra) + ' a favor, para otro pago.</p>' : '') +
+      (!c.monto ? '<p class="por" style="margin:6px 0 0">La nota de crédito cubre todo: queda pagado, sin sacar plata de ninguna cuenta.</p>' : '');
+    if(o.cambia) o.cambia();
+  };
+  const traer = async () => {
+    const nom = (o.prv() || {}).razonSocial || "", v = ++N.vuelta;
+    if(!nom){ N.l = []; N.prv = ""; pintar(); return; }
+    let d; try{ d = await traerFactsPrvTodo(nom); }catch(e){ if(v === N.vuelta) toast("No pude traer las notas: " + (e.message || e)); return; }
+    if(v !== N.vuelta) return;
+    N.l = d.notas || []; N.prv = nom; pintar();
+  };
+  /** Las que ya trajo la ventana de agendar, al elegir el proveedor. */
+  const poner = (notas, nom) => {
+    N.vuelta++; N.l = notas || []; N.prv = nom; N.van = new Set(); pintar();
+    if(o.llegaron) o.llegaron(N.l.some(n => n.clase === "NC" && sirve(n)));
+  };
+  /** Suma la recién guardada (la que ya se usó en otro pago no se puede). */
+  const sumar = async f => {
+    if(!hecho) N.van.add(f.id);
+    await traer();
+    const n = N.l.find(x => x.id === f.id);
+    if(hecho){ toast("Nota cargada: queda para el próximo pago a este proveedor."); return true; }
+    if(n && sirve(n)) return true;
+    toast(n && !(saldo(n) > 0) ? "Esa nota ya estaba cargada y se usó en otro pago." : "La nota quedó cargada en el proveedor, pero no va en este pago.");
+    return false;
+  };
+  const escrita = () => !!(g("ntNro").value.trim() || g("ntMonto").value.trim());
+  const cargar = async () => {
+    const prv = o.prv(), nro = g("ntNro").value.trim(), monto = aNum(g("ntMonto").value) || 0, b = g("ntCargar");
+    if(!prv){ toast("Elegí primero el proveedor."); return false; }
+    if(!nro){ toast("Poné el número de la nota."); g("ntNro").focus(); return false; }
+    if(!(monto > 0)){ toast("Poné el total de la nota."); g("ntMonto").focus(); return false; }
+    b.disabled = true; b.textContent = "Cargando…";
+    const r = await pedirJson("POST", FPRV_URL, { yo: soyYo(), accion:"cargar", clase: g("ntClase").value, sucursal: o.suc(), proveedor: prv.razonSocial, proveedorId: prv.id || null,
+      tipo: g("ntTipo").value, nro, fecha: g("ntFecha").value, vence: "", moneda: o.usd() ? "USD" : "ARS", monto, dtoPago: 0 });
+    b.disabled = false; b.textContent = "Cargar la nota";
+    if(r.error){ toast("No se cargó: " + r.error); return false; }
+    for(const id of ["ntNro", "ntFecha", "ntMonto"]) g(id).value = "";
+    return sumar(r.factura);
+  };
+  caja.addEventListener("change", e => {
+    const t = e.target;
+    if(t.dataset.ntId){ if(t.checked) N.van.add(t.dataset.ntId); else N.van.delete(t.dataset.ntId); pintarCuenta(); return; }
+    if(t.dataset.ntDto != null){ N.conDto = t.checked; pintarCuenta(); return; }
+    if(t.id !== "ntArch") return;
+    const file = t.files && t.files[0]; t.value = "";
+    const prv = o.prv(); if(!file || !prv) return;
+    leerFactPrv(prv, file, "ntSubir", () => caja.isConnected, {
+      nota: true, pago: p || { sucursal: o.suc(), moneda: o.usd() ? "USD" : "ARS", estado: "pendiente", nota: "" },
+      abrir: () => {}, volver: () => {},
+      unir: async (nro, f) => {
+        if(f.clase){ await sumar(f); return {}; }
+        // Era una factura: queda cargada, y unida si el pago ya está agendado.
+        return p ? pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: p.id, version: p.version, facturas: [...new Set((p.facturas || []).concat(nro))] }) : {};
+      }
+    });
+  });
+  caja.addEventListener("click", e => {
+    if(e.target.closest("#ntCargar")) cargar();
+    else if(e.target.closest("#ntSubir")){ if(!o.prv()) toast("Elegí primero el proveedor."); else g("ntArch").click(); }
+  });
+  return { traer, poner, pintar, pintarCuenta, cuenta, escrita, cargar, elegidas: () => cuenta().notas.length ? elegidas().map(n => ({ id: n.id, dto: n.dto })) : [] };
+}
+/** V.0.12.203: las notas de crédito (restan) y débito (suman) de un pago ya agendado. */
+async function abrirNotasPg(p){
+  try{ await cargarPrvSiFalta(); }catch(e){}
+  const l = PRV.lista || [], prv = (p.proveedorId && l.find(x => x.id === p.proveedorId)) || l.find(x => clavePrv(x.razonSocial) === clavePrv(p.proveedor)) || {};
+  const viejo = document.getElementById("pgNotas"); if(viejo) viejo.remove();
+  const tenia = p.notas || [], dto = aNum(dtoDeNotaPg(p.nota)) || (tenia.find(n => n.dto > 0) || {}).dto || 0, hecho = p.estado === "pagado" && p.montoPagado !== 0;
+  document.body.insertAdjacentHTML("beforeend",
+    '<div id="pgNotas" class="envio" style="z-index:2000">' +
+    '<div class="envio-caja mov-caja" role="dialog" aria-modal="true" aria-labelledby="pgNotasTit">' +
+    '<div class="envio-h"><h3 id="pgNotasTit">Notas de crédito y débito</h3>' +
+      '<button type="button" id="pgNotasX" class="x" aria-label="Cerrar" title="Cerrar">&times;</button></div>' +
+    '<div class="mov-cuerpo">' +
+    '<p class="por" style="margin:0 0 10px"><b>' + pgQue(p) + '</b> · ' + txt(sucDe(p.sucursal).n) + ' · ' + pgPl(p, hecho ? p.montoPagado : null) + ' · ' + (p.estado === "pagado" ? "pagado el " + pgDia(p.pagadoDia) : "vence el " + pgDia(p.vence)) + '.<br>' +
+      (hecho ? 'Este pago ya está hecho: la nota que cargues queda a favor y se resta del próximo pago a este proveedor.' +
+          (tenia.length ? ' Se pagó con: ' + txt(tenia.map(n => (n.clase === "ND" ? "más " : "menos ") + conceptoFact(n).replace("Nota", "nota")).join(", ")) + '.' : '')
+        : 'La de crédito resta y la de débito suma. Tildá las que van en este pago, o cargá una.') + '</p>' +
+    '<div id="pgNotasC"></div></div>' +
+    '<div class="envio-acc"><button class="b2" type="button" id="pgNotasNo">' + (hecho ? "Cerrar" : "Cancelar") + '</button>' + (hecho ? '' : '<button class="b1" type="button" id="pgNotasSi">Guardar</button>') + '</div>' +
+    '</div></div>');
+  const fondo = document.getElementById("pgNotas"), g = id => document.getElementById(id), base = pgSinNotas(p.monto, tenia);
+  let cerrado = false;
+  // Con la lectura de un archivo abierta encima, Esc cierra esa.
+  const tecla = e => { if(e.key === "Escape" && !document.getElementById("fpRev")){ e.preventDefault(); e.stopPropagation(); cerrar(); } };
+  const cerrar = () => {
+    if(cerrado) return; cerrado = true; fondo.remove(); document.removeEventListener("keydown", tecla, true);
+    if(FP.prv && clavePrv(FP.prv.razonSocial) === clavePrv(p.proveedor)) pintarFactsPrv(FP.prv);
+    pintarPagos();
+  };
+  document.addEventListener("keydown", tecla, true);
+  g("pgNotasX").addEventListener("click", cerrar); g("pgNotasNo").addEventListener("click", cerrar);
+  const caja = cajaNotasPg(g("pgNotasC"), { pago: p, prv: () => ({ id: prv.id || p.proveedorId || null, razonSocial: p.proveedor, cuit: prv.cuit }),
+    suc: () => p.sucursal, usd: () => p.moneda === "USD", base: () => base, dto: () => dto });
+  await caja.traer();
+  if(hecho) return;
+  g("pgNotasSi").addEventListener("click", async () => {
+    const b = g("pgNotasSi"); if(b.disabled) return;
+    b.disabled = true; b.textContent = "Guardando…";
+    const listo = () => { b.disabled = false; b.textContent = "Guardar"; };
+    // Escribió la nota y tocó Guardar sin cargarla: se carga y va.
+    if(caja.escrita() && !(await caja.cargar())){ listo(); return; }
+    const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"notas", id: p.id, version: p.version, notas: caja.elegidas() });
+    if(r.error){ listo(); toast("No se guardó: " + r.error); return; }
+    cerrar();
+    const n = (r.pago.notas || []).filter(x => x.monto > 0).length;
+    toast(!n ? "Listo: el pago quedó sin notas, en " + pgPl(r.pago) + "." : !r.pago.monto ? "Listo: la nota de crédito cubre todo. Quedó pagado, sin sacar plata." : "Listo: con " + (n === 1 ? "la nota" : "las notas") + " quedan " + pgPl(r.pago) + " para pagar (eran " + pgMon(base, p.moneda === "USD") + ").");
+  });
+}
+/** V.0.12.203: una nota de crédito que se agendó como algo a pagar (suma en vez
+    de restar): se elige de qué pago se resta. */
+async function pasarNotaPg(p){
+  const otros = (PG.d.pagos || []).filter(x => x.id !== p.id && x.estado === "pendiente" && x.tipo === "pago-proveedor" && !x.semana && x.sucursal === p.sucursal && x.moneda === p.moneda &&
+    clavePrv(x.proveedor) === clavePrv(p.proveedor) && !soloNotaTxt(x.concepto)).sort((a, b) => a.vence < b.vence ? -1 : 1);
+  const m = await abrirVentana({ titulo:"Es una nota de crédito", no:"Cancelar", si:"Pasarla a nota",
+    texto: p.proveedor + " · " + p.concepto + " · " + pgPl(p) + "\\n\\nEstá agendada como algo que hay que pagar, y tiene que restar. Sale de la agenda y queda como nota de crédito del proveedor." + (otros.length ? "\\n\\n¿De qué pago se resta?" : "\\n\\nNo hay otro pago pendiente a este proveedor: queda a favor, para el próximo."),
+    campo: { etiqueta:"", elegir: otros.map(x => "De " + (x.concepto || "sin concepto") + ", vence el " + pgDia(x.vence) + ": quedan " + pgPl(x, Math.max(0, Math.round((x.monto - p.monto) * 100) / 100))).concat("De ninguno todavía: queda a favor"), sinTexto: true } });
+  if(!m) return;
+  const a = otros[m.cual], r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"pasar-nota", id: p.id, version: p.version, a: a ? { id: a.id, version: a.version } : null });
+  if(r.error){ toast("No se cambió: " + r.error); return; }
+  toast(r.pago ? "Listo: ahora resta. Quedan " + pgPl(r.pago) + " para pagar (eran " + pgPl(r.pago, r.era) + ")." : "Listo: quedó como nota de crédito, a favor para el próximo pago.");
+  pintarPagos();
+}
 /** V.0.12.74: qué facturas del proveedor paga este pago. No mueve plata:
     solo los une (y la factura muestra cuánto le falta). V.0.12.149 (Damián:
     "¿ahí en Facturas se puede adjuntar la factura?"): también se sube acá. */
@@ -28070,7 +28435,15 @@ async function abrirFactsPg(p){
       pago: p,
       abrir: () => { marcadas = tildadas(); cerrar(); },
       // Se suma a las que ya estaban tildadas. La del concepto ya cuenta sola.
-      unir: async nro => {
+      unir: async (nro, f) => {
+        // V.0.12.203: era una nota: se resta (o se suma) en este pago; si ya está hecho, queda a favor.
+        if(f && f.clase){
+          if(p.estado === "pagado" && p.montoPagado !== 0) return {};
+          const dto = aNum(dtoDeNotaPg(p.nota)) || 0, van = (p.notas || []).filter(n => n.monto > 0 && n.id !== f.id).map(n => ({ id: n.id, dto: n.dto })).concat({ id: f.id, dto });
+          const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"notas", id: p.id, version: p.version, notas: van });
+          if(!r.error && r.pago) pago = r.pago;
+          return r;
+        }
         const nros = [...new Set(marcadas.concat(nro === delConc ? [] : [nro]))];
         const r = await pedirJson("POST", PG_URL, { yo: soyYo(), accion:"facturas", id: p.id, version: p.version, facturas: nros });
         if(!r.error && r.pago) pago = r.pago;
@@ -28101,6 +28474,7 @@ async function anularPg(p){
   const m = await pedirMotivo("Eliminar el pago", p.proveedor + (p.concepto ? " · " + p.concepto : "") +
     (p.semana || p.cuotas > 1 ? " · " + (p.semana ? "semana " : "cuota ") + p.cuota + "/" + p.cuotas : "") +
     "\\nVence el " + pgDia(p.vence) + " · " + pgPl(p) + "\\n\\nSale de la agenda y no se paga. El motivo queda anotado en Lo eliminado." +
+    ((p.notas || []).some(n => n.monto > 0) ? "\\n\\nLas notas de crédito o débito que tenía quedan libres, para usar en otro pago." : "") +
     (p.repetir && !sem ? "\\n\\nOJO: se repite todos los meses. Si lo eliminás, el del mes que viene tampoco se agenda. Para saltear solo este mes, mejor cambiale la fecha." : ""),
     "Eliminar", ["Cargado por error", "Está repetido", "Ya se pagó", "No se paga más"], elegir);
   if(!m) return;
@@ -28162,8 +28536,8 @@ function abrirCorregirPg(p){
   setTimeout(() => { $("pgkMonto").focus(); $("pgkMonto").select(); }, 30);
 }
 async function deshacerPg(p){
-  const motivo = await pedirMotivo("Deshacer el pago", p.proveedor + " · " + pgPl(p, p.montoPagado) +
-    "\\n\\nVuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula.", "Deshacer el pago", ["Se marcó por error", "El monto está mal", "Se pagó de otra cuenta"]);
+  const motivo = await pedirMotivo("Deshacer el pago", p.proveedor + " · " + (p.montoPagado ? pgPl(p, p.montoPagado) : p.concepto || "") +
+    (p.montoPagado === 0 && (p.notas || []).length ? "\\n\\nVuelve a pendiente, sin las notas: " + pgPl(p, pgSinNotas(p.monto, p.notas)) + "." : "\\n\\nVuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula."), "Deshacer el pago", ["Se marcó por error", "El monto está mal", "Se pagó de otra cuenta"]);
   if(!motivo) return;
   const r = await pedirJson("POST", PG_URL, { accion:"deshacer", yo: soyYo(), id: p.id, version: p.version, motivo });
   if(r.error){ toast("No se deshizo: " + r.error); return; }
@@ -28416,13 +28790,15 @@ document.getElementById("tbPg").addEventListener("click", e => {
   const mas = e.target.closest("[data-pg-mas]"); if(mas){ abrirFormPg(null, mas.dataset.pgMas); return; }
   const su = e.target.closest("[data-pg-sueldos]"); if(su){ const q = su.dataset.pgSueldos.split("|"); irSueldos(q[0], q[1], su.dataset.pgPagar1 != null, q[2]); return; }
   const sb = e.target.closest("[data-pg-su]"); if(sb){ if(sb.dataset.pgSu === "mes") abrirMesSu(sucDeTrabajo()); else suListo(sucDeTrabajo()).then(ok => { if(ok) abrirPersonasSu(); }); return; }
-  const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-corr],[data-pg-fact]"); if(!b || !PG.d) return;
-  const id = b.dataset.pgPagar || b.dataset.pgCorr || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
+  const b = e.target.closest("[data-pg-pagar],[data-pg-ed],[data-pg-anu],[data-pg-desh],[data-pg-corr],[data-pg-fact],[data-pg-nota],[data-pg-pasar]"); if(!b || !PG.d) return;
+  const id = b.dataset.pgPagar || b.dataset.pgNota || b.dataset.pgPasar || b.dataset.pgCorr || b.dataset.pgEd || b.dataset.pgAnu || b.dataset.pgDesh || b.dataset.pgFact;
   const p = (PG.d.pagos || []).find(x => x.id === id); if(!p) return;
   if(b.dataset.pgPagar) abrirPagarPg(p);
   else if(b.dataset.pgEd) abrirFormPg(p);
   else if(b.dataset.pgAnu) anularPg(p);
   else if(b.dataset.pgFact) abrirFactsPg(p);
+  else if(b.dataset.pgNota) abrirNotasPg(p);
+  else if(b.dataset.pgPasar) pasarNotaPg(p);
   else if(b.dataset.pgCorr) abrirCorregirPg(p);
   else deshacerPg(p);
 });

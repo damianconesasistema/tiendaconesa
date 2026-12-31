@@ -966,6 +966,9 @@ model PuntoPago {
   /// V.0.12.74 (migracion 75): los numeros de las facturas del proveedor que
   /// paga ("0004-00009427"), ademas de la que tenga el numero en el concepto.
   facturas      String[]  @default([])
+  /// V.0.12.203 (migracion 99): las notas de credito (restan) y debito (suman)
+  /// del proveedor que ya estan en "monto": [{id, clase, tipo, nro, dto, monto, usa}].
+  notas         Json      @default("[]")
 
   @@unique([grupo, cuota])
   @@index([estado, vence])

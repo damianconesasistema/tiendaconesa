@@ -1,6 +1,18 @@
 import { Prisma, type PuntoMovimiento, type PuntoPago } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { type Cuenta, conceptoPago } from "@/lib/punto-cuentas-reglas";
+import { notasParaPago, pasarFacturaANota } from "@/lib/punto-facturas-prv";
+import {
+  type NotaDePago,
+  type NotaElegida,
+  aplicarNotas,
+  montoSinNotas,
+  notasGuardadas,
+  notasTexto,
+  nroDeNota,
+  repartirNotas,
+  soloNotaDeCredito,
+} from "@/lib/punto-facturas-prv-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
 import {
   type CambioPago,
@@ -37,6 +49,7 @@ import {
   restoDe,
   sumarDestinos,
   tipoMovimientoDe,
+  trabaPorNotas,
 } from "@/lib/punto-pagos-reglas";
 import { GRUPO_SUELDOS } from "@/lib/punto-sueldos-reglas";
 
@@ -90,7 +103,12 @@ const pagoDe = (p: PuntoPago): Pago => ({
   anuladoPor: p.anuladoPor,
   motivo: p.motivo,
   facturas: p.facturas ?? [],
+  notas: notasGuardadas(p.notas),
 });
+/** V.0.12.203: las notas de crédito lo cubrieron entero: no salió plata. */
+const cubierto = (p: Pick<PuntoPago, "estado" | "montoPagado" | "notas">): boolean =>
+  p.estado === "pagado" && p.montoPagado === 0 && notasGuardadas(p.notas).length > 0;
+const enJson = (n: NotaDePago[]) => n as unknown as Prisma.InputJsonValue;
 
 /** Si el usuario tiene sucursales fijas, solo las de esas razones sociales. */
 const deSucursales = (sucursales: readonly string[] | null): Prisma.PuntoPagoWhereInput =>
@@ -166,50 +184,142 @@ export async function pagoPorId(id: string): Promise<Pago | null> {
 }
 
 /** Guarda la carga (una fila por cuota). La misma carga otra vez devuelve lo
- *  que ya estaba. */
-export async function cargarPagos(p: PedidoPago, quien: string): Promise<{ pagos: Pago[]; yaEstaba: boolean } | string> {
+ *  que ya estaba. V.0.12.203: "elegidas" son las notas del proveedor que van
+ *  con ese pago: p.monto es lo que vale sin ellas. */
+export async function cargarPagos(p: PedidoPago, quien: string, elegidas: readonly NotaElegida[] = []): Promise<{ pagos: Pago[]; yaEstaba: boolean } | string> {
   const yaEstaban = async () =>
     (await prisma.puntoPago.findMany({ where: { grupo: p.idLocal }, orderBy: { cuota: "asc" } })).map(pagoDe);
   const mismo = (ya: Pago[]) =>
-    ya.length === p.cuotas && ya[0].proveedor === p.proveedor && ya[0].moneda === p.moneda && ya.reduce((s, x) => s + aCentavos(x.monto), 0) === aCentavos(p.monto);
+    ya.length === p.cuotas && ya[0].proveedor === p.proveedor && ya[0].moneda === p.moneda && ya.reduce((s, x) => s + aCentavos(montoSinNotas(x.monto, x.notas ?? [])), 0) === aCentavos(p.monto);
   const otro = "Ese pago ya se había guardado con otros datos: cerrá el formulario y cargalo de nuevo.";
   const antes = await yaEstaban();
   if (antes.length) return mismo(antes) ? { pagos: antes, yaEstaba: true } : otro;
+  if (elegidas.length && p.tipo !== "pago-proveedor") return "Las notas de crédito y débito van solo en los pagos a proveedor.";
+  if (elegidas.length && p.semana) return "Un pago que va por semana no lleva notas de crédito o débito.";
   try {
-    const filas = await prisma.$transaction(
-      armarCuotas(p).map((c) =>
-        prisma.puntoPago.create({
-          data: {
-            grupo: p.idLocal,
-            cuota: c.cuota,
-            cuotas: p.cuotas,
-            proveedorId: p.proveedorId,
-            proveedor: p.proveedor,
-            sucursal: p.sucursal,
-            concepto: conceptoPago(p.concepto),
-            monto: c.monto,
-            moneda: p.moneda,
-            vence: c.vence,
-            vence2: p.vence2,
-            forma: p.forma,
-            nroCheque: p.nrosCheque[c.cuota - 1] ?? "",
-            tipo: p.tipo,
-            rubro: p.rubro,
-            repetir: p.repetir,
-            ...columnasSemana(p.semana),
-            avisar: p.avisar,
-            nota: p.nota,
-            creadoPor: quien,
-          },
-        }),
-      ),
-    );
+    const filas = await prisma.$transaction(async (tx) => {
+      const van = elegidas.length ? await notasParaPago(tx, p, elegidas) : [];
+      if (typeof van === "string") throw new NoSePudo(van);
+      const con = aplicarNotas(p.monto, van);
+      if (con.monto > 0 && aCentavos(con.monto) < p.cuotas) throw new NoSePudo("Con las notas, el monto no alcanza para tantas cuotas.");
+      if (!con.monto && p.cuotas > 1) throw new NoSePudo("La nota de crédito cubre todo: va en una sola cuota.");
+      if (!con.monto && p.repetir) throw new NoSePudo(REPITE_CUBIERTO);
+      const partes = repartirNotas(con.notas, p.cuotas), l: PuntoPago[] = [];
+      for (const c of armarCuotas({ ...p, monto: con.monto }))
+        l.push(
+          await tx.puntoPago.create({
+            data: {
+              grupo: p.idLocal,
+              cuota: c.cuota,
+              cuotas: p.cuotas,
+              proveedorId: p.proveedorId,
+              proveedor: p.proveedor,
+              sucursal: p.sucursal,
+              concepto: conceptoPago(p.concepto),
+              monto: c.monto,
+              moneda: p.moneda,
+              vence: c.vence,
+              vence2: p.vence2,
+              forma: p.forma,
+              nroCheque: p.nrosCheque[c.cuota - 1] ?? "",
+              tipo: p.tipo,
+              rubro: p.rubro,
+              repetir: p.repetir,
+              ...columnasSemana(p.semana),
+              avisar: p.avisar,
+              nota: p.nota,
+              creadoPor: quien,
+              ...(con.notas.length ? { notas: enJson(partes[c.cuota - 1]) } : {}),
+              ...(con.monto ? {} : YA_CUBIERTO(quien)),
+            },
+          }),
+        );
+      return l;
+    });
     return { pagos: filas.map(pagoDe), yaEstaba: false };
   } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const ya = await yaEstaban();
       if (ya.length) return mismo(ya) ? { pagos: ya, yaEstaba: true } : otro;
     }
+    throw e;
+  }
+}
+
+const REPITE_CUBIERTO = "La nota de crédito cubre todo y este pago se repite todos los meses: con Editar poné «No, es una vez» y probá de nuevo.";
+/** Cubierto entero por notas de crédito: queda pagado sin mover plata. */
+const YA_CUBIERTO = (quien: string) => ({ estado: "pagado", pagadoDia: hoyAR(), pagadoEn: new Date(), pagadoPor: quien, montoPagado: 0, pesos: null, cuentaId: null, marcaPago: null });
+
+type ConNotas = { pago: Pago; era: number; sobra: number };
+/** Deja en un pago estas notas y ninguna otra, con su monto rehecho. */
+async function ponerEn(tx: Prisma.TransactionClient, id: string, version: number, elegidas: readonly NotaElegida[], quien: string): Promise<ConNotas> {
+  const antes = await tx.puntoPago.findUnique({ where: { id } });
+  if (!antes) throw new NoSePudo("Ese pago ya no está.");
+  if (antes.tipo !== "pago-proveedor") throw new NoSePudo("Las notas de crédito y débito van solo en los pagos a proveedor.");
+  if (semanaDe(antes)) throw new NoSePudo("Un pago que va por semana no lleva notas de crédito o débito.");
+  if (antes.estado === "pagado" && !cubierto(antes)) throw new NoSePudo("Ese pago ya está hecho: la nota queda a favor y se resta del próximo.");
+  const tenia = notasGuardadas(antes.notas);
+  // El resto de un pago hecho en parte: la nota de débito ya está en su monto.
+  const heredadas = tenia.filter((n) => n.clase === "ND" && !n.monto);
+  const van = await notasParaPago(tx, { ...antes, notas: tenia }, elegidas.filter((e) => !heredadas.some((h) => h.id === e.id)));
+  if (typeof van === "string") throw new NoSePudo(van);
+  const con = aplicarNotas(montoSinNotas(antes.monto, tenia), van);
+  if (!con.monto && antes.repetir) throw new NoSePudo(REPITE_CUBIERTO);
+  const r = await tx.puntoPago.updateMany({
+    where: { id, version, estado: antes.estado },
+    data: {
+      monto: con.monto,
+      notas: enJson([...heredadas, ...con.notas]),
+      ...(!con.monto ? YA_CUBIERTO(quien) : antes.estado === "pagado" ? { estado: "pendiente", pagadoDia: null, pagadoEn: null, pagadoPor: null, montoPagado: null } : {}),
+      version: { increment: 1 },
+    },
+  });
+  if (r.count !== 1) throw new NoSePudo(await porQueNo(id, antes.estado === "pagado" ? "pagado" : "pendiente"));
+  return { pago: pagoDe(await tx.puntoPago.findUniqueOrThrow({ where: { id } })), era: antes.monto, sobra: con.sobra };
+}
+
+/** V.0.12.203 (Damián: "la de débito suma, la de crédito resta"): las notas
+ *  del proveedor que van en un pago pendiente. No mueve plata de ninguna
+ *  cuenta: cambia lo que hay que pagar. */
+export async function ponerNotas(id: string, version: number, elegidas: readonly NotaElegida[], quien: string): Promise<ConNotas | string> {
+  try {
+    return await prisma.$transaction((tx) => ponerEn(tx, id, version, elegidas, quien));
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
+    throw e;
+  }
+}
+
+/** V.0.12.203: una nota de crédito que se había agendado como algo a pagar.
+ *  Sale de la agenda, queda como nota del proveedor y, si se elige un pago
+ *  ("a"), se resta de ese. Todo o nada. */
+export async function pasarANota(
+  id: string, version: number, a: { id: string; version: number } | null, quien: string,
+): Promise<{ sacado: Pago; nota: { tipo: string; nro: string; monto: number }; pago: Pago | null; era: number; sobra: number } | string> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const p = await tx.puntoPago.findUnique({ where: { id } });
+      if (!p) throw new NoSePudo("Ese pago ya no está.");
+      const nro = nroDeNota(p.concepto);
+      if (p.tipo !== "pago-proveedor" || !nro || !soloNotaDeCredito(p.concepto) || notasGuardadas(p.notas).length || p.cuotas > 1)
+        throw new NoSePudo("Ese pago no es una nota de crédito sola: cargala con «NC / ND» en el pago de la factura.");
+      const moneda = p.moneda === "USD" ? "USD" : "ARS";
+      const { nota, dto } = await pasarFacturaANota(tx, { proveedor: p.proveedor, proveedorId: p.proveedorId, nro, tipo: "", monto: p.monto, moneda, sucursal: p.sucursal }, quien);
+      const r = await tx.puntoPago.updateMany({
+        where: { id, estado: "pendiente", version },
+        data: { estado: "anulado", anuladoEn: new Date(), anuladoPor: quien, motivo: "Era una nota de crédito: quedó cargada como nota, para restar.", version: { increment: 1 } },
+      });
+      if (r.count !== 1) throw new NoSePudo(await porQueNo(id, "pendiente"));
+      const sacado = pagoDe(await tx.puntoPago.findUniqueOrThrow({ where: { id } }));
+      const de = { tipo: nota.tipo, nro: nota.nro, monto: nota.monto };
+      if (!a) return { sacado, nota: de, pago: null, era: 0, sobra: nota.monto };
+      const otro = await tx.puntoPago.findUnique({ where: { id: a.id } });
+      const tenia = notasGuardadas(otro?.notas).map((n) => ({ id: n.id, dto: n.dto }));
+      return { sacado, nota: de, ...(await ponerEn(tx, a.id, a.version, [...tenia, { id: nota.id, dto }], quien)) };
+    });
+  } catch (e) {
+    if (e instanceof NoSePudo) return e.message;
     throw e;
   }
 }
@@ -258,6 +368,9 @@ export async function aplicarExcelPagos(cambios: CambioPago[], nuevos: PedidoPag
     return await prisma.$transaction(
       async (tx) => {
         for (const c of cambios) {
+          const era = await tx.puntoPago.findUnique({ where: { id: c.id } });
+          const traba = era && trabaPorNotas(pagoDe(era), c);
+          if (traba) throw new NoSePudo(`${c.proveedor}: ${traba} No se cambió ninguno.`);
           const r = await tx.puntoPago.updateMany({
             where: { id: c.id, estado: "pendiente", version: c.version },
             data: { ...datosDe(c), version: { increment: 1 } },
@@ -290,6 +403,8 @@ const AJENAS = "Alguno de los que faltan lo maneja Gerencia: elegí solo este.";
 export async function cambiarPago(c: CambioPago, quien: string, puede: Puede = () => true): Promise<{ pago: Pago; otros: number } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: c.id } });
   if (!antes) return "Ese pago ya no está.";
+  const traba = trabaPorNotas(pagoDe(antes), c);
+  if (traba) return traba;
   const eraSemanal = !!semanaDe(antes);
   if (eraSemanal ? c.siguen : c.porSemana) return cambiarSemanas(antes, c, quien);
   if (c.siguen) return cambiarCuotas(antes, c, puede);
@@ -321,9 +436,12 @@ async function cambiarCuotas(antes: PuntoPago, c: CambioPago, puede: Puede): Pro
       if (r.count !== 1) throw new NoSePudo(await porQueNo(c.id, "pendiente"));
       const fechas = fechasQueSiguen(antes.vence, c.vence, siguen.map((f) => f.vence), c.fechas ?? "corre", c.cada ?? 30);
       for (const [i, f] of siguen.entries()) {
+        const queda = cuotaQueSigue(era, ahora, pagoDe(f), fechas[i]);
+        if (trabaPorNotas(pagoDe(f), queda))
+          throw new NoSePudo(`La cuota ${f.cuota} tiene notas de crédito o débito: sacáselas primero con «NC / ND», o cambiá solo esta.`);
         const x = await tx.puntoPago.updateMany({
           where: { id: f.id, estado: "pendiente", version: f.version },
-          data: { ...datosDe(cuotaQueSigue(era, ahora, pagoDe(f), fechas[i])), version: { increment: 1 } },
+          data: { ...datosDe(queda), version: { increment: 1 } },
         });
         if (x.count !== 1) throw new NoSePudo(`La cuota ${f.cuota} la cambió otro recién: no se cambió ninguna. Recargá la agenda y fijate.`);
       }
@@ -578,6 +696,8 @@ export async function pagarPago(
   // Sin pesos: se pagó con dólares (las cuentas de Punto son en pesos: no sale de ninguna).
   const pesos = moneda === "USD" ? (pp.pesos ?? null) : null;
   const enDolares = pesos == null ? "" : dolaresTxt(pp.monto, pesos);
+  // V.0.12.203: el movimiento dice con qué notas se pagó; el resto ya las tiene.
+  const notas = notasGuardadas(antes.notas), conNotas = notasTexto(notas.filter((n) => n.monto > 0));
   const hoy = hoyAR();
   const dia = pp.dia ?? hoy;
   // Con otro dia, el movimiento va al mediodia de ese dia en Argentina. V.0.12.67:
@@ -627,6 +747,7 @@ export async function pagarPago(
                 `eCheq ${i + 1}/${n}`,
                 enDolares,
                 x.cobro ? `se debita el ${x.cobro.split("-").reverse().join("/")}` : "",
+                conNotas,
                 x.detalle || pp.detalle,
               ].filter(Boolean).join(" · ")),
             },
@@ -649,7 +770,7 @@ export async function pagarPago(
             iva: antes.tipo === "gasto" ? pp.iva : 0,
             cuentaId: cuenta.id,
             monto: -(pesos ?? pp.monto),
-            detalle: detalleMovimiento({ ...antes, concepto: conceptoPago(antes.concepto) }, [enDolares, debita, pp.detalle].filter(Boolean).join(" · ")),
+            detalle: detalleMovimiento({ ...antes, concepto: conceptoPago(antes.concepto) }, [enDolares, debita, conNotas, pp.detalle].filter(Boolean).join(" · ")),
           },
         });
       if (cuenta && adjunto && !pp.partes.length)
@@ -680,6 +801,8 @@ export async function pagarPago(
             // V.0.12.74: el resto sigue siendo de las mismas facturas (el del
             // mes siguiente no: es otra factura).
             facturas: antes.facturas,
+            // V.0.12.203: y de la misma nota de débito, que ya está en el monto.
+            notas: enJson(notas.filter((n) => n.clase === "ND").map((n) => ({ ...n, monto: 0, usa: 0 }))),
             avisar: antes.avisar,
             nota: (`Resto: de ${plataTxt(antes.monto, moneda)} se pagaron ${plataTxt(pp.monto, moneda)} el ${dia.split("-").reverse().join("/")}. ` + antes.nota).slice(0, 300),
             creadoPor: quien,
@@ -701,7 +824,8 @@ export async function pagarPago(
             proveedor: antes.proveedor,
             sucursal: antes.sucursal,
             concepto: conceptoPago(antes.concepto),
-            monto: montoFinal ? pp.monto : antes.monto,
+            // V.0.12.203: las notas son de este mes.
+            monto: montoFinal ? pp.monto : montoSinNotas(antes.monto, notas),
             moneda,
             vence: mesSiguiente(antes.vence),
             vence2: segundoDelMesQueViene(antes.vence, antes.vence2),
@@ -859,6 +983,10 @@ export async function deshacerPago(id: string, version: number, quien: string, m
           pesos: null,
           cuentaId: null,
           marcaPago: null,
+          // V.0.12.203: cubierto entero por notas: vuelve a valer lo de antes, sin ellas.
+          ...(cubierto(antes)
+            ? { monto: montoSinNotas(antes.monto, notasGuardadas(antes.notas)), notas: enJson(notasGuardadas(antes.notas).filter((n) => n.clase === "ND" && !n.monto)) }
+            : {}),
           version: { increment: 1 },
         },
       });

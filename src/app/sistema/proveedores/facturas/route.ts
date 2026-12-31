@@ -17,13 +17,14 @@ import { quienEntra } from "../../clave";
 // src/lib/punto-facturas-prv-reglas.ts). Damián: "en cada proveedor podamos
 // cargar el número de factura para tener en la agenda de pagos".
 //
-// GET ?proveedor=NOMBRE -> {facturas, sinFactura, aFavor}: las cargadas y las
+// GET ?proveedor=NOMBRE -> {facturas, notas, sinFactura, aFavor}: las cargadas y las
 //   de compra subidas en Adjuntar, con cuánto está pagada cada una (V.0.12.74),
 //   los pagos ya hechos sin factura y lo que quedó a favor.
 // GET ?archivo=ID -> el archivo (PDF o foto) de la factura subida.
 // GET ?lectura=ID -> {lectura}: lo que leyó la IA al subirla (los renglones).
 // POST {yo, accion}:
 //   - "cargar" {proveedor, proveedorId?, tipo, nro, fecha, vence, monto, dtoPago, nota}
+//     V.0.12.203: con clase "NC" o "ND" y sucursal, una nota de crédito o débito.
 //   - "leer" {tipo, nombre, datos}: V.0.12.74, la IA lee la factura (no guarda nada).
 //   - "subir" {la factura revisada, adjunto: {tipo, nombre, datos}, lectura}:
 //     V.0.12.74, la guarda con su archivo. La misma factura otra vez se completa.
@@ -52,6 +53,7 @@ function deOtroUsuario(yo: unknown, quien: string): string | null {
   return `En esta compu ahora entró ${quien}: recargá la página para seguir con tu usuario. No se guardó nada.`;
 }
 
+const QUE = { "": "factura", NC: "nota de crédito", ND: "nota de débito" } as const;
 const puede = (yo: YoPunto) => puedePunto(yo.permisos, "proveedores") || puedePunto(yo.permisos, "pagos");
 const NO = "Las facturas de los proveedores las ve el que tiene Proveedores o la Agenda de pagos.";
 
@@ -100,7 +102,7 @@ export async function GET(req: Request): Promise<Response> {
     }
   }
   const proveedor = (q.get("proveedor") || "").trim().slice(0, 120);
-  if (!proveedor) return json({ facturas: [], sinFactura: [], aFavor: [] });
+  if (!proveedor) return json({ facturas: [], notas: [], sinFactura: [], aFavor: [] });
   try {
     return json(await listarFacturasPrv(proveedor, { pagos: puedePunto(yo.permisos, "pagos"), sucursales: yo.sucursales }));
   } catch {
@@ -127,9 +129,10 @@ export async function POST(req: Request): Promise<Response> {
       const p = limpiarFactura(cuerpo);
       if (typeof p === "string") return json({ error: p });
       const r = await cargarFacturaPrv(p, quien);
+      if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
-          "Punto: cargó una factura de proveedor",
+          `Punto: cargó una ${QUE[p.clase ?? ""]} de proveedor`,
           `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · ${p.moneda === "USD" ? "US" : ""}$${p.monto}` : ""}${p.dtoPago ? ` · ${p.dtoPago} % por pago en término` : ""}`,
           quien,
         );
@@ -152,8 +155,9 @@ export async function POST(req: Request): Promise<Response> {
         pisar: true,
         archivo: { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64"), lectura },
       });
+      if (typeof r === "string") return json({ error: r });
       await registrar(
-        "Punto: subió una factura de proveedor",
+        `Punto: subió una ${QUE[p.clase ?? ""]} de proveedor`,
         `${p.proveedor} · ${conceptoDeFactura(p)}${p.monto ? ` · ${p.moneda === "USD" ? "US" : ""}$${p.monto}` : ""} · ${a.nombre}${r.yaEstaba ? " (ya estaba cargada: se completó)" : ""}`,
         quien,
       );
@@ -163,8 +167,8 @@ export async function POST(req: Request): Promise<Response> {
       const id = typeof cuerpo.id === "string" ? cuerpo.id.slice(0, 60) : "";
       if (!id) return json({ error: "No dice qué factura sacar." });
       const f = await borrarFacturaPrv(id);
-      if (!f) return json({ error: "Esa factura ya no estaba." });
-      await registrar("Punto: sacó una factura de proveedor", `${f.proveedor} · ${conceptoDeFactura(f)}`, quien);
+      if (typeof f === "string") return json({ error: f });
+      await registrar(`Punto: sacó una ${QUE[f.clase ?? ""]} de proveedor`, `${f.proveedor} · ${conceptoDeFactura(f)}`, quien);
       return json({ ok: true });
     }
     return json({ error: "No entendí qué hacer." });

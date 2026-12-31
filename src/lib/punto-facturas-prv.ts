@@ -6,13 +6,19 @@ import {
   type EstadoFactura,
   type FacturaPrv,
   MAX_FACTURAS_PRV,
+  type NotaDePago,
+  type NotaElegida,
+  type NotaParaPago,
   type PedidoFactura,
   agendaDeFactura,
   clavePrv,
+  conceptoDeFactura,
   facturaParaCompletar,
   facturasDelPago,
+  notasGuardadas,
   nroFactura,
   repartirPagos,
+  saldoDeNota,
 } from "@/lib/punto-facturas-prv-reglas";
 
 // Las facturas de cada proveedor (V.0.11.285; reglas en
@@ -33,6 +39,102 @@ async function leer(db: Pick<Prisma.TransactionClient, "setting">): Promise<Guar
   }
 }
 
+// ---------------------------------------- V.0.12.203: las notas y sus usos
+const notaTxt = (n: Pick<FacturaPrv, "tipo" | "nro" | "clase">) => conceptoDeFactura(n).replace("Nota", "nota");
+type Tx = Prisma.TransactionClient;
+type UsoDeNotas = { id: string; estado: string; notas: NotaDePago[] };
+
+/** De a uno: cargar, sacar o usar una nota. Así dos pagos a la vez no restan
+ *  la misma. Se suelta solo al terminar la transacción. */
+async function trabarFacturas(tx: Tx): Promise<void> {
+  await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${CLAVE_FACTURAS_PRV}))`;
+}
+async function guardar(tx: Tx, g: Guardado): Promise<void> {
+  const value = JSON.stringify(g);
+  await tx.setting.upsert({ where: { key: CLAVE_FACTURAS_PRV }, update: { value }, create: { key: CLAVE_FACTURAS_PRV, value } });
+}
+/** Los pagos que tienen alguna nota puesta. */
+async function usosDeNotas(db: Pick<Tx, "puntoPago">): Promise<UsoDeNotas[]> {
+  const l = await db.puntoPago.findMany({
+    where: { tipo: "pago-proveedor", estado: { in: ["pendiente", "pagado"] } },
+    select: { id: true, estado: true, notas: true },
+  });
+  return l.map((p) => ({ ...p, notas: notasGuardadas(p.notas) })).filter((p) => p.notas.length);
+}
+
+/** Las notas elegidas para un pago, con lo que queda de cada una. Traba las
+ *  facturas hasta que termine la transacción. String = por qué no. */
+export async function notasParaPago(
+  tx: Tx,
+  pago: { id?: string; proveedor: string; moneda: string; sucursal: string; notas?: NotaDePago[] },
+  elegidas: readonly NotaElegida[],
+): Promise<NotaParaPago[] | string> {
+  await trabarFacturas(tx);
+  if (!elegidas.length) return [];
+  const [g, usos] = await Promise.all([leer(tx), usosDeNotas(tx)]);
+  const l: NotaParaPago[] = [];
+  for (const e of elegidas) {
+    const n = g.facturas.find((f) => f.id === e.id && f.clase);
+    if (!n || !n.clase || clavePrv(n.proveedor) !== clavePrv(pago.proveedor)) return "Una de esas notas ya no está en el proveedor: cerrá la ventana y abrila de nuevo.";
+    if ((n.moneda ?? "ARS") !== (pago.moneda === "USD" ? "USD" : "ARS"))
+      return `La ${notaTxt(n)} está en ${n.moneda === "USD" ? "dólares" : "pesos"} y el pago en ${n.moneda === "USD" ? "pesos" : "dólares"}.`;
+    if (n.sucursal && n.sucursal !== pago.sucursal) return `La ${notaTxt(n)} está a nombre de otra razón social: no se puede usar en este pago.`;
+    // La de débito que ya tenía (una parte, si iba en cuotas) sigue igual.
+    const era = pago.notas?.find((x) => x.id === n.id);
+    const saldo = saldoDeNota(n, usos, pago.id) || (n.clase === "ND" ? era?.usa || 0 : 0);
+    if (!(saldo > 0)) return `La ${notaTxt(n)} ya se usó en otro pago: cerrá la ventana y abrila de nuevo.`;
+    l.push({ id: n.id, clase: n.clase, tipo: n.tipo, nro: n.nro, dto: e.dto, saldo });
+  }
+  return l;
+}
+
+/** Lo que tienen a favor sin restar, por proveedor (clavePrv): para avisarlo
+ *  en la agenda. */
+export type NotasLibres = Record<string, { sucursal: string; moneda: "ARS" | "USD"; monto: number }[]>;
+export async function notasLibres(): Promise<NotasLibres> {
+  const g = await leer(prisma), nc = g.facturas.filter((f) => f.clase === "NC");
+  if (!nc.length) return {};
+  const usos = await usosDeNotas(prisma), r: NotasLibres = {};
+  for (const n of nc) {
+    const monto = saldoDeNota(n, usos);
+    if (monto > 0) (r[clavePrv(n.proveedor)] ??= []).push({ sucursal: n.sucursal ?? "", moneda: n.moneda ?? "ARS", monto });
+  }
+  return r;
+}
+
+/** Una factura que en realidad es una nota de crédito pasa a serlo (la que
+ *  tenga ese número en el proveedor, o una nueva). */
+export async function pasarFacturaANota(
+  tx: Tx, p: { proveedor: string; proveedorId: string | null; nro: string; tipo: string; monto: number; moneda: "ARS" | "USD"; sucursal: string }, por: string,
+): Promise<{ nota: FacturaPrv; dto: number }> {
+  await trabarFacturas(tx);
+  const g = await leer(tx), k = clavePrv(p.proveedor);
+  const suyas = g.facturas.filter((f) => clavePrv(f.proveedor) === k && f.nro === p.nro);
+  let nota = suyas.find((f) => f.clase === "NC"), dto = 0;
+  const f = suyas.find((x) => !x.clase);
+  if (f && !nota) {
+    dto = f.dtoPago;
+    Object.assign(f, { clase: "NC", sucursal: p.sucursal, dtoPago: 0, vence: "", monto: f.monto || p.monto, moneda: f.monto ? (f.moneda ?? "ARS") : p.moneda });
+    nota = f;
+  } else if (!nota) {
+    nota = {
+      id: "fp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), clase: "NC", sucursal: p.sucursal, proveedorId: p.proveedorId, proveedor: p.proveedor,
+      tipo: p.tipo, nro: p.nro, fecha: "", vence: "", monto: p.monto, moneda: p.moneda, dtoPago: 0, nota: "", por, creado: new Date().toISOString(),
+    };
+    g.facturas.push(nota);
+  }
+  await guardar(tx, g);
+  return { nota, dto };
+}
+
+/** V.0.12.203: una nota del proveedor, con lo que queda y dónde se usó. */
+export type NotaVista = FacturaPrv & {
+  clase: "NC" | "ND";
+  /** Sin usar todavía (con lo de todos los pagos). */
+  saldo: number;
+  usos: { id: string; estado: string; dia: string; forma: string; monto: number }[];
+};
+
 /** Una factura con lo que ya se agendó o pagó de ella. */
 export type FacturaVista = FacturaPrv & {
   /** "compra" = la cargada en Artículos → Adjuntar (sin el total). */
@@ -50,6 +152,7 @@ export type PagoSinFactura = { id: string; version: number; dia: string; forma: 
 
 export type FacturasDelProveedor = {
   facturas: FacturaVista[];
+  notas: NotaVista[];
   sinFactura: PagoSinFactura[];
   aFavor: { id: string; monto: number; moneda?: "USD"; dia: string; forma: string }[];
 };
@@ -66,7 +169,7 @@ export async function listarFacturasPrv(
   ver: { pagos: boolean; sucursales: readonly string[] | null } = { pagos: true, sucursales: null },
 ): Promise<FacturasDelProveedor> {
   const k = clavePrv(proveedor);
-  if (!k) return { facturas: [], sinFactura: [], aFavor: [] };
+  if (!k) return { facturas: [], notas: [], sinFactura: [], aFavor: [] };
   const [g, ing, todos] = await Promise.all([
     leer(prisma),
     prisma.setting.findUnique({ where: { key: CLAVE_INGRESOS } }),
@@ -74,11 +177,12 @@ export async function listarFacturasPrv(
       where: { tipo: "pago-proveedor", estado: { in: ["pendiente", "pagado"] } },
       select: {
         id: true, version: true, estado: true, monto: true, moneda: true, pesos: true, montoPagado: true, pagadoDia: true, vence: true,
-        forma: true, concepto: true, facturas: true, sucursal: true, proveedor: true,
+        forma: true, concepto: true, facturas: true, sucursal: true, proveedor: true, notas: true,
       },
     }),
   ]);
-  const propias = g.facturas.filter((f) => clavePrv(f.proveedor) === k).map((f) => ({ ...f }) as FacturaPrv & { origen?: "compra" });
+  const suyas = g.facturas.filter((f) => clavePrv(f.proveedor) === k), notas = suyas.filter((f) => f.clase);
+  const propias = suyas.filter((f) => !f.clase).map((f) => ({ ...f }) as FacturaPrv & { origen?: "compra" });
   let compras: { factura?: string; proveedor?: string; fecha?: string; por?: string }[] = [];
   try {
     const d: unknown = ing ? JSON.parse(ing.value) : [];
@@ -110,10 +214,11 @@ export async function listarFacturasPrv(
     });
   }
   // Como antes de V.0.12.74: un concepto que menciona el número también une.
-  const pagos = todos
+  const conNotas = todos.map((p) => ({ ...p, notas: notasGuardadas(p.notas) }));
+  const pagos = conNotas
     .filter((p) => clavePrv(p.proveedor) === k)
     .map((p) => ({ ...p, facturas: [...(p.facturas || []), ...propias.filter((f) => p.concepto.includes(f.nro)).map((f) => f.nro)] }));
-  const r = repartirPagos(propias, pagos);
+  const r = repartirPagos([...propias, ...notas], pagos);
   const suyo = (suc: string) => ver.pagos && (!ver.sucursales || ver.sucursales.includes(suc));
   const sucDe = new Map(pagos.map((p) => [p.id, p]));
   const facturas: FacturaVista[] = propias.map((f) => {
@@ -135,7 +240,18 @@ export async function listarFacturasPrv(
     .filter((x) => !!x.p && suyo(x.p.sucursal))
     .map((x) => ({ id: x.p!.id, monto: x.monto, ...enUsd(x.p!.moneda), dia: x.p!.pagadoDia || "", forma: x.p!.forma }));
   facturas.sort((a, b) => (b.fecha || b.creado).localeCompare(a.fecha || a.creado));
-  return { facturas, sinFactura, aFavor };
+  const vistas = notas
+    .filter((n) => !n.sucursal || !ver.sucursales || ver.sucursales.includes(n.sucursal))
+    .map((n): NotaVista => ({
+      ...n,
+      clase: n.clase as "NC" | "ND",
+      saldo: saldoDeNota(n, conNotas),
+      usos: pagos
+        .filter((p) => suyo(p.sucursal))
+        .flatMap((p) => p.notas.filter((x) => x.id === n.id && x.monto > 0).map((x) => ({ id: p.id, estado: p.estado, dia: (p.estado === "pagado" ? p.pagadoDia : p.vence) || "", forma: p.forma, monto: x.monto }))),
+    }))
+    .sort((a, b) => (b.fecha || b.creado).localeCompare(a.fecha || a.creado));
+  return { facturas, notas: vistas, sinFactura, aFavor };
 }
 
 /** V.0.12.74: el archivo de la factura (lo que se subió). */
@@ -144,17 +260,24 @@ export type ArchivoFactura = { tipo: string; nombre: string; datos: Buffer; lect
 /** Carga una factura. La misma otra vez (proveedor, tipo y número) no se
  *  repite: completa lo que le faltaba (total, vencimiento, descuento). Con
  *  extra.pisar (la subida con el archivo, ya revisada) lo que viene con dato
- *  reemplaza; con extra.archivo guarda el archivo (y lo que leyó la IA). */
+ *  reemplaza; con extra.archivo guarda el archivo (y lo que leyó la IA).
+ *  String = por qué no se pudo (V.0.12.203: el importe de una nota ya usada). */
 export async function cargarFacturaPrv(
   p: PedidoFactura,
   por: string,
   extra: { pisar: boolean; archivo?: ArchivoFactura } = { pisar: false },
-): Promise<{ factura: FacturaPrv; yaEstaba: boolean }> {
+): Promise<{ factura: FacturaPrv; yaEstaba: boolean } | string> {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${CLAVE_FACTURAS_PRV}))`;
+    await trabarFacturas(tx);
     const g = await leer(tx);
     const ya = facturaParaCompletar(g.facturas, p, extra.pisar);
     let factura: FacturaPrv;
+    if (ya?.clase && (Math.round(ya.monto * 100) !== Math.round(p.monto * 100) || (ya.moneda ?? "ARS") !== p.moneda)) {
+      // El importe de una nota no se completa callado: o se corrige acá o no.
+      if ((await usosDeNotas(tx)).some((x) => x.notas.some((n) => n.id === ya.id)))
+        return `La ${notaTxt(ya)} ya está cargada con otro importe y se usó en un pago: sacala primero de ese pago.`;
+      Object.assign(ya, { monto: p.monto, moneda: p.moneda });
+    }
     if (ya) {
       const poner = <K extends keyof PedidoFactura>(c: K) => {
         const v = p[c];
@@ -164,6 +287,7 @@ export async function cargarFacturaPrv(
       if (p.monto && (extra.pisar || !ya.monto)) ya.moneda = p.moneda;
       (["tipo", "monto", "vence", "fecha", "dtoPago", "proveedorId", "neto", "iva", "cuitEmisor", "cuitCliente"] as const).forEach(poner);
       if (extra.pisar && p.nota) ya.nota = p.nota;
+      if (ya.clase && p.sucursal && !ya.sucursal) ya.sucursal = p.sucursal;
       factura = ya;
     } else {
       factura = { ...p, id: "fp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), por, creado: new Date().toISOString() };
@@ -180,23 +304,24 @@ export async function cargarFacturaPrv(
       });
       factura.archivo = a.nombre;
     }
-    const value = JSON.stringify(g);
-    await tx.setting.upsert({ where: { key: CLAVE_FACTURAS_PRV }, update: { value }, create: { key: CLAVE_FACTURAS_PRV, value } });
+    await guardar(tx, g);
     return { factura, yaEstaba: !!ya };
   }, { maxWait: 15_000, timeout: 60_000 }); // con el archivo (hasta 6 MB), como los adjuntos de cobranzas
 }
 
-/** Saca una factura cargada (las de Adjuntar no se sacan de acá). */
-export async function borrarFacturaPrv(id: string): Promise<FacturaPrv | null> {
+/** Saca una factura cargada (las de Adjuntar no se sacan de acá). String =
+ *  por qué no (V.0.12.203: una nota que está puesta en un pago). */
+export async function borrarFacturaPrv(id: string): Promise<FacturaPrv | string> {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${CLAVE_FACTURAS_PRV}))`;
+    await trabarFacturas(tx);
     const g = await leer(tx);
     const i = g.facturas.findIndex((f) => f.id === id);
-    if (i < 0) return null;
+    if (i < 0) return "Esa factura ya no estaba.";
+    if (g.facturas[i].clase && (await usosDeNotas(tx)).some((x) => x.notas.some((n) => n.id === id)))
+      return `La ${notaTxt(g.facturas[i])} está puesta en un pago: sacala primero de ese pago, con «NC / ND» en la agenda.`;
     const [f] = g.facturas.splice(i, 1);
     await tx.puntoFacturaPrvArchivo.deleteMany({ where: { facturaId: id } });
-    const value = JSON.stringify(g);
-    await tx.setting.upsert({ where: { key: CLAVE_FACTURAS_PRV }, update: { value }, create: { key: CLAVE_FACTURAS_PRV, value } });
+    await guardar(tx, g);
     return f;
   });
 }

@@ -14,6 +14,8 @@
 
 export type DescuentoFactura = { detalle: string; pct: number };
 export type FacturaIA = {
+  /** V.0.12.203: NC / ND si es una nota de crédito o de débito. */
+  clase?: "NC" | "ND";
   numero?: string;
   /** V.0.12.74 (subir la factura en la ficha del proveedor): la cabecera
    *  completa. Tipo A, B, C, M, E o X; fechas AAAA-MM-DD; montos al centavo;
@@ -108,6 +110,8 @@ export function facturaDeIA(c: unknown): FacturaIA | null {
   if (!c || typeof c !== "object" || Array.isArray(c)) return null;
   const o = c as Record<string, unknown>;
   const f: FacturaIA = { descuentos: [] };
+  const nota = /cr[eé]d|^nc$/i.test(String(o.clase ?? "")) ? "NC" : /d[eé]b|^nd$/i.test(String(o.clase ?? "")) ? "ND" : null;
+  if (nota) f.clase = nota;
   const numero = numeroComprobante(o.numero);
   if (numero) f.numero = numero;
   const tipo = String(o.tipo ?? "").trim().toUpperCase();
@@ -117,7 +121,9 @@ export function facturaDeIA(c: unknown): FacturaIA | null {
   const vence = diaDeIA(o.vence ?? o.vencimiento);
   if (vence) f.vence = vence;
   // El neto y el total en 0 son "no se leyó"; el IVA en 0 puede ser cierto (factura C).
-  const neto = montoDeIA(o.neto), iva = montoDeIA(o.iva), total = montoDeIA(o.total);
+  // Una nota de crédito puede venir impresa en negativo: acá va el importe.
+  const plata = (x: unknown) => (nota ? Math.abs(montoDeIA(x)) : montoDeIA(x));
+  const neto = plata(o.neto), iva = plata(o.iva), total = plata(o.total);
   if (neto > 0 && neto < 1e12) f.neto = Math.round(neto * 100) / 100;
   if (iva >= 0 && iva < 1e12) f.iva = Math.round(iva * 100) / 100;
   if (total > 0 && total < 1e12) f.total = Math.round(total * 100) / 100;
