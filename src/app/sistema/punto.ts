@@ -1967,6 +1967,21 @@ body.sin-ts .solo-ts{display:none !important}
 .adj-est b{color:var(--ink)}
 .adj-est.ojo{background:var(--warn-soft); border-color:var(--warn); color:var(--warn)}
 .adj-est.mal{background:var(--bad-soft); border-color:var(--bad); color:var(--bad)}
+/* V.0.12.206: varios archivos juntos, y elegir a mano qué artículo es. */
+.adj-cola{display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+.adj-cola>div{flex:1 1 220px; min-width:0; overflow-wrap:anywhere}
+.adj-cola small{display:block; margin-top:2px; color:var(--ink-3)}
+.adj-est .dos-chicos>div{min-width:0}
+.adj-est .dos-chicos select{width:100%; min-width:0; max-width:100%; text-overflow:ellipsis}
+.aa-q{padding:12px 16px 0}
+.aa-q label{display:block; font-size:13px; font-weight:600; margin-bottom:5px; color:var(--ink-2)}
+.aa-q input{width:100%; font:inherit; font-size:16px; padding:10px 12px; border:1px solid var(--line-2); border-radius:10px; background:var(--surface); color:var(--ink)}
+.aa-q input:focus{border-color:var(--accent); outline:none}
+.aa-res{margin-top:10px; padding:0 16px 4px; max-height:46vh; overflow:auto}
+.aa-op{display:block; width:100%; text-align:left; font:inherit; font-size:13.5px; color:var(--ink); background:var(--surface);
+  border:1px solid var(--line-2); border-radius:10px; padding:9px 12px; margin-top:6px; cursor:pointer; overflow-wrap:anywhere}
+.aa-op:hover, .aa-op:focus-visible{border-color:var(--ink-3); background:var(--surface-2, var(--surface))}
+.aa-op small{display:block; margin-top:2px; color:var(--ink-3)}
 .adj-prev{margin-top:12px; max-height:340px; overflow:auto; border:1px solid var(--line-2); border-radius:12px}
 .adj-prev table{width:100%; border-collapse:collapse; font-size:12.5px}
 .adj-prev th, .adj-prev td{padding:6px 9px; border-bottom:1px solid var(--line-2); text-align:left; white-space:nowrap}
@@ -3150,10 +3165,11 @@ footer{
     </div>
     <div id="adjCuerpo" hidden>
       <div class="soltar" id="adjZona">
-        <input type="file" id="adjFile" accept=".csv,.txt,.xlsx,.xls,.pdf,image/*" hidden>
-        <div class="st"><b>Soltá el archivo acá</b> o <button class="b2" type="button" id="adjElegir">elegilo</button></div>
-        <span class="por">Excel, CSV o PDF. La foto y el PDF escaneado los lee la IA.</span>
+        <input type="file" id="adjFile" accept=".csv,.txt,.xlsx,.xls,.pdf,image/*" multiple hidden>
+        <div class="st"><b>Soltá los archivos acá</b> o <button class="b2" type="button" id="adjElegir">elegilos</button></div>
+        <span class="por">Excel, CSV o PDF, uno o varios juntos: se cargan de a uno. La foto y el PDF escaneado los lee la IA.</span>
       </div>
+      <div id="adjCola" hidden></div>
       <div id="adjEstado"></div>
 
       <div id="adjConfig" hidden>
@@ -10317,7 +10333,7 @@ document.getElementById("aGuardar").addEventListener("click", () => {
    esta página, así que la demo muestra el circuito con renglones de
    ejemplo y lo dice en pantalla. */
 const ADJ = { filas:[], cab:[], mapa:{}, tipo:"", nombre:"",
-              seis:CADENA_BASE.slice(), fuera:{}, es:{}, flete:{}, facIA:null, dtosFac:[] };
+              seis:CADENA_BASE.slice(), fuera:{}, es:{}, fab:{}, cola:null, flete:{}, facIA:null, dtosFac:[] };
 
 /** Para texto que va adentro del HTML, no en un atributo. */
 const txt = t => String(t == null ? "" : t)
@@ -11257,6 +11273,7 @@ function prontoPagoDeFactura(){
    - "¿Es este?": no coincide el código pero hay uno de la misma marca con
      casi el mismo nombre. Queda destildado: si es otro, se tilda y se carga.
    - "Nuevo": no hay nada parecido. Se carga. */
+/* [adjasoc:ini] */
 const ADJ_EST = new Map();
 const normCodAdj = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const PAL_FUERA_ADJ = new Set(["de","del","la","el","los","las","con","sin","para","y","x","mm","cm","mt","mts","p","c","en","a","un","una","por","al"]);
@@ -11302,8 +11319,10 @@ function parecidoAdj(tit, marca){
     factura: todo se reconoce por el nombre). Pasa a "Ya está" y suma el
     stock. */
 function estadoAdj(r){
-  const e = estadoAdjBase(r);
-  return e.k === "parecido" && ADJ.es && ADJ.es[r.n] ? { k: "ya", p: e.p, conf: true } : e;
+  const e = estadoAdjBase(r), es = ADJ.es && ADJ.es[r.n];
+  // V.0.12.206: el que se eligió a mano (guarda el código del artículo).
+  if(typeof es === "string"){ const p = prod(es); if(p) return { k: "ya", p, conf: true }; }
+  return e.k === "parecido" && es === true ? { k: "ya", p: e.p, conf: true } : e;
 }
 function estadoAdjBase(r){
   const marca = r.prov || (adjG("xProv") ? adjG("xProv").value.trim().toUpperCase() : "");
@@ -11323,6 +11342,73 @@ function estadoAdjBase(r){
   ADJ_EST.set(k, e);
   return e;
 }
+/* V.0.12.206 (Damián, 31/12/2026, con tres facturas de un proveedor: "algunos
+   artículos hay que crearlos, otros no, y tomó como que hay que crear todos;
+   tenés que asociarlos"). Si el archivo se adjuntaba antes de que terminaran
+   de bajar los artículos, todos salían como nuevos y no se corregía más. */
+/** Espera a que bajen los artículos (hasta un minuto). sigo() corta la espera
+    si en el medio se adjuntó otro archivo. */
+async function adjEsperarArts(sigo){
+  for(let i = 0; i < 240 && !GBP.traidoA; i++){
+    if(!sigo()) return false;
+    await esperar(250);
+  }
+  return !!GBP.traidoA && sigo();
+}
+/** Bajaron artículos de nuevo con un archivo abierto: se empareja otra vez.
+    El que pasa a parecido queda destildado, para que se confirme. */
+function adjRevisar(){
+  const olvidar = () => { ADJ_EST.clear(); ADJ_INFO.clear(); ADJ_IDX = null; };
+  if(ADJ.cargando) return;
+  if(!(ADJ.filas || []).length || adjG("adjCuerpo").hidden){ olvidar(); return; }
+  const rs = filasUtiles(), antes = rs.map(r => estadoAdj(r).k);
+  olvidar();
+  rs.forEach((r, i) => { if((r.tit || r.cod) && antes[i] !== "parecido" && estadoAdj(r).k === "parecido") ADJ.fuera[r.n] = true; });
+  const a = document.activeElement;
+  // Con el cursor en una celda no se repinta: se perdería lo que escribe.
+  if(a && a.closest && a.closest("#adjTabla")) refrescarAdjCuenta(); else pintarAdjTabla();
+}
+/** Los que más se parecen a un renglón, para elegir a mano. A diferencia de
+    "¿Es este?", acá la medida puede no coincidir: decide el que mira. */
+function adjCandidatos(r, cuantos){
+  const ix = indiceAdj(), mk = plano(r.prov || ""), cod = normCodAdj(r.cod);
+  const limpio = String(r.tit || "").replace(/\\*[^*]{0,8}\\*/g, " ").replace(/\\(\\s*\\d+\\s*\\)/g, " ");
+  const ws = [...new Set(palabrasAdj(limpio))].filter(w => w !== mk);
+  if(!ws.length) return [];
+  const cuales = new Set();
+  for(const w of ws) if(w.length >= 3 && !/^\\d/.test(w)) for(const p of (ix.por.get(w.slice(0, 3)) || [])) cuales.add(p);
+  const notas = [];
+  for(const p of cuales){
+    if(p.aMano || p.combo) continue;
+    const suyas = ix.pals.get(p) || [];
+    let s = ws.filter(w => suyas.some(x => mismaPal(w, x))).length / ws.length;
+    if(!s) continue;
+    if(cod.length >= 5 && normCodAdj(p.codProv).slice(0, 4) === cod.slice(0, 4)) s += 0.25;
+    if(r.prov && marcaOkAdj(p, r.prov)) s += 0.1;
+    if(s >= 0.35) notas.push([s, p]);
+  }
+  return notas.sort((a, b) => b[0] - a[0]).slice(0, cuantos).map(x => x[1]);
+}
+/** El renglón es ese artículo: pasa a "Ya está" y suma el stock. */
+function adjAsociarA(n, cod){
+  ADJ.es[n] = cod; delete ADJ.fab[n];
+  const r = filasUtiles().find(x => x.n === n);
+  if(r && esFactura() && (infoYa(r) || {}).cant) delete ADJ.fuera[n]; else ADJ.fuera[n] = true;
+}
+/** El código de la factura que le falta al artículo elegido a mano (con ese
+    código, la próxima se reconoce solo). Vacío: no hay nada que guardar. */
+function adjCodNuevo(r){
+  const e = estadoAdj(r);
+  if(e.k !== "ya" || !e.conf || !e.p || !GBP_CRUDO[e.p.cod]) return "";
+  const c = String(r.cod || "").replace(/[<>]/g, "").trim().toUpperCase().slice(0, 40);
+  return normCodAdj(c).length >= 3 && normCodAdj(c) !== normCodAdj(e.p.codProv) ? c : "";
+}
+/** Se guarda: solo al que no tenía código. Al que ya tiene otro, si se tilda. */
+const adjFabVa = r => {
+  const c = adjCodNuevo(r); if(!c) return false;
+  return ADJ.fab[r.n] !== undefined ? !!ADJ.fab[r.n] : !normCodAdj(estadoAdj(r).p.codProv);
+};
+/* [adjasoc:fin] */
 
 /* V.0.11.272. Damián, 26/11/2026, con una factura de compra de FV: "si no
    estan los productos se cargan nuevo, si ya estan deberian actualizarse al
@@ -11392,7 +11478,7 @@ const adjSuma = r => !ADJ.fuera[r.n] && estadoAdj(r).k === "ya" && !!(infoYa(r) 
 /** Ya está y se tildó actualizar el precio. */
 const adjPrecio = r => !!ADJ.precio[r.n] && !!(infoYa(r) || {}).d;
 /** El renglón hace algo (crear, sumar stock o cambiar precio). */
-const adjVa = r => adjSirve(r) || adjSuma(r) || adjPrecio(r) || adjFlete(r);
+const adjVa = r => adjSirve(r) || adjSuma(r) || adjPrecio(r) || adjFlete(r) || adjFabVa(r);
 /** El depósito donde entra la mercadería: el de la razón social a la que
     está hecha la factura (CONESA CARLOS NICOLAS -> Buenos Aires); si no se
     sabe, el de la sucursal en la que estás. */
@@ -11643,7 +11729,8 @@ function filasUtiles(){
   // entre comillas (por ejemplo "KLOSS", "SIGAS"), es esa.
   let comillas = false;
   if(iPro < 0 && iTit >= 0){
-    const con = ADJ.filas.filter(f => String(f[iTit] || "").trim()), marcadas = con.filter(f => marcaEntreComillas(f[iTit]));
+    // V.0.12.206: el renglón al 100 % (no es un artículo) no cuenta.
+    const con = ADJ.filas.filter(f => String(f[iTit] || "").trim() && ![iD1, iD2].some(i => i >= 0 && aNum(f[i]) >= 100)), marcadas = con.filter(f => marcaEntreComillas(f[iTit]));
     comillas = con.length > 0 && marcadas.length >= con.length * 0.6;
   }
   ADJ.marcaComillas = comillas;
@@ -11712,7 +11799,8 @@ function pintarAdjTabla(){
     '<option value="">elegí una…</option>'+
     Array.from({length:anchos}, (_,i)=>'<option value="'+i+'"'+(puesta===i?" selected":"")+'>'+
       'columna '+(i+1)+' — '+txt(muestraCol(i))+'</option>').join("")+'</select>';
-  const guia = ok ? "" :
+  // V.0.12.206: si los renglones ya están todos en Punto, no falta nada.
+  const guia = ok || (!faltaTit && !faltaPre && rs.some(r => (r.tit || r.cod) && estadoAdj(r).k !== "nuevo")) ? "" :
     '<div class="adj-est ojo" style="margin:0 0 12px">'+
       '<b>Decime cuál columna es cuál</b> y la lista se arma sola. '+
       'Un renglón entra si tiene descripción y precio.'+
@@ -11783,6 +11871,10 @@ function estadoAdjHtml(r){
     const inf = infoYa(r) || {};
     let h = '<span class="pill p-n">Ya está</span> <small>' + de(e.p) + '</small>' +
       (e.conf ? ' <button type="button" class="b3" data-adj-noes="' + r.n + '" style="padding:1px 9px" title="Volver a dejarlo como parecido">No es este</button>' : '');
+    // V.0.12.206: el código de la factura, para el elegido a mano.
+    const cn = adjCodNuevo(r), tiene = String(e.p.codProv || "").trim();
+    if(cn) h += '<label class="adj-ya" style="cursor:pointer"><input type="checkbox" data-adj-fab="' + r.n + '"' + (adjFabVa(r) ? ' checked' : '') + ' style="vertical-align:-2px"> ' +
+      (tiene ? 'cambiarle el código de fabricante: ' + txt(tiene) + ' → <b>' + txt(cn) + '</b>' : 'guardarle el código <b>' + txt(cn) + '</b>, así la próxima se reconoce solo') + '</label>';
     if(inf.cant) h += '<div class="adj-ya">' + (ADJ.fuera[r.n] ? 'no suma stock (destildado)' : '<b>+' + pTxt(inf.cant) + '</b> al stock' + (inf.bolsa ? ' (bolsas de ' + inf.bolsa + ')' : '')) + '</div>';
     if(inf.usd) h += '<div class="adj-ya">está en dólares: el precio no lo comparo</div>';
     else if(inf.d){
@@ -11797,9 +11889,10 @@ function estadoAdjHtml(r){
     return h;
   }
   if(e.k === "parecido") return '<span class="pill p-warn" title="Destildado: si es otro artículo, tildalo y se carga como nuevo">¿Es este?</span> <small>' + de(e.p) + '</small>' +
+    (r.cod && e.p.codProv && normCodAdj(r.cod) !== normCodAdj(e.p.codProv) ? '<div class="adj-ya"><b>Ojo:</b> ese tiene el código ' + txt(e.p.codProv) + ' y la factura dice ' + txt(r.cod) + '</div>' : '') +
     // V.0.12.55: si es ese, pasa a "Ya está" y se le suma el stock.
-    '<div class="adj-ya"><button type="button" class="b3" data-adj-es="' + r.n + '" style="padding:1px 9px">Sí, es este</button> <small>si es otro, tildalo y entra como nuevo</small></div>';
-  return '<span class="pill p-ok">Nuevo</span>';
+    '<div class="adj-ya"><button type="button" class="b3" data-adj-es="' + r.n + '" style="padding:1px 9px">Sí, es este</button> <button type="button" class="b3" data-adj-asoc="' + r.n + '" style="padding:1px 9px">Es otro: buscarlo</button><br><small>si no lo tenés, tildalo y entra como nuevo</small></div>';
+  return '<span class="pill p-ok">Nuevo</span> <button type="button" class="b3" data-adj-asoc="' + r.n + '" style="padding:1px 9px" title="Si ya lo tenés en Punto con otro nombre u otro código, elegilo y no se crea de nuevo">Ya lo tengo: asociarlo</button>';
 }
 /** " · 2 ya están en Punto · 1 parecido (destildado)". */
 function textoYaHay(rs){
@@ -11819,13 +11912,14 @@ function textoYaHay(rs){
 function textoAdjCargar(ok){
   const faltaTit = colAdj("tit") < 0, faltaPre = colAdj("lista") < 0;
   // V.0.11.272: también lo que se hace con lo que ya está.
-  const rs = filasUtiles(), suma = rs.filter(adjSuma).length, pre = rs.filter(adjPrecio).length, fle = rs.filter(adjFlete).length;
-  if(suma || pre || fle){
+  const rs = filasUtiles(), suma = rs.filter(adjSuma).length, pre = rs.filter(adjPrecio).length, fle = rs.filter(adjFlete).length, fab = rs.filter(adjFabVa).length;
+  if(suma || pre || fle || fab){
     const ps = [];
     if(ok) ps.push(ok === 1 ? "cargar 1 nuevo" : "cargar " + ok + " nuevos");
     if(suma) ps.push("sumar stock a " + suma);
     if(pre) ps.push("actualizar " + pre + (pre === 1 ? " precio" : " precios"));
     if(fle) ps.push("poner el flete a " + fle);
+    if(fab && !suma && !pre && !fle) ps.push("guardar el código a " + fab);
     const t = ps.join(" · ");
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
@@ -11881,16 +11975,24 @@ async function tomarAdjunto(file){
     adjEstado(e.message || "No pude leer ese archivo.", "mal"); return;
   }
   if(turno !== ADJ.turno) return;
+  // V.0.12.206: sin los artículos de Punto todo parece nuevo.
+  if(!GBP.traidoA){
+    adjEstado("<b>"+txt(file.name)+"</b> ya está leído. Espero que terminen de bajar los artículos de Punto, para ver cuáles ya tenés…");
+    if(!(await adjEsperarArts(() => turno === ADJ.turno))){
+      if(turno === ADJ.turno) adjEstado("<b>No pude traer los artículos de Punto</b>, y sin eso no sé cuáles ya tenés: se cargarían dos veces. Tocá Actualizar, arriba, y adjuntalo de nuevo.", "mal");
+      return;
+    }
+  }
 
   // De una foto los renglones no salen solos: son pixeles, no texto. Los
   // tiene que leer la IA, y eso se hace en el servidor.
   if(r.foto){
-    ADJ.filas = []; ADJ.tipo = "Foto"; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false; ADJ.facIA = null; ADJ.es = {}; ADJ.flete = {};
+    ADJ.filas = []; ADJ.tipo = "Foto"; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false; ADJ.facIA = null; ADJ.es = {}; ADJ.fab = {}; ADJ.flete = {};
     ofrecerIA(file, "<b>Foto recibida: "+txt(file.name)+".</b>", previo);
     return;
   }
 
-  ADJ.filas = r.filas; ADJ.tipo = r.tipo; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false; ADJ.facIA = null; ADJ.es = {}; ADJ.flete = {};
+  ADJ.filas = r.filas; ADJ.tipo = r.tipo; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = false; ADJ.facIA = null; ADJ.es = {}; ADJ.fab = {}; ADJ.flete = {};
 
   // Un PDF que es el escaneo de un papel no tiene texto adentro: no sale
   // ningun renglon. Ahi tambien sirve la IA.
@@ -12224,7 +12326,7 @@ function ofrecerIA(file, aviso, previo){
   // al subirla: no se lee (ni se paga) de nuevo.
   if(previo && previo.nombre === file.name && previo.filas && previo.filas.length){
     ADJ.filas = previo.filas; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = true;
-    ADJ.facIA = previo.factura || null; ADJ.es = {}; ADJ.flete = {};
+    ADJ.facIA = previo.factura || null; ADJ.es = {}; ADJ.fab = {}; ADJ.flete = {};
     armarAdjunto();
     return;
   }
@@ -12264,7 +12366,7 @@ async function leerConIA(file, turno){
   ADJ.filas = filas; ADJ.nombre = file.name; ADJ.fuera = {}; ADJ.ia = true;
   // V.0.12.55: de una factura escaneada, el número y los CUIT que leyó la IA.
   ADJ.facIA = factura && (factura.numero || factura.cuitEmisor || factura.cuitCliente || (factura.descuentos && factura.descuentos.length)) ? factura : null;
-  ADJ.es = {}; ADJ.flete = {};
+  ADJ.es = {}; ADJ.fab = {}; ADJ.flete = {};
   armarAdjunto();
 }
 
@@ -12378,8 +12480,10 @@ async function cargarAdjuntos(){
   // los precios de GBP rearma los artículos).
   const fletes = todas.filter(adjFlete).map(r => ({ cod: estadoAdj(r).p.cod, fl: +ADJ.flete[r.n] || 0 }));
   // Los que ya estaban en Punto y no hacen nada: para decirlo al final.
-  let repes = todas.filter(r => r.tit && estadoAdj(r).k === "ya" && !adjSuma(r) && !adjPrecio(r) && !adjFlete(r)).length;
-  if(!rs.length && !sumar.length && !precios.length && !fletes.length){ toast(repes ? "Todos los renglones ya están en Punto: no hay nada nuevo para cargar." : "No hay ningún renglón para cargar."); return; }
+  let repes = todas.filter(r => r.tit && estadoAdj(r).k === "ya" && !adjSuma(r) && !adjPrecio(r) && !adjFlete(r) && !adjFabVa(r)).length;
+  // V.0.12.206: el código de fabricante de los asociados a mano.
+  const fabs = todas.filter(adjFabVa);
+  if(!rs.length && !sumar.length && !precios.length && !fletes.length && !fabs.length){ toast(repes ? "Todos los renglones ya están en Punto: no hay nada nuevo para cargar." : "No hay ningún renglón para cargar."); return; }
   if(rs.length && !provBase && rs.some(r=>!r.prov)){
     toast("Falta la marca: el archivo no la trae. Elegila arriba."); adjG(adjG("xProv").hidden ? "xMarcaSel" : "xProv").focus(); return;
   }
@@ -12396,9 +12500,15 @@ async function cargarAdjuntos(){
       conStock ? "  (depósito de " + nombreDep(dep.dep) + ")" : "",
       precios.length ? "• Actualizar precio o descuento de " + precios.length + " (Lista 1 y 2 acompañan al costo; se puede deshacer en Últimas subidas)" : "",
       fletes.length ? "• Poner el flete por unidad a " + fletes.length + (fletes.length === 1 ? " que ya está" : " que ya están") + " (se suma al costo y las listas suben en la misma proporción)" : "",
+      fabs.length ? "• Guardarle el código de la factura a " + fabs.length + (fabs.length === 1 ? " que asociaste" : " que asociaste") + " (la próxima se reconoce solo)" : "",
       "", "¿Sigo?"].filter((x, i, a) => x || i >= a.length - 2).join("\\n"), "Cargar"))) return;
   ADJ.cargando = true; adjG("adjCargar").disabled = true;
   try{
+    // V.0.12.206: lo que se creó con la factura anterior ya tiene que estar en
+    // el servidor; si no, el stock de esta no tendría a quién sumarse.
+    if(!(await adjEsperarGuardado(sumar.concat(precios, fabs).map(r => estadoAdj(r).p.cod)))){
+      toast("Un artículo de esta factura todavía no se terminó de guardar: esperá un momento y tocá Cargar de nuevo. No se cargó nada."); return;
+    }
     if(fac && conStock){
       const clave = (ADJ.provFactura ? ADJ.provFactura.cuit : "sin-cuit") + ":" + (numero || ("archivo " + ADJ.nombre));
       const movs = sumar.map(r => ({ cod: estadoAdj(r).p.cod, cant: infoYa(r).cant }));
@@ -12406,18 +12516,28 @@ async function cargarAdjuntos(){
       if(rr.error){ toast("No se cargó nada: " + rr.error); return; }
       ponerStockServidor(rr.stock || []);
     }
-    let preciosOk = 0, preciosNo = 0;
-    if(precios.length){
-      const cambios = precios.map(r => { const inf = infoYa(r); return { cod: inf.a.cod, antes: { lista: +inf.a.lista || 0, lista1: +inf.a.lista1 || 0, lista2: +inf.a.lista2 || 0 }, despues: inf.d }; });
+    let preciosOk = 0, preciosNo = 0, fabsOk = 0;
+    if(precios.length || fabs.length){
+      const porCod = new Map();
+      const cambio = (cod, d) => { const a = GBP_CRUDO[cod], ya = porCod.get(cod);
+        if(ya) Object.assign(ya.despues, d);
+        else porCod.set(cod, { cod, antes: { lista: +a.lista || 0, lista1: +a.lista1 || 0, lista2: +a.lista2 || 0 }, despues: Object.assign({}, d) }); };
+      for(const r of precios){ const inf = infoYa(r); cambio(inf.a.cod, inf.d); }
+      for(const r of fabs) cambio(estadoAdj(r).p.cod, { fab: adjCodNuevo(r) });
+      const cambios = [...porCod.values()];
       const rp = await pedirJson("POST", CX_URL, { accion:"aplicar", yo: soyYo(), origen:"factura", marca: String(prov || "").slice(0, 60), archivo: ("Factura " + (numero || ADJ.nombre)).slice(0, 120), cambios });
-      if(rp.error){ toast("El stock se sumó, pero los precios no se actualizaron: " + rp.error); }
-      else { preciosOk = rp.actualizados || 0; preciosNo = (rp.cambiados || []).length + (rp.malos || []).length; }
+      if(rp.error){ toast("El stock se sumó, pero los " + (precios.length ? "precios no se actualizaron: " : "códigos no se guardaron: ") + rp.error); }
+      else {
+        preciosNo = (rp.cambiados || []).length + (rp.malos || []).length;
+        fabsOk = Math.min(fabs.length, rp.actualizados || 0);
+        preciosOk = precios.length ? Math.min(cambios.filter(c => Object.keys(c.despues).some(k => k !== "fab")).length, rp.actualizados || 0) : 0;
+      }
       await traerDeGbp();
       try{ cxTraerHist(); }catch(e){}
     }
     let fletesOk = 0;
     for(const f of fletes){ const p = prod(f.cod); if(p){ await fijarFleteArt(p, f.fl); fletesOk++; } }
-    ADJ.resumen = { suma: sumar.length, preciosOk, preciosNo, fletesOk };
+    ADJ.resumen = { suma: sumar.length, preciosOk, preciosNo, fletesOk, fabsOk };
   } finally { ADJ.cargando = false; }
 
   let hechos = 0;
@@ -12459,17 +12579,64 @@ async function cargarAdjuntos(){
   }
   if(hechos) guardarCatalogo();
   llenarSelects(); pintarProd(); buscar();
-  const rz = ADJ.resumen || {};
+  const rz = ADJ.resumen || {}, cola = ADJ.cola;
   ADJ.resumen = null;
   cerrarAdj();
   const partes = [];
   if(hechos) partes.push(hechos + (hechos === 1 ? " artículo nuevo" : " artículos nuevos"));
   if(rz.suma) partes.push("stock sumado a " + rz.suma);
   if(rz.preciosOk) partes.push(rz.preciosOk + (rz.preciosOk === 1 ? " precio actualizado" : " precios actualizados"));
-  if(rz.preciosNo) partes.push(rz.preciosNo + " precios no se pudieron (cambiaron en el medio)");
+  if(rz.preciosNo) partes.push(rz.preciosNo + (rz.preciosNo === 1 ? " cambio no se pudo (cambió" : " cambios no se pudieron (cambiaron") + " en el medio)");
+  if(rz.fabsOk) partes.push("código guardado a " + rz.fabsOk);
   if(rz.fletesOk) partes.push("flete puesto a " + rz.fletesOk);
   toast(partes.length ? "Listo: " + partes.join(" · ") + "." : (repes===1 ? "Ese artículo ya estaba cargado" : "Esos "+repes+" artículos ya estaban cargados") + ", por el código del proveedor. No dupliqué nada.");
+  // V.0.12.206: con varios archivos, sigue con el próximo.
+  if(cola){ ADJ.cola = cola; await adjSiguiente(); }
 }
+
+/* [adjcola:ini] */
+/* V.0.12.206 (Damián, 31/12/2026: "¿acá se puede adjuntar una sola o de a
+   muchas y las lee?"): varios archivos juntos. Se leen y se cargan de a uno,
+   porque cada factura tiene su número, su proveedor y su depósito. Antes, con
+   tres archivos tomaba el primero y no avisaba. */
+const adjFaltan = () => ADJ.cola ? ADJ.cola.fs.length - 1 - ADJ.cola.i : 0;
+const adjNombresFaltan = () => ADJ.cola ? ADJ.cola.fs.slice(ADJ.cola.i + 1).map(f => f.name).join(", ") : "";
+function pintarAdjCola(){
+  const c = ADJ.cola, e = adjG("adjCola");
+  e.hidden = !c;
+  e.innerHTML = !c ? "" : '<div class="adj-est adj-cola"><div><b>Archivo ' + (c.i + 1) + ' de ' + c.fs.length + ':</b> ' + txt(c.fs[c.i].name) +
+    (adjFaltan() ? '<small>Después sigue con: ' + txt(adjNombresFaltan()) + '</small>' : '<small>Es el último.</small>') + '</div>' +
+    '<button type="button" class="b3" data-adj-saltear>' + (adjFaltan() ? 'Saltear este' : 'No cargar este') + '</button></div>';
+}
+/** Los archivos elegidos o soltados: el primero se lee ya, los otros esperan. */
+async function adjTomarVarios(lista){
+  const fs = Array.from(lista || []).filter(Boolean);
+  if(!fs.length) return;
+  if(ADJ.cargando){ toast("Esperá que termine de cargar la factura en curso y probá de nuevo."); return; }
+  const n = adjFaltan();
+  if(n && !(await preguntar("Adjuntar", (n === 1 ? "Queda un archivo" : "Quedan " + n + " archivos") + " sin cargar (" + adjNombresFaltan() + "): ¿" + (n === 1 ? "lo dejo" : "los dejo") + " y sigo con lo que elegiste ahora?", "Dejar y seguir"))) return;
+  ADJ.cola = fs.length > 1 ? { fs, i: 0 } : null;
+  pintarAdjCola();
+  await tomarAdjunto(fs[0]);
+}
+/** Pasa al próximo archivo. Falso: no quedaba ninguno. */
+async function adjSiguiente(){
+  const c = ADJ.cola;
+  if(!c || c.i + 1 >= c.fs.length) return false;
+  cerrarAdj();
+  adjG("btnAdj").click();
+  ADJ.cola = { fs: c.fs, i: c.i + 1 };
+  pintarAdjCola();
+  await tomarAdjunto(ADJ.cola.fs[ADJ.cola.i]);
+  return true;
+}
+/** Espera (hasta 20 segundos) a que esos artículos estén en el servidor. */
+async function adjEsperarGuardado(cods){
+  const falta = () => CAT_SUBIENDO || cods.some(c => CAT_PEND.has(c));
+  for(let i = 0; i < 80 && falta(); i++) await esperar(250);
+  return !falta();
+}
+/* [adjcola:fin] */
 
 function cerrarAdj(){
   FORMA.adj = null; { const fa = adjG("xFormaAviso"); if(fa){ fa.hidden = true; fa.innerHTML = ""; } }
@@ -12479,9 +12646,10 @@ function cerrarAdj(){
   adjG("adjTabla").innerHTML = "";
   adjG("adjAcc").hidden = true;
   adjEstado("");
+  ADJ.cola = null; pintarAdjCola();
   adjG("adjFile").value = "";
   ADJ.filas = []; ADJ.cab = []; ADJ.mapa = {}; ADJ.fuera = {};
-  ADJ.es = {}; ADJ.flete = {}; ADJ.facIA = null; ADJ.dtosFac = [];
+  ADJ.es = {}; ADJ.fab = {}; ADJ.flete = {}; ADJ.facIA = null; ADJ.dtosFac = [];
   ADJ.ia = false; ADJ.total = null; ADJ.duda = false; ADJ.vacia = true;
   ADJ.turno = (ADJ.turno || 0) + 1;
   ADJ.leidoPrevio = null;
@@ -12509,8 +12677,8 @@ async function ingresarMercaderia(f){
   }catch(e){ toast(String(e.message || e)); return; }
   if(ADJ.cargando){ toast("Adjuntar está cargando otra factura: esperá que termine y tocá de nuevo."); return; }
   const c = adjG("adjCuerpo");
-  if(!c.hidden && ADJ.filas.length &&
-     !(await preguntar("Adjuntar", "Adjuntar tiene otro archivo a medio cargar (" + (ADJ.nombre || "sin nombre") + "): ¿lo reemplazo por esta factura?", "Reemplazar"))) return;
+  if(!c.hidden && (ADJ.filas.length || adjFaltan()) &&
+     !(await preguntar("Adjuntar", "Adjuntar tiene otro archivo a medio cargar (" + (ADJ.nombre || "sin nombre") + ")" + (adjFaltan() ? " y " + adjFaltan() + " más esperando" : "") + ": ¿lo reemplazo por esta factura?", "Reemplazar"))) return;
   const file = new File([blob], f.archivo, { type: blob.type || "application/octet-stream" });
   irA("productos");
   if(!c.hidden) cerrarAdj();
@@ -12532,7 +12700,17 @@ adjG("btnAdj").addEventListener("click",()=>{
 });
 adjG("adjElegir").addEventListener("click",()=>adjG("adjFile").click());
 adjG("adjZona").addEventListener("click",e=>{ if(e.target.closest("button")) return; adjG("adjFile").click(); });
-adjG("adjFile").addEventListener("change",e=>{ if(e.target.files[0]) tomarAdjunto(e.target.files[0]); });
+adjG("adjFile").addEventListener("change",e=>{
+  const fs = Array.from(e.target.files || []);
+  e.target.value = "";   // así se puede volver a elegir el mismo
+  adjTomarVarios(fs);
+});
+adjG("adjCola").addEventListener("click", async e => {
+  if(!e.target.closest("[data-adj-saltear]") || ADJ.cargando) return;
+  const n = ADJ.cola.fs[ADJ.cola.i].name;
+  if(!(await adjSiguiente())) cerrarAdj();
+  toast(n + ": no se cargó.");
+});
 for(const ev of ["dragenter","dragover"]) adjG("adjZona").addEventListener(ev, e=>{
   e.preventDefault(); adjG("adjZona").classList.add("encima");
 });
@@ -12540,8 +12718,7 @@ for(const ev of ["dragleave","drop"]) adjG("adjZona").addEventListener(ev, e=>{
   e.preventDefault(); adjG("adjZona").classList.remove("encima");
 });
 adjG("adjZona").addEventListener("drop", e=>{
-  const f = e.dataTransfer && e.dataTransfer.files[0];
-  if(f) tomarAdjunto(f);
+  adjTomarVarios(e.dataTransfer && e.dataTransfer.files);
 });
 adjG("adjTabla").addEventListener("change", e=>{
   const q = e.target.closest("select[data-quees]");
@@ -12567,6 +12744,8 @@ adjG("adjTabla").addEventListener("change", e=>{
     pintarAdjTabla();
     return;
   }
+  const fb = e.target.closest("input[data-adj-fab]");
+  if(fb){ ADJ.fab[+fb.dataset.adjFab] = fb.checked; pintarAdjTabla(); return; }
   const pc = e.target.closest("input[data-adj-precio]");
   if(pc){ if(pc.checked) ADJ.precio[+pc.dataset.adjPrecio] = true; else delete ADJ.precio[+pc.dataset.adjPrecio]; pintarAdjTabla(); }
 });
@@ -12638,17 +12817,64 @@ adjG("adjTabla").addEventListener("click", e => {
     pintarAdjTabla(); return;
   }
   const noEs = e.target.closest("[data-adj-noes]");
-  if(noEs){ const n = +noEs.dataset.adjNoes; delete ADJ.es[n]; ADJ.fuera[n] = true; pintarAdjTabla(); return; }
+  if(noEs){
+    const n = +noEs.dataset.adjNoes; delete ADJ.es[n]; delete ADJ.fab[n];
+    const r = filasUtiles()[n];
+    // El que era nuevo vuelve a entrar como nuevo; el parecido, destildado.
+    if(r && estadoAdj(r).k === "nuevo") delete ADJ.fuera[n]; else ADJ.fuera[n] = true;
+    pintarAdjTabla(); return;
+  }
+  const aso = e.target.closest("[data-adj-asoc]");
+  if(aso){ abrirAdjAsociar(+aso.dataset.adjAsoc); return; }
   const b = e.target.closest("[data-adj-precios]"); if(!b) return;
   const si = b.dataset.adjPrecios === "1";
   for(const r of filasUtiles()) if((infoYa(r) || {}).d){ if(si) ADJ.precio[r.n] = true; else delete ADJ.precio[r.n]; }
   pintarAdjTabla();
 });
+/** V.0.12.206: elegir a mano qué artículo de Punto es ese renglón. */
+function abrirAdjAsociar(n){
+  const r = filasUtiles()[n]; if(!r) return;
+  const viejo = document.getElementById("adjAsoc"); if(viejo) viejo.remove();
+  const fondo = document.createElement("div");
+  fondo.className = "envio"; fondo.id = "adjAsoc";
+  fondo.innerHTML = '<div class="envio-caja" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-label="Asociar a un artículo de Punto">' +
+    '<div class="envio-h"><h3>¿Cuál es en Punto?</h3><button class="x" type="button" data-aa-no aria-label="cerrar">×</button></div>' +
+    '<p class="envio-n">La factura dice: <b>' + txt(r.cod || "sin código") + '</b> · ' + txt(r.tit) + (r.stock ? ' · ' + pTxt(r.stock) + ' u.' : '') + '</p>' +
+    '<div class="aa-q"><label for="aaQ">Buscalo por nombre, código o código de fabricante</label>' +
+      '<input id="aaQ" type="text" autocomplete="off" placeholder="Escribí para buscar"></div>' +
+    '<div class="aa-res" id="aaRes"></div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-aa-no>Cancelar</button></div></div>';
+  document.body.appendChild(fondo);
+  const q = fondo.querySelector("#aaQ"), res = fondo.querySelector("#aaRes"), cerca = adjCandidatos(r, 8);
+  let hits = cerca;
+  const pintar = () => {
+    const ts = plano(q.value.trim()).split(/\\s+/).filter(Boolean), busca = ts.join("").length >= 2;
+    hits = busca ? PRODUCTOS.filter(p => p && !p.aMano && !p.combo && ts.every(t => (plano(p.cod + " " + (p.codProv || "")) + " " + String(p.blob || "")).indexOf(t) >= 0)).slice(0, 30) : cerca;
+    res.innerHTML = '<p class="por">' + (busca ? (hits.length ? (hits.length === 30 ? "Los primeros 30: escribí más para achicar." : "Tocá el que es.") : "No encontré ninguno así.")
+        : hits.length ? "Los más parecidos. Si no está, escribí arriba." : "No hay ninguno parecido: escribí arriba para buscarlo.") + '</p>' +
+      hits.map((p, i) => '<button type="button" class="aa-op" data-aa="' + i + '"><b>' + txt(String(p.cod).split("+")[0]) + '</b> ' + txt(p.tit || "") +
+        '<small>' + txt([p.prov, p.codProv ? "fáb. " + p.codProv : "sin código de fabricante", "lista " + plata2(+p.lista || 0)].filter(Boolean).join(" · ")) + '</small></button>').join("");
+  };
+  const fin = () => fondo.remove();
+  const elegir = p => {
+    if(!p) return;
+    adjAsociarA(n, p.cod); fin(); pintarAdjTabla();
+    toast((r.cod || "El renglón") + " es " + String(p.cod).split("+")[0] + " " + String(p.tit || "").slice(0, 50) + ": no se crea de nuevo.");
+  };
+  q.addEventListener("input", pintar);
+  q.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); e.stopPropagation(); if(hits.length === 1) elegir(hits[0]); } });
+  fondo.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  fondo.addEventListener("click", e => {
+    if(e.target === fondo || e.target.closest("[data-aa-no]")){ fin(); return; }
+    const o = e.target.closest("[data-aa]"); if(o) elegir(hits[+o.dataset.aa]);
+  });
+  pintar(); q.focus();
+}
 // Cancelar: se cierra sin cargar nada (lo leído se descarta).
 adjG("adjCancelar").addEventListener("click", ()=>{
-  const card = adjG("adjCuerpo").closest(".card");
+  const card = adjG("adjCuerpo").closest(".card"), n = adjFaltan(), cola = !!ADJ.cola;
   cerrarAdj();
-  toast("Listo: no se cargó nada.");
+  toast(n ? "Listo: este no se cargó y " + (n === 1 ? "quedó 1 archivo" : "quedaron " + n + " archivos") + " sin cargar." : cola ? "Listo: este no se cargó." : "Listo: no se cargó nada.");
   if(card) card.scrollIntoView({block:"nearest", behavior:"smooth"});
 });
 
@@ -31608,6 +31834,7 @@ async function traerDeGbpUnaVez(libre){
     restaurarCatalogo();
     artLlegaron();
     repintarTodo();
+    adjRevisar();
     ART_VISTA.pend = null;
     GBP.vienen = new Set((d.articulos || []).map(a => a && a.cod));
     GBP.traidoA = Date.now(); GBP.pedidoA = pedidoA;

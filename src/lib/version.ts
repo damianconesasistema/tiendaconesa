@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.205";
+export const APP_VERSION = "V.0.12.206";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.206",
+    date: "2026-12-31",
+    changes: [
+      "Adjuntar una factura: corregido un error que mostraba todos los artículos como nuevos. Pasaba si el archivo se adjuntaba antes de que terminaran de bajar los artículos de Punto. Ahora espera, y si no los puede traer avisa y no deja cargar.",
+      "Adjuntar: un renglón que dice «Nuevo» y ya lo tenés con otro nombre u otro código se puede asociar. «Ya lo tengo: asociarlo» muestra los más parecidos y deja buscar. Suma el stock a ese artículo, no crea otro, y le guarda el código de la factura si no tenía, así la próxima se reconoce solo.",
+      "Adjuntar: en «¿Es este?» avisa si el código de la factura no es el mismo que el del artículo, y se puede buscar otro.",
+      "Adjuntar: se pueden elegir o soltar varios archivos juntos. Se cargan de a uno, porque cada factura tiene su número, su proveedor y su depósito. Arriba dice por cuál va y cuáles faltan, y se puede saltear.",
+      "Adjuntar: si los artículos de la factura ya están todos en Punto, no pregunta más cuál columna es cuál.",
+    ],
+  },
   {
     version: "V.0.12.205",
     date: "2026-12-31",

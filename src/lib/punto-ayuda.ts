@@ -447,8 +447,9 @@ export const AYUDA: TemaAyuda[] = [
     palabras: ["adjuntar", "factura de compra", "factura del proveedor", "sumar stock", "llego mercaderia", "ingreso", "compra", "ia"],
     permisos: ["productos"],
     pasos: [
-      "En **Artículos**, **Adjuntar**. Subí la factura y **Leerlo con la IA**.",
+      "En **Artículos**, **Adjuntar**. Subí la factura, o varias juntas: se cargan de a una. Si es una foto, **Leerlo con la IA**.",
       "Cada renglón dice si **Ya está**, **¿Es este?** (confirmá el artículo), **Nuevo** o **no va**.",
+      "¿Dice **Nuevo** y ya lo tenés? **Ya lo tengo: asociarlo**, elegís el artículo y no se crea de nuevo.",
       "Revisá **Lo que vale para todos**.",
       "**Cargar los artículos**: suma el stock y avisa si cambió el precio.",
     ],
