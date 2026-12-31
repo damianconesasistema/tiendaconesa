@@ -41,7 +41,7 @@ import {
   esBilletes,
 } from "@/lib/punto-cuentas-reglas";
 import { extractoDeIA, instruccionesExtracto } from "@/lib/punto-extracto-ia";
-import { cuentaSugerida, gastoDeIA, instruccionesGasto } from "@/lib/punto-gasto-ia";
+import { comoLaVezPasada, cuentaSugerida, gastoDeIA, instruccionesGasto } from "@/lib/punto-gasto-ia";
 import { puedePunto } from "@/lib/punto-permisos";
 import { sinGerencia } from "@/lib/punto-pin-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
@@ -281,7 +281,17 @@ export async function POST(req: Request): Promise<Response> {
       const ids = Array.isArray(cuerpo.cuentaIds) ? cuerpo.cuentaIds.filter((x): x is string => typeof x === "string").slice(0, 200) : [];
       const cuentas = visibles(yo, await listarCuentas()).filter((c) => c.activa && ids.includes(c.id));
       const suc = typeof cuerpo.sucursal === "string" ? cuerpo.sucursal : "";
-      return json({ ok: true, gasto: { ...g, cuentaId: cuentaSugerida(g.banco, g.medio, cuentas, suc) } });
+      // V.0.12.208: al que ya se le pagó desde estas cuentas, como la última
+      // vez. Si no se puede mirar, queda lo que se leyó.
+      let antes: ReturnType<typeof comoLaVezPasada> = null;
+      if (g.aQuien) {
+        try {
+          const de = new Set(cuentas.map((c) => c.id)), hoy = hoyAR();
+          const desde = new Date(Date.parse(hoy + "T12:00:00Z") - 366 * 864e5).toISOString().slice(0, 10);
+          antes = comoLaVezPasada(g, (await listarGastos(desde, hoy)).filter((m) => de.has(m.cuentaId)), rubros);
+        } catch {}
+      }
+      return json({ ok: true, gasto: { ...g, ...antes, comoAntes: !!antes && antes.rubro !== g.rubro, cuentaId: cuentaSugerida(g.banco, g.medio, cuentas, suc) } });
     }
 
     // V.0.12.196. Damián, 30/12/2026: "hay alguna forma de hacerlo más masivo?"

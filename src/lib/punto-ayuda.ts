@@ -186,6 +186,27 @@ export const AYUDA: TemaAyuda[] = [
     capturas: [],
   },
   {
+    id: "anotar-gasto",
+    grupo: "Venta y caja",
+    titulo: "Anotar un gasto ya pagado (flete, comisionista, nafta)",
+    resumen: "Una transferencia o un pago que ya se hizo: queda como gasto y se descuenta de la cuenta.",
+    palabras: ["gasto", "anotar", "movimiento", "comisionista", "flete", "encomienda", "transferencia", "comprobante", "nafta", "combustible", "mercado pago", "descontar", "ticket"],
+    permisos: ["caja", "cuentas"],
+    pasos: [
+      "Fijate arriba que esté la sucursal que pagó. Entrá a **Caja** (o a **Gerencia**, **Cuentas y gastos**) y tocá **Anotar movimiento**.",
+      "**Adjuntar comprobante**: elegí la captura, la foto o el PDF. Punto lo lee y completa el monto, el día, a quién se le pagó y la cuenta.",
+      "Revisá que diga **Gasto**, que **De qué cuenta** sea de donde salió la plata, y el **Rubro**. Un comisionista o una encomienda van en **Fletes**.",
+      "**Guardar**: se descuenta de esa cuenta y queda en los gastos del mes, con el comprobante.",
+    ],
+    ojo: [
+      "Si ya le pagaste antes a esa persona, el rubro viene como la última vez.",
+      "Si no pudo leer el comprobante, tocá **Leer de nuevo** o completá los datos a mano: queda adjunto igual.",
+      "Lo que salió de **Mercado Pago** o de un banco lo anota Gerencia; en la caja se anota lo que salió en efectivo.",
+      "Si todavía no se pagó, va en la agenda de pagos.",
+    ],
+    capturas: [],
+  },
+  {
     id: "caja",
     grupo: "Venta y caja",
     titulo: "Abrir y cerrar la caja",

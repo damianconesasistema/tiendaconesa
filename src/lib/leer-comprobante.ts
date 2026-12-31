@@ -152,7 +152,11 @@ function sacarJson(texto: string): Crudo | null {
 }
 
 /** Lo que se usa de lo que contesta Google. */
-type Contestado = { error?: { message?: string }; candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
+type Contestado = { error?: { message?: string }; candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[] } | null;
+
+/** El texto que contestó, junto. */
+const textoContestado = (data: Contestado): string =>
+  (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
 
 type Vuelta = { r: { ok: boolean; status: number }; data: Contestado };
 
@@ -246,6 +250,7 @@ async function pedirAGemini(
     let fila = colgados.has(MODEL) ? await enFila() : [MODEL];
     let primera: Vuelta | null = null;
     let buena: Vuelta | null = null;
+    let floja: Vuelta | null = null;
     for (let i = 0; i < fila.length && !buena; i++) {
       if (i > 0 && queda() < 6_000) break;
       const modelo = fila[i];
@@ -260,8 +265,18 @@ async function pedirAGemini(
           await new Promise((res) => setTimeout(res, n * 2000));
           x = await llamar(modelo, tope);
         }
+        // V.0.12.208: contestó, pero cortado o sin nada que se entienda (el
+        // que piensa antes de escribir gasta del mismo tope). El 31/12/2026 el
+        // comprobante de una transferencia falló dos veces así y se leyó bien
+        // minutos después: se prueba con otro modelo antes de rendirse.
+        const texto = x.r.ok ? textoContestado(x.data) : "";
+        const sirve = x.r.ok && sacarJson(texto) !== null;
+        if (x.r.ok && !sirve) {
+          console.warn(`[leer-comprobante] "${modelo}" contestó algo que no se entiende (${x.data?.candidates?.[0]?.finishReason || "sin motivo"}, ${texto.length} letras).`);
+          floja ??= x;
+        }
         primera ??= x;
-        if (x.r.ok) {
+        if (sirve) {
           buena = x;
           colgados.delete(modelo);
           if (modelo !== MODEL) console.warn(`[leer-comprobante] "${MODEL}" no anduvo (${colgados.has(MODEL) ? "no contesta" : primera.r.status}); leí con "${modelo}".`);
@@ -271,12 +286,12 @@ async function pedirAGemini(
         // error del primero.
         if (!primera) throw e;
       }
-      if (i === 0 && primera && !primera.r.ok) {
-        if (!pideOtroModelo(primera.r.status, primera.data?.error?.message || "")) break;
+      if (i === 0 && !buena && primera) {
+        if (!primera.r.ok && !pideOtroModelo(primera.r.status, primera.data?.error?.message || "")) break;
         if (fila.length === 1) fila = [modelo, ...(await enFila()).filter((m) => m !== modelo)];
       }
     }
-    const final = buena ?? primera;
+    const final = buena ?? floja ?? primera;
     if (!final || final.r.status === 504) return { error: op.tardo };
     const { r, data } = final;
 
@@ -315,11 +330,7 @@ async function pedirAGemini(
       return { error: msg };
     }
 
-    const texto: string = (data?.candidates?.[0]?.content?.parts || [])
-      .map((p) => p.text || "")
-      .join("")
-      .trim();
-
+    const texto = textoContestado(data);
     if (!texto) return { error: op.sinRespuesta };
     return { texto };
   } catch (e) {
@@ -420,7 +431,8 @@ export async function leerPagoConIA(
       // V.0.12.198: la mitad, para que quede tiempo de probar con otro modelo.
       // Una captura se lee en segundos; un PDF de varias hojas tarda más.
       limiteIntento: largo ? ("mime" in entrada && entrada.mime === "application/pdf" ? 45_000 : 25_000) : 20_000,
-      maxTokens: largo ? 32768 : 1024,
+      // V.0.12.208: es un tope, no lo que se gasta. Con 1024 quedaba cortado.
+      maxTokens: largo ? 32768 : 8192,
       sinRespuesta: "La IA no devolvió nada: probá de nuevo, o completá los datos a mano.",
       tardo: "La IA tardó demasiado y corté la espera: probá de nuevo en un minuto, o completá los datos a mano.",
     },

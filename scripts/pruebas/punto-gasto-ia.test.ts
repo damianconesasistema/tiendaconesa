@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  comoLaVezPasada,
   cuentaSugerida,
   gastoDeIA,
   instruccionesGasto,
@@ -113,4 +114,48 @@ test("de un eCheq, la fecha de cobro aunque sea más adelante", () => {
   assert.equal(gastoDeIA({ ...base, cobro: "8/1/2027" }, { rubros: RUBROS, hoy: HOY })?.cobro, "");
   assert.equal(gastoDeIA(base, { rubros: RUBROS, hoy: HOY })?.cobro, "");
   assert.match(instruccionesGasto(RUBROS), /"cobro"/);
+});
+
+// V.0.12.208. Damián, 31/12/2026, por el pago a un comisionista: "y dejalo
+// para futuros también que se pueda hacer".
+const leido = (x: object = {}) =>
+  gastoDeIA({ monto: "900", a_quien: "Beto Inventado Luna", concepto: "Varios", comprobante: "Transferencia", numero: "77", rubro: "", ...x }, { rubros: [...RUBROS, "Varios"], hoy: HOY })!;
+const antes = (x: object = {}) => ({ fecha: "2026-12-01T12:00:00.000Z", rubro: "Fletes", detalle: "Comisionista Beto Inventado Luna · transferencia, operación 11", anulado: false, ...x });
+
+test("el motivo «Varios» de una transferencia no dice nada: no va en el detalle", () => {
+  assert.equal(leido().detalle, "Beto Inventado Luna (Transferencia 77)");
+  assert.equal(leido().aQuien, "Beto Inventado Luna");
+});
+
+test("al que ya se le pagó, el rubro y el detalle van como la última vez", () => {
+  const quiero = { rubro: "Fletes", detalle: "Comisionista Beto Inventado Luna (Transferencia 77)" };
+  assert.deepEqual(comoLaVezPasada(leido(), [antes()], [...RUBROS, "Varios"]), quiero);
+  assert.deepEqual(comoLaVezPasada(leido({ rubro: "Varios" }), [antes()], [...RUBROS, "Varios"]), quiero, "«Varios» no es una respuesta");
+  assert.deepEqual(
+    comoLaVezPasada(leido(), [antes({ fecha: "2026-11-01T12:00:00.000Z", rubro: "Limpieza", detalle: "Beto Inventado Luna" }), antes()], RUBROS),
+    quiero, "manda el más nuevo");
+});
+
+test("si el comprobante dice de qué es, manda el comprobante", () => {
+  const r = comoLaVezPasada(leido({ rubro: "Combustible", concepto: "Nafta" }), [antes()], RUBROS);
+  assert.equal(r?.rubro, "Combustible");
+});
+
+test("no confunde a la gente ni usa lo anulado o un rubro que no ve", () => {
+  assert.equal(comoLaVezPasada(leido({ a_quien: "Beto Otro" }), [antes()], RUBROS), null);
+  assert.equal(comoLaVezPasada(leido({ a_quien: "Beto" }), [antes()], RUBROS), null, "un nombre solo no alcanza");
+  assert.equal(comoLaVezPasada(leido({ a_quien: "" }), [antes()], RUBROS), null);
+  assert.equal(comoLaVezPasada(leido(), [antes({ anulado: true })], RUBROS), null);
+  assert.equal(comoLaVezPasada(leido(), [antes({ rubro: "Alquiler" })], RUBROS), null);
+});
+
+test("lo de adelante del nombre se copia solo si es una palabra, no un dato", () => {
+  const con = (detalle: string) => comoLaVezPasada(leido(), [antes({ detalle })], RUBROS)?.detalle;
+  assert.equal(con("Factura 0001-55 Beto Inventado Luna"), "Beto Inventado Luna (Transferencia 77)");
+  assert.equal(con("Beto Inventado Luna, arreglo"), "Beto Inventado Luna (Transferencia 77)");
+});
+
+test("un comisionista es un flete", () => {
+  assert.match(instruccionesGasto(RUBROS), /comisionista[^\n]*"Fletes"/);
+  assert.doesNotMatch(instruccionesGasto(["Limpieza"]), /comisionista/);
 });

@@ -26,6 +26,8 @@ export type GastoLeido = {
   cobro: string;
   /** A quién se le pagó, qué fue y el comprobante, listo para "Detalle". */
   detalle: string;
+  /** V.0.12.208: solo a quién, para buscar cómo se anotó la vez pasada. */
+  aQuien: string;
   /** Uno de la lista de rubros, o "". */
   rubro: string;
   /** El IVA discriminado de una factura A. */
@@ -108,7 +110,8 @@ export function gastoDeIA(crudo: unknown, op: { rubros: readonly string[]; hoy: 
   const o = crudo as Record<string, unknown>;
   const monto = numeroDeIA(o.monto);
   const aQuien = textoDe(o.a_quien, 120);
-  const concepto = textoDe(o.concepto, 100);
+  // V.0.12.208: "Varios" es el motivo que ponen las transferencias por defecto.
+  const dice = textoDe(o.concepto, 100), concepto = plano(dice) === "varios" ? "" : dice;
   if (monto == null && !aQuien && !concepto) return null;
   const comprobante = textoDe(o.comprobante, 30);
   const numero = textoDe(o.numero, 40);
@@ -124,11 +127,43 @@ export function gastoDeIA(crudo: unknown, op: { rubros: readonly string[]; hoy: 
     fecha: diaValido(o.fecha, op.hoy),
     cobro: diaCobro(o.cobro, op.hoy),
     detalle,
+    aQuien,
     rubro,
     iva: iva != null && monto != null && iva < monto ? iva : null,
     medio: MEDIOS.includes(medio) ? medio : "",
     banco: textoDe(o.banco, 40),
     cuit: cuitBien(o.cuit),
+  };
+}
+
+/**
+ * V.0.12.208. Damián, 31/12/2026, por la transferencia a un comisionista (el
+ * comprobante solo dice "Varios"): "y dejalo para futuros también que se pueda
+ * hacer". Al que ya se le pagó, el rubro va como la última vez y también la
+ * palabra de adelante del nombre ("Comisionista ..."). Si el comprobante dice
+ * de qué es, manda el comprobante. null = no hay un pago anterior que sirva.
+ * `gastos`: solo los de las cuentas que ese usuario ve.
+ */
+export function comoLaVezPasada(
+  g: Pick<GastoLeido, "aQuien" | "detalle" | "rubro">,
+  gastos: readonly { fecha: string; rubro: string; detalle: string; anulado: boolean }[],
+  rubros: readonly string[],
+): { rubro: string; detalle: string } | null {
+  const suyas = palabras(g.aQuien).filter((w) => w.length > 1 && !NO_DICEN.has(w));
+  if (suyas.length < 2) return null;
+  let ult: (typeof gastos)[number] | null = null;
+  for (const m of gastos) {
+    if (m.anulado || !rubros.includes(m.rubro) || (ult && ult.fecha >= m.fecha)) continue;
+    const de = palabras(m.detalle);
+    if (suyas.every((w) => de.includes(w))) ult = m;
+  }
+  if (!ult) return null;
+  const donde = plano(ult.detalle).indexOf(plano(g.aQuien));
+  const delante = donde > 0 ? ult.detalle.trim().slice(0, donde) : "";
+  const copia = /^[A-Za-zÀ-ÿ]{4,25} $/.test(delante) && g.detalle.startsWith(g.aQuien);
+  return {
+    rubro: g.rubro && plano(g.rubro) !== "varios" ? g.rubro : ult.rubro,
+    detalle: ((copia ? delante : "") + g.detalle).slice(0, 200),
   };
 }
 
@@ -183,6 +218,7 @@ export function instruccionesGasto(rubros: readonly string[]): string {
     "- \"medio\": uno de estos: efectivo, transferencia, debito, credito, mercadopago, cheque. Si no se sabe, \"\".",
     "- \"banco\": el banco o la billetera DESDE donde salió la plata, si se ve (por ejemplo \"Banco Nación\", \"Mercado Pago\"). No el del que la recibió. Si no se ve, \"\".",
     "- \"rubro\": el que mejor corresponda de esta lista, escrito igual: " + rubros.join(", ") + ". Si ninguno corresponde claro, \"\".",
+    ...(rubros.includes("Fletes") ? ["- Un flete, un comisionista, una encomienda o una mudanza: \"rubro\" es \"Fletes\"."] : []),
     "- Si no es el comprobante de un pago, devolvé {\"monto\":\"\"}.",
   ].join("\n");
 }

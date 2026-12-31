@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.207";
+export const APP_VERSION = "V.0.12.208";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.208",
+    date: "2026-12-31",
+    changes: [
+      "Anotar movimiento: si la IA contesta algo cortado o que no se entiende al leer el comprobante, Punto prueba solo con otro modelo. Antes se rendía y había que completar todo a mano. Vale también para las facturas y las capturas del banco.",
+      "Anotar movimiento: al que ya se le pagó, el rubro viene como la última vez (un comisionista, en Fletes), aunque la transferencia diga «Varios».",
+      "Ayuda: «Anotar un gasto ya pagado (flete, comisionista, nafta)».",
+    ],
+  },
   {
     version: "V.0.12.207",
     date: "2026-12-31",

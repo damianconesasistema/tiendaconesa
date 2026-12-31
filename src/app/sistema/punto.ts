@@ -14509,11 +14509,11 @@ function abrirMovimiento(op){
     if(x.detalle){ g("movDetalle").value = String(x.detalle).slice(0, 200); marcar(g("movDetalle")); puso.push("el detalle"); }
     if(x.rubro && g("movTipo").value === "gasto"){
       g("movRubro").value = x.rubro;
-      if(g("movRubro").value === x.rubro){ marcar(g("movRubro")); pintar(); puso.push("el rubro"); }
+      if(g("movRubro").value === x.rubro){ marcar(g("movRubro")); pintar(); puso.push("el rubro"); if(x.comoAntes) aviso = " Ya le habías pagado: el rubro va como la última vez."; }
     }
     if(x.fecha && x.fecha !== hoy){
       if(g("movFecha")){ g("movFecha").value = x.fecha; marcar(g("movFecha")); puso.push("el día"); }
-      else aviso = " Ojo: el comprobante es del " + x.fecha.split("-").reverse().join("/") + " y se anota con la fecha de hoy.";
+      else aviso += " Ojo: el comprobante es del " + x.fecha.split("-").reverse().join("/") + " y se anota con la fecha de hoy.";
     }
     if(x.iva > 0 && g("movIva") && g("movTipo").value === "gasto"){ g("movIva").value = comoPesos(x.iva); marcar(g("movIva")); puso.push("el IVA"); }
     if(x.cuentaId && !g("movCuenta").disabled && x.cuentaId !== g("movCuenta").value && origenes.some(c => c.id === x.cuentaId)){
