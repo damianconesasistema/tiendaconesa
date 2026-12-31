@@ -788,6 +788,11 @@ tr.mov-eliminado td:last-child{opacity:1}
 .su-tot{margin-left:auto; font-size:13.5px; color:var(--ink-2); font-variant-numeric:tabular-nums}
 .su-tot b{font-size:15px; min-width:0; color:var(--ink)}
 .su-atr{margin:0 14px 12px; padding:9px 12px; border-radius:8px; background:var(--bad-soft); color:var(--bad); font-size:13px; font-weight:600; display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.su-ade{margin:0 14px 12px; padding:9px 12px; border-radius:8px; background:var(--warn-soft); color:var(--ink); font-size:13px}
+.su-ade b{color:var(--warn)} #suUno .su-ade{margin:10px 16px 0}
+.su-l .su-ades{grid-column:2 / -1; display:grid; gap:6px; background:var(--warn-soft); border-radius:8px; padding:8px 10px; font-size:13px}
+.su-l .su-ades label{display:flex; gap:8px; align-items:flex-start; font-weight:500; font-size:13px; cursor:pointer}
+.su-l .su-ades small{color:var(--ink-2)} .su-neto:empty{display:none}
 #suTabla th.su-dia{text-align:right; white-space:nowrap; text-transform:none; letter-spacing:0; font-size:13px}
 #suTabla th.su-dia.toca{color:var(--accent)}
 #suTabla td.nom{min-width:150px; font-weight:600}
@@ -1154,6 +1159,9 @@ table.as-t input{width:100%}
 table.as-t .pill{white-space:nowrap}
 #asModal .tabla-wrap{overflow:visible}
 @media (max-width:700px){ .pf-fnueva{grid-template-columns:1fr 1fr} .pf-fnueva label.d2{grid-column:span 2} }
+/* En su ventana: el título ya está arriba. */
+#ncFondo #ncCard{border:0; border-radius:0; box-shadow:none; margin:0 !important; background:none}
+#ncFondo #ncCard h3{display:none}
 .nc-grupo{display:grid; grid-template-columns:1fr auto; gap:6px 14px; padding:10px 0; border-bottom:1px solid var(--line)}
 .nc-grupo:last-child{border-bottom:0}
 /* V.0.12.39: el scrap, en Proveedores. */
@@ -1264,6 +1272,7 @@ td.pg-acc button{padding:4px 10px; margin:2px 0}
 /* V.0.12.183: los botones van abajo; al lado, con tres, apretaban el nombre. */
 .cta-fila{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 10px; align-items:center; padding:9px 14px; border-top:1px solid var(--line); font-size:13.5px}
 .cta-fila:first-child{border-top:0}
+.de-elim td{color:var(--ink-3)}
 .de-suc + .de-suc{border-top:1px solid var(--line)}
 .de-cab{display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; padding:12px 14px}
 .de-cab > div{flex:1 1 220px; font-size:14.5px}
@@ -4133,7 +4142,8 @@ footer{
        mercadería, siempre del costo más IVA"). -->
   <div class="card" id="ctaDeuda" style="margin-bottom:16px" hidden>
     <div class="card-h" style="flex-wrap:wrap"><h3>Mercadería por pagar entre sucursales</h3><span class="sub">al costo con IVA del día que se retiró</span>
-      <label class="ver-elim" style="margin-left:auto"><input type="checkbox" id="deVerPagos"> ver los ya pagados</label></div>
+      <label class="ver-elim" style="margin-left:auto"><input type="checkbox" id="deVerPagos"> ver los ya pagados</label>
+      <label class="ver-elim" id="deVerElimEt" hidden><input type="checkbox" id="deVerElim"> ver los eliminados</label></div>
     <div id="deCuerpo"></div>
   </div>
   <div id="pgSlotCta"></div>
@@ -5922,6 +5932,7 @@ function pintarAccPrv(){
 }
 document.getElementById("accPrv").addEventListener("click", e => {
   const b = e.target.closest("[data-prv]"); if(!b) return;
+  if(b.dataset.prv === "ncAct"){ abrirNotasCli(); return; }
   const btn = document.getElementById(b.dataset.prv); if(!btn) return;
   // "Importar" abre y cierra: si ya está abierto, solo lleva hasta ahí.
   const abierto = b.dataset.prv === "prvImportar" && !document.getElementById("prvCuerpo").hidden;
@@ -8355,7 +8366,7 @@ const esEfectivoVta = f => /^\s*01\s*[-.]/.test(String(f || "")) || /efectivo/i.
 function cajasPara(suc, forma){
   if(formaEsCC(forma)) return [];
   const ef = esEfectivoVta(forma);
-  return (CAJAS_VTA.lista || []).filter(c => c.sucursal === suc && (ef ? c.tipo === "efectivo" : c.tipo !== "efectivo"));
+  return (CAJAS_VTA.lista || []).filter(c => c.sucursal === suc && (ef ? c.tipo === "efectivo" : !esBilletes(c)));
 }
 /** V.0.12.76: las dos cajas de efectivo de la sucursal si está partida (una
     para facturas y sus notas, otra para Recibo X), o null. */
@@ -13930,7 +13941,11 @@ const CTA_URL = "/sistema/cuentas";
 const PLATA = { d:null, error:"", en:0 };
 const TIPO_MOV = { gasto:"Gasto", "pago-proveedor":"Pago a proveedor", retiro:"Retiro", cobranza:"Cobranza de cuenta corriente",
   sena:"Seña", transferencia:"Pasar a otra cuenta", ajuste:"Ajuste", devolucion:"Devolución de saldo a un cliente" };
-const TIPO_CTA = { efectivo:"Efectivo", mercadopago:"Mercado Pago", banco:"Banco" };
+/* V.0.12.205 (Damián, 31/12/2026: "el resto sale de la caja fuerte del negocio,
+   que no está"): son billetes, pero no es la caja del mostrador: no se cobra en
+   ella, no se abre ni se cierra, y la ve solo Gerencia. */
+const TIPO_CTA = { banco:"Banco", efectivo:"Efectivo", fuerte:"Caja fuerte", mercadopago:"Mercado Pago" };
+const esBilletes = c => !!c && (c.tipo === "efectivo" || c.tipo === "fuerte");
 const nomSuc = id => (SUCURSALES.find(x => x.id === id) || {}).n || id;
 /** Plata con el signo adelante: −$1.500,00 (fmt2 pondría $-1.500,00). */
 const plataTxt = n => (n < 0 ? "−" : "") + fmt2(Math.abs(n));
@@ -14060,11 +14075,14 @@ function imprimirMov(id){
     '<div class="firmas"><div>Entregó</div><div>Recibió</div></div>' +
     '<p class="pie">Impreso el ' + txt(cuando(new Date().toISOString())) + (soyYo() ? " por " + txt(soyYo()) : "") + ' · sistema Punto</p>' +
     '</body></html>';
-  // Como el pedido al proveedor (imprimirOC): a un marco escondido y de ahí
-  // a la impresora. Si el navegador no deja, en una ventana aparte.
+  mandarAImprimir(h, "Imprimir el movimiento");
+}
+/** Como el pedido al proveedor (imprimirOC): a un marco escondido y de ahí a
+    la impresora. Si el navegador no deja, en una ventana aparte. */
+function mandarAImprimir(h, titulo){
   const viejo = document.getElementById("marcoImprimirMov"); if(viejo) viejo.remove();
   const f = document.createElement("iframe");
-  f.id = "marcoImprimirMov"; f.title = "Imprimir el movimiento";
+  f.id = "marcoImprimirMov"; f.title = titulo;
   f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
   f.onload = () => setTimeout(() => {
     try{ f.contentWindow.focus(); f.contentWindow.print(); }
@@ -14425,7 +14443,7 @@ function pintarCajas(){
     if(!e) return "";
     return e.abierta ? (e.vieja ? '<span class="pill p-bad">abierta de otro día</span>' : '<span class="pill p-ok">abierta</span>') : '<span class="pill p-n">cerrada</span>';
   };
-  const que = k => k.tipo === "banco" ? (k.clase === "ca" ? "Caja de ahorro" : "Cuenta corriente") : k.tipo === "mercadopago" ? "Billetera virtual"
+  const que = k => k.tipo === "banco" ? (k.clase === "ca" ? "Caja de ahorro" : "Cuenta corriente") : k.tipo === "mercadopago" ? "Billetera virtual" : k.tipo === "fuerte" ? "Caja fuerte"
     : k.comprobantes === "arca" ? "Facturas" : k.comprobantes === "x" ? "Recibo X" : "Efectivo";
   document.getElementById("cajasLista").innerHTML = cajas.length ? cajas.map(k =>
     '<button type="button" data-caja-ver="' + atrib(k.id) + '" aria-pressed="' + (c && c.id === k.id ? "true" : "false") + '">' +
@@ -14469,7 +14487,7 @@ async function pintarPlataCaja(forzar){
   const per = document.getElementById("cajaPer");
   per.hidden = !d.puedeTodo;
   per.innerHTML = [["hoy", "Hoy"], ["mes", "Este mes"]].map(x => '<button type="button" data-caja-per="' + x[0] + '" aria-pressed="' + (CJ.per === x[0]) + '">' + x[1] + '</button>').join("");
-  document.getElementById("btnDescBanco").hidden = !(d.puedeTodo && c && c.tipo !== "efectivo");
+  document.getElementById("btnDescBanco").hidden = !(d.puedeTodo && c && !esBilletes(c));
   document.getElementById("cajaPlataSub").textContent = c ? c.nombre + " · " + nomSuc(c.sucursal) : nomSuc(S.cajaSuc || "");
   if(!c){
     document.getElementById("cajaPlataTiles").innerHTML = tile("Sin caja cargada", "—", d.puedeTodo ? "Cargala con Nueva caja" : "Pedile a gerencia que la cargue");
@@ -14547,7 +14565,7 @@ function marcarExtracto(filas, anotados){
    (la cuenta arrancaba ese día) y, con la captura del banco, "hay alguna forma
    de hacerlo más masivo?": la IA los lee de la captura, cada uno con su día. */
 function abrirDescBanco(c, luego){
-  if(!c || c.tipo === "efectivo" || !PLATA.d || document.getElementById("dbaFondo")) return;
+  if(!c || esBilletes(c) || !PLATA.d || document.getElementById("dbaFondo")) return;
   const idL = idNuevo(), hoy = PLATA.d.hoy, lista = PLATA.d.descuentosBanco || [];
   if(!lista.length){ toast("Recargá la página para anotar los descuentos del banco."); return; }
   const contra = c.tipo === "mercadopago" ? "Mercado Pago" : "el banco";
@@ -14722,7 +14740,7 @@ function abrirDescBanco(c, luego){
    que yo cuando vuelvo el próximo mes hago el pago". Sale de los retiros; el
    pago es un pase de una caja de la que debe a una de la otra (reglas en
    src/lib/punto-deuda-envios-reglas.ts). V.0.12.190: entre las tres. */
-const DEU_URL = "/sistema/transferencias/deuda", DEU = { d:null, error:"", ver:false, pedido:0 };
+const DEU_URL = "/sistema/transferencias/deuda", DEU = { d:null, error:"", ver:false, elim:[], verElim:false, pedido:0 };
 /* [deudaenv:ini] */
 /** Qué retiros cubre un pago de ese monto, del más viejo al más nuevo: la misma
     cuenta que hace el servidor. */
@@ -14746,7 +14764,7 @@ async function pintarDeudaEnv(){
   const este = ++DEU.pedido, d = await pedirJson("GET", DEU_URL);
   if(este !== DEU.pedido) return;
   DEU.error = !d || d.error || !Array.isArray(d.deudas) ? (d && d.error) || "No pude leer la mercadería por pagar." : "";
-  if(!DEU.error) DEU.d = d.deudas;
+  if(!DEU.error){ DEU.d = d.deudas; DEU.elim = Array.isArray(d.eliminados) ? d.eliminados : []; }
   dibujarDeudaEnv();
 }
 function dibujarDeudaEnv(){
@@ -14755,7 +14773,13 @@ function dibujarDeudaEnv(){
   if(DEU.error || !DEU.d){ caja.innerHTML = '<p class="nota" style="padding:12px 14px;margin:0">' + txt(DEU.error || "Buscando…") + '</p>'; return; }
   // Primero lo que debe la sucursal en la que se está; después lo que le deben.
   const cuales = DEU.d.filter(x => x.deudor === CTA.suc).concat(DEU.d.filter(x => x.sucursal === CTA.suc));
-  if(!cuales.length){ caja.innerHTML = '<p class="nota" style="padding:12px 14px;margin:0">No hay retiros anotados. Se anotan en Comprobantes → Retiros de mercadería.</p>'; return; }
+  const elim = DEU.elim.filter(x => x.para === CTA.suc || x.sucursal === CTA.suc);
+  document.getElementById("deVerElimEt").hidden = !elim.length;
+  const pieElim = DEU.verElim && elim.length ? '<div class="de-suc"><div class="de-cab"><div><b>Eliminados</b><small>No se deben. Quedan acá para verlos.</small></div></div>' +
+    '<div class="tabla-wrap"><table class="densa"><thead><tr><th>Fecha</th><th>Remito</th><th>De dónde a dónde</th><th>Quién retiró</th><th class="r">Al costo con IVA</th><th>Lo eliminó</th></tr></thead><tbody>' +
+    elim.map(r => '<tr class="de-elim"><td class="num">' + fechaAR(r.creadoEn) + '</td><td>' + deRemito(r) + '</td><td>' + txt(sucDe(r.sucursal).n) + ' → ' + txt(sucDe(r.para).n) + '</td><td>' + txt(r.lleva) + '</td>' +
+      '<td class="r num">' + fmt2(r.total) + '</td><td>' + (r.por ? txt(r.por) + ', ' : '') + fechaAR(r.cuando) + (r.motivo ? '<small style="display:block">' + txt(r.motivo) + '</small>' : '') + '</td></tr>').join("") + '</tbody></table></div></div>' : '';
+  if(!cuales.length){ caja.innerHTML = '<p class="nota" style="padding:12px 14px;margin:0">No hay retiros por pagar. Se anotan en Comprobantes → Retiros de mercadería.</p>' + pieElim; return; }
   caja.innerHTML = cuales.map(x => {
     const n = txt(sucDe(x.sucursal).n), filas = x.remitos.filter(r => DEU.ver || r.debe > 0), sin = x.remitos.filter(r => r.debe > 0).reduce((a, r) => a + r.sinCosto, 0);
     return '<div class="de-suc"><div class="de-cab"><div><b>' + (x.deudor === CTA.suc ? 'Se le debe a ' + n : txt(sucDe(x.deudor).n) + ' le debe a ' + n) + '</b>' +
@@ -14763,18 +14787,21 @@ function dibujarDeudaEnv(){
         (sin ? '<small style="color:var(--warn)">' + (sin === 1 ? 'Hay 1 artículo sin costo: no suma.' : 'Hay ' + sin + ' artículos sin costo: no suman.') + '</small>' : '') + '</div>' +
       '<span class="de-monto">' + fmt2(x.debe) + '</span>' +
       (x.debe > 0 ? '<button class="b1" type="button" data-de-pagar="' + DEU.d.indexOf(x) + '" style="padding:7px 18px">Pagar</button>' : '') + '</div>' +
-      (filas.length ? '<div class="tabla-wrap"><table class="densa"><thead><tr><th>Fecha</th><th>Remito</th><th>Quién retiró</th><th class="r">Al costo con IVA</th><th class="r">Pagado</th><th class="r">Falta pagar</th></tr></thead><tbody>' +
-        filas.map(r => '<tr><td class="num">' + fechaAR(r.creadoEn) + '</td><td>' +
-          (tfVe() ? '<button class="b3" type="button" data-tf-abrir="' + atrib(r.id) + '" title="Ver qué se retiró" style="padding:3px 10px;white-space:nowrap">' + tfNro(r.numero) + '</button>' : '<b>' + tfNro(r.numero) + '</b>') +
+      (filas.length ? '<div class="tabla-wrap"><table class="densa"><thead><tr><th>Fecha</th><th>Remito</th><th>Quién retiró</th><th class="r">Al costo con IVA</th><th class="r">Pagado</th><th class="r">Falta pagar</th>' + (tfVe() ? '<th></th>' : '') + '</tr></thead><tbody>' +
+        filas.map(r => '<tr><td class="num">' + fechaAR(r.creadoEn) + '</td><td>' + deRemito(r) +
           '</td><td>' + txt(r.lleva) + '</td><td class="r num">' + fmt2(r.total) + '</td><td class="r num">' + (r.pagado > 0 ? fmt2(r.pagado) : "—") + '</td>' +
-          '<td class="r num" style="font-weight:700">' + (r.debe > 0 ? fmt2(r.debe) : '<span class="pill p-ok">pagado</span>') + '</td></tr>').join("") + '</tbody></table></div>'
+          '<td class="r num" style="font-weight:700">' + (r.debe > 0 ? fmt2(r.debe) : '<span class="pill p-ok">pagado</span>') + '</td>' +
+          // V.0.12.205 (Damián: "eso se usó de prueba, ¿podés ponerle un eliminar?... que quede en eliminados").
+          (tfVe() ? '<td class="r"><button class="b3" type="button" data-de-elim="' + atrib(r.id) + '"' + (r.pagado > 0 ? ' disabled title="Ya tiene un pago: primero anulá ese pago en Movimientos"' : ' title="Lo saca de lo que se debe. Queda en «ver los eliminados»"') + ' style="padding:3px 10px">Eliminar</button></td>' : '') + '</tr>').join("") + '</tbody></table></div>'
         : '<p class="nota" style="padding:0 14px 12px;margin:0">Está todo pagado.</p>') +
       (x.pagos.length ? '<p class="nota" style="padding:8px 14px 12px;margin:0">Últimos pagos: ' + x.pagos.slice(0, 3).map(p => fechaAR(p.fecha) + ' <b>' + fmt2(p.monto) + '</b> (entró en ' + txt(p.cuenta) + ')').join(" · ") +
         '. Para deshacer uno, anulalo abajo, en Movimientos.</p>' : '') + '</div>';
-  }).join("");
+  }).join("") + pieElim;
 }
+const deRemito = r => tfVe() ? '<button class="b3" type="button" data-tf-abrir="' + atrib(r.id) + '" title="Ver qué se retiró" style="padding:3px 10px;white-space:nowrap">' + tfNro(r.numero) + '</button>' : '<b>' + tfNro(r.numero) + '</b>';
+document.getElementById("deVerElim").addEventListener("change", e => { DEU.verElim = e.target.checked; if(DEU.d) dibujarDeudaEnv(); });
 document.getElementById("deVerPagos").addEventListener("change", e => { DEU.ver = e.target.checked; if(DEU.d) dibujarDeudaEnv(); });
-document.getElementById("deCuerpo").addEventListener("click", e => { const b = e.target.closest("[data-de-pagar]"); if(b) abrirPagoDeuda(DEU.d && DEU.d[+b.dataset.dePagar]); });
+document.getElementById("deCuerpo").addEventListener("click", e => { const x = e.target.closest("[data-de-elim]"); if(x){ tfAbrir(x.dataset.deElim, true); return; } const b = e.target.closest("[data-de-pagar]"); if(b) abrirPagoDeuda(DEU.d && DEU.d[+b.dataset.dePagar]); });
 function abrirPagoDeuda(x){
   if(!x || !(x.debe > 0) || !PLATA.d || document.getElementById("depFondo")) return;
   const s = x.sucursal, n = sucDe(s).n, nd = sucDe(x.deudor).n, idL = acIdLocal();
@@ -14920,7 +14947,7 @@ async function pintarCuentas(){
         '<span class="saldo" style="color:' + (c.saldo < 0 ? 'var(--bad)' : 'var(--ink)') + '">' + plataTxt(c.saldo) + '</span>' +
         '<span class="cta-acc">' +
         (d.puedeTodo && c.activa ? '<button class="b2" type="button" data-empar="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Escribí lo que dice el banco hoy: se anota un ajuste por la diferencia">Emparejar</button>' : '') +
-        (d.puedeTodo && c.activa && c.tipo !== "efectivo" ? '<button class="b2" type="button" data-desc-banco="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Lo que descontó el banco: impuesto al cheque, retenciones, comisiones">Impuestos</button>' : '') +
+        (d.puedeTodo && c.activa && !esBilletes(c) ? '<button class="b2" type="button" data-desc-banco="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px" title="Lo que descontó el banco: impuesto al cheque, retenciones, comisiones">Impuestos</button>' : '') +
         '<button class="b3" type="button" data-cta="' + atrib(c.id) + '" style="padding:3px 10px;font-size:12px">Editar</button></span></div>').join("")
       : '<p class="nota" style="padding:4px 14px 10px;margin:0">Sin cuentas cargadas.</p>');
   }).join("");
@@ -15017,8 +15044,8 @@ document.getElementById("ctaCuentas").addEventListener("click", e => {
 function abrirEmparejar(c){
   if(!c || document.getElementById("empFondo")) return;
   const idL = idNuevo();
-  const contra = c.tipo === "efectivo" ? "lo contado" : c.tipo === "mercadopago" ? "Mercado Pago" : "el banco";
-  const pide = c.tipo === "efectivo" ? "Cuánto hay contado" : c.tipo === "mercadopago" ? "Cuánto dice Mercado Pago hoy" : "Cuánto dice el banco hoy";
+  const contra = esBilletes(c) ? "lo contado" : c.tipo === "mercadopago" ? "Mercado Pago" : "el banco";
+  const pide = esBilletes(c) ? "Cuánto hay contado" : c.tipo === "mercadopago" ? "Cuánto dice Mercado Pago hoy" : "Cuánto dice el banco hoy";
   document.body.insertAdjacentHTML("beforeend",
     '<div id="empFondo" style="position:fixed;inset:0;background:rgba(20,20,20,.38);z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px">' +
     '<div class="card" role="dialog" aria-modal="true" aria-labelledby="empTit" style="position:relative;max-width:460px;width:100%;padding:18px">' +
@@ -15079,6 +15106,7 @@ function abrirCuenta(c, op){
       '<label>Razón social<select id="ctaSuc"' + (c ? ' disabled' : '') + '>' + SUCURSALES.map(x => '<option value="' + x.id + '"' + (x.id === suc ? ' selected' : '') + '>' + txt(x.n) + '</option>').join("") + '</select></label>' +
       '<label>Qué es<select id="ctaTipo">' + enOrden(Object.keys(TIPO_CTA), t => TIPO_CTA[t]).map(t => '<option value="' + t + '"' + ((c ? c.tipo : "efectivo") === t ? ' selected' : '') + '>' + TIPO_CTA[t] + '</option>').join("") + '</select></label>' +
       '<label class="ancho">Nombre<input id="ctaNombre" type="text" maxlength="60" autocomplete="off" placeholder="Ej.: Caja del mostrador, Mercado Pago, Galicia CA" value="' + atrib(c ? c.nombre : "") + '"></label>' +
+      '<p class="nota" id="ctaFuerteEt" style="margin:0;padding:0;grid-column:1 / -1">La ve solo Gerencia. No se cobra en ella ni se abre o se cierra: la plata entra y sale con <b>Anotar movimiento</b> o al pagar.</p>' +
       '<label id="ctaBancoEt">Banco<input id="ctaBanco" type="text" maxlength="60" autocomplete="off" value="' + atrib(c ? c.banco : "") + '"></label>' +
       '<label id="ctaClaseEt">Tipo de cuenta<select id="ctaClase"><option value="ca"' + (c && c.clase === "ca" ? " selected" : "") + '>Caja de ahorro</option><option value="cc"' + (c && c.clase === "cc" ? " selected" : "") + '>Cuenta corriente</option></select></label>' +
       // V.0.12.76: con una caja de facturas y otra de Recibo X, la plata va sola a la suya.
@@ -15096,7 +15124,7 @@ function abrirCuenta(c, op){
       '<button class="b3" type="button" id="ctaNo">Cancelar</button><button class="b1" type="button" id="ctaOk">Guardar</button></div>' +
     '</div></div>');
   const g = id => document.getElementById(id);
-  const pintar = () => { const b = g("ctaTipo").value === "banco"; g("ctaBancoEt").hidden = !b; g("ctaClaseEt").hidden = !b; g("ctaParaEt").hidden = g("ctaTipo").value !== "efectivo"; };
+  const pintar = () => { const b = g("ctaTipo").value === "banco"; g("ctaBancoEt").hidden = !b; g("ctaClaseEt").hidden = !b; g("ctaParaEt").hidden = g("ctaTipo").value !== "efectivo"; g("ctaFuerteEt").hidden = g("ctaTipo").value !== "fuerte"; };
   pintar(); g("ctaTipo").addEventListener("change", pintar);
   setTimeout(() => g("ctaNombre").focus(), 30);
   const cerrar = () => { g("ctaFondo").remove(); document.removeEventListener("keydown", tecla, true); };
@@ -24901,7 +24929,7 @@ function abrirNotaCliente(desde){
     if(r.error){ ok.disabled = false; ok.textContent = "Guardar la nota"; toast("No se guardó: " + r.error); return; }
     fin();
     toast("Nota guardada: la ve Gerencia en Proveedores.");
-    traerAvisoNotas().catch(() => {});
+    if(document.getElementById("ncFondo")) pintarNotasCli(); else traerAvisoNotas().catch(() => {});
   });
   setTimeout(() => $("ncTexto").focus(), 30);
 }
@@ -24925,6 +24953,29 @@ async function pintarNotasCli(){
   try{ pintarAccPrv(); }catch(e){}
 }
 document.getElementById("ncAct").addEventListener("click", () => pintarNotasCli());
+/* V.0.12.205 (Damián, 31/12/2026: "cuando aprieto lo que piden... no está del
+   todo claro, debería estar o ir a la sección"): el botón de arriba y el aviso
+   la abren en su ventana. Es la misma tarjeta de Proveedores: al cerrar vuelve
+   a su lugar. */
+function abrirNotasCli(){
+  const card = document.getElementById("ncCard"); if(!card || document.getElementById("ncFondo")) return;
+  const lugar = document.createComment("ncCard"), f = document.createElement("div");
+  f.className = "envio"; f.id = "ncFondo";
+  f.innerHTML = '<div class="envio-caja" style="width:min(860px,100%)" role="dialog" aria-modal="true" aria-label="Lo que piden los clientes">' +
+    '<div class="envio-h"><h3>Lo que piden los clientes</h3><button class="x" type="button" data-ncf-no aria-label="cerrar">×</button></div>' +
+    '<div class="envio-acc"><button class="b3" type="button" data-ncf-no>Cerrar</button><button class="b1" type="button" data-ncf-anotar>Anotar lo que pidió un cliente</button></div></div>';
+  card.before(lugar);
+  document.body.appendChild(f);
+  f.querySelector(".envio-h").after(card);
+  const fin = () => { lugar.replaceWith(card); f.remove(); };
+  f.addEventListener("keydown", e => { if(e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); fin(); } });
+  f.addEventListener("click", e => {
+    if(e.target === f || e.target.closest("[data-ncf-no]")) fin();
+    else if(e.target.closest("[data-ncf-anotar]")) abrirNotaCliente("lista");
+  });
+  f.querySelector(".x").focus();
+  pintarNotasCli();
+}
 function pintarListaNc(){
   const box = document.getElementById("ncLista"), cnt = document.getElementById("ncCount"); if(!box) return;
   if(NC.error && !NC.d){ box.innerHTML = '<p class="cx-av mal">' + txt(NC.error) + '</p>'; cnt.textContent = ""; return; }
@@ -25010,7 +25061,7 @@ document.getElementById("ncAviso").addEventListener("click", e => {
   if(!e.target.closest("[data-nc-ir]")) return;
   NC.ver = "pend"; document.getElementById("ncVer").value = "pend";
   abrirVista("proveedores");
-  setTimeout(() => { const c = document.getElementById("ncCard"); if(c && !c.hidden) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 80);
+  setTimeout(abrirNotasCli, 80);
 });
 setTimeout(() => { traerAvisoNotas().catch(() => {}); }, 3000);
 setInterval(() => { traerAvisoNotas().catch(() => {}); }, 10 * 60e3);
@@ -26461,7 +26512,7 @@ const pgFormaDe = suc => suc === "srl" || suc === "cnc" ? "transferencia" : "";
 const pgFormaTxt = p => p.forma ? PG_FORMAS[p.forma] + (p.nroCheque ? " N° " + p.nroCheque : "") : "";
 const PG_FORMAS = { "":"Sin decir", cheque:"Cheque", debito:"Débito automático", echeq:"eCheq", efectivo:"Efectivo", mercadopago:"Mercado Pago", transferencia:"Transferencia", otro:"Otro" };
 const PG_SIT = { vencido:"Vencidos", hoy:"Vencen hoy", pronto:"Por vencer", despues:"Más adelante" };
-const PG_TIPO_CTA = { efectivo:"efectivo", mercadopago:"Mercado Pago", banco:"banco" };
+const PG_TIPO_CTA = { banco:"banco", efectivo:"efectivo", fuerte:"caja fuerte", mercadopago:"Mercado Pago" };
 /** La agenda vive en Proveedores: hace falta el área y la solapa. */
 const pgPuede = () => puede("pagos") && puede("proveedores");
 /* V.0.11.284: una lista para elegir dentro de la misma ventana. Se escribe y
@@ -26888,7 +26939,7 @@ function pintarListaPg(){
         (avisoNota[p.id] || '') + '</td>' +
       '<td>' + txt(sucDe(p.sucursal).n) + '</td>' +
       '<td>' + txt(PG_FORMAS[p.forma] || "—") + (p.nroCheque ? '<small class="fp-sub">N° ' + txt(p.nroCheque) + '</small>' : '') + '</td>' +
-      '<td class="r">' + pgPl(p, montoDe(p)) + (pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + pgPl(p) + '</small>' : '') +
+      '<td class="r">' + pgPl(p, montoDe(p)) + (p.estado === "pagado" && p.adelantado ? '<small style="display:block;color:var(--ink-3)" title="El sueldo era ' + atrib(pgPl(p)) + '">más ' + pgPl(p, p.adelantado) + ' ya adelantado</small>' : pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + pgPl(p) + '</small>' : '') +
         (notas.length ? '<small style="display:block;color:var(--ink-3)" title="Lo que valía sin las notas">eran ' + pgPl(p, pgSinNotas(p.monto, p.notas)) + '</small>' : '') +
         (p.estado === "pagado" && p.pesos ? '<small style="display:block;color:var(--ink-3)" title="A ' + fmt2(p.pesos / montoDe(p)) + ' cada dólar">fueron ' + fmt2(p.pesos) + '</small>' : '') + '</td>' +
       '<td>' + pgSitTxt(p, hoy) + '</td>' +
@@ -28047,7 +28098,7 @@ function abrirPagarPg(p){
   }
   // El día de cobro va solo con una cuenta que no sea el efectivo.
   const verCobro = () => {
-    const c = cuentas.find(x => x.id === $("pgpCuenta").value), ve = !partes && !enDol() && !!c && c.tipo !== "efectivo";
+    const c = cuentas.find(x => x.id === $("pgpCuenta").value), ve = !partes && !enDol() && !!c && !esBilletes(c);
     $("pgpCobroC").style.display = ve ? "" : "none";
     if(!ve) $("pgpCobro").value = "";
   };
@@ -28291,7 +28342,7 @@ function abrirPagarPg(p){
       if(partes.some(x => x.leyendo || x.estado === "en espera…")){ toast("Esperá que termine de leer los comprobantes."); return; }
       if(partes.some(x => !(x.monto > 0))){ toast("Falta el monto de algún eCheq."); return; }
       if(partes.some(x => x.cobro && x.cobro < dia)){ toast("Un eCheq no se puede cobrar antes del día del pago."); return; }
-      if(!ctaV || ctaV.tipo === "efectivo"){ toast("Los eCheq salen del banco: elegí la cuenta del banco."); $("pgpCuenta").focus(); return; }
+      if(!ctaV || esBilletes(ctaV)){ toast("Los eCheq salen del banco: elegí la cuenta del banco."); $("pgpCuenta").focus(); return; }
     }
     const ok = $("pgpOk"); ok.disabled = true; ok.textContent = "Guardando…";
     const cuerpo = { accion:"pagar", yo: soyYo(), id: p.id, version: p.version, idLocal,
@@ -28965,7 +29016,7 @@ function suCelda(f, c, i){
   if(c.estado === "previsto") return '<td class="r"><span class="su-prev" title="Todavía no está en la agenda: se agenda solo el mes anterior">' + fmt2(c.monto) + '</span></td>';
   const s = c.estado === "pendiente" ? suSit(SU.d.planilla.fechas[i]) : c.estado;
   const que = s === "pagado" ? "pagado" + (c.recibo ? " 📎" : "") : s === "anulado" ? "no se paga" : s === "tarde" ? "sin pagar" : s === "toca" ? "para pagar" : "agendado";
-  return '<td class="r"><button class="su-c ' + s + '" type="button" data-su-c="' + atrib(c.id) + '" title="Tocá para pagarlo, cambiar el monto o ver el detalle"><span>' + fmt2(c.monto) + '</span><small>' + que + '</small></button></td>';
+  return '<td class="r"><button class="su-c ' + s + '" type="button" data-su-c="' + atrib(c.id) + '" title="Tocá para pagarlo, cambiar el monto o ver el detalle"><span>' + fmt2(c.monto) + '</span><small>' + que + '</small>' + (s === "pagado" && c.adelantos && c.adelantos.length ? '<small>con adelanto</small>' : '') + '</button></td>';
 }
 function suPintar(){
   const caja = document.getElementById("suCuerpo"); if(!caja) return;
@@ -28982,7 +29033,7 @@ function suPintar(){
     (delMes ? '<span class="pill p-n">' + (sab ? "el del mes, " : "se paga ") + 'del ' + suCorta(delMes.vence.slice(0, 8) + "01") + ' al ' + suCorta(delMes.vence) + '</span>' : '') +
     (p.filas.length ? '<span class="su-tot">Total <b>' + fmt2(p.total) + '</b> · pagado ' + fmt2(p.pagado) + ' · falta <b>' + fmt2(falta) + '</b></span>' : '') + '</div>' +
     (SU.error ? '<p class="su-atr">' + txt(SU.error) + '</p>' : '') +
-    (SU.d.atrasado ? '<div class="su-atr">Quedó sin pagar: ' + txt(suCuando(SU.d.atrasado.vence, SU.d.atrasado.modo)) + '. <button class="b3" type="button" data-su-mes="' + SU.d.atrasado.mes + '">Verlo</button></div>' : '');
+    (SU.d.atrasado ? '<div class="su-atr">Quedó sin pagar: ' + txt(suCuando(SU.d.atrasado.vence, SU.d.atrasado.modo)) + '. <button class="b3" type="button" data-su-mes="' + SU.d.atrasado.mes + '">Verlo</button></div>' : '') + suAvisoAdelantos();
   if(!p.filas.length){
     caja.innerHTML = nav + '<p class="vacio">' + (SU.d.personas.length ? "Nadie cobra en " + suMesN(p.mes).toLowerCase() + "."
       : "Todavía no hay nadie cargado en " + txt(nomSuc(SU.suc)) + ". Tocá <b>Personas y montos</b> y poné a cada uno y si cobra por semana o por mes: queda agendado y te avisa todos los sábados, o del 1 al 10.") + '</p>';
@@ -28990,13 +29041,38 @@ function suPintar(){
   }
   const pie = f => {
     const s = suSit(f);
-    return f.pendientes ? '<button class="' + (s === "falta" ? "b3" : "b1") + '" type="button" data-su-pagar="' + f.vence + '">Pagar' + (f.modo === "semanal" || f.pendientes === 1 ? "" : " los " + f.pendientes) + '</button>' : f.total && f.total === f.pagado ? '<span class="pill p-ok">todo pagado</span>' : '';
+    return (f.pendientes ? '<button class="' + (s === "falta" ? "b3" : "b1") + '" type="button" data-su-pagar="' + f.vence + '">Pagar' + (f.modo === "semanal" || f.pendientes === 1 ? "" : " los " + f.pendientes) + '</button>' : f.total && f.total === f.pagado ? '<span class="pill p-ok">todo pagado</span>' : '') +
+      (f.pagado > 0 ? '<br><button class="b3" type="button" data-su-imp="' + f.vence + '" title="El comprobante de cada uno que ya cobró, para firmar. Se puede imprimir las veces que haga falta">Imprimir</button>' : '');
   };
   caja.innerHTML = nav + '<div class="tabla-wrap"><table id="suTabla"><thead><tr><th>Persona</th>' +
       p.fechas.map(f => '<th class="r su-dia' + (f.pendientes && suSit(f) !== "falta" ? " toca" : "") + '">' + (f.modo === "semanal" ? "Sáb. " + suCorta(f.vence) : sab ? "Del mes" : "Sueldo") + '</th>').join("") +
       (varias ? '<th class="r su-dia">Total del mes</th>' : '') + '</tr></thead><tbody>' +
     p.filas.map(f => '<tr><td class="nom">' + txt(f.nombre) + '</td>' + f.celdas.map((c, i) => suCelda(f, c, i)).join("") + (varias ? '<td class="r"><b>' + fmt2(f.total) + '</b></td>' : '') + '</tr>').join("") +
     '</tbody><tfoot><tr><td>Total</td>' + p.fechas.map((f, i) => '<td class="r">' + (p.filas.some(x => x.celdas[i]) ? fmt2(f.total) + '<br>' + pie(f) : '<span class="su-prev">—</span>') + '</td>').join("") + (varias ? '<td class="r">' + fmt2(p.total) + '</td>' : '') + '</tr></tfoot></table></div>';
+}
+/* [suade:ini] V.0.12.205 (Damián, 31/12/2026: "adelantó dinero... debería
+   descontarse de lo que cobró y tiene que avisar eso"): los adelantos que falta
+   descontar vienen del servidor (src/lib/punto-adelantos-reglas.ts), con de
+   quién son: uno, seguro; ninguno o varios, se elige al pagar. */
+/** Los que se ofrecen al pagarle a esa persona, y si van tildados. */
+function suAdelantosDe(l, persona){
+  return (l || []).filter(a => !a.de.length || a.de.indexOf(persona) >= 0).map(a => ({ id: a.id, dia: a.dia, saldo: a.saldo, detalle: a.detalle, suyo: a.de.length === 1 }));
+}
+/** Lo que se le da: el sueldo menos esos adelantos. Lo que no entra queda para el próximo. */
+function suNeto(sueldo, l){
+  const s = Math.round((+sueldo || 0) * 100), a = l.reduce((t, x) => t + Math.round(x.saldo * 100), 0), va = Math.min(s, a);
+  return { neto: (s - va) / 100, resta: va / 100, queda: (a - va) / 100 };
+}
+/* [suade:fin] */
+/** El aviso de los adelantos sin descontar, en la ventana del mes. */
+function suAvisoAdelantos(){
+  const l = SU.d.adelantos;
+  if(!l) return l === null ? '<p class="su-ade">No pude leer los adelantos: fijate en Movimientos antes de pagar.</p>' : '';
+  return l.map(a => {
+    const p = a.de.length === 1 && SU.d.personas.find(x => x.id === a.de[0]);
+    return '<p class="su-ade"><b>' + (p ? "Adelanto sin descontar: " + txt(p.nombre) : "Adelanto sin saber de quién") + ' · ' + fmt2(a.saldo) + '</b> <span>del ' + pgDia(a.dia) + ', «' + txt(a.detalle) + '». ' +
+      (p ? 'Se descuenta al tocar Pagar.' : 'Al pagar, tildalo en el que corresponda.') + '</span></p>';
+  }).join("");
 }
 /** Después de guardar: los sueldos, la agenda y las cuentas quedan al día. */
 function suRefrescar(plata){
@@ -29029,20 +29105,66 @@ async function suGuardar(fondo, cuerpo, listo, plata){
   toast(listo); await suRefrescar(plata);
   return true;
 }
-/* Tocar un monto: pagarlo, cambiar el de esa semana, marcar que no se paga o, si ya está pagado, el recibo y deshacer. */
+/* [suimp:ini] V.0.12.205 (Damián, 31/12/2026: "poner para imprimir lo que se
+   pagó, si se quiere volver a imprimir"): un comprobante por persona, para
+   firmar y cortar: ninguno ve lo que cobra el otro. */
+function hojaSueldos(l, impreso){
+  const fila = (k, v) => v ? '<tr><th>' + txt(k) + '</th><td>' + txt(v) + '</td></tr>' : '';
+  // Con adelantos, el importe grande es lo que se le dio ahora; abajo, la cuenta.
+  const cuentaDe = x => { const a = x.adelantos || []; return a.length ? fila("Sueldo", fmt2(x.monto)) + a.map(y => fila("Menos adelanto", fmt2(y.monto) + ", del " + y.dia)).join("") + fila("Se entregó", fmt2(x.neto)) : ''; };
+  return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>' + (l.length === 1 ? "Pago de sueldo" : "Pago de sueldos") + '</title><style>' +
+    '@page{size:A4;margin:14mm}body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:0;font-size:13px}' +
+    '.uno{break-inside:avoid;page-break-inside:avoid;padding:0 0 18px}.uno + .uno{border-top:1px dashed #888;padding-top:18px}' +
+    '.cab{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:6px}' +
+    '.cab b{font-size:15px}.cab small{display:block;color:#555;margin-top:2px}' +
+    'h1{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#555;margin:12px 0 4px}' +
+    '.monto{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0 0 8px}' +
+    '.monto span{font-size:19px;font-weight:bold}.monto strong{font-size:23px;white-space:nowrap}' +
+    'table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:top}' +
+    'th{width:130px;font-size:11px;text-transform:uppercase;color:#555;font-weight:normal}' +
+    '.firmas{display:flex;gap:40px;margin-top:52px}.firmas div{flex:1;border-top:1px solid #111;padding-top:5px;text-align:center;color:#555;font-size:12px}' +
+    '.pie{margin:12px 0 0;color:#777;font-size:10.5px}' +
+    '</style></head><body>' + l.map(x => '<div class="uno">' +
+      '<div class="cab"><div><b>Sanitarios Conesa</b><small>' + txt(x.sucursal) + '</small></div>' +
+        '<div style="text-align:right"><b>' + txt(x.pagado) + '</b><small>N.º ' + txt(x.nro) + '</small></div></div>' +
+      '<h1>Comprobante de pago de sueldo</h1>' +
+      '<div class="monto"><span>' + txt(x.nombre) + '</span><strong>' + fmt2(x.adelantos && x.adelantos.length ? x.neto : x.monto) + '</strong></div>' +
+      '<table>' + fila("Corresponde a", x.cuando) + cuentaDe(x) + fila("Pagado el", x.pagado) + fila("Salió de", x.cuenta) + fila("Lo anotó", x.por) + '</table>' +
+      '<div class="firmas"><div>Entregó</div><div>Recibió: firma, aclaración y DNI</div></div>' +
+      '<p class="pie">' + txt(impreso) + '</p></div>').join("") +
+    '</body></html>';
+}
+/* [suimp:fin] */
+/** Lo pagado de esa fecha (todos los que ya cobraron) o, con soloId, uno solo. */
+function imprimirSueldos(vence, soloId){
+  const p = SU.d && SU.d.planilla, i = p ? p.fechas.findIndex(f => f.vence === vence) : -1; if(i < 0) return;
+  const l = p.filas.filter(f => f.celdas[i] && f.celdas[i].estado === "pagado" && (!soloId || f.celdas[i].id === soloId)).map(f => {
+    const c = f.celdas[i], ade = c.adelantos || [], va = ade.reduce((t, y) => t + Math.round(y.monto * 100), 0);
+    return { nombre: f.nombre, monto: c.monto, adelantos: ade.map(y => ({ dia: pgDia(y.dia), monto: y.monto })), neto: (Math.round(c.monto * 100) - va) / 100, sucursal: nomSuc(SU.suc), cuando: suCuando(vence, p.fechas[i].modo).replace(/^./, x => x.toUpperCase()),
+      pagado: pgDia(c.pagadoDia), por: c.pagadoPor || "", cuenta: c.cuentaId ? suCuentaN(c.cuentaId) : "", nro: String(c.id).slice(-8).toUpperCase() };
+  });
+  if(!l.length){ toast("Todavía no hay nada pagado de esa fecha."); return; }
+  const d = new Date(), zona = { timeZone:"America/Argentina/Buenos_Aires" };
+  mandarAImprimir(hojaSueldos(l, "Impreso el " + d.toLocaleDateString("es-AR", zona) + (soyYo() ? " por " + soyYo() : "") + " · sistema Punto"), "Imprimir el pago de sueldos");
+}
+/** Lo que se le dio en ese pago, sin lo adelantado. */
+const suNetoDe = c => (Math.round(c.monto * 100) - (c.adelantos || []).reduce((t, a) => t + Math.round(a.monto * 100), 0)) / 100;
+/* Tocar un monto: pagarlo, cambiar el de esa semana, marcar que no se paga o, si ya está pagado, el comprobante, el recibo y deshacer. */
 function abrirSueldo(id){
   const x = suBuscar(id); if(!x) return;
-  const c = x.c, pend = c.estado === "pendiente", pag = c.estado === "pagado", una = x.modo === "semanal" ? "esta semana" : "este mes";
+  const c = x.c, pend = c.estado === "pendiente", pag = c.estado === "pagado", ade = pag ? c.adelantos || [] : [], suyos = pend ? suAdelantosDe(SU.d.adelantos, x.f.id).filter(a => a.suyo) : [], una = x.modo === "semanal" ? "esta semana" : "este mes";
   const fondo = suVentana("suUno", x.f.nombre, 480,
     '<p class="envio-n"><b>' + txt(suCuando(x.vence, x.modo).replace(/^./, l => l.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) +
-      (pag ? ' · pagado el ' + pgDia(c.pagadoDia) + (c.pagadoPor ? ' por ' + txt(c.pagadoPor) : '') + (c.cuentaId ? ' · de ' + txt(suCuentaN(c.cuentaId) || "una cuenta") : ' · sin anotar en una cuenta') : c.estado === "anulado" ? ' · no se paga' : '') + '</p>' +
+      (pag ? ' · pagado el ' + pgDia(c.pagadoDia) + (c.pagadoPor ? ' por ' + txt(c.pagadoPor) : '') + (c.cuentaId ? ' · de ' + txt(suCuentaN(c.cuentaId) || "una cuenta") : ade.length && !suNetoDe(c) ? ' · cubierto por lo adelantado' : ' · sin anotar en una cuenta') : c.estado === "anulado" ? ' · no se paga' : '') +
+      (ade.length ? '<br>' + ade.map(a => 'Menos el adelanto del ' + pgDia(a.dia) + ': ' + fmt2(a.monto)).join(' · ') + '. Se le dieron <b>' + fmt2(suNetoDe(c)) + '</b>.' : '') + '</p>' +
+    suyos.map(a => '<p class="su-ade"><b>Tiene un adelanto sin descontar: ' + fmt2(a.saldo) + '</b> <span>del ' + pgDia(a.dia) + '. Se descuenta al tocar Pagar.</span></p>').join("") +
     '<p class="pgp-msg" role="status"></p>' +
-    '<div class="campos"><div class="campo ancho"><label for="suUnoM">' + (pag ? "Lo que se pagó" : "Lo que cobra " + una) + '</label><input id="suUnoM" type="text" inputmode="decimal" autocomplete="off"' + (pend ? '' : ' disabled') + '>' +
+    '<div class="campos"><div class="campo ancho"><label for="suUnoM">' + (pag ? (ade.length ? "Sueldo, con el adelanto" : "Lo que se pagó") : "Lo que cobra " + una) + '</label><input id="suUnoM" type="text" inputmode="decimal" autocomplete="off"' + (pend ? '' : ' disabled') + '>' +
       (pend ? '<span class="por">Cambiarlo acá vale solo para ' + una + '. Lo que cobra siempre se cambia en Personas y montos.</span>' : '') + '</div></div>' +
     '<input type="file" id="suUnoR" accept="image/*,application/pdf" hidden>' +
     '<div class="envio-acc">' + (pend
       ? '<button class="b3" type="button" data-su-nopaga>No se paga ' + una + '</button><button class="b2" type="button" data-su-monto>Guardar el monto</button><button class="b1" type="button" data-su-ya>Pagar</button>'
-      : pag ? '<button class="b3" type="button" data-su-desh>Deshacer el pago</button>' +
+      : pag ? '<button class="b3" type="button" data-su-desh>Deshacer el pago</button><button class="b2" type="button" data-su-imp1>Imprimir</button>' +
           (c.recibo ? '<a class="b2" href="/sistema/cuentas?adjunto=' + encodeURIComponent(c.marcaPago) + '" target="_blank" rel="noopener">📎 Ver el recibo</a>' : '') +
           (c.cuentaId ? '<button class="' + (c.recibo ? "b3" : "b1") + '" type="button" data-su-rec>' + (c.recibo ? "Cambiar el recibo" : "📎 Adjuntar el recibo") + '</button>' : '')
       : '<button class="b1" type="button" data-su-si>Al final sí se paga</button>') + '</div>');
@@ -29061,6 +29183,7 @@ function abrirSueldo(id){
     else if(es("[data-su-monto]")){ const m = monto(); if(m && await suGuardar(fondo, Object.assign({ accion:"monto", monto: m }, mid), "Guardado: solo " + una + ".")) fondo.remove(); }
     else if(es("[data-su-nopaga]")){ if((await preguntar("No se le paga", x.f.nombre + ": ¿no se le paga " + una + "? No suma en el total ni avisa. Se puede volver atrás.", "No se le paga")) && await suGuardar(fondo, Object.assign({ accion:"no-paga" }, mid), "Listo: no se paga " + una + ".")) fondo.remove(); }
     else if(es("[data-su-si]")){ if(await suGuardar(fondo, Object.assign({ accion:"si-paga" }, mid), "Volvió a pendiente.")) fondo.remove(); }
+    else if(es("[data-su-imp1]")) imprimirSueldos(x.vence, c.id);
     else if(es("[data-su-rec]")){ if(!c.recibo || (await preguntar("Cambiar el recibo", "Ya tiene un recibo guardado. ¿Lo cambio por el nuevo?", "Cambiarlo"))) $("#suUnoR").click(); }
     else if(es("[data-su-desh]")){
       const motivo = await pedirMotivo("Deshacer el pago", "Vuelve a pendiente y, si se anotó en una cuenta, ese movimiento se anula.", "Deshacer el pago", ["Se marcó por error", "El monto está mal", "Se pagó de otra cuenta"]);
@@ -29073,15 +29196,16 @@ function abrirSueldo(id){
 function abrirPagarSueldos(vence, soloId, montoDe){
   const p = SU.d && SU.d.planilla, i = p ? p.fechas.findIndex(f => f.vence === vence) : -1; if(i < 0) return;
   const l = p.filas.filter(f => f.celdas[i] && f.celdas[i].estado === "pendiente" && (!soloId || f.celdas[i].id === soloId))
-    .map((f, k) => ({ n: f.nombre, c: f.celdas[i], marca: pgMarca() + k, adj: null, hecho: false }));
+    .map((f, k) => ({ n: f.nombre, c: f.celdas[i], marca: pgMarca() + k, adj: null, hecho: false, ade: suAdelantosDe(SU.d.adelantos, f.id) }));
   if(!l.length){ toast("No queda ninguno para pagar."); return; }
   const ctas = SU.d.cuentas.filter(c => c.activa).sort((a, b) => COLL_ES.compare(a.nombre, b.nombre)), conRecibo = p.fechas[i].modo === "mensual";
   let ult = ""; try{ ult = localStorage.getItem(SU_CTA_KEY + SU.suc) || ""; }catch(e){}
   if(!ctas.some(c => c.id === ult)) ult = "";
   const fondo = suVentana("suPagar", soloId ? "Pagar un sueldo" : "Pagar los sueldos", 560,
-    '<p class="envio-n"><b>' + txt(suCuando(vence, p.fechas[i].modo).replace(/^./, x => x.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) + '. Si alguno cobra distinto esta vez, cambiale el monto acá.' + (conRecibo ? ' El recibo también se puede adjuntar después.' : '') + '</p>' +
+    '<p class="envio-n"><b>' + txt(suCuando(vence, p.fechas[i].modo).replace(/^./, x => x.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) + '. Si alguno cobra distinto esta vez, cambiale el monto acá.' + (SU.d.adelantos === null ? ' <b>No pude leer los adelantos: fijate en Movimientos si pidió alguno.</b>' : '') + (conRecibo ? ' El recibo también se puede adjuntar después.' : '') + '</p>' +
     '<div style="margin-top:12px">' + l.map((x, k) => '<div class="su-l" data-k="' + k + '"><input type="checkbox" id="suP' + k + '" checked' + (soloId ? ' disabled' : '') + '><label for="suP' + k + '">' + txt(x.n) + '</label>' +
       '<input type="text" inputmode="decimal" autocomplete="off" aria-label="Monto de ' + atrib(x.n) + '" value="' + plata2(montoDe && soloId ? montoDe : x.c.monto) + '">' +
+      (x.ade.length ? '<div class="su-ades">' + x.ade.map(a => '<label><input type="checkbox" data-su-ad="' + atrib(a.id) + '"' + (a.suyo ? ' checked' : '') + '><span>' + (a.suyo ? 'Descontar el adelanto del ' : '¿Es suyo? Descontar el adelanto del ') + pgDia(a.dia) + ': <b>' + fmt2(a.saldo) + '</b> <small>«' + txt(a.detalle) + '»</small></span></label>').join("") + '<div class="su-neto"></div></div>' : '') +
       '<div class="su-pie">' + (conRecibo ? '<button class="link-chico" type="button" data-su-adj>📎 Adjuntar el recibo</button>' : '') + '</div></div>').join("") + '</div>' +
     '<input type="file" id="suPagR" accept="image/*,application/pdf" hidden>' +
     '<div class="campos"><div class="campo ancho"><label for="suCta">¿De dónde sale la plata?</label><select id="suCta">' +
@@ -29093,8 +29217,21 @@ function abrirPagarSueldos(vence, soloId, montoDe){
     '<div class="envio-acc"><button class="b3" type="button" data-su-no>Cancelar</button><button class="b1" type="button" id="suPagOk"></button></div>');
   const $ = q => fondo.querySelector(q), filaDe = k => fondo.querySelector('.su-l[data-k="' + k + '"]'), msg = $(".pgp-msg"), ok = $("#suPagOk");
   const tilde = k => $("#suP" + k).checked, montoK = k => aNum(filaDe(k).querySelector("input[type=text]").value) || 0;
+  const adeK = k => l[k].ade.filter(a => filaDe(k).querySelector('[data-su-ad="' + a.id + '"]').checked), netoK = k => suNeto(montoK(k), adeK(k));
   const quedan = () => l.map((x, k) => k).filter(k => !l[k].hecho && tilde(k));
-  const pintar = () => { const q = quedan(); ok.textContent = q.length ? "Pagar " + (q.length === 1 ? "" : q.length + " sueldos · ") + fmt2(q.reduce((t, k) => t + Math.round(montoK(k) * 100), 0) / 100) : "Pagar"; ok.disabled = !q.length; };
+  const pintar = () => {
+    const q = quedan(); ok.textContent = q.length ? "Pagar " + (q.length === 1 ? "" : q.length + " sueldos · ") + fmt2(q.reduce((t, k) => t + Math.round(netoK(k).neto * 100), 0) / 100) : "Pagar"; ok.disabled = !q.length;
+    l.forEach((x, k) => {
+      const d = filaDe(k).querySelector(".su-neto"); if(!d || x.hecho) return;
+      const n = netoK(k);
+      d.innerHTML = n.resta > 0 ? 'Se le dan <b>' + fmt2(n.neto) + '</b> (' + fmt2(montoK(k)) + ' menos ' + fmt2(n.resta) + ')' + (n.queda > 0 ? '. Quedan ' + fmt2(n.queda) + ' para descontar en el próximo' : '') : '';
+    });
+  };
+  // Un adelanto es de uno solo: tildarlo en una persona lo destilda en las otras.
+  fondo.addEventListener("change", e => {
+    const a = e.target.closest("[data-su-ad]"); if(!a || !a.checked) return;
+    fondo.querySelectorAll("[data-su-ad]").forEach(o => { if(o !== a && o.dataset.suAd === a.dataset.suAd && !o.disabled) o.checked = false; });
+  });
   fondo.addEventListener("input", pintar); fondo.addEventListener("change", pintar); pintar();
   let kAdj = -1;
   $("#suPagR").addEventListener("change", async e => {
@@ -29120,13 +29257,13 @@ function abrirPagarSueldos(vence, soloId, montoDe){
     for(const q of van){
       const x = l[q], pie = filaDe(q).querySelector(".su-pie");
       msg.textContent = "Guardando " + (bien + mal + 1) + " de " + van.length + "…";
-      const r = await pedirJson("POST", SU_URL, { accion:"pagar", yo: soyYo(), id: x.c.id, version: x.c.version, idLocal: x.marca, cuentaId: cta === "__no" ? null : cta, monto: montoK(q), dia, detalle: "", adjunto: x.adj });
+      const r = await pedirJson("POST", SU_URL, { accion:"pagar", yo: soyYo(), id: x.c.id, version: x.c.version, idLocal: x.marca, cuentaId: cta === "__no" ? null : cta, monto: montoK(q), adelantos: tilde(q) ? adeK(q).map(a => a.id) : [], dia, detalle: "", adjunto: x.adj });
       if(r.error){ mal++; pie.innerHTML = '<span class="mal">' + txt(r.error) + '</span>'; continue; }
       bien++; x.hecho = true; pie.innerHTML = '<span class="bien">Pagado</span>';
       filaDe(q).querySelectorAll("input").forEach(n => { n.disabled = true; });
     }
     delete fondo.dataset.ocupado;
-    if(!mal){ fondo.remove(); toast(bien === 1 ? "Sueldo pagado." : bien + " sueldos pagados."); }
+    if(!mal){ fondo.remove(); toast((bien === 1 ? "Sueldo pagado." : bien + " sueldos pagados.") + " El comprobante para firmar se imprime desde Sueldos."); }
     else { msg.textContent = (bien ? (bien === 1 ? "Se pagó 1. " : "Se pagaron " + bien + ". ") : "") + (mal === 1 ? "Uno no se pudo: " : mal + " no se pudieron: ") + "mirá el motivo al lado y probá de nuevo."; pintar(); }
     suRefrescar(true);
   });
@@ -29237,8 +29374,8 @@ function abrirMesSu(suc, mes){
   const fondo = suVentana("suMes", "Sueldos", 1120, '<p class="envio-n" id="suSub"></p><div id="suCuerpo"></div>' +
     '<div class="envio-acc"><button class="b2" type="button" id="suPers">Personas y montos</button><button class="b3" type="button" data-su-no>Cerrar</button></div>');
   fondo.addEventListener("click", e => {
-    const m = e.target.closest("[data-su-mes]"), c = e.target.closest("[data-su-c]"), p = e.target.closest("[data-su-pagar]");
-    if(m) pintarSueldos(SU.suc, m.dataset.suMes); else if(c) abrirSueldo(c.dataset.suC); else if(p) abrirPagarSueldos(p.dataset.suPagar);
+    const m = e.target.closest("[data-su-mes]"), c = e.target.closest("[data-su-c]"), p = e.target.closest("[data-su-pagar]"), im = e.target.closest("[data-su-imp]");
+    if(im) imprimirSueldos(im.dataset.suImp); else if(m) pintarSueldos(SU.suc, m.dataset.suMes); else if(c) abrirSueldo(c.dataset.suC); else if(p) abrirPagarSueldos(p.dataset.suPagar);
     else if(e.target.closest("#suPers")) abrirPersonasSu();
   });
   fondo.querySelector(".x").focus();
@@ -30350,11 +30487,15 @@ function tfArmar(){
 
 /* ---- ver, recibir, lo que faltó y anular */
 /** Siempre fresco del servidor: se recibe sobre lo de ahora. */
-async function tfAbrir(id){
+async function tfAbrir(id, eliminar){
   const d = await pedirJson("GET", TF_URL + "?id=" + encodeURIComponent(id));
   if(!d || d.error || !d.envio){ toast((d && d.error) || "No pude traer el retiro."); return; }
   TF.puede = d.puede || {};
-  tfVer(d.envio);
+  if(!eliminar){ tfVer(d.envio); return; }
+  // V.0.12.205: desde Mercadería por pagar, directo a eliminarlo (es anularlo).
+  if(d.envio.estado === "anulado"){ toast("Ese retiro ya estaba eliminado."); pintarDeudaEnv(); return; }
+  if(d.envio.estado !== "camino" && !TF.puede.anulaRecibido){ toast("Ya entró en " + sucDe(d.envio.para).n + ": eliminarlo lo hace quien administra los usuarios de Punto."); return; }
+  tfAnular(d.envio, true);
 }
 /** modo: "distinto" (se escribe cuánto llegó) o el número del renglón que se
     está resolviendo. aviso: algo para leer antes, arriba. */
@@ -30430,23 +30571,25 @@ function tfVer(x, modo, aviso){
   const pri = v.$("[data-tf-l]") || v.$("#tfRQ") || v.$(".envio-acc [data-tf-no]");
   if(pri) pri.focus();
 }
-function tfAnular(x){
+function tfAnular(x, elim){
   const llego = Array.isArray(x.recibido), de = txt(sucDe(x.sucursal).n), para = txt(sucDe(x.para).n), mismo = sucDe(x.sucursal).dep === sucDe(x.para).dep;
-  const v = tfVentana("tfVer", "Anular el retiro " + tfNro(x.numero),
+  const v = tfVentana("tfVer", (elim ? "Eliminar" : "Anular") + " el retiro " + tfNro(x.numero),
     '<p class="envio-n">' + (mismo ? de + ' y ' + para + ' comparten el depósito: el stock no cambia, y deja de deberse.' : llego
-      ? '<b>Ya entró en ' + para + '.</b> Al anularlo, lo que entró sale de ese stock y vuelve al de ' + de + '. Si ya se vendió algo, revisá ese stock después.'
-      : 'Todavía está en camino: la mercadería vuelve al stock de ' + de + '.') + ' El retiro no se borra: queda como anulado.</p>' +
-    '<div class="campos"><div class="campo" style="grid-column:1 / -1"><label for="tfMot">Por qué se anula *</label><input id="tfMot" type="text" maxlength="200" autocomplete="off"></div></div>' +
-    '<div class="envio-acc"><button class="b3" type="button" data-tf-volver>Volver</button><button class="b1" type="button" id="tfAOk">Anular el retiro</button></div>');
+      ? '<b>Ya entró en ' + para + '.</b> Al ' + (elim ? 'eliminarlo' : 'anularlo') + ', lo que entró sale de ese stock y vuelve al de ' + de + '. Si ya se vendió algo, revisá ese stock después.'
+      : 'Todavía está en camino: la mercadería vuelve al stock de ' + de + '.') + (elim ? ' Deja de deberse. No se borra del todo: queda en «ver los eliminados».' : ' El retiro no se borra: queda como anulado.') + '</p>' +
+    (elim ? '<ul class="nota" style="margin:8px 16px 0;padding-left:18px">' + x.renglones.map(r => '<li>' + cantTxt(r.cant) + ' × ' + txt(r.tit || r.cod) + '</li>').join("") + '</ul>' : '') +
+    '<div class="campos"><div class="campo" style="grid-column:1 / -1"><label for="tfMot">Por qué se ' + (elim ? 'elimina' : 'anula') + ' *</label><input id="tfMot" type="text" maxlength="200" autocomplete="off"' + (elim ? ' value="Fue una prueba"' : '') + '></div></div>' +
+    '<div class="envio-acc"><button class="b3" type="button" ' + (elim ? 'data-tf-no>Cancelar' : 'data-tf-volver>Volver') + '</button><button class="b1" type="button" id="tfAOk">' + (elim ? 'Eliminar' : 'Anular') + ' el retiro</button></div>');
   v.f.addEventListener("click", async e => {
     if(v.guardando) return;
     if(e.target.closest("[data-tf-volver]")){ tfVer(x); return; }
     const ok = e.target.closest("#tfAOk"); if(!ok) return;
     const motivo = v.$("#tfMot").value.trim();
-    if(!motivo){ toast("Escribí por qué se anula."); v.$("#tfMot").focus(); return; }
+    if(!motivo){ toast("Escribí por qué se " + (elim ? "elimina." : "anula.")); v.$("#tfMot").focus(); return; }
     const d = await tfGuardar(v, ok, { accion:"anular", id: x.id, motivo, estaba: x.estado }); if(!d) return;
     v.fin();
-    toast(d.yaEstaba ? "Ese retiro ya estaba anulado." : "Anulado " + tfNro(x.numero) + (mismo ? "." : ": la mercadería volvió al stock de " + sucDe(x.sucursal).n + "."));
+    if(vistaActual() === "cuentas") pintarDeudaEnv();
+    toast(d.yaEstaba ? "Ese retiro ya estaba anulado." : (elim ? "Eliminado " : "Anulado ") + tfNro(x.numero) + (mismo ? "." : ": la mercadería volvió al stock de " + sucDe(x.sucursal).n + "."));
   });
   v.$("#tfMot").focus();
 }

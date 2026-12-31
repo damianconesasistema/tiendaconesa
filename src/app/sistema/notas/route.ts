@@ -41,8 +41,10 @@ function deOtroUsuario(yo: unknown, quien: string): string | null {
 }
 
 const ve = (yo: YoPunto) => puedePunto(yo.permisos, "proveedores") || puedePunto(yo.permisos, "gerencia");
+// V.0.12.205: también quien la ve, desde la ventana de Proveedores (Damián: "que
+// funcione para poder agregar desde la venta o desde ahí").
 const anota = (yo: YoPunto) =>
-  puedePunto(yo.permisos, "venta") || puedePunto(yo.permisos, "pedidos") || puedePunto(yo.permisos, "cobrar");
+  ve(yo) || puedePunto(yo.permisos, "venta") || puedePunto(yo.permisos, "pedidos") || puedePunto(yo.permisos, "cobrar");
 
 async function quienSoy(): Promise<YoPunto | Response> {
   if ((await quienEntra()) !== "ok") return json({ error: "Se cerró tu sesión: entrá de nuevo con tu usuario." }, 401);

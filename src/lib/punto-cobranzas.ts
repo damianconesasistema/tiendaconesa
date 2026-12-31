@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { siguienteRecibo } from "@/lib/punto-documentos";
 import { bloquearCliente, leerCuentaCC } from "@/lib/punto-cc";
-import type { Cuenta } from "@/lib/punto-cuentas-reglas";
+import { type Cuenta, esBilletes } from "@/lib/punto-cuentas-reglas";
 import { cajasPartidas, repartirCobranza } from "@/lib/punto-cajas-reglas";
 import { cajasEfeDe } from "@/lib/punto-cierres";
 import {
@@ -403,7 +403,7 @@ export async function pagarACuenta(
 }
 
 /** La forma con la que sale la plata de esa cuenta (para el recibo). */
-const formaDeCuenta = (c: Cuenta): FormaCobro => (c.tipo === "efectivo" ? "efectivo" : c.tipo === "mercadopago" ? "mercadopago" : "transferencia");
+const formaDeCuenta = (c: Cuenta): FormaCobro => (esBilletes(c.tipo) ? "efectivo" : c.tipo === "mercadopago" ? "mercadopago" : "transferencia");
 
 /** Se le devuelve al cliente lo que tiene a favor (o una parte). No mas de lo
  *  que tiene a favor en esa razon social en ese momento. */

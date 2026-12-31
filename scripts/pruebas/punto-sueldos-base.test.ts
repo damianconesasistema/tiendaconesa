@@ -67,7 +67,7 @@ const pago = tabla(
   { cuota: 1, cuotas: 1, proveedorId: null, forma: "", nroCheque: "", repetir: false, nota: "", estado: "pendiente", version: 1, pagadoDia: null, pagadoPor: null, montoPagado: null, moneda: "ARS", pesos: null, cuentaId: null, marcaPago: null, facturas: [], anuladoPor: null, motivo: null },
   (f) => `${f.grupo}/${f.cuota}`,
 );
-const mov = tabla({ anuladoEn: null }, (f) => String(f.idLocal));
+const mov = tabla({ anuladoEn: null, eliminadoEn: null, rubro: "", detalle: "" }, (f) => String(f.idLocal));
 const adj = tabla({}, (f) => String(f.grupo));
 const conf = tabla({}, (f) => String(f.key));
 const prisma = {
@@ -91,6 +91,7 @@ registerHooks({
 const SU = await import("../../src/lib/punto-sueldos.ts");
 const PG = await import("../../src/lib/punto-pagos.ts");
 const R = await import("../../src/lib/punto-sueldos-reglas.ts");
+const AD = await import("../../src/lib/punto-adelantos.ts");
 
 const HOY = "2026-12-24";
 const SABADO = "2026-12-26";
@@ -547,4 +548,84 @@ test("el que no tiene Cuentas y gastos recibe solo los pagos a proveedores", () 
   assert.deepEqual(ve(["pagos", "proveedores"]), [true, false, false, false]);
   assert.deepEqual(ve(["pagos", "proveedores", "cuentas"]), [true, true, true, true]);
   assert.deepEqual(ve(null), [true, true, true, true]);
+});
+
+// V.0.12.205. Damián, 31/12/2026, por un retiro que decía «ADELANTO» y el nombre:
+// "debería descontarse de lo que cobró hoy y tiene que avisar eso".
+const adelanto = (detalle: string, monto: number, x: object = {}) =>
+  mov.create({ data: { idLocal: "ret" + mov.filas.length, grupo: "ret" + mov.filas.length, fecha: new Date("2026-12-23T19:00:00Z"), sucursal: "tsl", cuentaId: "c1", tipo: "retiro", monto: -monto, detalle, ...x } });
+const pendientes = async () => AD.leerAdelantos("tsl", await SU.leerPersonas(), HOY);
+const elegir = async (ids: string[], sueldo: number) => {
+  const r = await AD.elegirAdelantos(ids, sueldo, "tsl", await SU.leerPersonas(), HOY);
+  assert.ok(typeof r !== "string", String(r));
+  return r;
+};
+const pagarCon = async (f: Fila, sueldo: number, ids: string[], marca = "marca-ade") => {
+  const e = await elegir(ids, sueldo);
+  return PG.pagarPago(pedido(f, e.neto, marca), e.neto ? caja : null, "ana", null, [], true, e.usados);
+};
+
+test("el adelanto se avisa, se descuenta al pagar y no se descuenta dos veces", async () => {
+  const a = await adelanto("ADELANTO UNO", 20);
+  assert.deepEqual((await pendientes()).map((x) => [x.id, x.saldo, x.de, x.dia]), [[a.id, 20, ["uno"], "2026-12-23"]]);
+  const r = await pagarCon(de("uno"), 100, [String(a.id)]);
+  assert.ok(typeof r !== "string", String(r));
+  const f = de("uno"), m = mov.filas.find((x) => x.idLocal === "marca-ade") as Fila;
+  assert.deepEqual([f.estado, f.monto, f.montoPagado], ["pagado", 100, 80]);
+  assert.equal(m.monto, -80, "de la caja sale lo que se le dio");
+  assert.match(String(m.detalle), /menos lo adelantado el 23\/12/);
+  assert.deepEqual([mov.filas[0].tipo, mov.filas[0].rubro, mov.filas[0].monto], ["gasto", "Sueldos", -20], "el adelanto ya es parte del sueldo");
+  assert.deepEqual(await pendientes(), [], "ni el adelanto ni el pago del sueldo vuelven a salir como pendientes");
+  assert.match(String(await AD.elegirAdelantos([String(a.id)], 100, "tsl", await SU.leerPersonas(), HOY)), /ya se descontó/);
+});
+
+test("en la planilla el sueldo queda pagado entero, con el adelanto a la vista", async () => {
+  const a = await adelanto("Adelanto uno", 20);
+  await pagarCon(de("uno"), 100, [String(a.id)]);
+  const { planilla } = await SU.leerPlanilla("tsl", "2026-12", HOY);
+  const c = planilla.filas[0].celdas.find((x) => x && x.estado === "pagado") as { monto: number; adelantos: unknown[] };
+  assert.equal(c.monto, 100);
+  assert.deepEqual(c.adelantos, [{ dia: "2026-12-23", monto: 20 }]);
+  assert.equal(planilla.pagado, 100);
+});
+
+test("deshacer el pago deja el adelanto como estaba, para descontarlo de nuevo", async () => {
+  const a = await adelanto("ADELANTO UNO", 20);
+  await pagarCon(de("uno"), 100, [String(a.id)]);
+  const f = de("uno"), r = await PG.deshacerPago(String(f.id), Number(f.version), "ana", "Se marcó por error");
+  assert.ok(typeof r !== "string", String(r));
+  assert.deepEqual([de("uno").estado, de("uno").monto, de("uno").notas], ["pendiente", 100, []]);
+  assert.deepEqual([mov.filas[0].tipo, mov.filas[0].rubro, mov.filas[0].anuladoEn], ["retiro", "", null]);
+  assert.equal((await pendientes())[0].saldo, 20);
+});
+
+test("un adelanto más grande que el sueldo: no sale plata y lo que sobra queda para el próximo", async () => {
+  const a = await adelanto("Adelanto Persona Uno", 130);
+  const r = await pagarCon(de("uno"), 100, [String(a.id)]);
+  assert.ok(typeof r !== "string", String(r));
+  assert.deepEqual([de("uno").estado, de("uno").monto, de("uno").montoPagado, de("uno").cuentaId], ["pagado", 100, 0, null]);
+  assert.equal(mov.filas.length, 1, "no hay movimiento de la caja");
+  assert.equal((await pendientes())[0].saldo, 30);
+  const s = de("uno", "2027-01-02");
+  await pagarCon(s, 100, [String(a.id)], "marca-dos");
+  assert.equal(de("uno", "2027-01-02").montoPagado, 70);
+  // Deshacer el segundo no suelta el movimiento: lo sigue usando el primero.
+  await PG.deshacerPago(String(s.id), Number(de("uno", "2027-01-02").version), "ana", "prueba");
+  assert.equal(mov.filas[0].tipo, "gasto");
+  assert.equal((await pendientes())[0].saldo, 30);
+});
+
+test("dos pagos a la vez no descuentan el mismo adelanto", async () => {
+  const a = await adelanto("ADELANTO UNO", 20);
+  const e = await elegir([String(a.id)], 100);
+  await PG.pagarPago(pedido(de("uno"), 80, "marca-a"), caja, "ana", null, [], true, e.usados);
+  assert.match(String(await PG.pagarPago(pedido(de("uno", "2027-01-02"), 80, "marca-b"), caja, "ana", null, [], true, e.usados)), /lo descontó otro/);
+});
+
+test("lo de otra sucursal, lo anulado y un pago de la agenda no son adelantos por descontar", async () => {
+  await adelanto("ADELANTO UNO", 20, { sucursal: "srl" });
+  await adelanto("ADELANTO UNO", 20, { anuladoEn: new Date() });
+  await adelanto("Casa · anticipo", 20, { idLocal: "de-agenda", grupo: "de-agenda" });
+  pago.filas.push({ id: "px", grupo: "otro", cuota: 1, sucursal: "tsl", estado: "pagado", marcaPago: "de-agenda" });
+  assert.deepEqual(await pendientes(), []);
 });

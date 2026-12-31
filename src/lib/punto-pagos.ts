@@ -1,5 +1,7 @@
 import { Prisma, type PuntoMovimiento, type PuntoPago } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { soltarAdelantos, usarAdelantos } from "@/lib/punto-adelantos";
+import { type AdelantoUsado, adelantosGuardados, paraGuardar, sumaAdelantos, textoAdelantos } from "@/lib/punto-adelantos-reglas";
 import { type Cuenta, conceptoPago } from "@/lib/punto-cuentas-reglas";
 import { notasParaPago, pasarFacturaANota } from "@/lib/punto-facturas-prv";
 import {
@@ -104,6 +106,7 @@ const pagoDe = (p: PuntoPago): Pago => ({
   motivo: p.motivo,
   facturas: p.facturas ?? [],
   notas: notasGuardadas(p.notas),
+  ...(adelantosGuardados(p.notas).length ? { adelantado: sumaAdelantos(adelantosGuardados(p.notas)) } : {}),
 });
 /** V.0.12.203: las notas de crédito lo cubrieron entero: no salió plata. */
 const cubierto = (p: Pick<PuntoPago, "estado" | "montoPagado" | "notas">): boolean =>
@@ -680,6 +683,9 @@ export async function pagarPago(
    *  en ese monto y no deja un resto. V.0.12.155: también la boleta que vino con
    *  otro valor (la luz); el del mes que viene se agenda con ese. */
   montoFinal = false,
+  /** V.0.12.205: los adelantos que se descuentan de un sueldo. pp.monto es lo
+   *  que se le da; el agendado queda en lo que le tocaba. */
+  adelantos: AdelantoUsado[] = [],
 ): Promise<{ pago: Pago; resto: Pago | null; siguiente?: Pago | null; /** V.0.12.162: por semana, cuántos del mes que viene. */ siguientes?: number; yaEstaba: boolean } | string> {
   const antes = await prisma.puntoPago.findUnique({ where: { id: pp.id } });
   if (!antes) return "Ese pago ya no está.";
@@ -716,13 +722,16 @@ export async function pagarPago(
           pagadoPor: quien,
           montoPagado: pp.monto,
           pesos,
-          ...(montoFinal ? { monto: pp.monto } : {}),
+          ...(montoFinal ? { monto: sumaAdelantos([...adelantos, pp]) } : {}),
+          ...(adelantos.length ? { notas: paraGuardar(adelantos) } : {}),
           cuentaId: cuenta?.id ?? null,
           marcaPago: pp.idLocal,
           version: { increment: 1 },
         },
       });
       if (r.count !== 1) throw new NoSePudo(await porQueNo(pp.id, "pendiente"));
+      const noVa = await usarAdelantos(tx, antes.sucursal, adelantos);
+      if (noVa) throw new NoSePudo(noVa);
       // V.0.12.71: con varios eCheq, un movimiento por cada uno (cada uno se
       // debita el día de su cobro), con su comprobante.
       if (cuenta && pp.partes.length) {
@@ -770,7 +779,7 @@ export async function pagarPago(
             iva: antes.tipo === "gasto" ? pp.iva : 0,
             cuentaId: cuenta.id,
             monto: -(pesos ?? pp.monto),
-            detalle: detalleMovimiento({ ...antes, concepto: conceptoPago(antes.concepto) }, [enDolares, debita, conNotas, pp.detalle].filter(Boolean).join(" · ")),
+            detalle: detalleMovimiento({ ...antes, concepto: conceptoPago(antes.concepto) }, [enDolares, debita, conNotas, textoAdelantos(adelantos), pp.detalle].filter(Boolean).join(" · ")),
           },
         });
       if (cuenta && adjunto && !pp.partes.length)
@@ -944,7 +953,7 @@ export async function deshacerPago(id: string, version: number, quien: string, m
   const antes = await prisma.puntoPago.findUnique({ where: { id } });
   if (!antes) return "Ese pago ya no está.";
   if (antes.estado !== "pagado") return "Ese pago no figura pagado: recargá la agenda.";
-  const marca = antes.marcaPago;
+  const marca = antes.marcaPago, adelantos = adelantosGuardados(antes.notas);
   try {
     return await prisma.$transaction(async (tx) => {
       if (marca) {
@@ -987,10 +996,13 @@ export async function deshacerPago(id: string, version: number, quien: string, m
           ...(cubierto(antes)
             ? { monto: montoSinNotas(antes.monto, notasGuardadas(antes.notas)), notas: enJson(notasGuardadas(antes.notas).filter((n) => n.clase === "ND" && !n.monto)) }
             : {}),
+          // V.0.12.205: los adelantos descontados vuelven a quedar pendientes.
+          ...(adelantos.length ? { notas: [] } : {}),
           version: { increment: 1 },
         },
       });
       if (r.count !== 1) throw new NoSePudo(await porQueNo(id, "pagado"));
+      await soltarAdelantos(tx, antes.sucursal, adelantos);
       return pagoDe(await tx.puntoPago.findUniqueOrThrow({ where: { id } }));
     });
   } catch (e) {

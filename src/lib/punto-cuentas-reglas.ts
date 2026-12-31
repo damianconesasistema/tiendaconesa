@@ -20,7 +20,11 @@
 // - El cajero (permiso "caja" sin "cuentas") solo mueve el efectivo de su
 //   sucursal; gerencia ("cuentas"), cualquier cuenta.
 
-export type TipoCuenta = "efectivo" | "mercadopago" | "banco";
+/** V.0.12.205: "fuerte" es la caja fuerte del negocio: billetes que no están en
+ *  el mostrador. No se cobra en ella, no se abre ni se cierra, y la ve Gerencia. */
+export type TipoCuenta = "efectivo" | "fuerte" | "mercadopago" | "banco";
+/** Una cuenta que es plata en billetes: ni un cheque ni un impuesto del banco. */
+export const esBilletes = (tipo: string): boolean => tipo === "efectivo" || tipo === "fuerte";
 export type ClaseBanco = "ca" | "cc";
 // V.0.12.10: "devolucion" es la plata que se le devuelve a un cliente de lo
 // que tenia a favor (src/lib/punto-cobranzas.ts, devolverSaldo). Monto
@@ -28,7 +32,7 @@ export type ClaseBanco = "ca" | "cc";
 export type TipoMovimiento = "gasto" | "pago-proveedor" | "retiro" | "cobranza" | "sena" | "transferencia" | "ajuste" | "devolucion";
 
 export const SUCURSALES_CUENTAS = ["srl", "cnc", "tsl"] as const;
-export const TIPOS_CUENTA: readonly TipoCuenta[] = ["efectivo", "mercadopago", "banco"];
+export const TIPOS_CUENTA: readonly TipoCuenta[] = ["efectivo", "fuerte", "mercadopago", "banco"];
 export const TIPOS_MOVIMIENTO: readonly TipoMovimiento[] = [
   "gasto", "pago-proveedor", "retiro", "cobranza", "sena", "transferencia", "ajuste",
 ];
@@ -177,6 +181,7 @@ export function cajaParaCobro(
     return "En cuenta corriente no entra plata: no va caja." + NO;
   const efectivo = /^\s*01\s*[-.]/.test(f) || /efectivo/i.test(f);
   if (efectivo && c.tipo !== "efectivo") return "En efectivo la plata entra en la caja de efectivo." + NO;
+  if (c.tipo === "fuerte") return "En la caja fuerte no se cobra: elegí Mercado Pago o un banco." + NO;
   if (!efectivo && c.tipo === "efectivo")
     return "Lo que no es efectivo entra en Mercado Pago o en un banco, no en la caja de efectivo." + NO;
   return null;
@@ -299,7 +304,7 @@ export function limpiarCuenta(x: unknown): Omit<Cuenta, "id"> | string {
   const sucursal = String(o.sucursal ?? "");
   if (!(SUCURSALES_CUENTAS as readonly string[]).includes(sucursal)) return "Elegí de qué razón social es la cuenta.";
   const tipo = String(o.tipo ?? "") as TipoCuenta;
-  if (!TIPOS_CUENTA.includes(tipo)) return "Elegí si es efectivo, Mercado Pago o un banco.";
+  if (!TIPOS_CUENTA.includes(tipo)) return "Elegí si es efectivo, la caja fuerte, Mercado Pago o un banco.";
   const nombre = texto(o.nombre, 60);
   if (!nombre) return "Ponele un nombre a la cuenta.";
   const banco = tipo === "banco" ? texto(o.banco, 60) : "";

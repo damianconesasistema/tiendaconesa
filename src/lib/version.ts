@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.204";
+export const APP_VERSION = "V.0.12.205";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,17 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.205",
+    date: "2026-12-31",
+    changes: [
+      "Sueldos: lo que ya se pagó se puede imprimir, las veces que haga falta. «Imprimir», debajo de cada sábado o mes, saca el comprobante de cada uno que cobró, para firmar y cortar. Tocando un monto pagado se imprime solo el de esa persona.",
+      "Sueldos: los adelantos se descuentan. Un retiro de la caja que dice «Adelanto» y el nombre aparece como aviso en Sueldos y, al tocar Pagar, ya viene restado del sueldo de esa persona. El comprobante muestra el sueldo, el adelanto y lo que se entregó. Un adelanto no se descuenta dos veces y, si se deshace el pago, vuelve a quedar pendiente.",
+      "Cajas: nuevo tipo «Caja fuerte», para la plata del negocio que no está en el mostrador. La ve solo Gerencia, no se cobra en ella ni se abre o se cierra, y se puede pagar desde ahí. Se crea en Caja, con Nueva caja.",
+      "Mercadería por pagar entre sucursales: cada retiro se puede eliminar. Deja de deberse, el stock vuelve a donde estaba y queda en «ver los eliminados», con quién lo eliminó y por qué.",
+      "Proveedores: el botón «Lo que piden los clientes» y el «Ver» de su aviso abren la lista en una ventana. Desde ahí también se puede anotar uno nuevo.",
+    ],
+  },
   {
     version: "V.0.12.204",
     date: "2026-12-31",

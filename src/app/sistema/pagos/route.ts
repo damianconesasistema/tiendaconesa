@@ -1,7 +1,7 @@
 import { registrar } from "@/lib/actividad";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, guardarRubros, leerRubros, listarCuentas } from "@/lib/punto-cuentas";
-import { type Cuenta, type PedidoMovimiento, esRubroDeGerencia, nombreRubro, puedeMover, sumarRubro } from "@/lib/punto-cuentas-reglas";
+import { type Cuenta, type PedidoMovimiento, esBilletes, esRubroDeGerencia, nombreRubro, puedeMover, sumarRubro } from "@/lib/punto-cuentas-reglas";
 import { type NotasLibres, notasLibres } from "@/lib/punto-facturas-prv";
 import { limpiarNotasElegidas, limpiarNros, montoSinNotas, notasTexto } from "@/lib/punto-facturas-prv-reglas";
 import {
@@ -543,7 +543,7 @@ export async function POST(req: Request): Promise<Response> {
       if (pp.cuentaId) {
         cuenta = await cuentaPorId(pp.cuentaId);
         if (!cuenta) return json({ error: "Esa cuenta ya no está: recargá la agenda." });
-        if ((pp.cobro || pp.partes.length) && cuenta.tipo === "efectivo")
+        if ((pp.cobro || pp.partes.length) && esBilletes(cuenta.tipo))
           return json({ error: "Un eCheq o un cheque sale del banco: elegí la cuenta del banco, no el efectivo." });
         // Las mismas reglas que anotar el movimiento a mano (Caja o Gerencia).
         const mov: PedidoMovimiento = {

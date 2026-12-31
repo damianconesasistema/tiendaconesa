@@ -1,4 +1,6 @@
 import { registrar } from "@/lib/actividad";
+import { elegirAdelantos, leerAdelantos } from "@/lib/punto-adelantos";
+import { limpiarAdelantos } from "@/lib/punto-adelantos-reglas";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, listarCuentas } from "@/lib/punto-cuentas";
 import { type Cuenta, puedeMover } from "@/lib/punto-cuentas-reglas";
@@ -24,15 +26,16 @@ import { quienEntra } from "../clave";
 // "cuentas"). En la Actividad queda quien hizo que, sin los montos.
 //
 // GET ?suc=tsl&mes=2026-12 -> {planilla, personas, atrasado, fechas, cuentas,
-//   hoy, mesHoy}. Sin mes, el que toca pagar. fechas: {semanal, mensual}.
+//   hoy, mesHoy, adelantos}. Sin mes, el que toca pagar. fechas: {semanal, mensual}.
+//   adelantos: los que falta descontar (null = no se pudieron leer).
 // POST {yo, accion}:
 //   - "persona" {id?, nombre, sucursal, modo, monto, desde}: agrega o cambia una
 //     (modo: "semanal" o "mensual", V.0.12.175).
 //   - "sacar" {id, hasta?}: deja de cobrar (ahora, o despues de esa fecha).
 //   - "monto" {id, version, monto}: solo esa semana (o ese mes).
 //   - "no-paga" / "si-paga" {id, version}: esa semana no se le paga (y volver).
-//   - "pagar" {id, version, idLocal, cuentaId?, monto, dia?, adjunto?}: de a
-//     uno. Lo que se paga es lo que le tocaba: si es menos, no queda un resto.
+//   - "pagar" {id, version, idLocal, cuentaId?, monto, dia?, adjunto?,
+//     adelantos?}: de a uno. adelantos: los movimientos que se descuentan de monto. Lo que se paga es lo que le tocaba: si es menos, no queda un resto.
 //   - "deshacer" {id, version, motivo}: vuelve a pendiente y anula el movimiento.
 //   - "recibo" {id, adjunto}: el recibo de uno ya pagado de una cuenta.
 // Los errores van con 200 y {error}: Cloudflare tapa los 5xx con su pagina.
@@ -81,8 +84,13 @@ export async function GET(req: Request): Promise<Response> {
   try {
     await asegurarSueldos(hoy);
     const [r, cuentas] = await Promise.all([leerPlanilla(suc, esMes(pide) ? pide : mesHoy, hoy), listarCuentas()]);
+    const adelantos = await leerAdelantos(suc, r.personas, hoy).catch((e: unknown) => {
+      console.error("[sueldos] adelantos:", e);
+      return null;
+    });
     return json({
       ...r,
+      adelantos,
       fechas: { semanal: fechasParaElegir(suc, hoy, "semanal"), mensual: fechasParaElegir(suc, hoy, "mensual") },
       cuentas: cuentas.filter((c) => c.sucursal === suc).map(({ id, tipo, nombre, activa }) => ({ id, tipo, nombre, activa })),
       hoy,
@@ -183,6 +191,16 @@ export async function POST(req: Request): Promise<Response> {
     if (cuerpo.accion === "pagar") {
       const pp = limpiarPedidoPagar({ ...cuerpo, iva: 0, cobro: null, partes: [] }, hoy);
       if (typeof pp === "string") return json({ error: pp });
+      // V.0.12.205: los adelantos. El mismo pedido otra vez ya los tiene descontados.
+      const ids = limpiarAdelantos(cuerpo.adelantos);
+      if (typeof ids === "string") return json({ error: ids });
+      const van = ids.length && !(p.estado === "pagado" && p.marcaPago === pp.idLocal)
+        ? await elegirAdelantos(ids, pp.monto, p.sucursal, (await leerPersonas()).filter((x) => x.sucursal === p.sucursal), hoy)
+        : null;
+      if (typeof van === "string") return json({ error: van });
+      if (van) pp.monto = van.neto;
+      // Lo adelantado cubre todo el sueldo: no sale plata de ninguna cuenta.
+      if (!pp.monto) pp.cuentaId = null;
       let cuenta: Cuenta | null = null;
       if (pp.cuentaId) {
         cuenta = await cuentaPorId(pp.cuentaId);
@@ -203,12 +221,12 @@ export async function POST(req: Request): Promise<Response> {
       const a = cuerpo.adjunto ? limpiarAdjunto(cuerpo.adjunto) : null;
       if (typeof a === "string") return json({ error: `El recibo: ${a}` });
       if (a && !cuenta) return json({ error: "El recibo se guarda con el movimiento de la cuenta: elegí de dónde salió la plata, o sacá el recibo." });
-      const r = await pagarPago(pp, cuenta, quien, a ? { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64") } : null, [], true);
+      const r = await pagarPago(pp, cuenta, quien, a ? { tipo: a.tipo, nombre: a.nombre, datos: Buffer.from(a.base64, "base64") } : null, [], true, van?.usados);
       if (typeof r === "string") return json({ error: r });
       if (!r.yaEstaba)
         await registrar(
           "Punto: pagó un sueldo",
-          `${cual} · ${cuenta ? `de ${cuenta.nombre}` : "sin anotarlo en una cuenta"}${pp.dia ? ` · con fecha ${diaTxt(pp.dia)}` : ""}${a ? " · con recibo" : ""}`,
+          `${cual} · ${cuenta ? `de ${cuenta.nombre}` : pp.monto ? "sin anotarlo en una cuenta" : "cubierto por lo adelantado"}${van?.usados.length ? " · con adelanto descontado" : ""}${pp.dia ? ` · con fecha ${diaTxt(pp.dia)}` : ""}${a ? " · con recibo" : ""}`,
           quien,
         );
       return json({ ok: true, yaEstaba: r.yaEstaba });

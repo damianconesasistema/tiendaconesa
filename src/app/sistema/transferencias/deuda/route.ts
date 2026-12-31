@@ -1,5 +1,5 @@
 import { registrar } from "@/lib/actividad";
-import { leerDeudas, pagarDeuda } from "@/lib/punto-deuda-envios";
+import { leerDeudas, leerEliminados, pagarDeuda } from "@/lib/punto-deuda-envios";
 import { limpiarPagoDeuda } from "@/lib/punto-deuda-envios-reglas";
 import { nombreSucursalPunto, puedePunto } from "@/lib/punto-permisos";
 import { sinGerencia } from "@/lib/punto-pin-reglas";
@@ -10,7 +10,8 @@ import { quienEntra } from "../../clave";
 // retirada (reglas en src/lib/punto-deuda-envios-reglas.ts). Solo Gerencia: el
 // permiso «cuentas», y con el PIN puesto si ese usuario lo tiene.
 //
-// GET -> {deudas: [{sucursal, deudor, debe, …}]}: deudor le debe a sucursal
+// GET -> {deudas: [{sucursal, deudor, debe, …}], eliminados}: deudor le debe a
+//   sucursal; eliminados, los retiros anulados (se eliminan en ../route.ts)
 // POST {yo, accion:"pagar", idLocal, de, deudor, monto, cuentaId, cuentaDestinoId, nota}
 // Los errores van con 200 y {error}: Cloudflare tapa los 5xx con su página.
 
@@ -45,7 +46,8 @@ export async function GET(): Promise<Response> {
   const yo = await quienSoy();
   if (yo instanceof Response) return yo;
   try {
-    return json({ deudas: await leerDeudas() });
+    const [deudas, eliminados] = await Promise.all([leerDeudas(), leerEliminados()]);
+    return json({ deudas, eliminados });
   } catch {
     return json({ error: "No pude leer la mercadería por pagar: probá de nuevo en un momento." });
   }

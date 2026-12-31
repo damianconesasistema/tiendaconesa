@@ -142,7 +142,7 @@ export const AYUDA: TemaAyuda[] = [
     pasos: [
       "En **Venta**, tocá **Notas**.",
       "Escribí o dictá lo que pidió el cliente.",
-      "Lo ve quien hace los pedidos, en **Proveedores**: lo que piden igual va junto y lo más pedido arriba.",
+      "Lo ve quien hace los pedidos, en **Proveedores**, con el botón **Lo que piden los clientes**: lo que piden igual va junto y lo más pedido arriba.",
     ],
     capturas: [],
   },
@@ -190,7 +190,7 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Venta y caja",
     titulo: "Abrir y cerrar la caja",
     resumen: "La caja de efectivo: el conteo de la mañana, los movimientos y el cierre del día.",
-    palabras: ["caja", "cajas", "nueva caja", "crear caja", "banco", "mercado pago", "efectivo", "recibo x", "abrir caja", "cerrar caja", "arqueo", "cierre", "resumen del dia", "billetes", "retiro", "movimiento", "gasto", "apertura"],
+    palabras: ["caja", "cajas", "nueva caja", "crear caja", "banco", "mercado pago", "efectivo", "caja fuerte", "recibo x", "abrir caja", "cerrar caja", "arqueo", "cierre", "resumen del dia", "billetes", "retiro", "movimiento", "gasto", "apertura"],
     permisos: ["caja"],
     pasos: [
       "Entrá a **Caja**. Cada sucursal tiene una sola caja de efectivo, **EFECTIVO**: ahí entra lo cobrado en efectivo con factura, con Recibo X o como pedido interno.",
@@ -201,6 +201,7 @@ export const AYUDA: TemaAyuda[] = [
     ],
     ojo: [
       "Gerencia ve además las cajas de Mercado Pago y de los bancos, con su saldo, lo de hoy y lo de este mes, y crea otra con **Nueva caja**. Esas no se abren ni se cierran: el saldo se calcula solo con las ventas cobradas y lo anotado.",
+      "La plata del negocio que no está en el mostrador va en una **Caja fuerte**: Gerencia la crea con **Nueva caja**, eligiendo ese tipo. No se cobra en ella ni se abre o se cierra: la plata entra y sale con **Anotar movimiento** o al pagar.",
       "Al cerrar o abrir, el EFECTIVO de Gerencia → Cuentas y gastos queda igual a lo que quedó en la caja: no hay que emparejarlo a mano. Son los pesos; los dólares van aparte.",
       "Si lo que sale es para un banco de ustedes, anotalo antes de cerrar con **Anotar movimiento** → «Pasar a otra cuenta», así entra en el banco, y no lo pongas también como retiro.",
       "Abrir y cerrar la caja lo puede quien tiene Caja y Cobrar, o Cuentas.",
@@ -331,6 +332,7 @@ export const AYUDA: TemaAyuda[] = [
       "Cuando llega, la sucursal que la recibe abre el retiro (está en el aviso de arriba) y toca **Llegó todo**. Ahí entra sola en su stock: no hay que cargarla a mano.",
       "Si no coincide, tocá **Llegó distinto** y cambiá solo lo que no llegó completo (0 si no llegó nada). Lo que faltó queda a la vista hasta que alguien toque **Resolver**.",
       "Para pagarla (Gerencia): **Gerencia → Cuentas y gastos → Mercadería por pagar entre sucursales**. Tocá **Pagar**, elegí de qué caja sale y a cuál entra, y cuánto.",
+      "Si un retiro se cargó por error o de prueba: ahí mismo, **Eliminar**. Deja de deberse, el stock vuelve a donde estaba y queda en **ver los eliminados**.",
     ],
     ojo: [
       "Da lo mismo en qué sucursal estés parado: vale lo que elegís en **De dónde sale** y **A qué sucursal va**.",
@@ -814,7 +816,7 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Empleados",
     titulo: "Pagar los sueldos",
     resumen: "Quién cobra, cuánto, cuándo toca y qué falta pagar.",
-    palabras: ["sueldo", "sueldos", "sabado", "semana", "jornal", "quincena", "recibo de sueldo", "pagar empleados", "aumento"],
+    palabras: ["sueldo", "sueldos", "sabado", "semana", "jornal", "quincena", "recibo de sueldo", "pagar empleados", "aumento", "imprimir sueldo", "comprobante de sueldo", "adelanto", "adelantos", "anticipo"],
     permisos: ["cuentas"],
     pasos: [
       "En **Gerencia**, **Cuentas y gastos**, los **Sueldos** son una parte de la agenda de pagos. Muestra los de la sucursal elegida arriba.",
@@ -823,6 +825,8 @@ export const AYUDA: TemaAyuda[] = [
       "Para pagar: **Pagar** en el renglón de la agenda, o **Ver el mes** y **Pagar** abajo de ese sábado o de ese mes. Destildá al que no, corregí el monto si esta vez cobra distinto, elegí de dónde sale la plata y confirmá.",
       "Para saber si una semana ya se pagó: en la agenda queda en verde y dice **Pagado** con la fecha. En **Ver el mes** se ve persona por persona.",
       "En **Ver el mes**, tocando el monto de una persona se paga sola, se cambia ese monto, se marca que esa semana no se le paga o, si ya está pagado, se deshace.",
+      "Para imprimir lo que se pagó, ahora o más adelante: en **Ver el mes**, **Imprimir** debajo de esa fecha. Sale un comprobante por persona, para firmar y cortar. Tocando el monto pagado de una persona se imprime solo el suyo.",
+      "Si alguien pide un adelanto: en **Caja**, **Anotar movimiento**, **Retiro**, y en el detalle «Adelanto» y su nombre. En **Ver el mes** aparece el aviso y, al tocar **Pagar**, ya viene restado de su sueldo. Si no se lo tenés que descontar ahora, destildalo: queda para el próximo.",
       "El recibo de sueldo se adjunta al pagar o después, tocando el monto ya pagado.",
     ],
     ojo: [
@@ -830,6 +834,7 @@ export const AYUDA: TemaAyuda[] = [
       "Para pasar a alguien de una forma a la otra: **Sacar**, y agregarlo de nuevo con la otra.",
       "Un aumento se pone en **Personas y montos**: vale desde el próximo pago. Lo que ya se pagó no cambia.",
       "Al pagar queda como gasto de Sueldos en la cuenta elegida.",
+      "Un adelanto ya descontado pasa de retiro a gasto de Sueldos: así en los gastos queda el sueldo entero. Para anularlo, primero deshacé el pago de ese sueldo.",
     ],
     capturas: [],
   },

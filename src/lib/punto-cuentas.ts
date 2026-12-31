@@ -1,5 +1,6 @@
 import { Prisma, type PuntoCuenta, type PuntoMovimiento } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { adelantoYaDescontado } from "@/lib/punto-adelantos";
 import { bloquearCliente, leerCuentaCC } from "@/lib/punto-cc";
 import { cambiaElArmado } from "@/lib/punto-cajas-reglas";
 import { cajasEfeDe, estadosDeCajas } from "@/lib/punto-cierres";
@@ -423,7 +424,8 @@ async function anularGrupo(id: string, quien: string, motivo: string, eliminar: 
     async (tx) => {
       const m = await tx.puntoMovimiento.findUnique({ where: { id } });
       if (!m) return "Ese movimiento ya no está.";
-      const usado = m.anuladoEn ? null : await pagoACuentaUsado(tx, m);
+      // V.0.12.205: ni un adelanto que ya se descontó de un sueldo.
+      const usado = m.anuladoEn ? null : ((await pagoACuentaUsado(tx, m)) ?? (await adelantoYaDescontado(tx, m)));
       if (usado) return usado;
       const ahora = new Date();
       await tx.puntoMovimiento.updateMany({

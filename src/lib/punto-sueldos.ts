@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { adelantosGuardados } from "@/lib/punto-adelantos-reglas";
 import {
   type FilaPago,
   type PersonaSueldo,
@@ -62,7 +63,7 @@ export async function leerPlanilla(sucursal: string, mes: string, hoy: string): 
   const con = new Set(
     marcas.length ? (await prisma.puntoMovimientoAdjunto.findMany({ where: { grupo: { in: marcas } }, select: { grupo: true } })).map((a) => a.grupo) : [],
   );
-  const filas: FilaPago[] = pagos.map((p) => ({ ...p, estado: p.estado as FilaPago["estado"], recibo: !!p.marcaPago && con.has(p.marcaPago) }));
+  const filas: FilaPago[] = pagos.map((p) => ({ ...p, estado: p.estado as FilaPago["estado"], recibo: !!p.marcaPago && con.has(p.marcaPago), adelantos: adelantosGuardados(p.notas) }));
   const deOtroMes = viejos.map(({ vence, concepto }) => ({ vence, modo: modoDelConcepto(concepto) })).find((v) => mesDelPago(sucursal, v.vence, v.modo) !== mes);
   return {
     planilla: planillaSueldos(sucursal, mes, personas, filas),

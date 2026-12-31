@@ -38,6 +38,7 @@ import {
   resumenGastos,
   saldoConVentas,
   ventasEntre,
+  esBilletes,
 } from "@/lib/punto-cuentas-reglas";
 import { extractoDeIA, instruccionesExtracto } from "@/lib/punto-extracto-ia";
 import { cuentaSugerida, gastoDeIA, instruccionesGasto } from "@/lib/punto-gasto-ia";
@@ -191,7 +192,7 @@ export async function GET(req: Request): Promise<Response> {
       destinos: puedeTodo(yo)
         ? []
         : todas
-            .filter((c) => c.activa && c.tipo !== "efectivo" && (!yo.sucursales || yo.sucursales.includes(c.sucursal)))
+            .filter((c) => c.activa && !esBilletes(c.tipo) && (!yo.sucursales || yo.sucursales.includes(c.sucursal)))
             .map(({ id, sucursal, tipo, nombre, banco, clase, activa }) => ({ id, sucursal, tipo, nombre, banco, clase, activa })),
       // V.0.12.15: sueldos, alquiler, contador... el que no es Gerencia no los
       // ve ni los puede elegir (los ve como "Gasto de Gerencia", sin detalle).
@@ -318,7 +319,7 @@ export async function POST(req: Request): Promise<Response> {
       if (typeof ps === "string") return json({ error: ps });
       const c = await cuentaPorId(ps[0].cuentaId);
       if (!c) return json({ error: "Esa cuenta ya no está: recargá la página." });
-      if (c.tipo === "efectivo") return json({ error: "Esto es para un banco o Mercado Pago: en el efectivo no hay descuentos." });
+      if (esBilletes(c.tipo)) return json({ error: "Esto es para un banco o Mercado Pago: en el efectivo no hay descuentos." });
       const no = puedeMover(yo, ps[0], c, null);
       if (no) return json({ error: no });
       // V.0.12.196: uno de antes del arranque se anota igual (es un gasto de ese

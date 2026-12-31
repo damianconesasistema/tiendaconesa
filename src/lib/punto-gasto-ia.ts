@@ -151,7 +151,7 @@ export function cuentaSugerida(
   const p = palabras(banco).filter((w) => !NO_DICEN.has(w));
   const clave = p.length ? APODOS[p[0]] || p[0] : medio === "mercadopago" ? "mercado" : "";
   if (!clave) return null;
-  const van = cuentas.filter((c) => c.tipo !== "efectivo" && palabras(c.nombre + " " + (c.banco || "")).map((w) => APODOS[w] || w).includes(clave));
+  const van = cuentas.filter((c) => c.tipo !== "efectivo" && c.tipo !== "fuerte" && palabras(c.nombre + " " + (c.banco || "")).map((w) => APODOS[w] || w).includes(clave));
   if (van.length === 1) return van[0].id;
   const deEsa = van.filter((c) => c.sucursal === sucursal);
   return deEsa.length === 1 ? deEsa[0].id : null;

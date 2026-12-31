@@ -47,6 +47,17 @@ export async function leerDeudas(db: Db = prisma): Promise<Deuda[]> {
   return deudasDe(...(await retirosYPagos(db)));
 }
 
+export type RetiroEliminado = { id: string; numero: number; creadoEn: string; sucursal: string; para: string; lleva: string; total: number; por: string; cuando: string; motivo: string };
+/** V.0.12.205. Damián, 31/12/2026: "que no se borre del todo sino que quede en
+ *  eliminados". Son los retiros anulados, del último al primero. */
+export async function leerEliminados(): Promise<RetiroEliminado[]> {
+  const filas = await prisma.puntoTransferencia.findMany({ where: { NOT: { anuladoEn: null } }, orderBy: { anuladoEn: "desc" }, take: 100 });
+  return filas.map((f) => ({
+    id: f.id, numero: f.numero, creadoEn: f.creadoEn.toISOString(), sucursal: f.sucursal, para: f.para, lleva: f.lleva,
+    total: f.total, por: f.anuladoPor ?? "", cuando: (f.anuladoEn ?? f.creadoEn).toISOString(), motivo: f.motivoAnula ?? "",
+  }));
+}
+
 export type PagoGuardado = { yaEstaba: boolean; deudas: Deuda[]; detalle: string; origen: string; destino: string };
 
 /** Anota el pago: sale de la caja de la que debe y entra en la otra, las dos

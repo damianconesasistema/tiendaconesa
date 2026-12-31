@@ -10,6 +10,8 @@
 // cuentas de fechas, la lista de personas y como se juntan para mostrarlos.
 // Sin base ni pantalla: lo prueba scripts/pruebas/punto-sueldos.test.ts.
 
+import { type AdelantoUsado, sumaAdelantos } from "@/lib/punto-adelantos-reglas";
+
 export const RUBRO_SUELDOS = "Sueldos";
 export const PERSONAS_MAXIMO = 200;
 const MONTO_MAXIMO = 1e10;
@@ -230,10 +232,12 @@ export type FilaPago = {
   marcaPago: string | null;
   /** Si el movimiento tiene el recibo (o el comprobante) adjunto. */
   recibo?: boolean;
+  /** V.0.12.205: los adelantos que se le descontaron al pagarlo. */
+  adelantos?: AdelantoUsado[];
 };
 export type CeldaSueldo =
   | { estado: "previsto"; monto: number }
-  | (Pick<FilaPago, "id" | "version" | "monto" | "estado" | "pagadoDia" | "pagadoPor" | "cuentaId" | "marcaPago"> & { recibo: boolean });
+  | (Pick<FilaPago, "id" | "version" | "monto" | "estado" | "pagadoDia" | "pagadoPor" | "cuentaId" | "marcaPago"> & { recibo: boolean; adelantos: { dia: string; monto: number }[] });
 export type Planilla = {
   sucursal: string;
   modo: ModoSueldo;
@@ -261,8 +265,11 @@ export function planillaSueldos(sucursal: string, mes: string, personas: readonl
         if (!x) return cobraEl(p, dia) ? { estado: "previsto", monto: p.monto } : null;
         // Se anuló porque dejó de cobrar antes de esa fecha: no es un "no se paga".
         if (x.estado === "anulado" && !cobraEl(p, dia)) return null;
+        // V.0.12.205: el sueldo entero: lo que se le dio más lo que ya se le había adelantado.
+        const adelantos = x.estado === "pagado" ? (x.adelantos ?? []).map(({ dia: d, monto }) => ({ dia: d, monto })) : [];
         return {
-          id: x.id, version: x.version, estado: x.estado, monto: x.estado === "pagado" && x.montoPagado != null ? x.montoPagado : x.monto,
+          id: x.id, version: x.version, estado: x.estado, adelantos,
+          monto: x.estado === "pagado" && x.montoPagado != null ? sumaAdelantos([...adelantos, { monto: x.montoPagado }]) : x.monto,
           pagadoDia: x.pagadoDia, pagadoPor: x.pagadoPor, cuentaId: x.cuentaId, marcaPago: x.marcaPago, recibo: x.recibo === true,
         };
       });
@@ -301,6 +308,7 @@ type ParaJuntar = {
   proveedor: string;
   concepto?: string;
   montoPagado?: number | null;
+  adelantado?: number;
   pagadoDia?: string | null;
   cuentaId?: string | null;
   marcaPago?: string | null;
@@ -335,6 +343,7 @@ export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[], conNomb
     ya.sueldos = (ya.sueldos ?? 0) + 1;
     ya.monto = (cent(ya.monto) + cent(p.monto)) / 100;
     if (p.montoPagado != null) ya.montoPagado = (cent(ya.montoPagado ?? 0) + cent(p.montoPagado)) / 100;
+    if (p.adelantado) ya.adelantado = (cent(ya.adelantado ?? 0) + cent(p.adelantado)) / 100;
     if (ya.cuentaId !== p.cuentaId) ya.cuentaId = null;
   }
   for (const [clave, x] of de) x.proveedor = conNombres ? nombresJuntos(quienes.get(clave) ?? []) : `Sueldos de ${NOMBRES[x.sucursal] ?? x.sucursal} · ${x.sueldos} ${x.sueldos === 1 ? "persona" : "personas"}`;

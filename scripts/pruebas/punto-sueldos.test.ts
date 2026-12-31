@@ -1,25 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  type FilaPago,
-  type PersonaSueldo,
-  cambiarPersona,
-  conceptoSueldo,
-  esSueldo,
-  fechasParaElegir,
-  filasSueldos,
-  juntarSueldos,
-  mesPorDefecto,
-  modoDe,
-  personaDe,
-  personasGuardadas,
-  planillaSueldos,
-  sabadosDelMes,
-  sacarPersona,
-  sueldosPrevistos,
-  vencimientosDelMes,
-} from "../../src/lib/punto-sueldos-reglas.ts";
-import { avisoPush, resumenAgenda, situacion } from "../../src/lib/punto-pagos-reglas.ts";
+import { registerHooks } from "node:module";
+import type { FilaPago, PersonaSueldo } from "../../src/lib/punto-sueldos-reglas.ts";
+
+registerHooks({
+  resolve: (q, ctx, sigue) => (q.startsWith("@/") ? { url: new URL("../../src/" + q.slice(2) + ".ts", import.meta.url).href, shortCircuit: true } : sigue(q, ctx)),
+});
+const {
+  cambiarPersona, conceptoSueldo, esSueldo, fechasParaElegir, filasSueldos, juntarSueldos, mesPorDefecto, modoDe, personaDe,
+  personasGuardadas, planillaSueldos, sabadosDelMes, sacarPersona, sueldosPrevistos, vencimientosDelMes,
+} = await import("../../src/lib/punto-sueldos-reglas.ts");
+const { avisoPush, resumenAgenda, situacion } = await import("../../src/lib/punto-pagos-reglas.ts");
 
 // Damián, 24/12/2026: en Traslasierra los sueldos se pagan todos los sábados
 // (4 o 5, según el mes); en CONESA SRL y SANITARIOS CNC son mensuales, con

@@ -181,6 +181,8 @@ export type Pago = {
   facturas: string[];
   /** V.0.12.203: las notas de crédito y débito que ya están en el monto. */
   notas?: NotaDePago[];
+  /** V.0.12.205: de un sueldo pagado, lo que ya se le había adelantado. */
+  adelantado?: number;
 };
 
 /** V.0.12.203: con notas, el monto sale de ellas: para cambiar eso (o a quién,
