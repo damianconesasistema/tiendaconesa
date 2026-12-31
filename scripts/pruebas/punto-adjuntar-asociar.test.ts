@@ -27,13 +27,14 @@ function armar(arts: Art[], filas: ReturnType<typeof fila>[] = [], bajados = tru
   const crudo = Object.fromEntries(arts.map((a) => [a.cod, { cod: a.cod, fab: a.codProv || undefined }]));
   let pintadas = 0;
   const f = new Function(
-    "PRODUCTOS", "ADJ", "GBP", "GBP_CRUDO", "plano", "adjG", "prod", "esperar", "filasUtiles", "esFactura", "infoYa", "pintarAdjTabla", "refrescarAdjCuenta", "ADJ_INFO", "document",
-    bloque("adjasoc") + "; return { estadoAdj, adjEsperarArts, adjRevisar, adjCandidatos, adjAsociarA, adjCodNuevo, adjFabVa };",
+    "PRODUCTOS", "ADJ", "GBP", "GBP_CRUDO", "plano", "adjG", "prod", "esperar", "filasUtiles", "esFactura", "infoYa", "pintarAdjTabla", "refrescarAdjCuenta", "ADJ_INFO", "document", "marcaEntreComillas",
+    bloque("adjasoc") + "; return { estadoAdj, adjEsperarArts, adjRevisar, adjCandidatos, adjAsociarA, adjCodNuevo, adjFabVa, marcaDeRenglon };",
   )(
     PRODUCTOS, ADJ, GBP, crudo,
     (t: string) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
     () => ({ value: "", hidden: false }), (c: string) => PRODUCTOS.find((p) => p.cod === c), async () => {},
     () => filas, () => true, (r: { stock: number }) => ({ cant: r.stock }), () => { pintadas++; }, () => {}, new Map(), { activeElement: null },
+    (t: string) => (/"([^"]{2,})"[^"]*$/.exec(t) || ["", ""])[1],
   );
   return { ...f, PRODUCTOS, ADJ, GBP, crudo, pintadas: () => pintadas };
 }
@@ -110,6 +111,26 @@ test("los candidatos salen por el nombre y el código, aunque la medida no sea l
   assert.equal(a.adjCandidatos(fila(0, "ZZAA160", "ASIENTO PRUEBA MADERA PL"), 5)[0].cod, "102");
   assert.equal(a.adjCandidatos(fila(0, "", "FLEXIBLE PRUEBA 40 CM"), 5)[0].cod, "101");
   assert.deepEqual(a.adjCandidatos(fila(0, "QQ999", "BOMBA CENTRIFUGA"), 5), []);
+});
+
+test("la marca entre comillas viene sin el modelo, salvo que en Punto se llame así", () => {
+  const a = armar([...ARTS, { cod: "103", tit: "REJILLA", codProv: "", prov: "3XYZ 20" }]);
+  assert.equal(a.marcaDeRenglon('BACHA PRUEBA 38 CM "MARCAX 4301 P"'), "MARCAX");
+  assert.equal(a.marcaDeRenglon('CAMPANA PRUEBA "601" *4*'), "");
+  assert.equal(a.marcaDeRenglon('REJILLA PRUEBA "3xyz 20"'), "3XYZ 20");
+  assert.equal(a.marcaDeRenglon('CUPLA PRUEBA "MARCA NUEVA"'), "MARCA NUEVA");
+  assert.equal(a.marcaDeRenglon("DESCARGA PRUEBA"), "");
+});
+
+test("dos artículos con el mismo código: toma el primero y dice cuál es el otro", () => {
+  const filas = [fila(0, "ZZAA110", "CANILLA PRUEBA")];
+  const a = armar([...ARTS, { cod: "104", tit: "CANILLA PRUEBA REPUESTO", codProv: "ZZAA110", prov: "MARCAX" }], filas);
+  const e = a.estadoAdj(filas[0]);
+  assert.equal(e.p.cod, "100");
+  assert.deepEqual(e.otros.map((p: Art) => p.cod), ["104"]);
+  a.adjAsociarA(0, "104");
+  assert.equal(a.estadoAdj(filas[0]).p.cod, "104");
+  assert.equal(a.adjCodNuevo(filas[0]), "", "ya tiene ese código: no hay nada que guardar");
 });
 
 /* ------------------------------------------------- varios archivos juntos */

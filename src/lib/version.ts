@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.206";
+export const APP_VERSION = "V.0.12.207";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,14 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.207",
+    date: "2026-12-31",
+    changes: [
+      "Adjuntar una factura: la marca que viene entre comillas entra sin el modelo. Si dice «ARIEL 4301 P», la marca del artículo nuevo es ARIEL.",
+      "Adjuntar: si en Punto hay dos artículos con el mismo código de fabricante, avisa cuál es el otro y se puede elegir a cuál sumarle el stock.",
+    ],
+  },
   {
     version: "V.0.12.206",
     date: "2026-12-31",

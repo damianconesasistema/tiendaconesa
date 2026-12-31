@@ -11290,7 +11290,16 @@ function indiceAdj(){
       por.get(w).push(p);
     }
   }
-  return ADJ_IDX = { n: PRODUCTOS.length, por, pals };
+  return ADJ_IDX = { n: PRODUCTOS.length, por, pals, marcas: new Set(PRODUCTOS.map(p => plano(p.prov || "").trim())) };
+}
+/** V.0.12.207: la marca que la factura pone entre comillas, sin el modelo
+    (de "ARIEL 4301 P", ARIEL; "601" no es una marca). Si en Punto hay una
+    marca con ese nombre entero, queda entero. */
+function marcaDeRenglon(t){
+  const m = marcaEntreComillas(t).toUpperCase().trim();
+  if(!/\\d/.test(m) || indiceAdj().marcas.has(plano(m))) return m;
+  const ws = m.split(" ");
+  return ws.slice(0, ws.findIndex(w => /\\d/.test(w))).join(" ");
 }
 const mismaPal = (a, b) => a === b || (!/\\d/.test(a) && !/\\d/.test(b) && a.length >= 3 && b.length >= 3 && (a.indexOf(b) === 0 || b.indexOf(a) === 0));
 const marcaOkAdj = (p, marca) => !marca || plano(p.prov || "") === plano(marca) || palabrasAdj(p.tit || "").indexOf(plano(marca)) >= 0;
@@ -11336,7 +11345,9 @@ function estadoAdjBase(r){
     // coincidir también la marca.
     const fuerte = cod.length >= 5 && /[A-Z]/.test(cod) && /\\d/.test(cod);
     const p = PRODUCTOS.find(p => (normCodAdj(p.codProv) === cod || normCodAdj(String(p.cod).split("+")[0]) === cod) && (fuerte || marcaOkAdj(p, marca)));
-    if(p) e = { k: "ya", p };
+    // V.0.12.207: puede haber otro con el mismo código de fabricante: se
+    // avisa, para que el stock no vaya al que no es.
+    if(p) e = { k: "ya", p, otros: PRODUCTOS.filter(o => o !== p && !o.combo && !o.aMano && normCodAdj(o.codProv) === cod && (fuerte || marcaOkAdj(o, marca))) };
   }
   if(e.k === "nuevo" && r.tit){ const p = parecidoAdj(r.tit, marca); if(p) e = { k: "parecido", p }; }
   ADJ_EST.set(k, e);
@@ -11730,7 +11741,7 @@ function filasUtiles(){
   let comillas = false;
   if(iPro < 0 && iTit >= 0){
     // V.0.12.206: el renglón al 100 % (no es un artículo) no cuenta.
-    const con = ADJ.filas.filter(f => String(f[iTit] || "").trim() && ![iD1, iD2].some(i => i >= 0 && aNum(f[i]) >= 100)), marcadas = con.filter(f => marcaEntreComillas(f[iTit]));
+    const con = ADJ.filas.filter(f => String(f[iTit] || "").trim() && ![iD1, iD2].some(i => i >= 0 && aNum(f[i]) >= 100)), marcadas = con.filter(f => marcaDeRenglon(f[iTit]));
     comillas = con.length > 0 && marcadas.length >= con.length * 0.6;
   }
   ADJ.marcaComillas = comillas;
@@ -11740,7 +11751,7 @@ function filasUtiles(){
     tit:  iTit >= 0 ? String(f[iTit] || "").trim().toUpperCase() : "",
     lista: iLis >= 0 ? aNum(f[iLis]) : 0,
     cod:  iCod >= 0 ? String(f[iCod] || "").trim().toUpperCase() : "",
-    prov: iPro >= 0 ? String(f[iPro] || "").trim().toUpperCase() : (comillas ? marcaEntreComillas(f[iTit]).toUpperCase() : ""),
+    prov: iPro >= 0 ? String(f[iPro] || "").trim().toUpperCase() : (comillas ? marcaDeRenglon(f[iTit]) : ""),
     rub:  iRub >= 0 ? String(f[iRub] || "").trim().toUpperCase() : "",
     stock: iSt >= 0 ? Math.max(0, Math.round(aNum(f[iSt]))) : 0,
     iva:  iIva >= 0 && aNum(f[iIva]) > 0 ? (aNum(f[iIva]) < 15 ? 10.5 : 21) : null,
@@ -11870,7 +11881,9 @@ function estadoAdjHtml(r){
   if(e.k === "ya"){
     const inf = infoYa(r) || {};
     let h = '<span class="pill p-n">Ya está</span> <small>' + de(e.p) + '</small>' +
-      (e.conf ? ' <button type="button" class="b3" data-adj-noes="' + r.n + '" style="padding:1px 9px" title="Volver a dejarlo como parecido">No es este</button>' : '');
+      (e.conf ? ' <button type="button" class="b3" data-adj-noes="' + r.n + '" style="padding:1px 9px" title="Volver a dejarlo como estaba">No es este</button>' : '') +
+      (e.otros && e.otros.length ? '<div class="adj-ya"><b>Ojo:</b> ' + e.otros.slice(0, 4).map(o => '<b>' + txt(o.cod) + '</b> ' + txt(String(o.tit || "").slice(0, 40))).join(" y ") +
+        (e.otros.length === 1 ? ' tiene' : ' tienen') + ' el mismo código. <button type="button" class="b3" data-adj-asoc="' + r.n + '" style="padding:1px 9px">Es otro: elegirlo</button></div>' : '');
     // V.0.12.206: el código de la factura, para el elegido a mano.
     const cn = adjCodNuevo(r), tiene = String(e.p.codProv || "").trim();
     if(cn) h += '<label class="adj-ya" style="cursor:pointer"><input type="checkbox" data-adj-fab="' + r.n + '"' + (adjFabVa(r) ? ' checked' : '') + ' style="vertical-align:-2px"> ' +
@@ -12821,7 +12834,8 @@ adjG("adjTabla").addEventListener("click", e => {
     const n = +noEs.dataset.adjNoes; delete ADJ.es[n]; delete ADJ.fab[n];
     const r = filasUtiles()[n];
     // El que era nuevo vuelve a entrar como nuevo; el parecido, destildado.
-    if(r && estadoAdj(r).k === "nuevo") delete ADJ.fuera[n]; else ADJ.fuera[n] = true;
+    const k = r ? estadoAdj(r).k : "";
+    if(k === "nuevo" || (k === "ya" && esFactura() && (infoYa(r) || {}).cant)) delete ADJ.fuera[n]; else ADJ.fuera[n] = true;
     pintarAdjTabla(); return;
   }
   const aso = e.target.closest("[data-adj-asoc]");
@@ -12845,7 +12859,10 @@ function abrirAdjAsociar(n){
     '<div class="aa-res" id="aaRes"></div>' +
     '<div class="envio-acc"><button class="b3" type="button" data-aa-no>Cancelar</button></div></div>';
   document.body.appendChild(fondo);
-  const q = fondo.querySelector("#aaQ"), res = fondo.querySelector("#aaRes"), cerca = adjCandidatos(r, 8);
+  const q = fondo.querySelector("#aaQ"), res = fondo.querySelector("#aaRes");
+  // Primero los que ya tienen ese código, si son más de uno.
+  const e0 = estadoAdj(r), mismos = e0.otros && e0.otros.length ? [e0.p].concat(e0.otros) : [];
+  const cerca = mismos.concat(adjCandidatos(r, 8).filter(p => mismos.indexOf(p) < 0)).slice(0, 10);
   let hits = cerca;
   const pintar = () => {
     const ts = plano(q.value.trim()).split(/\\s+/).filter(Boolean), busca = ts.join("").length >= 2;
