@@ -1453,6 +1453,9 @@ export type ConVenta = DocumentoGuardado & {
   /** En un presupuesto: el mas nuevo que lo puso a precios de hoy
    *  (datos.actualizaDe = este id), o null. V.0.99.82. */
   actualizadoEn?: { id: string; nroTexto: string } | null;
+  /** En una nota de credito o debito: la caja de su factura, que es la que se
+   *  mueve (como en ventasCobradasPorCuenta). V.0.12.204. */
+  cajaFactura?: { id: string; nombre: string } | null;
 };
 
 export async function listarDocumentos(f: {
@@ -1527,8 +1530,24 @@ export async function listarDocumentos(f: {
     }
     for (const d of documentos) if (d.tipo === "presupuesto") d.actualizadoEn = porViejo.get(d.id) ?? null;
   }
+  // V.0.12.204 (Damian: "ahi se puede agregar a que caja fue"): la nota no
+  // guarda caja propia, es la de su factura, aunque no entre en el filtro.
+  const facturaDe = (d: ConVenta): string => {
+    const x = objetoDatos(d.datos);
+    return (d.tipo === "nota-credito" || d.tipo === "nota-debito") && !x.caja && typeof x.facturaId === "string" ? x.facturaId : "";
+  };
+  const deFactura = [...new Set(documentos.map(facturaDe).filter(Boolean))];
+  if (deFactura.length) {
+    const facturas = await prisma.puntoDocumento.findMany({ where: { id: { in: deFactura } }, select: { id: true, datos: true } });
+    const cajas = new Map(facturas.map((x) => [x.id, objetoDatos(objetoDatos(x.datos).caja)]));
+    for (const d of documentos) {
+      const c = cajas.get(facturaDe(d));
+      if (c && typeof c.nombre === "string" && c.nombre) d.cajaFactura = { id: String(c.id ?? ""), nombre: c.nombre };
+    }
+  }
   return { documentos, hayMas: filas.length > MAX_LISTADO };
 }
+const objetoDatos = (x: unknown): Record<string, unknown> => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
 
 /** Cuantos comprobantes de un cliente se traen para su ficha. */
 const MAX_DEL_CLIENTE = 200;

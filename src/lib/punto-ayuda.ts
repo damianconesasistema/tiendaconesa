@@ -60,7 +60,7 @@ export const AYUDA: TemaAyuda[] = [
     grupo: "Primeros pasos",
     titulo: "Moverse por Punto",
     resumen: "Las solapas de arriba, el Inicio, la sucursal y esta ayuda.",
-    palabras: ["solapas", "menu", "inicio", "pantallas", "sucursal", "salir", "no veo", "no me aparece", "ayuda"],
+    palabras: ["solapas", "menu", "inicio", "pantallas", "sucursal", "salir", "no veo", "no me aparece", "ayuda", "actualizar", "recargar", "refrescar"],
     permisos: [],
     pasos: [
       "Arriba están las solapas: **Venta**, **Comprobantes**, **Artículos**, **Proveedores**, **Clientes**, **Caja**, **Gerencia** y las demás. Tocá una para ir.",
@@ -68,6 +68,7 @@ export const AYUDA: TemaAyuda[] = [
       "La sucursal en la que estás se ve arriba a la derecha. Si la cambiás con artículos cargados en la venta, te pregunta antes.",
       "Para terminar, **Salir**, arriba a la derecha. Si dejás Punto quieto un rato, la sesión se cierra sola y avisa antes.",
       "En el **Asistente** (arriba, al lado de la versión) escribí o decí con el micrófono lo que querés hacer y te muestra cómo, paso a paso.",
+      "**Actualizar**, al lado del Asistente, trae lo último (lo que cargó otra persona o una versión nueva) y te deja en la misma pantalla. La venta que estás armando no se pierde. Si hay algo más sin guardar, pregunta antes.",
     ],
     ojo: ["Si una solapa o un botón no te aparece, es porque tu usuario no lo tiene. Lo habilita Gerencia, en Usuarios."],
     capturas: [cap("inicio.jpg", "Inicio: un acceso a cada pantalla.")],
@@ -240,7 +241,8 @@ export const AYUDA: TemaAyuda[] = [
     pasos: [
       "Entrá a **Comprobantes**. Elegí qué ver: Facturas, Presupuestos, Remitos, Notas de crédito, Sin despachar, En acopio, Retiros de mercadería, Scrap, Eliminados o todo.",
       "Elegí el período: de Hoy a Último año (de entrada, los últimos 30 días).",
-      "En el buscador poné el cliente, el número, el vendedor o un artículo.",
+      "En el buscador poné el cliente, el número, el vendedor, un artículo o la caja.",
+      "En **Caja** se ve a cuál entró cada cobro y con qué se pagó. Una nota de crédito resta de la caja de su factura; en cuenta corriente entra recién cuando el cliente paga.",
       "Tocá el renglón para ver los artículos. Ahí están **PDF**, **Imprimir**, **WhatsApp** y **Remito**.",
     ],
     capturas: [cap("comprobantes.jpg", "Comprobantes: los tipos arriba y la lista con sus botones.")],

@@ -116,15 +116,21 @@ header{
    fila de solapas entra entera sin correrse para el costado. */
 .bar{gap:6px; padding:11px 12px}
 .relo.dolar{margin-left:10px; padding-left:10px}
-.bar a.ir{
+.bar .ir{
   display:inline-flex; align-items:center; gap:5px; text-decoration:none;
   border:1px solid var(--line); border-radius:999px; padding:5px 10px; background:none;
   font-family:var(--font-d); font-size:11.5px; font-weight:700;
   text-transform:uppercase; letter-spacing:.05em; color:var(--ink-2); white-space:nowrap;
 }
-.bar a.ir svg{width:14px; height:14px; flex:0 0 14px}
-.bar a.ir:hover, .bar a.ir[aria-current="true"]{border-color:var(--accent); color:var(--accent)}
-.bar a.ir[hidden]{display:none}
+.bar .ir svg{width:14px; height:14px; flex:0 0 14px}
+.bar .ir:hover, .bar .ir[aria-current="true"]{border-color:var(--accent); color:var(--accent)}
+.bar .ir[hidden]{display:none}
+/* Asistente y Usuarios son links y Actualizar un botón: que queden iguales. */
+.bar button.ir{min-height:0; line-height:inherit}
+.bar .ir:disabled{color:var(--ink-3); cursor:default}
+.bar .ir.gira svg{animation:irgira .8s linear infinite}
+@keyframes irgira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){ .bar .ir.gira svg{animation:none} }
 /* Las solapas de adentro de Gerencia: Resumen, Rentabilidad y Contable. Van
    juntas en un marco, para no confundirlas con las de sucursal. */
 .solapas.subger{
@@ -158,11 +164,11 @@ header{
    espacios, y si igual no entra, la barra pasa a dos renglones (flex-wrap).
    La fecha larga pasa a corta (con el día de la semana y el año). */
 .relo .f-corta{display:none}
-.bar .user, .bar .relo, .bar a.ir{white-space:nowrap}
+.bar .user, .bar .relo, .bar .ir{white-space:nowrap}
 @media (max-width:1700px){ .relo .f-larga{display:none} .relo .f-corta{display:inline} }
 @media (max-width:1560px){
   .bar{gap:5px; padding:10px 10px}
-  .bar a.ir{padding:5px 8px; font-size:10.5px}
+  .bar .ir{padding:5px 8px; font-size:10.5px}
   .relo{font-size:13.5px}
   .relo.dolar{font-size:11.5px; margin-left:8px; padding-left:8px}
   .relo.dolar .sep{margin:0 5px}
@@ -173,8 +179,8 @@ header{
 }
 @media (max-width:1366px){
   .bar{gap:4px; padding:9px 8px}
-  .bar a.ir{padding:4px 7px; font-size:10px; letter-spacing:.03em; gap:4px}
-  .bar a.ir svg{width:12px; height:12px; flex-basis:12px}
+  .bar .ir{padding:4px 7px; font-size:10px; letter-spacing:.03em; gap:4px}
+  .bar .ir svg{width:12px; height:12px; flex-basis:12px}
   .relo{font-size:12.5px}
   .relo.dolar{font-size:11px; margin-left:6px; padding-left:6px}
   .relo.dolar .cv{font-size:9.5px}
@@ -612,11 +618,29 @@ td.nom small{display:block; color:var(--ink-2); font-size:12px; font-weight:500;
 /* Comprobantes: lo emitido, guardado en el servidor */
 #tbCp tr.cp-fila{cursor:pointer}
 #tbCp tr.cp-fila:hover td, #tbCp tr.cp-abierta td{background:var(--surface-2)}
-#tbCp td small{display:block; color:var(--ink-3); font-size:11.5px; font-weight:500}
+#tbCp td small, #tbPresu td small{display:block; color:var(--ink-3); font-size:11.5px; font-weight:500}
 #tbCp tr.cp-det > td{background:var(--surface-2); padding:2px 14px 14px}
 #tbCp tr.cp-det table{width:100%}
 #tbCp .cp-mas{font-size:12px; color:var(--ink-2); margin-top:8px; line-height:1.5}
-#tbCp .cp-acc{white-space:nowrap}
+/* V.0.12.204: los botones pasan a otro renglón en vez de correr la tabla para el costado. */
+#tbCp td.cp-acc{white-space:normal}
+#tbCp .cp-acc button{white-space:nowrap}
+@media (min-width:641px){
+  #tbCp > tr.cp-fila > td:nth-child(2){min-width:165px}
+  #tbCp > tr.cp-fila > td:nth-child(3), #tbCp > tr.cp-fila > td:nth-child(4){min-width:115px}
+  #tbCp > tr.cp-fila > td.cp-acc{min-width:330px}
+}
+@media (min-width:641px) and (max-width:1180px){
+  #tbCp > tr.cp-fila > td{padding-left:6px; padding-right:6px}
+  #tbCp > tr.cp-fila > td:nth-child(2){min-width:125px}
+  #tbCp > tr.cp-fila > td:nth-child(3), #tbCp > tr.cp-fila > td:nth-child(4){min-width:85px}
+  #tbCp > tr.cp-fila > td.cp-caja{min-width:85px}
+  #tbCp > tr.cp-fila > td.cp-acc{min-width:270px}
+  #tbCp > tr.cp-fila > td.cp-acc button{padding:4px 7px; font-size:12px}
+}
+#tbCp td.cp-caja{font-weight:600; font-size:13px; min-width:110px}
+#tbCp td.cp-caja div + div{margin-top:4px}
+#tbCp td.cp-caja .sin{color:var(--ink-3); font-weight:500}
 #tbPrv td small{display:block; color:var(--ink-3); font-size:11.5px; font-weight:500}
 #tbCls td small{display:block; color:var(--ink-3); font-size:11.5px; font-weight:500}
 #tbCls td:first-child{min-width:220px}
@@ -2297,7 +2321,7 @@ footer{
      teléfono (en otro renglón de la barra). */
   .relo{font-size:12.5px}
   .relo.dolar{font-size:11px; margin-left:0; padding-left:0; border-left:0}
-  .bar a.ir{padding:5px 8px; font-size:10.5px}
+  .bar .ir{padding:5px 8px; font-size:10.5px}
   .salir{padding:5px 12px; font-size:12px}
   .user{display:inline-flex; align-items:center; gap:4px}
   .user select{max-width:150px; font-size:16px}
@@ -2374,7 +2398,9 @@ footer{
   #tbCp > tr.cp-fila > td:nth-child(3), #tbPresu > tr.cp-fila > td:nth-child(3){grid-area:cli}
   #tbCp > tr.cp-fila > td:nth-child(4), #tbPresu > tr.cp-fila > td:nth-child(4){grid-area:ven; font-size:12.5px}
   #tbCp > tr.cp-fila > td:nth-child(5), #tbPresu > tr.cp-fila > td:nth-child(5){grid-area:tot; text-align:right; font-size:15px}
-  #tbCp > tr.cp-fila > td:nth-child(6), #tbPresu > tr.cp-fila > td:nth-child(6){grid-area:acc}
+  #tbCp > tr.cp-fila > td.cp-acc, #tbPresu > tr.cp-fila > td.cp-acc{grid-area:acc}
+  #tbCp > tr.cp-fila:has(> td.cp-caja){grid-template-areas:"comp tot" "cli fec" "ven caja" "acc acc"}
+  #tbCp > tr.cp-fila > td.cp-caja{grid-area:caja; text-align:right; align-self:start}
   #tbCp > tr.cp-fila > td.cp-acc, #tbPresu > tr.cp-fila > td.cp-acc{display:flex; flex-wrap:wrap; gap:6px}
   #tbPorCobrar > tr > td:nth-child(7), #tbPresuHoy > tr > td:nth-child(7){display:flex; flex-wrap:wrap; gap:6px}
   #tbPorCobrar > tr > td:nth-child(7) > *, #tbPresuHoy > tr > td:nth-child(7) > *{flex:1 1 auto}
@@ -2540,6 +2566,7 @@ footer{
     <span class="app">Punto</span>
     <span class="ver" id="ver" title="versión del sistema">V.0.72.4</span>
     <a class="ir" id="irAsistente" href="#asistente" data-v="asistente" title="Cómo se hace cada cosa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span class="et">Asistente</span></a>
+    <button class="ir" id="btnActualizar" type="button" title="Trae lo último y se queda en esta pantalla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8"/><path d="M21 3v5h-5"/></svg><span class="et">Actualizar</span></button>
     <span class="relo" id="relo"></span>
     <span class="relo dolar" id="dolarBar" hidden></span>
     <span class="bar-sep ocultable"></span>
@@ -2894,7 +2921,7 @@ footer{
       <option value="90">Últimos 90 días</option>
       <option value="366">Último año</option>
     </select>
-    <input id="cpBusca" type="search" placeholder="Buscar: cliente, número, vendedor o artículo" autocomplete="off" style="min-width:300px">
+    <input id="cpBusca" type="search" placeholder="Buscar: cliente, número, vendedor, artículo o caja" autocomplete="off" style="min-width:300px">
     <button class="b1" id="cpNuevo" type="button" style="margin-left:auto;padding:9px 18px">+ Nuevo comprobante</button>
   </div>
   <div class="card" id="porCobrarCard" hidden style="margin-bottom:16px">
@@ -2913,7 +2940,7 @@ footer{
   <div class="card">
     <div class="card-h"><h3>Comprobantes</h3><span class="sub" id="cpCount"></span></div>
     <div class="tabla-wrap" style="max-height:62vh; overflow-y:auto"><table class="densa"><thead><tr>
-      <th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th></th>
+      <th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th>Caja</th><th></th>
     </tr></thead><tbody id="tbCp"></tbody></table></div>
   </div>
 
@@ -5549,6 +5576,80 @@ function avisoDisco(disco){
     ' Avisale a Claude.</span>';
   box.hidden = false;
 }
+/* [amedias:ini] Sin pantalla: lo prueba scripts/pruebas/punto-actualizar.test.ts. */
+/** V.0.12.204: hay algo a medio cargar que se pierde al recargar la página. Lo
+    miran el botón Actualizar y la versión nueva (que antes se recargaba sola
+    con la ventana de un pago, una nota o un arqueo a medio llenar). La venta y
+    el pedido que se arman no cuentan: se guardan solos y vuelven. */
+function algoAMedias(){
+  return !!(Object.keys(US_SUCIO).length ||
+    (GBP.lotes && Object.keys(GBP.lotes).length) || CAT_PEND.size || CAT_SUBIENDO ||
+    !document.getElementById("altaCuerpo").hidden || (OC.ed && OC.ed.sucio) ||
+    // V.0.11.278: Adjuntar con un archivo leído.
+    (!document.getElementById("adjCuerpo").hidden && ADJ.filas && ADJ.filas.length) ||
+    // V.0.12.94: aplicando un Excel, o con el cartel de que no se pudo.
+    APLI || document.querySelector(".apli.mal") ||
+    [...document.querySelectorAll('.envio, [role="dialog"]')].some(seVe) || quedaEscrito() || WEB_ESCRITO.hay());
+}
+const seVe = e => !e.hidden && e.getClientRects().length > 0;
+/** Los campos que se tocaron, con lo que tenían antes de tocarlos. */
+const ESCRITOS = new Map();
+/** Donde lo escrito no se pierde (se guarda solo) o es solo para buscar. */
+const SIN_CUIDAR = '#v-mostrador, #v-pedidos, #v-productos table, #fObj, #preg, [type="search"]';
+const seEscribe = e => e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && /^(text|number|tel|email|search)$/.test(e.type));
+/** Al entrar a un campo se anota cómo estaba; al escribir, que se tocó. */
+function anotarCampo(e, escribe){
+  if(!e || !e.tagName || !seEscribe(e) || e.closest(SIN_CUIDAR)) return;
+  const x = ESCRITOS.get(e) || { antes: escribe ? e.defaultValue : e.value, tocado:false };
+  if(escribe) x.tocado = true;
+  ESCRITOS.set(e, x);
+}
+/** ¿Queda algo escrito a la vista? Al guardar, el campo se vacía o se rehace. */
+function quedaEscrito(){
+  let hay = false;
+  for(const [e, x] of ESCRITOS){
+    if(!e.isConnected) ESCRITOS.delete(e);
+    else if(x.tocado && e.value !== x.antes && seVe(e)) hay = true;
+  }
+  return hay;
+}
+/* [amedias:fin] */
+document.addEventListener("focusin", e => anotarCampo(e.target, false), true);
+document.addEventListener("input", e => anotarCampo(e.target, true), true);
+/** Lo mismo en la solapa Web, que es otra página adentro de esta: cuenta
+    mientras siga en la misma pantalla del panel (al guardar, pasa a otra). */
+const WEB_ESCRITO = { en:"", f:null,
+  donde(){ try{ return this.f.contentWindow.location.pathname; }catch(e){ return ""; } },
+  hay(){ return !!this.en && this.en === this.donde(); } };
+document.getElementById("webFrame").addEventListener("load", e => {
+  WEB_ESCRITO.f = e.target; WEB_ESCRITO.en = "";
+  try{ e.target.contentDocument.addEventListener("input", x => { if(x.target && x.target.type !== "search") WEB_ESCRITO.en = WEB_ESCRITO.donde(); }, true); }catch(x){}
+});
+
+/** V.0.12.204 (Damián: "al lado de asistente poneme un actualizar"): trae todo
+    de nuevo y se queda en la misma pantalla. En la aplicación instalada no
+    está el botón de recargar del navegador. Primero mira que haya conexión:
+    sin internet, recargar deja la página en blanco. */
+async function actualizarPagina(){
+  const b = document.getElementById("btnActualizar"), et = b.querySelector(".et");
+  if(b.disabled) return;
+  if(APLI && !APLI.guardado){ avisar("Todavía no", "Se están guardando los cambios de precios. Cuando termine, tocá Actualizar de nuevo."); return; }
+  if(algoAMedias() && !(await preguntar("¿Actualizar ahora?", "Hay algo sin guardar en esta pantalla: si actualizás, se pierde.", "Actualizar igual", "Seguir acá"))) return;
+  b.disabled = true; b.classList.add("gira"); et.textContent = "Actualizando";
+  let bien = false;
+  try{
+    const corta = new AbortController(), t = setTimeout(() => corta.abort(), 10000);
+    bien = (await fetch("/sistema/version", { cache:"no-store", credentials:"same-origin", signal:corta.signal })).ok;
+    clearTimeout(t);
+  }catch(e){}
+  if(bien){
+    for(const k of Object.keys(US_SUCIO)) delete US_SUCIO[k];   // ya dijo que sí: que no pregunte también el navegador
+    location.reload(); return;
+  }
+  b.disabled = false; b.classList.remove("gira"); et.textContent = "Actualizar";
+  toast("No hay conexión con el servidor: revisá internet y probá de nuevo.");
+}
+document.getElementById("btnActualizar").addEventListener("click", actualizarPagina);
 async function mirarVersion(){
   let d = null;
   try{
@@ -5562,14 +5663,7 @@ async function mirarVersion(){
   document.getElementById("nuevaVerNro").textContent = v;
   // Damián: "forzá para que siempre traiga la última versión". Si no hay nada
   // a medio hacer, recarga sola; si hay, avisa con la franja.
-  const ocupado = (S.linea && S.linea.length) || (typeof US_SUCIO === "object" && Object.keys(US_SUCIO).length) ||
-    (typeof GBP === "object" && GBP.lotes && Object.keys(GBP.lotes).length) || CAT_PEND.size ||
-    !document.getElementById("altaCuerpo").hidden || (typeof OC === "object" && OC.ed && OC.ed.sucio) ||
-    // V.0.11.278: Adjuntar con un archivo leído, y las ventanas de precios.
-    (!document.getElementById("adjCuerpo").hidden && typeof ADJ === "object" && ADJ.filas && ADJ.filas.length) ||
-    !!document.getElementById("cxModal") || !!document.querySelector(".em-vent") || !!document.getElementById("msModal") || !document.getElementById("envio").hidden ||
-    // V.0.12.94: aplicando un Excel, o con el cartel de que no se pudo.
-    !!APLI || !!document.querySelector(".apli.mal");
+  const ocupado = (S.linea && S.linea.length) || algoAMedias();
   let yaProbe = "";
   try{ yaProbe = sessionStorage.getItem("punto.recargo") || ""; }catch(e){}
   if(!ocupado && yaProbe !== v){
@@ -5986,12 +6080,22 @@ document.getElementById("selSuc").addEventListener("change", async e=>{
   S.dep = null;                  // y cada sucursal vuelve a su deposito
   pintarCamposVenta(); pintarTicket(); buscar();
   toast("Estás vendiendo como "+sucAct().n+". La mercadería sale del depósito de "+DEPOSITOS[depAct()]+".");
+  vistaSegunSucursal();
+});
+/* [sucvista:ini] */
+/** La pantalla abierta pasa a la sucursal de arriba. V.0.12.204 (Damián:
+    "cuando cambio a Traslasierra no hace el cambio, sigo viendo Sanitarios
+    CNC"): también con un ticket cargado para cobrar, que antes cambiaba la
+    sucursal y no repintaba nada. */
+function vistaSegunSucursal(){
+  const sel = document.getElementById("selSuc"); if(sel) sel.value = S.suc;
   // V.0.11.254: Caja y Gerencia muestran la sucursal donde estás.
   if(VISTA_ABIERTA === "caja" || GERENCIA_ADENTRO.indexOf(VISTA_ABIERTA) >= 0){ informesEnMiSucursal(); avisarVista(VISTA_ABIERTA); }
   else pgSegunSucursal();
   // V.0.12.04: y Comprobantes, los de esa sucursal.
   if(VISTA_ABIERTA === "comprobantes"){ CP.abierto = null; CP.docs = []; traerPorCobrar(); traerPresuHoy(); pintarComprobantes(); }
-});
+}
+/* [sucvista:fin] */
 
 /* Quien entro. En el sistema de verdad esto lo fija el login y no se
    toca; aca se puede cambiar para poder mostrar como cambia la venta. */
@@ -17302,6 +17406,24 @@ function nombreDoc(g){
 // "B 0003-00048214" -> "0003-00048214"; "P-2850" queda igual.
 const numeroCorto = g => String(g.nroTexto || "").replace(/^[A-Z] /, "");
 
+/* [cpcaja:ini] Sin pantalla: lo prueba scripts/pruebas/punto-caja-comprobante.test.ts. */
+/** V.0.12.204 (Damián: "ahí se puede agregar a qué caja fue"): a qué caja entró
+    lo cobrado en ese comprobante: [{ caja, chico }], una por forma de pago. Una
+    nota de crédito resta de la caja de su factura. Vacío: no es un cobro. */
+function cajasDeCp(d){
+  if(["factura", "sin-comprobante", "nota-credito", "nota-debito"].indexOf(d.tipo) < 0) return [];
+  const dt = d.datos || {}, nom = c => String((c && c.nombre) || "").trim(), sin = "Sin anotar";
+  if(Array.isArray(dt.pagos) && dt.pagos.length)
+    return dt.pagos.map(p => ({ caja: formaEsCC(p.forma) ? "Cuenta corriente" : nom(p.caja) || sin, chico: fmt2(+p.monto || 0) }));
+  if(formaEsCC(dt.forma)) return [{ caja:"Cuenta corriente", chico:"" }];
+  if(dt.dePedido && !nom(dt.caja)) return [];   // factura un pedido interno, sin cobrar
+  const caja = nom(dt.caja) || nom(d.cajaFactura) || sin, forma = formaCorta(String(dt.forma || ""));
+  const chico = d.tipo === "nota-credito" ? "resta" : dt.dolares ? "US$ " + (+dt.dolares.usd || 0).toLocaleString("es-AR") : plano(forma) === plano(caja) ? "" : forma;
+  return [{ caja, chico }];
+}
+/* [cpcaja:fin] */
+const celdaCajaCp = d => '<td class="cp-caja">' + (cajasDeCp(d).map(x => '<div' + (x.caja === "Sin anotar" ? ' class="sin" title="Al cobrarlo no quedó anotada la caja"' : '') + '>' + txt(x.caja) +
+  (x.chico ? '<small>' + txt(x.chico) + '</small>' : '') + '</div>').join("") || '<span class="sin" title="No es un cobro">—</span>') + '</td>';
 function pintarListaCp(){
   // V.0.12.95: «En acopio» es otra lista (los acopios, no los comprobantes).
   if(document.getElementById("cpTipo").value === "acopio"){ pintarListaAcopioCp(); return; }
@@ -17309,7 +17431,7 @@ function pintarListaCp(){
   ponerCabCp(false);
   const tb = document.getElementById("tbCp"), cuenta = document.getElementById("cpCount");
   const tbP = document.getElementById("tbPresu"), cuentaP = document.getElementById("cpCountPresu");
-  const vacio = t => '<tr><td colspan="6" class="vacio">' + t + '</td></tr>';
+  const vacio = (t, n) => '<tr><td colspan="' + (n || 7) + '" class="vacio">' + t + '</td></tr>';
   if(CP.cargando && !CP.docs.length){ tb.innerHTML = tbP.innerHTML = vacio("Buscando…"); return; }
   if(CP.error){ tb.innerHTML = tbP.innerHTML = vacio(txt(CP.error)); cuenta.textContent = cuentaP.textContent = ""; return; }
   const toks = plano(document.getElementById("cpBusca").value).split(/\\s+/).filter(Boolean);
@@ -17323,7 +17445,7 @@ function pintarListaCp(){
     if(!toks.length) return true;
     const ren = (d.datos && d.datos.renglones) || [];
     const t = plano(d.nroTexto + " p-" + d.pedido + " " + d.cliente + " " + d.vendedor + " " + d.usuario + " " +
-      nombreDoc(d) + " " + ren.map(r => r.cod + " " + r.tit).join(" "));
+      nombreDoc(d) + " " + cajasDeCp(d).map(x => x.caja + " " + x.chico).join(" ") + " " + ren.map(r => r.cod + " " + r.tit).join(" "));
     return toks.every(x => t.indexOf(x) >= 0);
   });
   const suma = tipo => lista.filter(d => d.tipo === tipo && !d.eliminado && !esVentaWeb(d)).reduce((a, d) => a + d.total, 0);
@@ -17370,11 +17492,12 @@ function pintarListaCp(){
       '<td>' + txt(d.cliente) + (cli.doc && cli.doc !== "—" ? '<small>' + txt(cli.doc) + '</small>' : "") + '</td>' +
       '<td>' + txt(d.vendedor) + quienesCp(d) + '</td>' +
       '<td class="r" style="font-weight:600">' + fmt(d.total) + '</td>' +
+      (d.tipo === "presupuesto" ? '' : celdaCajaCp(d)) +
       '<td class="r cp-acc">' + accionesCp(d, vendido) + '</td>' +
     '</tr>';
     if(abierto){
       const ren = dt.renglones || [];
-      h += '<tr class="cp-det"><td colspan="6"><table class="densa"><thead><tr>' +
+      h += '<tr class="cp-det"><td colspan="' + (d.tipo === "presupuesto" ? 6 : 7) + '"><table class="densa"><thead><tr>' +
         '<th>Código</th><th>Artículo</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Subtotal</th>' +
         '</tr></thead><tbody>' + ren.map(r =>
           '<tr><td class="num">' + txt(r.cod) + '</td><td>' + txt(r.tit) + '</td><td class="r">' + cantTxt(+r.cant || 0) + '</td>' +
@@ -17405,7 +17528,7 @@ function pintarListaCp(){
     return h;
   };
   tb.innerHTML = comps.length ? comps.map(filaCp).join("") : vacio(nada);
-  tbP.innerHTML = presus.length ? presus.map(filaCp).join("") : vacio(nada);
+  tbP.innerHTML = presus.length ? presus.map(filaCp).join("") : vacio(nada, 6);
 }
 
 /* Los clics de las dos listas (Comprobantes y Presupuestos), en un solo lugar. */
@@ -21723,6 +21846,7 @@ function cobrarComoSucursal(nueva){
   S.dep = dep;                   // la mercadería sigue en el mismo depósito
   VSRV.caja.suc = nueva;
   pintarCamposVenta(); pintarCajaTicket(); pintarTicket(); buscar();
+  vistaSegunSucursal();
   toast("Se cobra como " + sucAct().n + " (su CUIT y su punto de venta). La mercadería sigue saliendo del depósito de " + DEPOSITOS[depAct()] + ".");
 }
 /** El aviso del ticket de caja que se está cobrando. V.0.12.17: la sucursal
@@ -29304,7 +29428,7 @@ function ponerCabCp(ac){
     ? '<th>Salió</th><th>Retiro</th><th>De dónde a dónde</th><th>Artículos</th><th class="r">Al costo</th><th></th>'
     : ac
     ? '<th>Desde</th><th>Acopio</th><th>Cliente</th><th>Falta retirar</th><th class="r">Unid.</th><th></th>'
-    : '<th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th></th>';
+    : '<th>Fecha</th><th>Comprobante</th><th>Cliente</th><th>Vendedor</th><th class="r">Total</th><th>Caja</th><th></th>';
   if(h) h.textContent = modo === "envios" ? "Retiros de mercadería" : ac ? "En acopio" : "Comprobantes";
 }
 async function cargarAcopiosCp(silencioso){

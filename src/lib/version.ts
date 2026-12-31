@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.203";
+export const APP_VERSION = "V.0.12.204";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,16 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.204",
+    date: "2026-12-31",
+    changes: [
+      "Botón «Actualizar» arriba, al lado de Asistente: trae lo último y te deja en la misma pantalla. La venta que estás armando no se pierde; si hay algo más sin guardar, pregunta antes. Sin internet avisa y no recarga.",
+      "Comprobantes: la lista tiene la columna «Caja», a qué caja entró cada cobro (efectivo, Mercado Pago, el banco) y con qué se pagó. Con dos formas de pago, cada una con su monto; una nota de crédito resta de la caja de su factura. También se busca por caja. Los botones pasan a dos renglones y la lista ya no se corre para el costado.",
+      "Al cambiar la sucursal de arriba con un ticket cargado para cobrar, Caja, Gerencia y Comprobantes pasan a esa sucursal. Antes seguían mostrando la anterior.",
+      "Cuando hay una versión nueva, Punto ya no se recarga solo si hay una ventana abierta (un pago, una nota, el arqueo) o algo escrito sin guardar: avisa arriba.",
+    ],
+  },
   {
     version: "V.0.12.203",
     date: "2026-12-31",
