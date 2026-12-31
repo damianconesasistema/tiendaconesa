@@ -789,7 +789,7 @@ tr.mov-eliminado td:last-child{opacity:1}
 .su-tot b{font-size:15px; min-width:0; color:var(--ink)}
 .su-atr{margin:0 14px 12px; padding:9px 12px; border-radius:8px; background:var(--bad-soft); color:var(--bad); font-size:13px; font-weight:600; display:flex; gap:10px; align-items:center; flex-wrap:wrap}
 .su-ade{margin:0 14px 12px; padding:9px 12px; border-radius:8px; background:var(--warn-soft); color:var(--ink); font-size:13px}
-.su-ade b{color:var(--warn)} #suUno .su-ade{margin:10px 16px 0}
+.su-ade b{color:var(--warn)} #suUno .su-ade, #suPagar .su-ade{margin:10px 16px 0} #suOjo:empty{display:none} #suOjo p{margin:0} #suOjo p + p{margin-top:6px}
 .su-l .su-ades{grid-column:2 / -1; display:grid; gap:6px; background:var(--warn-soft); border-radius:8px; padding:8px 10px; font-size:13px}
 .su-l .su-ades label{display:flex; gap:8px; align-items:flex-start; font-weight:500; font-size:13px; cursor:pointer}
 .su-l .su-ades small{color:var(--ink-2)} .su-neto:empty{display:none}
@@ -806,6 +806,7 @@ tr.mov-eliminado td:last-child{opacity:1}
 .su-c.tarde{background:var(--bad-soft)} .su-c.tarde small{color:var(--bad)}
 .su-c.toca{background:var(--warn-soft)} .su-c.toca small{color:var(--warn)}
 .su-c.anulado{color:var(--ink-3)} .su-c.anulado span{text-decoration:line-through}
+.su-c.su-c small.ad{color:var(--ink-2); font-weight:500; white-space:nowrap}
 #suNom{text-align:left; font-family:var(--font-b)}
 .su-prev{color:var(--ink-3); padding:0 9px}
 .su-l{display:grid; grid-template-columns:auto minmax(0,1fr) 150px; gap:4px 10px; align-items:center; padding:9px 16px; border-top:1px solid var(--line)}
@@ -27182,7 +27183,7 @@ function pintarListaPg(){
         (avisoNota[p.id] || '') + '</td>' +
       '<td>' + txt(sucDe(p.sucursal).n) + '</td>' +
       '<td>' + txt(PG_FORMAS[p.forma] || "—") + (p.nroCheque ? '<small class="fp-sub">N° ' + txt(p.nroCheque) + '</small>' : '') + '</td>' +
-      '<td class="r">' + pgPl(p, montoDe(p)) + (p.estado === "pagado" && p.adelantado ? '<small style="display:block;color:var(--ink-3)" title="El sueldo era ' + atrib(pgPl(p)) + '">más ' + pgPl(p, p.adelantado) + ' ya adelantado</small>' : pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + pgPl(p) + '</small>' : '') +
+      '<td class="r">' + pgPl(p, montoDe(p)) + (p.estado === "pagado" && p.adelantado ? '<small style="display:block;color:var(--ink-3)" title="El sueldo era ' + atrib(pgPl(p)) + '">más ' + pgPl(p, p.adelantado) + ' ya adelantado</small>' : p.estado === "pendiente" && p.porDescontar ? '<small style="display:block;color:var(--warn);font-weight:600" title="El adelanto ya está restado de este monto">ya restado el adelanto de ' + pgPl(p, p.porDescontar) + '</small>' : pagoDistinto ? '<small style="display:block;color:var(--ink-3)">de ' + pgPl(p) + '</small>' : '') +
         (notas.length ? '<small style="display:block;color:var(--ink-3)" title="Lo que valía sin las notas">eran ' + pgPl(p, pgSinNotas(p.monto, p.notas)) + '</small>' : '') +
         (p.estado === "pagado" && p.pesos ? '<small style="display:block;color:var(--ink-3)" title="A ' + fmt2(p.pesos / montoDe(p)) + ' cada dólar">fueron ' + fmt2(p.pesos) + '</small>' : '') + '</td>' +
       '<td>' + pgSitTxt(p, hoy) + '</td>' +
@@ -29259,8 +29260,11 @@ function suCelda(f, c, i){
   if(c.estado === "previsto") return '<td class="r"><span class="su-prev" title="Todavía no está en la agenda: se agenda solo el mes anterior">' + fmt2(c.monto) + '</span></td>';
   const s = c.estado === "pendiente" ? suSit(SU.d.planilla.fechas[i]) : c.estado;
   const que = s === "pagado" ? "pagado" + (c.recibo ? " 📎" : "") : s === "anulado" ? "no se paga" : s === "tarde" ? "sin pagar" : s === "toca" ? "para pagar" : "agendado";
-  return '<td class="r"><button class="su-c ' + s + '" type="button" data-su-c="' + atrib(c.id) + '" title="Tocá para pagarlo, cambiar el monto o ver el detalle"><span>' + fmt2(c.monto) + '</span><small>' + que + '</small>' + (s === "pagado" && c.adelantos && c.adelantos.length ? '<small>con adelanto</small>' : '') + '</button></td>';
+  return '<td class="r"><button class="su-c ' + s + '" type="button" data-su-c="' + atrib(c.id) + '" title="Tocá para pagarlo, cambiar el monto o ver el detalle"><span>' + fmt2(suNetoDe(c)) + '</span><small>' + que + '</small>' +
+    (c.adelantado ? '<small class="ad">sueldo ' + fmt2(c.monto) + '</small><small class="ad">adelanto −' + fmt2(c.adelantado) + '</small>' : '') + '</button></td>';
 }
+/** V.0.12.209: los totales suman lo que se ve: el sueldo menos lo adelantado. */
+const suMenos = (a, b) => (Math.round(a * 100) - Math.round((b || 0) * 100)) / 100;
 function suPintar(){
   const caja = document.getElementById("suCuerpo"); if(!caja) return;
   const fs = SU.d ? SU.d.planilla.fechas : [], sab = fs.filter(f => f.modo === "semanal").length, delMes = fs.find(f => f.modo === "mensual"), varias = fs.length > 1;
@@ -29268,13 +29272,13 @@ function suPintar(){
   document.getElementById("suPers").disabled = !SU.d;
   if(!SU.d){ caja.innerHTML = '<p class="vacio">' + (SU.error ? txt(SU.error) : "Cargando los sueldos…") + '</p>'; return; }
   const p = SU.d.planilla;
-  const falta = (Math.round(p.total * 100) - Math.round(p.pagado * 100)) / 100;
+  const total = suMenos(p.total, p.adelantado), pagado = suMenos(p.pagado, p.adelantadoPagado);
   const nav = '<div class="su-nav"><button class="b3" type="button" data-su-mes="' + suMover(p.mes, -1) + '" aria-label="mes anterior">‹</button><b>' + suMesN(p.mes) + '</b>' +
     '<button class="b3" type="button" data-su-mes="' + suMover(p.mes, 1) + '" aria-label="mes siguiente">›</button>' +
     (p.mes !== SU.d.mesHoy ? '<button class="b3" type="button" data-su-mes="' + SU.d.mesHoy + '">Ir al que toca</button>' : '') +
     (sab ? '<span class="pill p-n">' + sab + ' sábados</span>' : '') +
     (delMes ? '<span class="pill p-n">' + (sab ? "el del mes, " : "se paga ") + 'del ' + suCorta(delMes.vence.slice(0, 8) + "01") + ' al ' + suCorta(delMes.vence) + '</span>' : '') +
-    (p.filas.length ? '<span class="su-tot">Total <b>' + fmt2(p.total) + '</b> · pagado ' + fmt2(p.pagado) + ' · falta <b>' + fmt2(falta) + '</b></span>' : '') + '</div>' +
+    (p.filas.length ? '<span class="su-tot">Total <b>' + fmt2(total) + '</b> · pagado ' + fmt2(pagado) + ' · falta <b>' + fmt2(suMenos(total, pagado)) + '</b>' + (p.adelantado ? ' · aparte, ' + fmt2(p.adelantado) + ' de adelantos ya dados' : '') + '</span>' : '') + '</div>' +
     (SU.error ? '<p class="su-atr">' + txt(SU.error) + '</p>' : '') +
     (SU.d.atrasado ? '<div class="su-atr">Quedó sin pagar: ' + txt(suCuando(SU.d.atrasado.vence, SU.d.atrasado.modo)) + '. <button class="b3" type="button" data-su-mes="' + SU.d.atrasado.mes + '">Verlo</button></div>' : '') + suAvisoAdelantos();
   if(!p.filas.length){
@@ -29290,8 +29294,8 @@ function suPintar(){
   caja.innerHTML = nav + '<div class="tabla-wrap"><table id="suTabla"><thead><tr><th>Persona</th>' +
       p.fechas.map(f => '<th class="r su-dia' + (f.pendientes && suSit(f) !== "falta" ? " toca" : "") + '">' + (f.modo === "semanal" ? "Sáb. " + suCorta(f.vence) : sab ? "Del mes" : "Sueldo") + '</th>').join("") +
       (varias ? '<th class="r su-dia">Total del mes</th>' : '') + '</tr></thead><tbody>' +
-    p.filas.map(f => '<tr><td class="nom">' + txt(f.nombre) + '</td>' + f.celdas.map((c, i) => suCelda(f, c, i)).join("") + (varias ? '<td class="r"><b>' + fmt2(f.total) + '</b></td>' : '') + '</tr>').join("") +
-    '</tbody><tfoot><tr><td>Total</td>' + p.fechas.map((f, i) => '<td class="r">' + (p.filas.some(x => x.celdas[i]) ? fmt2(f.total) + '<br>' + pie(f) : '<span class="su-prev">—</span>') + '</td>').join("") + (varias ? '<td class="r">' + fmt2(p.total) + '</td>' : '') + '</tr></tfoot></table></div>';
+    p.filas.map(f => '<tr><td class="nom">' + txt(f.nombre) + '</td>' + f.celdas.map((c, i) => suCelda(f, c, i)).join("") + (varias ? '<td class="r"><b>' + fmt2(suMenos(f.total, f.adelantado)) + '</b></td>' : '') + '</tr>').join("") +
+    '</tbody><tfoot><tr><td>Total</td>' + p.fechas.map((f, i) => '<td class="r">' + (p.filas.some(x => x.celdas[i]) ? fmt2(suMenos(f.total, f.adelantado)) + '<br>' + pie(f) : '<span class="su-prev">—</span>') + '</td>').join("") + (varias ? '<td class="r">' + fmt2(total) + '</td>' : '') + '</tr></tfoot></table></div>';
 }
 /* [suade:ini] V.0.12.205 (Damián, 31/12/2026: "adelantó dinero... debería
    descontarse de lo que cobró y tiene que avisar eso"): los adelantos que falta
@@ -29305,6 +29309,21 @@ function suAdelantosDe(l, persona){
 function suNeto(sueldo, l){
   const s = Math.round((+sueldo || 0) * 100), a = l.reduce((t, x) => t + Math.round(x.saldo * 100), 0), va = Math.min(s, a);
   return { neto: (s - va) / 100, resta: va / 100, queda: (a - va) / 100 };
+}
+/** V.0.12.209 (Damián, 31/12/2026: "tendría que avisar cuando se va a pagar el
+    sueldo, para estar al tanto"): arriba de todo al tocar Pagar. l: los que se
+    están por pagar, con su sueldo y sus adelantos (va = tildado para descontar). */
+function suOjoPagar(l){
+  const dias = a => a.map(x => pgDia(x.dia)).join(" y "), suma = a => a.reduce((t, x) => t + Math.round(x.saldo * 100), 0) / 100, r = [], duda = {}, usados = {};
+  l.forEach(x => {
+    const van = x.ade.filter(a => a.va), no = x.ade.filter(a => a.suyo && !a.va), n = suNeto(x.sueldo, van);
+    van.forEach(a => { usados[a.id] = 1; });
+    x.ade.forEach(a => { if(!a.suyo && !a.va) duda[a.id] = a; });
+    if(van.length) r.push('<b>' + txt(x.n) + '</b> ya sacó ' + fmt2(suma(van)) + ' de adelanto el ' + dias(van) + ': se le dan <b>' + fmt2(n.neto) + '</b> en vez de ' + fmt2(x.sueldo) + '.' + (n.queda > 0 ? ' Quedan ' + fmt2(n.queda) + ' para el próximo.' : ''));
+    if(no.length) r.push('<b>' + txt(x.n) + '</b> sacó ' + fmt2(suma(no)) + ' de adelanto el ' + dias(no) + ' y esta vez no se le descuenta: queda para el próximo.');
+  });
+  Object.keys(duda).filter(id => !usados[id]).forEach(id => r.push('Hay un adelanto de <b>' + fmt2(duda[id].saldo) + '</b> del ' + pgDia(duda[id].dia) + ' sin saber de quién es: tildalo en el que corresponda.'));
+  return r.map(t => '<p>' + t + '</p>').join("");
 }
 /* [suade:fin] */
 /** El aviso de los adelantos sin descontar, en la ventana del mes. */
@@ -29390,8 +29409,8 @@ function imprimirSueldos(vence, soloId){
   const d = new Date(), zona = { timeZone:"America/Argentina/Buenos_Aires" };
   mandarAImprimir(hojaSueldos(l, "Impreso el " + d.toLocaleDateString("es-AR", zona) + (soyYo() ? " por " + soyYo() : "") + " · sistema Punto"), "Imprimir el pago de sueldos");
 }
-/** Lo que se le dio en ese pago, sin lo adelantado. */
-const suNetoDe = c => (Math.round(c.monto * 100) - (c.adelantos || []).reduce((t, a) => t + Math.round(a.monto * 100), 0)) / 100;
+/** Lo que se le da (o se le dio) en ese pago, sin lo adelantado. */
+const suNetoDe = c => suMenos(c.monto, c.adelantado);
 /* Tocar un monto: pagarlo, cambiar el de esa semana, marcar que no se paga o, si ya está pagado, el comprobante, el recibo y deshacer. */
 function abrirSueldo(id){
   const x = suBuscar(id); if(!x) return;
@@ -29400,7 +29419,7 @@ function abrirSueldo(id){
     '<p class="envio-n"><b>' + txt(suCuando(x.vence, x.modo).replace(/^./, l => l.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) +
       (pag ? ' · pagado el ' + pgDia(c.pagadoDia) + (c.pagadoPor ? ' por ' + txt(c.pagadoPor) : '') + (c.cuentaId ? ' · de ' + txt(suCuentaN(c.cuentaId) || "una cuenta") : ade.length && !suNetoDe(c) ? ' · cubierto por lo adelantado' : ' · sin anotar en una cuenta') : c.estado === "anulado" ? ' · no se paga' : '') +
       (ade.length ? '<br>' + ade.map(a => 'Menos el adelanto del ' + pgDia(a.dia) + ': ' + fmt2(a.monto)).join(' · ') + '. Se le dieron <b>' + fmt2(suNetoDe(c)) + '</b>.' : '') + '</p>' +
-    suyos.map(a => '<p class="su-ade"><b>Tiene un adelanto sin descontar: ' + fmt2(a.saldo) + '</b> <span>del ' + pgDia(a.dia) + '. Se descuenta al tocar Pagar.</span></p>').join("") +
+    suyos.map(a => '<p class="su-ade"><b>Tiene un adelanto sin descontar: ' + fmt2(a.saldo) + '</b> <span>del ' + pgDia(a.dia) + '. Se descuenta al tocar Pagar: se le dan ' + fmt2(suNeto(c.monto, suyos).neto) + '.</span></p>').join("") +
     '<p class="pgp-msg" role="status"></p>' +
     '<div class="campos"><div class="campo ancho"><label for="suUnoM">' + (pag ? (ade.length ? "Sueldo, con el adelanto" : "Lo que se pagó") : "Lo que cobra " + una) + '</label><input id="suUnoM" type="text" inputmode="decimal" autocomplete="off"' + (pend ? '' : ' disabled') + '>' +
       (pend ? '<span class="por">Cambiarlo acá vale solo para ' + una + '. Lo que cobra siempre se cambia en Personas y montos.</span>' : '') + '</div></div>' +
@@ -29446,6 +29465,7 @@ function abrirPagarSueldos(vence, soloId, montoDe){
   if(!ctas.some(c => c.id === ult)) ult = "";
   const fondo = suVentana("suPagar", soloId ? "Pagar un sueldo" : "Pagar los sueldos", 560,
     '<p class="envio-n"><b>' + txt(suCuando(vence, p.fechas[i].modo).replace(/^./, x => x.toUpperCase())) + '</b><br>' + txt(nomSuc(SU.suc)) + '. Si alguno cobra distinto esta vez, cambiale el monto acá.' + (SU.d.adelantos === null ? ' <b>No pude leer los adelantos: fijate en Movimientos si pidió alguno.</b>' : '') + (conRecibo ? ' El recibo también se puede adjuntar después.' : '') + '</p>' +
+    '<div class="su-ade" id="suOjo" role="status"></div>' +
     '<div style="margin-top:12px">' + l.map((x, k) => '<div class="su-l" data-k="' + k + '"><input type="checkbox" id="suP' + k + '" checked' + (soloId ? ' disabled' : '') + '><label for="suP' + k + '">' + txt(x.n) + '</label>' +
       '<input type="text" inputmode="decimal" autocomplete="off" aria-label="Monto de ' + atrib(x.n) + '" value="' + plata2(montoDe && soloId ? montoDe : x.c.monto) + '">' +
       (x.ade.length ? '<div class="su-ades">' + x.ade.map(a => '<label><input type="checkbox" data-su-ad="' + atrib(a.id) + '"' + (a.suyo ? ' checked' : '') + '><span>' + (a.suyo ? 'Descontar el adelanto del ' : '¿Es suyo? Descontar el adelanto del ') + pgDia(a.dia) + ': <b>' + fmt2(a.saldo) + '</b> <small>«' + txt(a.detalle) + '»</small></span></label>').join("") + '<div class="su-neto"></div></div>' : '') +
@@ -29464,10 +29484,12 @@ function abrirPagarSueldos(vence, soloId, montoDe){
   const quedan = () => l.map((x, k) => k).filter(k => !l[k].hecho && tilde(k));
   const pintar = () => {
     const q = quedan(); ok.textContent = q.length ? "Pagar " + (q.length === 1 ? "" : q.length + " sueldos · ") + fmt2(q.reduce((t, k) => t + Math.round(netoK(k).neto * 100), 0) / 100) : "Pagar"; ok.disabled = !q.length;
+    const van = k => { const t = adeK(k); return l[k].ade.map(a => Object.assign({ va: t.indexOf(a) >= 0 }, a)); };
+    $("#suOjo").innerHTML = suOjoPagar(q.map(k => ({ n: l[k].n, sueldo: montoK(k), ade: van(k) })));
     l.forEach((x, k) => {
       const d = filaDe(k).querySelector(".su-neto"); if(!d || x.hecho) return;
       const n = netoK(k);
-      d.innerHTML = n.resta > 0 ? 'Se le dan <b>' + fmt2(n.neto) + '</b> (' + fmt2(montoK(k)) + ' menos ' + fmt2(n.resta) + ')' + (n.queda > 0 ? '. Quedan ' + fmt2(n.queda) + ' para descontar en el próximo' : '') : '';
+      d.innerHTML = n.resta > 0 ? 'Se le dan <b>' + fmt2(n.neto) + '</b>' : '';
     });
   };
   // Un adelanto es de uno solo: tildarlo en una persona lo destilda en las otras.

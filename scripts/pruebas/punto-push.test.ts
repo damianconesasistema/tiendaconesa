@@ -64,7 +64,7 @@ const FALSOS: Record<string, string> = {
   "@/lib/punto-pagos": "export const ocultoPara = () => false; export const pendientesParaAviso = M.pendientes;",
   "@/lib/punto-pagos-reglas": "export const avisoPush = () => ({ titulo: 'Pagos', cuerpo: '' });",
   "@/lib/punto-permisos": "export const puedePunto = () => true;",
-  "@/lib/punto-sueldos": "export const sueldosAlDia = async () => {};",
+  "@/lib/punto-sueldos": "export const sueldosAlDia = async () => {}, conAdelantos = async (l) => l;",
   "@/lib/punto-yo": "export const yoDeUsuario = M.yo;",
   "@/lib/usuarios": "export const sigueActivo = async () => true;",
   "@/lib/web-push": "export const clavesVapidNuevas = () => ({}), limpiarSuscripcion = (x) => x, mandarPush = M.mandar;",

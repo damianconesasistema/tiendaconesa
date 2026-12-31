@@ -7,7 +7,7 @@ import { avisoCumples } from "@/lib/punto-empleados-reglas";
 import { ocultoPara, pendientesParaAviso } from "@/lib/punto-pagos";
 import { avisoPush } from "@/lib/punto-pagos-reglas";
 import { puedePunto } from "@/lib/punto-permisos";
-import { sueldosAlDia } from "@/lib/punto-sueldos";
+import { conAdelantos, sueldosAlDia } from "@/lib/punto-sueldos";
 import { juntarSueldos } from "@/lib/punto-sueldos-reglas";
 import { yoDeUsuario } from "@/lib/punto-yo";
 import { sigueActivo } from "@/lib/usuarios";
@@ -108,7 +108,7 @@ async function avisoDe(usuario: string, hoy: string): Promise<{ titulo: string; 
   const yo = await yoDeUsuario(usuario);
   if (!yo || !recibeAvisos(yo.permisos)) return "sin permiso";
   await sueldosAlDia(hoy);
-  const pend = juntarSueldos((await pendientesParaAviso(yo.sucursales)).filter((p) => !ocultoPara(yo.permisos, p)));
+  const pend = juntarSueldos(await conAdelantos((await pendientesParaAviso(yo.sucursales)).filter((p) => !ocultoPara(yo.permisos, p)), hoy));
   return avisoPush(pend, hoy);
 }
 

@@ -102,6 +102,26 @@ export function descontar(sueldo: number, elegidos: readonly { id: string; dia: 
   return { usados, neto: queda / 100 };
 }
 
+/** V.0.12.209 (Damián: "tendría que avisar cuando se va a pagar el sueldo"):
+ *  cuánto se le va a descontar a cada sueldo pendiente. Va del próximo sueldo de
+ *  esa persona y, si no entra, lo que sobra del que sigue. Solo los que se sabe
+ *  de quién son: los otros se eligen al pagar. */
+export function repartirAdelantos(
+  pendientes: readonly { id: string; persona: string; vence: string; monto: number }[],
+  adelantos: readonly Pick<Adelanto, "saldo" | "de">[],
+): Map<string, number> {
+  const r = new Map<string, number>();
+  const queda = new Map<string, number>();
+  for (const a of adelantos) if (a.de.length === 1) queda.set(a.de[0], (queda.get(a.de[0]) ?? 0) + cent(a.saldo));
+  for (const p of [...pendientes].sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0))) {
+    const va = Math.min(queda.get(p.persona) ?? 0, cent(p.monto));
+    if (va <= 0) continue;
+    r.set(p.id, va / 100);
+    queda.set(p.persona, (queda.get(p.persona) ?? 0) - va);
+  }
+  return r;
+}
+
 /** Los que vienen de la página: los id de los movimientos. */
 export function limpiarAdelantos(x: unknown): string[] | string {
   if (x == null) return [];

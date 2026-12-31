@@ -69,6 +69,35 @@ test("la pantalla hace la misma cuenta que el servidor", () => {
   assert.deepEqual(suAdelantosDe(null, "a"), []);
 });
 
+// V.0.12.209. Damián, 31/12/2026: "tendría que avisar cuando se va a pagar el
+// sueldo... y vos tenés que bajarlo".
+test("el adelanto baja el sueldo que viene; lo que sobra, el siguiente", () => {
+  const p = (id: string, persona: string, vence: string, monto = 100) => ({ id, persona, vence, monto });
+  const l = [p("b2", "b", "2027-01-09"), p("b1", "b", "2027-01-02"), p("a1", "a", "2027-01-02")];
+  assert.deepEqual([...A.repartirAdelantos(l, [{ saldo: 20.5, de: ["b"] }])], [["b1", 20.5]]);
+  assert.deepEqual([...A.repartirAdelantos(l, [{ saldo: 70, de: ["b"] }, { saldo: 60, de: ["b"] }])], [["b1", 100], ["b2", 30]]);
+  assert.deepEqual([...A.repartirAdelantos(l, [{ saldo: 20, de: [] }, { saldo: 20, de: ["a", "c"] }])], [], "sin saber de quién es no se baja solo");
+  assert.deepEqual([...A.repartirAdelantos([], [{ saldo: 20, de: ["b"] }])], []);
+});
+
+test("al abrir Pagar avisa quién sacó un adelanto y cuánto se le da", () => {
+  const m = /\/\* \[suade:ini\][\s\S]*?\*\/([\s\S]*?)\/\* \[suade:fin\] \*\//.exec(src);
+  assert.ok(m, "faltan las marcas [suade]");
+  const avisa = new Function("fmt2", "txt", "pgDia", m[1] + "; return suOjoPagar;")((n: number) => "$" + n, (t: string) => t.replace(/</g, "&lt;"), (d: string) => d.slice(8) + "/" + d.slice(5, 7));
+  const ade = (id: string, saldo: number, suyo: boolean, va: boolean) => ({ id, saldo, dia: "2026-12-30", suyo, va });
+  assert.equal(avisa([{ n: "Ana", sueldo: 100, ade: [] }]), "");
+  const uno = avisa([{ n: "Ana <b>", sueldo: 100, ade: [ade("1", 20, true, true)] }, { n: "Beto", sueldo: 50, ade: [] }]);
+  assert.match(uno, /Ana &lt;b>.*sacó \$20 de adelanto el 30\/12.*se le dan <b>\$80<\/b> en vez de \$100/);
+  assert.doesNotMatch(uno, /Beto/);
+  assert.match(avisa([{ n: "Ana", sueldo: 100, ade: [ade("1", 130, true, true)] }]), /se le dan <b>\$0<\/b>.*Quedan \$30 para el próximo/);
+  assert.match(avisa([{ n: "Ana", sueldo: 100, ade: [ade("1", 20, true, false)] }]), /Ana.*no se le descuenta/);
+  const duda = [{ n: "Ana", sueldo: 100, ade: [ade("9", 50, false, false)] }, { n: "Beto", sueldo: 50, ade: [ade("9", 50, false, false)] }];
+  assert.equal(avisa(duda).match(/sin saber de quién/g)?.length, 1, "una sola vez, aunque se ofrezca en todos");
+  duda[1].ade[0].va = true;
+  assert.doesNotMatch(avisa(duda), /sin saber de quién/);
+  assert.match(avisa(duda), /Beto.*se le dan <b>\$0<\/b>/);
+});
+
 test("la caja fuerte: se puede cargar, no se cobra en ella y el cajero no paga desde ahí", () => {
   const c = C.limpiarCuenta({ sucursal: "tsl", tipo: "fuerte", nombre: "CAJA FUERTE", saldoInicial: 100, desde: "2026-12-31", comprobantes: "arca" });
   assert.ok(typeof c !== "string", String(c));

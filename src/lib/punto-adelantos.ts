@@ -37,7 +37,10 @@ const mov = (m: { id: string; grupo: string; fecha: Date; tipo: string; rubro: s
 export async function leerAdelantos(sucursal: string, personas: readonly { id: string; nombre: string }[], hoy: string): Promise<Adelanto[]> {
   const desde = new Date(Date.parse(hoy + "T03:00:00Z") - DIAS_CON_NOMBRE * 864e5);
   const filas = await prisma.puntoMovimiento.findMany({
-    where: { sucursal, fecha: { gte: desde }, monto: { lt: 0 }, tipo: { in: ["retiro", "gasto"] }, anuladoEn: null, eliminadoEn: null },
+    where: { sucursal, fecha: { gte: desde }, monto: { lt: 0 }, tipo: { in: ["retiro", "gasto"] }, anuladoEn: null, eliminadoEn: null,
+      // V.0.12.209: lo lee también el aviso de arriba, seguido: solo los que lo dicen (esAdelanto decide).
+      OR: ["adelant", "anticip"].flatMap((contains) => [{ detalle: { contains, mode: "insensitive" as const } }, { rubro: { contains, mode: "insensitive" as const } }]),
+    },
     select: { id: true, grupo: true, fecha: true, tipo: true, rubro: true, detalle: true, monto: true },
   });
   const movs = filas.map(mov).filter(esAdelanto);

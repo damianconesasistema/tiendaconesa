@@ -848,7 +848,7 @@ export const AYUDA: TemaAyuda[] = [
       "Para saber si una semana ya se pagó: en la agenda queda en verde y dice **Pagado** con la fecha. En **Ver el mes** se ve persona por persona.",
       "En **Ver el mes**, tocando el monto de una persona se paga sola, se cambia ese monto, se marca que esa semana no se le paga o, si ya está pagado, se deshace.",
       "Para imprimir lo que se pagó, ahora o más adelante: en **Ver el mes**, **Imprimir** debajo de esa fecha. Sale un comprobante por persona, para firmar y cortar. Tocando el monto pagado de una persona se imprime solo el suyo.",
-      "Si alguien pide un adelanto: en **Caja**, **Anotar movimiento**, **Retiro**, y en el detalle «Adelanto» y su nombre. En **Ver el mes** aparece el aviso y, al tocar **Pagar**, ya viene restado de su sueldo. Si no se lo tenés que descontar ahora, destildalo: queda para el próximo.",
+      "Si alguien pide un adelanto: en **Caja**, **Anotar movimiento**, **Retiro**, y en el detalle «Adelanto» y su nombre. Punto lo resta solo del próximo sueldo: el aviso del día de pago, la agenda y **Ver el mes** ya muestran lo que se le da. Al tocar **Pagar**, arriba dice quién sacó un adelanto, cuándo y cuánto se le da. Si no se lo tenés que descontar ahora, destildalo: queda para el próximo.",
       "El recibo de sueldo se adjunta al pagar o después, tocando el monto ya pagado.",
     ],
     ojo: [

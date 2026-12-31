@@ -99,6 +99,8 @@ const MARCA = "sueldo-";
 export const esSueldo = (grupo: string): boolean => grupo.startsWith(MARCA);
 export const grupoSueldo = (personaId: string, vence: string): string => `${MARCA}${personaId}-${vence}`;
 export const GRUPO_SUELDOS = MARCA;
+/** De quién es ese sueldo ("" = no es un sueldo). */
+export const personaDeGrupo = (grupo: string): string => /^sueldo-(.+)-\d{4}-\d{2}-\d{2}$/.exec(grupo)?.[1] ?? "";
 
 export type FilaSueldo = {
   grupo: string;
@@ -234,19 +236,29 @@ export type FilaPago = {
   recibo?: boolean;
   /** V.0.12.205: los adelantos que se le descontaron al pagarlo. */
   adelantos?: AdelantoUsado[];
+  /** V.0.12.209: de un pendiente, el adelanto que se le va a descontar. */
+  porDescontar?: number;
 };
 export type CeldaSueldo =
   | { estado: "previsto"; monto: number }
-  | (Pick<FilaPago, "id" | "version" | "monto" | "estado" | "pagadoDia" | "pagadoPor" | "cuentaId" | "marcaPago"> & { recibo: boolean; adelantos: { dia: string; monto: number }[] });
+  | (Pick<FilaPago, "id" | "version" | "monto" | "estado" | "pagadoDia" | "pagadoPor" | "cuentaId" | "marcaPago"> & {
+      recibo: boolean;
+      adelantos: { dia: string; monto: number }[];
+      /** V.0.12.209: lo adelantado, ya descontado (pagado) o por descontar (pendiente). Se le da monto menos esto. */
+      adelantado: number;
+    });
 export type Planilla = {
   sucursal: string;
   modo: ModoSueldo;
   mes: string;
   /** Los días de pago del mes: los sábados y, si alguien cobra por mes, el 10. */
-  fechas: { vence: string; modo: ModoSueldo; total: number; pagado: number; pendientes: number }[];
-  filas: { id: string; nombre: string; celdas: (CeldaSueldo | null)[]; total: number }[];
+  fechas: { vence: string; modo: ModoSueldo; total: number; pagado: number; adelantado: number; pendientes: number }[];
+  filas: { id: string; nombre: string; celdas: (CeldaSueldo | null)[]; total: number; adelantado: number }[];
+  /** Los sueldos enteros. V.0.12.209: cuánto de eso va (o fue) como adelanto. */
   total: number;
   pagado: number;
+  adelantado: number;
+  adelantadoPagado: number;
 };
 
 /** Las personas de esa razón social contra los días de pago del mes. Lo que
@@ -269,17 +281,20 @@ export function planillaSueldos(sucursal: string, mes: string, personas: readonl
         const adelantos = x.estado === "pagado" ? (x.adelantos ?? []).map(({ dia: d, monto }) => ({ dia: d, monto })) : [];
         return {
           id: x.id, version: x.version, estado: x.estado, adelantos,
+          adelantado: x.estado === "pagado" ? sumaAdelantos(adelantos) : x.estado === "pendiente" ? (x.porDescontar ?? 0) : 0,
           monto: x.estado === "pagado" && x.montoPagado != null ? sumaAdelantos([...adelantos, { monto: x.montoPagado }]) : x.monto,
           pagadoDia: x.pagadoDia, pagadoPor: x.pagadoPor, cuentaId: x.cuentaId, marcaPago: x.marcaPago, recibo: x.recibo === true,
         };
       });
-      return { id: p.id, nombre: p.nombre, celdas, total: 0 };
+      return { id: p.id, nombre: p.nombre, celdas, total: 0, adelantado: 0 };
     })
     .filter((f) => f.celdas.some(Boolean));
   const suma = (l: (CeldaSueldo | null)[], si: (c: CeldaSueldo) => boolean) =>
     l.reduce((t, c) => t + (c && c.estado !== "anulado" && si(c) ? cent(c.monto) : 0), 0) / 100;
+  const adelantado = (l: (CeldaSueldo | null)[], si: (c: CeldaSueldo) => boolean = () => true) =>
+    l.reduce((t, c) => t + (c && c.estado !== "previsto" && si(c) ? cent(c.adelantado) : 0), 0) / 100;
   const columna = (i: number) => filas.map((f) => f.celdas[i]);
-  for (const f of filas) f.total = suma(f.celdas, () => true);
+  for (const f of filas) Object.assign(f, { total: suma(f.celdas, () => true), adelantado: adelantado(f.celdas) });
   const todas = filas.flatMap((f) => f.celdas);
   return {
     sucursal,
@@ -290,11 +305,14 @@ export function planillaSueldos(sucursal: string, mes: string, personas: readonl
       modo,
       total: suma(columna(i), () => true),
       pagado: suma(columna(i), (c) => c.estado === "pagado"),
+      adelantado: adelantado(columna(i)),
       pendientes: columna(i).filter((c) => c?.estado === "pendiente").length,
     })),
     filas,
     total: suma(todas, () => true),
     pagado: suma(todas, (c) => c.estado === "pagado"),
+    adelantado: adelantado(todas),
+    adelantadoPagado: adelantado(todas, (c) => c.estado === "pagado"),
   };
 }
 
@@ -309,6 +327,8 @@ type ParaJuntar = {
   concepto?: string;
   montoPagado?: number | null;
   adelantado?: number;
+  /** V.0.12.209: en un pendiente, el adelanto que ya se le restó al monto. */
+  porDescontar?: number;
   pagadoDia?: string | null;
   cuentaId?: string | null;
   marcaPago?: string | null;
@@ -343,9 +363,15 @@ export function juntarSueldos<T extends ParaJuntar>(pagos: readonly T[], conNomb
     ya.sueldos = (ya.sueldos ?? 0) + 1;
     ya.monto = (cent(ya.monto) + cent(p.monto)) / 100;
     if (p.montoPagado != null) ya.montoPagado = (cent(ya.montoPagado ?? 0) + cent(p.montoPagado)) / 100;
+    if (p.porDescontar) ya.porDescontar = (cent(ya.porDescontar ?? 0) + cent(p.porDescontar)) / 100;
     if (p.adelantado) ya.adelantado = (cent(ya.adelantado ?? 0) + cent(p.adelantado)) / 100;
     if (ya.cuentaId !== p.cuentaId) ya.cuentaId = null;
   }
-  for (const [clave, x] of de) x.proveedor = conNombres ? nombresJuntos(quienes.get(clave) ?? []) : `Sueldos de ${NOMBRES[x.sucursal] ?? x.sucursal} · ${x.sueldos} ${x.sueldos === 1 ? "persona" : "personas"}`;
+  // V.0.12.209: el aviso dice que hay un adelanto, sin nombrar de quién.
+  const ade = (n?: number) => (n ? ` (ya restados $ ${n.toLocaleString("es-AR", { maximumFractionDigits: 2 })} de adelantos)` : "");
+  for (const [clave, x] of de)
+    x.proveedor = conNombres
+      ? nombresJuntos(quienes.get(clave) ?? [])
+      : `Sueldos de ${NOMBRES[x.sucursal] ?? x.sucursal} · ${x.sueldos} ${x.sueldos === 1 ? "persona" : "personas"}${ade(x.porDescontar)}`;
   return r;
 }

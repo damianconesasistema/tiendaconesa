@@ -7,7 +7,7 @@ registerHooks({
   resolve: (q, ctx, sigue) => (q.startsWith("@/") ? { url: new URL("../../src/" + q.slice(2) + ".ts", import.meta.url).href, shortCircuit: true } : sigue(q, ctx)),
 });
 const {
-  cambiarPersona, conceptoSueldo, esSueldo, fechasParaElegir, filasSueldos, juntarSueldos, mesPorDefecto, modoDe, personaDe,
+  cambiarPersona, conceptoSueldo, esSueldo, fechasParaElegir, filasSueldos, juntarSueldos, mesPorDefecto, modoDe, personaDe, personaDeGrupo,
   personasGuardadas, planillaSueldos, sabadosDelMes, sacarPersona, sueldosPrevistos, vencimientosDelMes,
 } = await import("../../src/lib/punto-sueldos-reglas.ts");
 const { avisoPush, resumenAgenda, situacion } = await import("../../src/lib/punto-pagos-reglas.ts");
@@ -157,8 +157,8 @@ test("la planilla de Traslasierra: las personas contra los sábados", () => {
   // Lo que no se paga no suma.
   assert.equal(a.total, 490);
   assert.equal(b.total, 160.4);
-  assert.deepEqual(r.fechas[0], { vence: "2027-01-02", modo: "semanal", total: 90, pagado: 90, pendientes: 0 });
-  assert.deepEqual(r.fechas[1], { vence: "2027-01-09", modo: "semanal", total: 140.1, pagado: 0, pendientes: 1 });
+  assert.deepEqual(r.fechas[0], { vence: "2027-01-02", modo: "semanal", total: 90, pagado: 90, adelantado: 0, pendientes: 0 });
+  assert.deepEqual(r.fechas[1], { vence: "2027-01-09", modo: "semanal", total: 140.1, pagado: 0, adelantado: 0, pendientes: 1 });
   assert.equal(r.total, 650.4);
   assert.equal(r.pagado, 90);
 });
@@ -225,7 +225,35 @@ test("lo pagado se junta por el día en que se pagó", () => {
   assert.equal(new Set(l.map((x) => x.id)).size, 2);
 });
 
+// V.0.12.209 (Damián, 31/12/2026: el aviso del sueldo tiene que decir el
+// adelanto, y el sueldo bajar a lo que se le da).
+test("el aviso del sábado dice que hay un adelanto y muestra lo que falta dar", () => {
+  const base = { avisar: 1, tipo: "gasto" as const, rubro: "Sueldos", concepto: "Sueldo del sábado 26/12/2026" };
+  const pagos = [
+    { ...pago({ monto: 80 }), ...base, proveedor: "Persona Uno", porDescontar: 20 },
+    { ...pago({ id: "x2", grupo: "sueldo-bbb-2026-12-26", monto: 50 }), ...base, proveedor: "Persona Dos" },
+  ];
+  const [l] = juntarSueldos(pagos);
+  assert.deepEqual([l.monto, l.porDescontar], [130, 20]);
+  assert.equal(l.proveedor, "Sueldos de TRASLASIERRA · 2 personas (ya restados $ 20 de adelantos)");
+  assert.match(avisoPush([l], "2026-12-25")?.cuerpo ?? "", /ya restados \$ 20 de adelantos\) \$ 130/);
+  assert.equal(juntarSueldos(pagos, true)[0].proveedor, "Persona Dos, Persona Uno", "en la agenda va aparte, en el monto");
+});
+
+test("la planilla separa lo adelantado, en lo pagado y en lo que falta", () => {
+  const r = planillaSueldos("tsl", "2026-12", [persona(), persona({ id: "bbb", nombre: "Persona Dos" })], [
+    pago({ porDescontar: 20 }),
+    pago({ id: "x2", grupo: "sueldo-bbb-2026-12-26", estado: "pagado", montoPagado: 70, adelantos: [{ id: "m", dia: "2026-12-20", monto: 30, tipo: "retiro", rubro: "" }] }),
+  ]);
+  const i = r.fechas.findIndex((f) => f.vence === "2026-12-26");
+  assert.deepEqual(r.filas.map((f) => { const c = f.celdas[i]; return c && c.estado !== "previsto" ? [c.monto, c.adelantado] : null; }).sort(), [[100, 20], [100, 30]]);
+  assert.deepEqual([r.fechas[i].total, r.fechas[i].adelantado], [200, 50]);
+  assert.deepEqual([r.total, r.pagado, r.adelantado, r.adelantadoPagado], [200, 100, 50, 30]);
+});
+
 test("cuál es un sueldo", () => {
+  assert.equal(personaDeGrupo("sueldo-aaa-2026-12-26"), "aaa");
+  assert.equal(personaDeGrupo("pgabc123"), "");
   assert.equal(esSueldo("sueldo-aaa-2026-12-26"), true);
   assert.equal(esSueldo("pgabc123"), false);
 });

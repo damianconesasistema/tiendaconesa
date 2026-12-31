@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { adelantosGuardados } from "@/lib/punto-adelantos-reglas";
+import { leerAdelantos } from "@/lib/punto-adelantos";
+import { type Adelanto, adelantosGuardados, repartirAdelantos } from "@/lib/punto-adelantos-reglas";
 import {
   type FilaPago,
   type PersonaSueldo,
@@ -11,6 +12,7 @@ import {
   grupoSueldo,
   mesDelPago,
   modoDelConcepto,
+  personaDeGrupo,
   personasGuardadas,
   planillaSueldos,
   vencimientosDelMes,
@@ -46,28 +48,72 @@ export async function sueldosAlDia(hoy: string): Promise<void> {
   }
 }
 
-export async function leerPlanilla(sucursal: string, mes: string, hoy: string): Promise<{ planilla: Planilla; personas: PersonaSueldo[]; atrasado: { mes: string; vence: string; modo: ModoSueldo } | null }> {
+const cobranHoy = (personas: readonly PersonaSueldo[], sucursal: string, hoy: string) => personas.filter((p) => p.sucursal === sucursal && (!p.hasta || p.hasta >= hoy));
+const paraRepartir = (p: { id: string; grupo: string; vence: string; monto: number }) => ({ id: p.id, persona: personaDeGrupo(p.grupo), vence: p.vence, monto: p.monto });
+
+/** V.0.12.209: los sueldos pendientes, con el adelanto ya restado del monto y
+ *  en porDescontar cuánto fue. Es para mostrar (la agenda y los avisos): en la
+ *  base el sueldo sigue entero. Si no se pudo leer, van como estaban. */
+export async function conAdelantos<T extends { id: string; grupo: string; sucursal: string; estado: string; vence: string; monto: number }>(
+  pagos: readonly T[],
+  hoy: string,
+): Promise<(T & { porDescontar?: number })[]> {
+  const pend = pagos.filter((p) => p.estado === "pendiente" && esSueldo(p.grupo));
+  if (!pend.length) return [...pagos];
+  try {
+    const personas = await leerPersonas();
+    const de = new Map<string, number>();
+    await Promise.all(
+      [...new Set(pend.map((p) => p.sucursal))].map(async (s) => {
+        const l = await leerAdelantos(s, cobranHoy(personas, s, hoy), hoy);
+        for (const [id, n] of repartirAdelantos(pend.filter((p) => p.sucursal === s).map(paraRepartir), l)) de.set(id, n);
+      }),
+    );
+    return pagos.map((p) => {
+      const n = de.get(p.id);
+      return n ? { ...p, monto: (Math.round(p.monto * 100) - Math.round(n * 100)) / 100, porDescontar: n } : p;
+    });
+  } catch (e) {
+    console.error("[sueldos] adelantos:", e);
+    return [...pagos];
+  }
+}
+
+/** adelantos: los que falta descontar (null = no se pudieron leer). */
+export async function leerPlanilla(
+  sucursal: string,
+  mes: string,
+  hoy: string,
+): Promise<{ planilla: Planilla; personas: PersonaSueldo[]; atrasado: { mes: string; vence: string; modo: ModoSueldo } | null; adelantos: Adelanto[] | null }> {
   const fechas = [...vencimientosDelMes(sucursal, mes, "semanal"), ...vencimientosDelMes(sucursal, mes, "mensual")];
-  const [personas, pagos, viejos] = await Promise.all([
+  const [personas, pagos, faltan] = await Promise.all([
     leerPersonas(),
     prisma.puntoPago.findMany({ where: { grupo: { startsWith: GRUPO_SUELDOS }, sucursal, vence: { in: fechas } } }),
-    // Lo que quedo sin pagar en otro mes, para no perderlo de vista.
+    // Lo que falta pagar: lo que quedo de otro mes, para no perderlo de vista,
+    // y de que sueldo se descuenta un adelanto (V.0.12.209: el proximo).
     prisma.puntoPago.findMany({
-      where: { grupo: { startsWith: GRUPO_SUELDOS }, sucursal, estado: "pendiente", vence: { lt: hoy } },
+      where: { grupo: { startsWith: GRUPO_SUELDOS }, sucursal, estado: "pendiente" },
       orderBy: { vence: "asc" },
-      take: 200,
-      select: { vence: true, concepto: true },
+      take: 500,
+      select: { id: true, grupo: true, vence: true, concepto: true, monto: true },
     }),
   ]);
+  const cobran = cobranHoy(personas, sucursal, hoy);
+  const adelantos = await leerAdelantos(sucursal, cobran, hoy).catch((e: unknown) => {
+    console.error("[sueldos] adelantos:", e);
+    return null;
+  });
+  const porDescontar = repartirAdelantos(faltan.map(paraRepartir), adelantos ?? []);
   const marcas = pagos.map((p) => p.marcaPago).filter((m): m is string => !!m);
   const con = new Set(
     marcas.length ? (await prisma.puntoMovimientoAdjunto.findMany({ where: { grupo: { in: marcas } }, select: { grupo: true } })).map((a) => a.grupo) : [],
   );
-  const filas: FilaPago[] = pagos.map((p) => ({ ...p, estado: p.estado as FilaPago["estado"], recibo: !!p.marcaPago && con.has(p.marcaPago), adelantos: adelantosGuardados(p.notas) }));
-  const deOtroMes = viejos.map(({ vence, concepto }) => ({ vence, modo: modoDelConcepto(concepto) })).find((v) => mesDelPago(sucursal, v.vence, v.modo) !== mes);
+  const filas: FilaPago[] = pagos.map((p) => ({ ...p, estado: p.estado as FilaPago["estado"], recibo: !!p.marcaPago && con.has(p.marcaPago), adelantos: adelantosGuardados(p.notas), porDescontar: porDescontar.get(p.id) }));
+  const deOtroMes = faltan.filter((v) => v.vence < hoy).map(({ vence, concepto }) => ({ vence, modo: modoDelConcepto(concepto) })).find((v) => mesDelPago(sucursal, v.vence, v.modo) !== mes);
   return {
     planilla: planillaSueldos(sucursal, mes, personas, filas),
-    personas: personas.filter((p) => p.sucursal === sucursal && (!p.hasta || p.hasta >= hoy)),
+    personas: cobran,
+    adelantos,
     atrasado: deOtroMes ? { mes: mesDelPago(sucursal, deOtroMes.vence, deOtroMes.modo), ...deOtroMes } : null,
   };
 }

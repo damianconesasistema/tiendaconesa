@@ -19,6 +19,8 @@ function cumple(f: Fila, w: Fila = {}): boolean {
       if (op === "in") return (x as unknown[]).includes(a);
       if (op === "notIn") return !(x as unknown[]).includes(a);
       if (op === "startsWith") return String(a).startsWith(String(x));
+      if (op === "contains") return String(a).toLowerCase().includes(String(x).toLowerCase());
+      if (op === "mode") return true;
       if (op === "not") return a !== x;
       if (op === "gt") return (a as string) > (x as string);
       if (op === "gte") return (a as string) >= (x as string);
@@ -587,6 +589,20 @@ test("en la planilla el sueldo queda pagado entero, con el adelanto a la vista",
   assert.equal(c.monto, 100);
   assert.deepEqual(c.adelantos, [{ dia: "2026-12-23", monto: 20 }]);
   assert.equal(planilla.pagado, 100);
+});
+
+test("V.0.12.209: antes de pagar, el sueldo que viene ya figura con el adelanto restado", async () => {
+  await agregar("Persona Dos", 50, "dos");
+  await adelanto("ADELANTO UNO", 20);
+  const r = await SU.leerPlanilla("tsl", "2026-12", HOY);
+  assert.equal(r.adelantos?.length, 1);
+  const c = r.planilla.filas.find((f) => f.id === "uno")?.celdas.find((x) => x && x.estado === "pendiente") as { monto: number; adelantado: number };
+  assert.deepEqual([c.monto, c.adelantado], [100, 20]);
+  assert.equal((await SU.leerPlanilla("tsl", "2027-01", HOY)).planilla.adelantado, 0, "se resta una sola vez: del primero que viene");
+  const l = await SU.conAdelantos(await PG.pendientesParaAviso(["tsl"]) as never[], HOY) as unknown as Fila[];
+  const sab = l.filter((p) => p.vence === SABADO).map((p) => [p.proveedor, p.monto, p.porDescontar]);
+  assert.deepEqual(sab, [["Persona Uno", 80, 20], ["Persona Dos", 50, undefined]]);
+  assert.equal(de("uno").monto, 100, "en la base el sueldo queda entero");
 });
 
 test("deshacer el pago deja el adelanto como estaba, para descontarlo de nuevo", async () => {

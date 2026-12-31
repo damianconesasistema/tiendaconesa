@@ -48,7 +48,7 @@ import {
 import { fueraDeSucursal, nombreSucursalPunto, nombresSucursales, puedePunto } from "@/lib/punto-permisos";
 import { sinGerencia } from "@/lib/punto-pin-reglas";
 import { HORA_AVISO, borrarSuscripcion, clavesVapid, guardarSuscripcion, probarAviso, recibeAvisos } from "@/lib/punto-push";
-import { leerPersonas, sueldosAlDia } from "@/lib/punto-sueldos";
+import { conAdelantos, leerPersonas, sueldosAlDia } from "@/lib/punto-sueldos";
 import { juntarSueldos, sueldosPrevistos } from "@/lib/punto-sueldos-reglas";
 import { type YoPunto, yoPunto } from "@/lib/punto-yo";
 import { limpiarSuscripcion } from "@/lib/web-push";
@@ -176,7 +176,7 @@ export async function GET(req: Request): Promise<Response> {
       // no"); la agenda la sigue viendo el que tiene el permiso.
       if (!tiene || !puedePunto(yo.permisos, "gerencia")) return json({ avisos: null, hoy });
       await sueldosAlDia(hoy);
-      const pend = juntarSueldos((await pendientesParaAviso(yo.sucursales)).filter((p) => !oculto(yo, p)));
+      const pend = juntarSueldos(await conAdelantos((await pendientesParaAviso(yo.sucursales)).filter((p) => !oculto(yo, p)), hoy));
       return json({ avisos: avisoPorSucursal(pend, hoy), hoy });
     }
     // V.0.12.72: la clave para prender los avisos en el celular.
@@ -196,7 +196,8 @@ export async function GET(req: Request): Promise<Response> {
     ]);
     // V.0.12.153: los sueldos de un mismo día, en un solo renglón. V.0.12.177:
     // en la agenda con el nombre de cada uno; en el aviso de arriba, sin nombres.
-    const visibles = lista.pagos.filter((p) => !oculto(yo, p));
+    // V.0.12.209: con el adelanto ya restado del sueldo que viene.
+    const visibles = await conAdelantos(lista.pagos.filter((p) => !oculto(yo, p)), hoy);
     const pagos = juntarSueldos(visibles, true);
     return json({
       pagos,

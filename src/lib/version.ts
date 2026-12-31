@@ -11,7 +11,7 @@
 // (2026), el mes va con dos cifras y el número cuenta las versiones del mes
 // (pasa de 100 si hace falta). Diciembre arranca en V.0.12.01; enero de 2027,
 // V.1.01.01.
-export const APP_VERSION = "V.0.12.208";
+export const APP_VERSION = "V.0.12.209";
 
 export type VersionEntry = {
   version: string;
@@ -21,6 +21,15 @@ export type VersionEntry = {
 
 // Historial de versiones visible en el panel. La mas nueva primero.
 export const VERSION_HISTORY: VersionEntry[] = [
+  {
+    version: "V.0.12.209",
+    date: "2026-12-31",
+    changes: [
+      "Sueldos: al tocar Pagar, arriba de todo avisa quién sacó un adelanto, qué día y cuánto se le da ahora. Si hay un adelanto que no dice de quién es, también lo avisa.",
+      "Sueldos: el cuadro del mes muestra lo que se le da a cada uno, con el adelanto ya restado (abajo, el sueldo y el adelanto). Los totales suman eso.",
+      "El aviso del día de pago (el de arriba y el que llega a la compu o al celular) y la agenda dicen que hay un adelanto y ya lo traen restado. En el aviso, sin nombrar de quién.",
+    ],
+  },
   {
     version: "V.0.12.208",
     date: "2026-12-31",

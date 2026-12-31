@@ -1,5 +1,5 @@
 import { registrar } from "@/lib/actividad";
-import { elegirAdelantos, leerAdelantos } from "@/lib/punto-adelantos";
+import { elegirAdelantos } from "@/lib/punto-adelantos";
 import { limpiarAdelantos } from "@/lib/punto-adelantos-reglas";
 import { limpiarAdjunto } from "@/lib/punto-cobranzas-reglas";
 import { cuentaPorId, listarCuentas } from "@/lib/punto-cuentas";
@@ -84,13 +84,8 @@ export async function GET(req: Request): Promise<Response> {
   try {
     await asegurarSueldos(hoy);
     const [r, cuentas] = await Promise.all([leerPlanilla(suc, esMes(pide) ? pide : mesHoy, hoy), listarCuentas()]);
-    const adelantos = await leerAdelantos(suc, r.personas, hoy).catch((e: unknown) => {
-      console.error("[sueldos] adelantos:", e);
-      return null;
-    });
     return json({
       ...r,
-      adelantos,
       fechas: { semanal: fechasParaElegir(suc, hoy, "semanal"), mensual: fechasParaElegir(suc, hoy, "mensual") },
       cuentas: cuentas.filter((c) => c.sucursal === suc).map(({ id, tipo, nombre, activa }) => ({ id, tipo, nombre, activa })),
       hoy,

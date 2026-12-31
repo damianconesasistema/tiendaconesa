@@ -177,8 +177,9 @@ export async function pendientesParaAviso(sucursales: readonly string[] | null) 
     // V.0.11.284: con el proveedor, para nombrarlo en el aviso.
     // V.0.12.66: con el tipo y el rubro, para no avisarle a cualquiera de un gasto de Gerencia.
     // V.0.12.153: con el grupo y la sucursal, para juntar los sueldos de un mismo día.
-    select: { estado: true, vence: true, vence2: true, avisar: true, monto: true, moneda: true, proveedor: true, tipo: true, rubro: true, grupo: true, sucursal: true },
-  }) as Promise<{ estado: EstadoPago; vence: string; vence2: string; avisar: number; monto: number; moneda: MonedaPago; proveedor: string; tipo: TipoAgenda; rubro: string; grupo: string; sucursal: string }[]>;
+    // V.0.12.209: con el id, para restarle el adelanto al sueldo que corresponde.
+    select: { estado: true, vence: true, vence2: true, avisar: true, monto: true, moneda: true, proveedor: true, tipo: true, rubro: true, grupo: true, sucursal: true, id: true },
+  }) as Promise<{ id: string; estado: EstadoPago; vence: string; vence2: string; avisar: number; monto: number; moneda: MonedaPago; proveedor: string; tipo: TipoAgenda; rubro: string; grupo: string; sucursal: string }[]>;
 }
 
 export async function pagoPorId(id: string): Promise<Pago | null> {
